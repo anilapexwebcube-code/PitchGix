@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex,
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -100,6 +100,8 @@ export const contacts = pgTable("contacts", {
   tags: jsonb("tags").$type<string[]>().notNull().default([]),
   notes: text("notes").notNull().default(""),
   source: text("source").notNull().default("manual"),
+  /** Inbox: the conversation was marked done at this time (a newer reply reopens it). */
+  inboxDoneAt: ts("inbox_done_at"),
   status: text("status").$type<ContactStatus>().notNull().default("active"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
@@ -220,6 +222,8 @@ export const messages = pgTable("messages", {
   firstClickAt: ts("first_click_at"),
   repliedAt: ts("replied_at"),
   bouncedAt: ts("bounced_at"),
+  /** Set for replies written in the inbox (null = sent by a campaign). */
+  sentByUserId: uuid("sent_by_user_id").references(() => users.id, { onDelete: "set null" }),
 }, (t) => [
   index("messages_mailbox_sent_idx").on(t.mailboxId, t.sentAt),
   index("messages_campaign_idx").on(t.campaignId),
@@ -264,9 +268,53 @@ export const inboundMessages = pgTable("inbound_messages", {
   fromName: text("from_name").notNull().default(""),
   subject: text("subject").notNull().default(""),
   snippet: text("snippet").notNull().default(""),
+  /** Text of the reply without the quoted earlier email (replies only). */
+  bodyText: text("body_text").notNull().default(""),
+  messageIdHeader: text("message_id_header"),
+  threadId: text("thread_id"),
+  /** A price found in the reply, e.g. "$80" (see lib/price.ts). */
+  priceMentioned: text("price_mentioned"),
+  readAt: ts("read_at"),
   receivedAt: ts("received_at").notNull(),
   createdAt: createdAt(),
 }, (t) => [
+  index("inbound_contact_idx").on(t.contactId, t.receivedAt),
   uniqueIndex("inbound_provider_uq").on(t.mailboxId, t.providerId),
   index("inbound_received_idx").on(t.receivedAt),
 ]);
+
+// ---------- Deals (guest post / PR price negotiation) ----------
+export const DEAL_STAGES = ["contacted", "replied", "price_received", "negotiating", "agreed", "published", "paid", "lost"] as const;
+export type DealStage = (typeof DEAL_STAGES)[number];
+
+export const deals = pgTable("deals", {
+  id: id(),
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  website: text("website").notNull(),
+  stage: text("stage").$type<DealStage>().notNull().default("contacted"),
+  currency: text("currency").notNull().default("USD"),
+  quotedPrice: numeric("quoted_price", { precision: 12, scale: 2 }),
+  finalPrice: numeric("final_price", { precision: 12, scale: 2 }),
+  /** The client the guest post / link is for. */
+  client: text("client").notNull().default(""),
+  targetUrl: text("target_url").notNull().default(""),
+  publishedUrl: text("published_url").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  stageChangedAt: ts("stage_changed_at").notNull().defaultNow(),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("deals_stage_idx").on(t.stage, t.stageChangedAt),
+  index("deals_contact_idx").on(t.contactId),
+]);
+
+export const dealActivity = pgTable("deal_activity", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  dealId: uuid("deal_id").notNull().references(() => deals.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").$type<"created" | "stage" | "price" | "note" | "reply">().notNull(),
+  text: text("text").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("deal_activity_deal_idx").on(t.dealId, t.createdAt)]);

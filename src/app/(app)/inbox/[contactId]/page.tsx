@@ -1,0 +1,142 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { after } from "next/server";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { htmlToText } from "@/lib/template";
+import { stripQuoted } from "@/lib/price";
+import { openDealFor } from "@/lib/deals";
+import { stageInfo } from "@/lib/deal-stages";
+import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
+import { Badge, Card, Notice, PageHeader, PanelSkeleton, Select, Textarea, cx, fmtDate } from "@/components/ui";
+import { DealForm } from "../../deals/deal-form";
+import { DealActivity } from "../../deals/deal-activity";
+import { markUnread, replyToContact, setConversationDone } from "../actions";
+
+export const metadata = { title: "Conversation" };
+
+type Item =
+  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; opens: number; clicks: number }
+  | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null };
+
+async function Body({ params }: { params: Promise<{ contactId: string }> }) {
+  await requireUser();
+  const { contactId } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(contactId)) notFound();
+  const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) });
+  if (!contact) notFound();
+
+  const [out, inbound, mailboxes, deal] = await Promise.all([
+    db.select({ m: t.messages, mailbox: t.mailboxes.email }).from(t.messages)
+      .leftJoin(t.mailboxes, eq(t.mailboxes.id, t.messages.mailboxId))
+      .where(and(eq(t.messages.contactId, contactId), inArray(t.messages.status, ["sent", "bounced"]))).orderBy(asc(t.messages.sentAt)).limit(200),
+    db.select().from(t.inboundMessages).where(eq(t.inboundMessages.contactId, contactId)).orderBy(asc(t.inboundMessages.receivedAt)).limit(200),
+    db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status }).from(t.mailboxes).orderBy(t.mailboxes.email),
+    openDealFor(contactId).then(async (d) => d ?? (await db.query.deals.findFirst({ where: eq(t.deals.contactId, contactId), orderBy: desc(t.deals.createdAt) }))),
+  ]);
+  const unread = inbound.some((m) => m.kind === "reply" && !m.readAt);
+  if (unread) {
+    after(() => db.update(t.inboundMessages).set({ readAt: new Date() })
+      .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"), isNull(t.inboundMessages.readAt))));
+  }
+
+  const items: Item[] = [
+    ...out.map(({ m, mailbox }): Item => ({
+      kind: "out", id: m.id, at: m.sentAt, subject: m.subject, text: stripQuoted(htmlToText(m.bodyHtml)), from: mailbox ?? "",
+      status: m.status, manual: !!m.sentByUserId, opens: m.openCount, clicks: m.clickCount,
+    })),
+    ...inbound.map((m): Item => ({
+      kind: "in", id: m.id, at: m.receivedAt, subject: m.subject, text: m.bodyText || m.snippet, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail,
+      type: m.kind, price: m.priceMentioned,
+    })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  const lastReply = [...inbound].reverse().find((m) => m.kind === "reply");
+  const name = [contact.firstName, contact.lastName].join(" ").trim();
+  const lastIn = lastReply?.receivedAt.getTime() ?? 0;
+  const lastOut = out.length ? out[out.length - 1].m.sentAt.getTime() : 0;
+  const done = !!contact.inboxDoneAt && contact.inboxDoneAt.getTime() >= lastIn;
+  const st = deal ? stageInfo(deal.stage) : null;
+
+  return (
+    <>
+      <PageHeader back={{ href: "/inbox", label: "Inbox" }} title={name || contact.email}
+        description={<span className="inline-flex flex-wrap items-center gap-2">
+          <Link href={`/contacts/${contact.id}`} className="hover:underline">{contact.email}</Link>
+          {contact.domain && <span className="text-slate-400">· {contact.domain}</span>}
+          {st && deal && <Link href={`/deals/${deal.id}`} className={cx("rounded-full px-2 py-0.5 text-xs font-medium", st.tone)}>{st.label}</Link>}
+        </span>}
+        actions={<>
+          <InlineAction action={markUnread} fields={{ contactId }} label="Mark unread" variant="ghost" />
+          {done
+            ? <InlineAction action={setConversationDone} fields={{ contactId, done: "0" }} label="Reopen" />
+            : <InlineAction action={setConversationDone} fields={{ contactId, done: "1" }} label="Mark done" />}
+        </>} />
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="min-w-0 space-y-4">
+          {items.map((it) => it.kind === "out" ? (
+            <div key={it.id} className="ml-8 rounded-xl border border-brand-100 bg-brand-50/60 p-4">
+              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-500">
+                <span><b className="text-slate-700">{it.manual ? "You" : "Campaign"}</b> from {it.from}{it.status === "bounced" && <span className="ml-2 text-red-600">bounced</span>}</span>
+                <span className="tabular-nums">{fmtDate(it.at)}{it.opens > 0 && ` · opened ${it.opens}×`}{it.clicks > 0 && ` · ${it.clicks} click${it.clicks > 1 ? "s" : ""}`}</span>
+              </div>
+              <p className="text-sm font-medium text-slate-800">{it.subject}</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>
+            </div>
+          ) : (
+            <div key={it.id} className={cx("mr-8 rounded-xl border bg-white p-4 shadow-sm", it.type === "reply" ? "border-slate-200" : "border-dashed border-slate-300")}>
+              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-500">
+                <span><b className="text-slate-700">{it.from}</b>
+                  {it.type === "auto_reply" && <Badge tone="gray">Auto-reply</Badge>}
+                  {it.type === "unsubscribe" && <Badge tone="amber">Asked to stop</Badge>}
+                  {it.type === "bounce" && <Badge tone="red">Bounce</Badge>}
+                </span>
+                <span className="tabular-nums">{fmtDate(it.at)}</span>
+              </div>
+              <p className="text-sm font-medium text-slate-800">{it.subject || "(no subject)"}</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>
+              {it.price && <p className="mt-2"><Badge tone="blue">Price mentioned: {it.price}</Badge></p>}
+            </div>
+          ))}
+
+          {lastReply ? (
+            contact.status === "unsubscribed" || contact.status === "bounced" ? (
+              <Notice tone="amber">This contact is {contact.status}, so PitchGix will not email them.</Notice>
+            ) : (
+              <Card title={lastOut > lastIn ? "Send another reply" : "Reply"}>
+                <ActionForm action={replyToContact} resetOnSuccess className="space-y-3">
+                  <input type="hidden" name="contactId" value={contact.id} />
+                  <Textarea name="text" rows={6} required placeholder={`Hi ${contact.firstName || "there"},\n\n`} />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Select name="mailboxId" defaultValue={lastReply.mailboxId} className="w-auto">
+                      {mailboxes.map((m) => <option key={m.id} value={m.id} disabled={m.status !== "active"}>From {m.email}{m.status !== "active" ? ` (${m.status})` : ""}</option>)}
+                    </Select>
+                    <SubmitButton pendingText="Sending…">Send reply</SubmitButton>
+                  </div>
+                  <p className="text-xs text-slate-500">Sent as a reply in the same thread, with the mailbox signature and their last message quoted below. No tracking is added.</p>
+                </ActionForm>
+              </Card>
+            )
+          ) : <Notice tone="blue">No reply from this contact yet.</Notice>}
+        </div>
+
+        <div className="space-y-6">
+          <Card title={deal ? "Deal" : "Start a deal"} actions={deal && <Link href={`/deals/${deal.id}`} className="text-xs font-medium text-brand-700 hover:underline">Open</Link>}>
+            {lastReply?.priceMentioned && deal && !deal.quotedPrice && (
+              <p className="mb-3 text-xs text-indigo-700">Their last reply mentions {lastReply.priceMentioned}.</p>
+            )}
+            <DealForm compact contactId={deal ? undefined : contact.id} stay
+              deal={deal ?? { website: contact.domain || contact.website || contact.email.split("@")[1], stage: lastReply ? "replied" : "contacted" }} />
+          </Card>
+          {deal && <Card title="Deal activity"><DealActivity dealId={deal.id} /></Card>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function ConversationPage({ params }: PageProps<"/inbox/[contactId]">) {
+  return <Suspense fallback={<PanelSkeleton rows={10} />}><Body params={params} /></Suspense>;
+}

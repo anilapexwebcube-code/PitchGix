@@ -1,0 +1,98 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { and, desc, ilike, or, sql, type SQL } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { stageInfo } from "@/lib/deal-stages";
+import { formatMoney, sumByCurrency } from "@/lib/price";
+import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Stat, Table, Td, Th, cx, fmtDate } from "@/components/ui";
+import { Board, type BoardDeal } from "./board";
+
+export const metadata = { title: "Deals" };
+type SP = { view?: string; q?: string };
+
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
+  await requireUser();
+  const sp = await searchParams;
+  const view = sp.view === "table" ? "table" : "board";
+  const q = (sp.q || "").trim();
+  const where: SQL | undefined = q
+    ? or(ilike(t.deals.website, `%${q}%`), ilike(t.deals.client, `%${q}%`), ilike(t.contacts.email, `%${q}%`))
+    : undefined;
+  const rows = await db.select({
+    d: t.deals, email: t.contacts.email, first: t.contacts.firstName, last: t.contacts.lastName,
+    days: sql<number>`floor(extract(epoch from now() - ${t.deals.stageChangedAt}) / 86400)::int`,
+    paidThisMonth: sql<boolean>`${t.deals.stage} = 'paid' AND ${t.deals.stageChangedAt} >= date_trunc('month', now())`,
+  }).from(t.deals).leftJoin(t.contacts, sql`${t.contacts.id} = ${t.deals.contactId}`)
+    .where(where ? and(where) : undefined).orderBy(desc(t.deals.updatedAt)).limit(1000);
+
+  const deals: BoardDeal[] = rows.map((r) => ({
+    id: r.d.id, website: r.d.website, stage: r.d.stage, currency: r.d.currency, quotedPrice: r.d.quotedPrice, finalPrice: r.d.finalPrice,
+    client: r.d.client, contact: r.email ? ([r.first, r.last].join(" ").trim() || r.email) : null, days: r.days,
+  }));
+  const open = deals.filter((d) => !["paid", "lost"].includes(d.stage));
+  const owed = deals.filter((d) => d.stage === "agreed" || d.stage === "published");
+  const paidMonth = rows.filter((r) => r.paidThisMonth).map((r) => r.d);
+  const decided = deals.filter((d) => ["agreed", "published", "paid", "lost"].includes(d.stage));
+  const won = decided.filter((d) => d.stage !== "lost").length;
+
+  return (
+    <>
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Open deals" value={open.length} sub={`${deals.filter((d) => d.stage === "negotiating").length} negotiating`} />
+        <Stat label="Pipeline value" value={sumByCurrency(open) || "-"} sub="final price, else quoted" />
+        <Stat label="Agreed / published" value={sumByCurrency(owed) || "-"} sub={`${owed.length} deal${owed.length === 1 ? "" : "s"} not paid yet`} />
+        <Stat label="Paid this month" value={sumByCurrency(paidMonth) || "-"} tone="good" sub={decided.length ? `win rate ${Math.round((won / decided.length) * 100)}%` : "no closed deals yet"} />
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
+          {(["board", "table"] as const).map((v) => (
+            <Link key={v} href={`/deals?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+              className={cx("rounded-md px-3 py-1 font-medium capitalize", view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{v}</Link>
+          ))}
+        </div>
+        <form className="flex gap-2">
+          <input type="hidden" name="view" value={view} />
+          <Input name="q" defaultValue={q} placeholder="Search website, client, email" className="w-64" />
+        </form>
+      </div>
+      {!deals.length ? (
+        <Card><EmptyState title={q ? "No deals match" : "No deals yet"}
+          description="A deal opens automatically when someone replies to a campaign, and a price in the reply is picked up as the quoted price. You can also add one by hand."
+          action={<LinkButton href="/deals/new">New deal</LinkButton>} /></Card>
+      ) : view === "board" ? <Board deals={deals} /> : (
+        <Card padded={false}>
+          <Table>
+            <thead><tr><Th>Website</Th><Th>Stage</Th><Th>Contact</Th><Th>Client</Th><Th className="text-right">Quoted</Th><Th className="text-right">Final</Th><Th>Updated</Th></tr></thead>
+            <tbody>
+              {rows.map(({ d, email }) => {
+                const s = stageInfo(d.stage);
+                return (
+                  <tr key={d.id} className="hover:bg-slate-50">
+                    <Td><Link href={`/deals/${d.id}`} className="font-medium text-slate-900 hover:text-brand-700">{d.website}</Link></Td>
+                    <Td><span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span></Td>
+                    <Td className="text-slate-600">{email ?? "-"}</Td>
+                    <Td className="text-slate-600">{d.client || "-"}</Td>
+                    <Td className="text-right tabular-nums">{formatMoney(d.quotedPrice, d.currency)}</Td>
+                    <Td className="text-right tabular-nums font-medium">{formatMoney(d.finalPrice, d.currency)}</Td>
+                    <Td className="text-slate-500">{fmtDate(d.updatedAt)}</Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        </Card>
+      )}
+    </>
+  );
+}
+
+export default function DealsPage({ searchParams }: PageProps<"/deals">) {
+  return (
+    <>
+      <PageHeader title="Deals" description="Guest post and PR deals from first reply to payment. Drag a card to change its stage."
+        actions={<LinkButton href="/deals/new">New deal</LinkButton>} />
+      <Suspense fallback={<PanelSkeleton rows={8} />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
+    </>
+  );
+}

@@ -5,7 +5,7 @@ import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, cx, fmtDate } from "@/components/ui";
 
-export const metadata = { title: "Replies" };
+export const metadata = { title: "Mail log" };
 const PAGE = 50;
 const KINDS = { reply: "Replies", auto_reply: "Auto-replies", unsubscribe: "Asked to stop", bounce: "Bounces" } as const;
 type SP = { kind?: string; page?: string };
@@ -41,7 +41,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       )}
       <Card padded={false}>
         {rows.length === 0 ? (
-          <EmptyState title={`No ${KINDS[kind].toLowerCase()} yet`} description="Mailboxes are checked for new mail every few minutes while the worker runs. Replies stop the contact's follow-ups automatically." />
+          <EmptyState title={`No ${KINDS[kind].toLowerCase()} yet`} description="Mailboxes are checked for new mail every few minutes. Replies stop the contact's follow-ups automatically." />
         ) : (
           <ul className="divide-y divide-slate-100">
             {rows.map(({ m, campaign, mailbox }) => (
@@ -77,7 +77,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           </div>
         )}
       </Card>
-      <p className="mt-3 text-xs text-slate-500">Open your mailbox (Gmail, Outlook…) to read the full message and answer it - replies sent from there keep the thread.</p>
+      <p className="mt-3 text-xs text-slate-500">Read and answer replies in the <Link href="/inbox" className="underline">Inbox</Link>.</p>
     </>
   );
 }
@@ -85,7 +85,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 export default function RepliesPage({ searchParams }: PageProps<"/replies">) {
   return (
     <>
-      <PageHeader title="Replies" description="Replies, out-of-office notices, stop requests and bounce messages found in your connected mailboxes." />
+      <PageHeader back={{ href: "/inbox", label: "Inbox" }} title="Mail log" description="Every reply, out-of-office notice, stop request and bounce found in your connected mailboxes." />
       <Suspense fallback={<PanelSkeleton rows={8} />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
     </>
   );

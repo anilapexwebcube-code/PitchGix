@@ -12,7 +12,8 @@ const port = Number(process.env.DEV_PG_PORT || 54329);
 if (!password) throw new Error("DEV_PG_PASSWORD missing - run `npm run setup` first.");
 
 const dir = path.join(process.cwd(), ".data", "pg");
-const pg = new EmbeddedPostgres({ databaseDir: dir, user: "outreach", password, port, persistent: true });
+// UTF8 like hosted Postgres (Supabase); without the flag Windows creates a WIN1252 cluster that rejects "₹", "→" and most names.
+const pg = new EmbeddedPostgres({ databaseDir: dir, user: "outreach", password, port, persistent: true, initdbFlags: ["--encoding=UTF8", "--locale=C"] });
 
 async function main() {
   const fresh = !fs.existsSync(path.join(dir, "PG_VERSION"));
@@ -23,6 +24,14 @@ async function main() {
   await pg.start();
   if (fresh) await pg.createDatabase("outreach");
   console.log(`[db] PostgreSQL running on 127.0.0.1:${port}`);
+  const enc = await pg.getPgClient("outreach");
+  await enc.connect();
+  const { rows } = await enc.query("SELECT pg_encoding_to_char(encoding) AS e FROM pg_database WHERE datname = 'outreach'");
+  await enc.end();
+  if (rows[0]?.e !== "UTF8") {
+    console.warn(`[db] WARNING: the local database uses ${rows[0]?.e} encoding, so text such as "₹" or "→" cannot be saved.`);
+    console.warn("[db] Stop this, delete the .data/pg folder (local test data only) and run npm run db:start again.");
+  }
   await runMigrations();
   console.log("[db] ready. Press Ctrl+C to stop.");
 }

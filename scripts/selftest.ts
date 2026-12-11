@@ -99,12 +99,31 @@ await check("inbox tips flag shorteners, images and impersonal text", () => {
   assert.deepEqual(contentTips("Guest post for {{domain}}", '<p>Hi {{first_name|there}}, I read <a href="https://a.com/post">https://a.com/post</a> today.</p>'), []);
 });
 
+console.log("Prices and reply text");
+await check("prices are found only when a currency is written", async () => {
+  const { findPrice } = await import("../src/lib/price");
+  assert.deepEqual(findPrice("Our price is $80 per post"), { amount: 80, currency: "USD", text: "$80" });
+  assert.equal(findPrice("It costs 150 USD, dofollow")?.amount, 150);
+  assert.equal(findPrice("₹5,000 including GST")?.currency, "INR");
+  assert.equal(findPrice("Rs. 4000 only")?.amount, 4000);
+  assert.equal(findPrice("€ 99.50 per article")?.amount, 99.5);
+  assert.equal(findPrice("we charge 120 dollars")?.currency, "USD");
+  assert.equal(findPrice("I have 25 sites and 3 slots"), null);
+});
+await check("the quoted earlier email is removed from a reply", async () => {
+  const { stripQuoted } = await import("../src/lib/price");
+  assert.equal(stripQuoted("Yes, $50.\n\nOn Mon, 7 Dec 2026 at 10:00, Sam <s@x.com> wrote:\n> Hi there\n> pitch"), "Yes, $50.");
+  assert.equal(stripQuoted("Sounds good\n\n-----Original Message-----\nFrom: me"), "Sounds good");
+  assert.equal(stripQuoted("Line one\n> quoted\nLine two"), "Line one\nLine two");
+});
+
 console.log("Replies, auto-replies and bounces (database)");
 const D = "selftest.invalid";
 // a throw-away mailbox row (never used to send) so this part runs on an empty database too
 const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `selftest@${D}`, timezone: "UTC", status: "paused" }).returning();
 {
   const cleanup = async () => {
+    await db.delete(t.deals).where(like(t.deals.website, `%${D}`));
     await db.delete(t.campaigns).where(like(t.campaigns.name, "selftest %"));
     await db.delete(t.contacts).where(like(t.contacts.email, `%${D}`));
     await db.delete(t.suppressions).where(like(t.suppressions.value, `%${D}`));
@@ -144,6 +163,18 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.equal(await statusOf(enr[1].id), "stopped");          // ben@ same domain
       assert.equal(await statusOf(enr[2].id), "active");           // cat@ other domain
       assert.ok((await db.query.messages.findFirst({ where: eq(t.messages.id, annMsg.id) }))!.repliedAt);
+    });
+    await check("a reply opens a deal and its price becomes the quoted price", async () => {
+      const d = await db.query.deals.findFirst({ where: eq(t.deals.contactId, ann.id) });
+      assert.ok(d, "deal created");
+      assert.equal(d!.stage, "price_received");
+      assert.equal(Number(d!.quotedPrice), 50);
+      assert.equal(d!.currency, "USD");
+      assert.equal(d!.campaignId, camp.id);
+      const acts = await db.select().from(t.dealActivity).where(eq(t.dealActivity.dealId, d!.id));
+      assert.ok(acts.some((a) => a.kind === "created") && acts.some((a) => a.kind === "price"));
+      const inb = await db.query.inboundMessages.findFirst({ where: eq(t.inboundMessages.providerId, "st-2") });
+      assert.equal(inb!.priceMentioned, "$50");
     });
     await check("the same reply processed twice counts once", async () => {
       assert.equal(await processInbound(mb, base({ providerId: "st-2", fromEmail: ann.email, inReplyTo: [annMsg.messageIdHeader!] }), maps), false);

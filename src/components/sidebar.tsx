@@ -9,7 +9,8 @@ const NAV = [
   { href: "/contacts", label: "Contacts", icon: "☰" },
   { href: "/lists", label: "Lists", icon: "▤" },
   { href: "/templates", label: "Templates", icon: "✎" },
-  { href: "/replies", label: "Replies", icon: "↩" },
+  { href: "/inbox", label: "Inbox", icon: "↩" },
+  { href: "/deals", label: "Deals", icon: "◆" },
   { href: "/mailboxes", label: "Mailboxes", icon: "✉" },
   { href: "/suppression", label: "Do-not-contact", icon: "⦸" },
 ];

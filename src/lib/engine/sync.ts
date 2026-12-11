@@ -7,6 +7,8 @@ import { MailboxAuthError, syncInbox, type InboundMail, type Mailbox } from "../
 import { looksLikeAutoReply, looksLikeBounce, looksLikeUnsubscribe, parseBounce } from "../inbound";
 import { unsubscribe } from "../track-events";
 import { suppress } from "../suppression";
+import { findPrice, stripQuoted } from "../price";
+import { dealFromReply } from "../deals";
 
 type Log = (msg: string) => void;
 type SentRow = {
@@ -42,7 +44,8 @@ export async function syncTick(log: Log, deadline = Infinity): Promise<number> {
 
 export async function syncMailbox(mb: Mailbox): Promise<number> {
   const maps = await buildMaps(mb);
-  const wantBody = (m: InboundMail) => looksLikeBounce(m) || (!m.snippet && !!maps.matchReply(m));
+  // full text for bounces and for every reply to something we sent (shown in the inbox, scanned for prices)
+  const wantBody = (m: InboundMail) => looksLikeBounce(m) || !!maps.matchReply(m);
   const result = await syncInbox(mb, mb.syncState || {}, wantBody);
   let found = 0;
   for (const m of result.items) {
@@ -114,10 +117,13 @@ export async function processInbound(mb: Mailbox, m: InboundMail, maps: Maps): P
   const target = maps.matchReply(m);
   if (!target) return false; // not about anything we sent
   const kind = looksLikeAutoReply(m) ? "auto_reply" : looksLikeUnsubscribe(m) ? "unsubscribe" : "reply";
+  const bodyText = stripQuoted(m.bodyText).slice(0, 20_000);
+  const price = kind === "reply" ? findPrice(bodyText || m.snippet) : null;
   const inserted = await db.insert(t.inboundMessages).values({
     mailboxId: mb.id, providerId: m.providerId, kind, messageId: target.id, contactId: target.contactId,
     campaignId: target.campaignId, fromEmail: m.fromEmail, fromName: m.fromName, subject: m.subject,
-    snippet: (m.snippet || m.bodyText.replace(/\s+/g, " ").trim()).slice(0, 300), receivedAt: m.receivedAt,
+    snippet: (m.snippet || bodyText.replace(/\s+/g, " ").trim()).slice(0, 300), receivedAt: m.receivedAt,
+    bodyText, messageIdHeader: m.headers["message-id"] || null, threadId: m.threadId ?? null, priceMentioned: price?.text ?? null,
   }).onConflictDoNothing().returning({ id: t.inboundMessages.id });
   if (!inserted.length) return false;
   if (kind === "unsubscribe") {
@@ -136,6 +142,11 @@ export async function processInbound(mb: Mailbox, m: InboundMail, maps: Maps): P
   }
 
   await db.update(t.messages).set({ repliedAt: sql`coalesce(${t.messages.repliedAt}, ${m.receivedAt})` }).where(eq(t.messages.id, target.id));
+  if (target.contactId) {
+    try {
+      await dealFromReply({ contactId: target.contactId, campaignId: target.campaignId, price, subject: m.subject });
+    } catch (e) { console.error("[sync] deal update failed", e); }
+  }
   if (target.enrollmentId) {
     await db.update(t.enrollments).set({
       repliedAt: sql`coalesce(${t.enrollments.repliedAt}, ${m.receivedAt})`,

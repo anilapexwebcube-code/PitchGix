@@ -1,0 +1,48 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { stageInfo } from "@/lib/deal-stages";
+import { formatMoney } from "@/lib/price";
+import { InlineAction } from "@/components/forms";
+import { Card, PageHeader, PanelSkeleton, cx } from "@/components/ui";
+import { DealForm } from "../deal-form";
+import { deleteDeal } from "../actions";
+import { DealActivity } from "../deal-activity";
+
+export const metadata = { title: "Deal" };
+
+async function Body({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const deal = await db.query.deals.findFirst({ where: eq(t.deals.id, id) });
+  if (!deal) notFound();
+  const [contact, campaign] = await Promise.all([
+    deal.contactId ? db.query.contacts.findFirst({ where: eq(t.contacts.id, deal.contactId) }) : undefined,
+    deal.campaignId ? db.query.campaigns.findFirst({ where: eq(t.campaigns.id, deal.campaignId) }) : undefined,
+  ]);
+  const s = stageInfo(deal.stage);
+  return (
+    <>
+      <PageHeader back={{ href: "/deals", label: "Deals" }} title={deal.website}
+        description={<span className="inline-flex flex-wrap items-center gap-2">
+          <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span>
+          {deal.finalPrice ? <b>{formatMoney(deal.finalPrice, deal.currency)}</b> : deal.quotedPrice ? <span>quoted {formatMoney(deal.quotedPrice, deal.currency)}</span> : null}
+          {contact && <Link href={`/inbox/${contact.id}`} className="text-brand-700 hover:underline">Conversation with {contact.email}</Link>}
+          {campaign && <Link href={`/campaigns/${campaign.id}`} className="text-slate-500 hover:underline">from {campaign.name}</Link>}
+        </span>}
+        actions={<InlineAction action={deleteDeal} fields={{ id }} label="Delete" variant="danger" confirm="Delete this deal and its history?" />} />
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <Card title="Details"><DealForm deal={deal} /></Card>
+        <Card title="Activity"><DealActivity dealId={deal.id} /></Card>
+      </div>
+    </>
+  );
+}
+
+export default function DealPage({ params }: PageProps<"/deals/[id]">) {
+  return <Suspense fallback={<PanelSkeleton rows={8} />}><Body params={params} /></Suspense>;
+}

@@ -1,6 +1,7 @@
 // Google Workspace / Gmail through the Gmail API (OAuth).
 import { accessToken, forgetToken } from "./oauth";
 import { buildMime, parseIdList } from "./compose";
+import { htmlToText } from "../template";
 import {
   MailboxAuthError, RecipientRejectedError, type InboundMail, type Mailbox, type OutgoingMail, type SendResult, type SyncResult,
 } from "./types";
@@ -53,6 +54,21 @@ export async function sendGmail(mb: Mailbox, m: OutgoingMail): Promise<SendResul
   return { messageIdHeader, providerMessageId: sent.id, threadId: sent.threadId };
 }
 
+/** Plain text of a message; HTML-only messages are converted. */
+function bodyTextOf(p?: GmailMessage["payload"]): string {
+  const plain = textOf(p);
+  if (plain.trim()) return plain;
+  return htmlToText(htmlOf(p));
+}
+
+function htmlOf(p?: GmailMessage["payload"]): string {
+  if (!p) return "";
+  let out = "";
+  if (p.body?.data && /^text\/html/i.test(p.mimeType || "")) out += Buffer.from(p.body.data, "base64url").toString("utf8");
+  for (const part of p.parts || []) out += htmlOf(part);
+  return out;
+}
+
 function textOf(p?: GmailMessage["payload"]): string {
   if (!p) return "";
   let out = "";
@@ -102,7 +118,7 @@ export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wan
     };
     if (wantBody(item)) {
       const full = await call<GmailMessage>(mb, `/messages/${id}?format=full`);
-      item.bodyText = textOf(full.payload).slice(0, 40_000);
+      item.bodyText = bodyTextOf(full.payload).slice(0, 40_000);
     }
     items.push(item);
   }
