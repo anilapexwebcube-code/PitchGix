@@ -40,9 +40,12 @@ async function Body() {
                 <Td>
                   {u.id !== me.id && (
                     <div className="flex flex-wrap gap-2">
-                      <InlineAction action={updateMember} fields={{ id: u.id, op: "role" }} label={u.role === "admin" ? "Make member" : "Make admin"} />
+                      <InlineAction action={updateMember} fields={{ id: u.id, op: "role" }} label={u.role === "admin" ? "Make member" : "Make admin"}
+                        confirm={u.role === "admin"
+                          ? { title: `Make ${u.name} a member?`, message: "They lose access to Team and Settings.", confirmLabel: "Make member", tone: "danger" }
+                          : { title: `Make ${u.name} an admin?`, message: "Admins can add and remove team members, change settings and OAuth credentials.", confirmLabel: "Make admin", tone: "primary" }} />
                       <InlineAction action={updateMember} fields={{ id: u.id, op: "toggle" }} label={u.active ? "Disable" : "Enable"} variant={u.active ? "danger" : "secondary"}
-                        confirm={u.active ? `Disable ${u.name}? They will be signed out.` : undefined} />
+                        confirm={u.active ? { title: `Disable ${u.name}?`, message: "They are signed out at once and cannot sign in until enabled again.", confirmLabel: "Disable", tone: "danger" } : undefined} />
                     </div>
                   )}
                   <details className="mt-2 text-xs">

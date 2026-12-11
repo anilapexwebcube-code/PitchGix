@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { useConfirm } from "@/components/confirm";
 import { RichEditor, type VariableOption } from "@/components/rich-editor";
 import { EmailPreview, type PreviewSample } from "@/components/email-preview";
 import { Button, Card, Field, Input, Select, cx } from "@/components/ui";
@@ -20,6 +21,7 @@ export function SequenceEditor({ campaignId, initial, variables, samples, templa
   const start = useMemo<Step[]>(() => initial.map((s) => ({
     uid: uid(), delayDays: Math.floor(s.delayMinutes / 1440), delayHours: Math.floor((s.delayMinutes % 1440) / 60), subject: s.subject, bodyHtml: s.bodyHtml,
   })), [initial]);
+  const ask = useConfirm();
   const [steps, setSteps] = useState<Step[]>(start);
   const [active, setActive] = useState(0);
   const [dirty, setDirty] = useState(false);
@@ -55,9 +57,11 @@ export function SequenceEditor({ campaignId, initial, variables, samples, templa
                     {templates.length > 0 && (
                       <Select className="h-8 w-48 text-xs" value="" onChange={(e) => {
                         const tpl = templates.find((x) => x.id === e.target.value);
-                        if (tpl && (!s.bodyHtml.trim() || window.confirm("Replace this step's subject and body with the template?"))) {
-                          upd(i, { subject: i === 0 || s.subject ? tpl.subject : "", bodyHtml: tpl.bodyHtml, uid: uid() });
-                        }
+                        if (!tpl) return;
+                        const load = () => upd(i, { subject: i === 0 || s.subject ? tpl.subject : "", bodyHtml: tpl.bodyHtml, uid: uid() });
+                        if (!s.bodyHtml.trim()) return load();
+                        void ask({ title: "Replace this email?", message: `The subject and body of this step will be replaced with the template "${tpl.name}".`, confirmLabel: "Replace", tone: "danger" })
+                          .then((ok) => { if (ok) load(); });
                       }}>
                         <option value="">Load a template…</option>
                         {templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}

@@ -60,7 +60,7 @@ export function RichEditor({ name, defaultValue = "", variables = [], onChange, 
         <div className="ml-auto flex items-center gap-1">
           {variables.length > 0 && (
             <select aria-label="Insert variable" value="" onChange={(e) => { if (e.target.value) insert(e.target.value); }}
-              className="h-7 rounded border border-slate-300 bg-white px-1.5 text-xs text-slate-700">
+              className="h-7 rounded-md border border-slate-300 bg-white pl-2 text-xs text-slate-700">
               <option value="">+ Insert variable</option>
               {variables.map((v) => <option key={v.key} value={v.key}>{v.label}  {`{{${v.key}}}`}</option>)}
             </select>

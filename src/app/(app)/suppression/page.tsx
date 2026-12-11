@@ -43,7 +43,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           {rows.length === 0 ? (
             <EmptyState title="Nothing here" description="Unsubscribes and hard bounces are added automatically. You can also block emails or whole domains yourself." />
           ) : (
-            <ActionForm action={removeSuppressions} confirm="Remove the selected entries? Those addresses can then be emailed again.">
+            <ActionForm action={removeSuppressions} confirm={{ title: "Remove {count} entries from do-not-contact?", message: "Those addresses and domains can be emailed again by campaigns. Only do this if you are sure they want to hear from you.", confirmLabel: "Remove", tone: "danger" }}>
               <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
                 <SelectAllBox />
                 <SubmitButton size="sm" variant="secondary" pendingText="Removing…">Remove selected</SubmitButton>

@@ -24,7 +24,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
       <PageHeader title={tpl.name} back={{ href: "/templates", label: "Templates" }}
         actions={<>
           <InlineAction action={duplicateTemplate} fields={{ id: tpl.id }} label="Duplicate" />
-          <InlineAction action={deleteTemplate} fields={{ id: tpl.id }} label="Delete" variant="danger" confirm={`Delete the template "${tpl.name}"? Campaigns that used it keep their own copy.`} />
+          <InlineAction action={deleteTemplate} fields={{ id: tpl.id }} label="Delete" variant="danger" confirm={{ title: `Delete the template "${tpl.name}"?`, message: "Campaigns that used it keep their own copy of the text. This cannot be undone.", confirmLabel: "Delete template", tone: "danger" }} />
         </>} />
       {sp.saved && <div className="mb-4"><Notice tone="green">Template created.</Notice></div>}
       <TemplateEditor key={tpl.updatedAt.toISOString()} tpl={tpl} variables={variables} samples={samples} />

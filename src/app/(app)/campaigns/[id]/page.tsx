@@ -48,9 +48,9 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
           {c.status === "active"
             ? <InlineAction action={setCampaignStatus} fields={{ id, status: "paused" }} label="Pause" />
             : <InlineAction action={setCampaignStatus} fields={{ id, status: "active" }} variant="primary" pendingText="Checking…"
-                label={c.status === "draft" ? "Start campaign" : "Resume"} confirm={c.status === "draft" ? "Start sending this campaign now?" : undefined} />}
+                label={c.status === "draft" ? "Start campaign" : "Resume"} confirm={c.status === "draft" ? { title: "Start this campaign?", message: "Emails start going out within a few minutes, from the selected mailboxes, inside their sending hours and daily limits.", confirmLabel: "Start sending", tone: "primary" } : undefined} />}
           <InlineAction action={duplicateCampaign} fields={{ id }} label="Duplicate" />
-          <InlineAction action={deleteCampaign} fields={{ id }} label="Delete" variant="danger" confirm={`Delete "${c.name}"? Its queue is removed; sent-email history and stats stay on the contacts.`} />
+          <InlineAction action={deleteCampaign} fields={{ id }} label="Delete" variant="danger" confirm={{ title: `Delete "${c.name}"?`, message: "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone.", confirmLabel: "Delete campaign", tone: "danger" }} />
         </>} />
       {c.status === "active" && !engineHealthy(engine) && <div className="mb-4"><Notice tone="red">The sending engine has not run in the last 10 minutes{engine.lastTickAt ? ` (last run ${new Date(engine.lastTickAt).toLocaleString("en-GB", { timeZone: settings.timezone })})` : ""}, so nothing is being sent or synced. Check the cron job in <Link className="underline" href="/settings">Settings</Link>, or run <code>npm run worker</code> on a server.</Notice></div>}
       {c.status !== "completed" && trackingLocal && (c.settings.trackOpens || c.settings.trackClicks) && (
@@ -191,7 +191,7 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
           </form>
         }>
         {rows.length === 0 ? <EmptyState title="No contacts here" description="Add a list above." /> : (
-          <ActionForm action={enrollmentBulk} confirm="Apply this to the selected contacts?">
+          <ActionForm action={enrollmentBulk} confirm={{ title: "Apply to {count} selected contacts?", message: "\"{op}\" will be applied to the {count} selected contacts in this campaign.", confirmLabel: "Apply", dangerOps: ["stop", "remove"] }}>
             <input type="hidden" name="id" value={c.id} />
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
               <SelectAllBox />

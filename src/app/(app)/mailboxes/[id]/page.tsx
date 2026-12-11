@@ -84,7 +84,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
           </Card>
           <Card title="Danger zone">
             <p className="mb-3 text-sm text-slate-600">Deleting removes the mailbox and its saved login. Sent-email history stays; follow-ups that were due from this mailbox move to another mailbox of the campaign (outside the original thread).</p>
-            <InlineAction action={deleteMailbox} fields={{ id: mb.id }} label="Delete mailbox" variant="danger" confirm={`Delete ${mb.email}? This cannot be undone.`} />
+            <InlineAction action={deleteMailbox} fields={{ id: mb.id }} label="Delete mailbox" variant="danger" confirm={{ title: `Delete ${mb.email}?`, message: "PitchGix stops sending from and reading this mailbox. Its saved sign-in and the replies it received are deleted; sent-email history stays. Contacts in its campaigns continue from the campaign's other mailboxes, if it has any. This cannot be undone.", confirmLabel: "Delete mailbox", tone: "danger" }} />
           </Card>
         </div>
       </div>

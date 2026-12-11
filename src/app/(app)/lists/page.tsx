@@ -30,7 +30,7 @@ async function Body() {
                   <Td className="text-right tabular-nums">{l.total}</Td>
                   <Td className="text-right tabular-nums">{l.active}</Td>
                   <Td className="text-xs text-slate-500">{fmtDate(l.created_at)}</Td>
-                  <Td className="text-right"><InlineAction action={deleteList} fields={{ id: l.id }} label="Delete" variant="danger" confirm={`Delete the list "${l.name}"? Contacts are kept.`} /></Td>
+                  <Td className="text-right"><InlineAction action={deleteList} fields={{ id: l.id }} label="Delete" variant="danger" confirm={{ title: `Delete the list "${l.name}"?`, message: "Only the list is deleted; its contacts stay in Contacts.", confirmLabel: "Delete list", tone: "danger" }} /></Td>
                 </tr>
               ))}
             </tbody>

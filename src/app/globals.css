@@ -29,3 +29,62 @@ html, body { background: #f8fafc; color: #0f172a; }
 .om-email ul { list-style: disc; padding-left: 1.4em; }
 .om-email ol { list-style: decimal; padding-left: 1.4em; }
 .om-email a { color: #006cd9; text-decoration: underline; }
+
+/* ---------- Controls ---------- */
+@layer base {
+  /* Tailwind v4 resets buttons to the default cursor: everything clickable gets the hand */
+  button:not(:disabled), [role="button"], summary, select:not(:disabled),
+  input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), label:has(> input[type="checkbox"], > input[type="radio"]),
+  input[type="file"]:not(:disabled), input[type="file"]::file-selector-button, input[type="color"], input[type="range"] { cursor: pointer; }
+  :disabled, [aria-disabled="true"] { cursor: not-allowed; }
+
+  /* Dropdowns: our own chevron in every browser */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.55rem center; background-size: 1rem;
+    padding-right: 2rem;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:hover:not(:disabled) { border-color: #94a3b8; }
+
+  /* Browsers with customizable select (Chrome/Edge 135+, Safari 27+) also get a styled open list;
+     others keep their own list with the styled box above. */
+  @supports (appearance: base-select) {
+    select, ::picker(select) { appearance: base-select; }
+    select { background-image: none; align-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    select::picker-icon {
+      content: ""; width: 1rem; height: 1rem; top: 50%; margin-top: -.5rem;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z' clip-rule='evenodd'/%3E%3C/svg%3E") center / 1rem no-repeat;
+      position: absolute; right: 0.55rem; transition: rotate .15s;
+    }
+    select { position: relative; }
+    select:open { border-color: var(--color-brand-500); box-shadow: 0 0 0 3px var(--color-brand-100); }
+    select:open::picker-icon { rotate: 180deg; }
+    ::picker(select) {
+      margin-block: 4px; padding: 4px; max-height: min(20rem, 60vh); overflow-y: auto;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+      box-shadow: 0 12px 32px -8px rgb(15 23 42 / .18), 0 2px 6px rgb(15 23 42 / .06);
+      opacity: 1; transition: opacity .12s, translate .12s, display .12s allow-discrete, overlay .12s allow-discrete;
+    }
+    @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -4px; } }
+    select option {
+      display: flex; align-items: center; gap: .5rem;
+      padding: .45rem .65rem; border-radius: 8px; color: #334155; white-space: nowrap;
+    }
+    select option:hover, select option:focus-visible { background: var(--color-brand-50); color: var(--color-brand-700); outline: none; }
+    select option:checked { font-weight: 600; color: var(--color-brand-700); }
+    select option::checkmark { order: 1; margin-left: auto; padding-left: .75rem; color: var(--color-brand-600); }
+    select option:disabled { color: #94a3b8; }
+  }
+}
+
+/* Confirmation popup */
+.pgx-dialog::backdrop { background: rgb(15 23 42 / .45); backdrop-filter: blur(2px); }
+.pgx-dialog[open] { animation: pgx-pop .16s ease-out; }
+.pgx-dialog[open]::backdrop { animation: pgx-fade .16s ease-out; }
+@keyframes pgx-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes pgx-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pgx-dialog[open], .pgx-dialog[open]::backdrop { animation: none; }
+}

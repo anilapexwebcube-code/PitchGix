@@ -26,10 +26,16 @@ export function LinkButton({ variant = "primary", size = "md", className, ...p }
   return <Link {...p} className={cx(buttonClass(variant, size), className)} />;
 }
 
-const field = "block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50";
-export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cx(field, "h-9", className)} />;
-export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => <textarea {...p} className={cx(field, "py-2", className)} />;
-export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cx(field, "h-9 pr-8", className)} />;
+const field = "block rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50";
+// Default size only when the caller gives none: two width (or height) classes on one element
+// do not override each other by order, so "w-full" would silently win over a passed "w-48".
+const sized = (c: string | undefined, h: string) => cx(
+  !/(^|\s)(sm:|md:|lg:)?w-/.test(c ?? "") && "w-full",
+  h && !/(^|\s)h-/.test(c ?? "") && h,
+);
+export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cx(field, sized(className, "h-9"), className)} />;
+export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => <textarea {...p} className={cx(field, sized(className, ""), "py-2", className)} />;
+export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cx(field, sized(className, "h-9"), "pr-8", className)} />;
 
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (

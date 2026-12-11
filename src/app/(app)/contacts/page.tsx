@@ -48,7 +48,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           <EmptyState title="No contacts found" description="Import the export from Contact Details Finder, or add contacts one by one."
             action={<LinkButton href="/contacts/import">Import contacts</LinkButton>} />
         ) : (
-          <ActionForm action={bulkContacts} confirm="Apply this action to the selected contacts?">
+          <ActionForm action={bulkContacts} confirm={{ title: "Apply to {count} selected contacts?", message: "\"{op}\" will be applied to the {count} selected contacts. Deleted contacts cannot be restored.", confirmLabel: "Apply", dangerOps: ["delete", "suppress"] }}>
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
               <SelectAllBox />
               <Select name="op" className="h-8 w-48 text-xs" defaultValue="add-to-list">

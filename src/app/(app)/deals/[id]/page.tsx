@@ -34,7 +34,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
           {contact && <Link href={`/inbox/${contact.id}`} className="text-brand-700 hover:underline">Conversation with {contact.email}</Link>}
           {campaign && <Link href={`/campaigns/${campaign.id}`} className="text-slate-500 hover:underline">from {campaign.name}</Link>}
         </span>}
-        actions={<InlineAction action={deleteDeal} fields={{ id }} label="Delete" variant="danger" confirm="Delete this deal and its history?" />} />
+        actions={<InlineAction action={deleteDeal} fields={{ id }} label="Delete" variant="danger" confirm={{ title: "Delete this deal?", message: "The deal and its activity history are deleted. The contact and the emails stay. This cannot be undone.", confirmLabel: "Delete deal", tone: "danger" }} />} />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <Card title="Details"><DealForm deal={deal} /></Card>
         <Card title="Activity"><DealActivity dealId={deal.id} /></Card>

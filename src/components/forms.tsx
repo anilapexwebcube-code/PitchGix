@@ -1,8 +1,27 @@
 "use client";
 // Form helpers for Server Actions: pending state, result messages, confirmations.
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { buttonClass, cx } from "./ui";
+import { resolveConfirm, useConfirm, type ConfirmSpec } from "./confirm";
+
+/** onSubmit handler that asks first (custom popup) and then re-submits with the same button. */
+function useConfirmSubmit(spec: ConfirmSpec | undefined) {
+  const ask = useConfirm();
+  const confirmed = useRef(false);
+  return (e: FormEvent<HTMLFormElement>) => {
+    if (!spec) return;
+    if (confirmed.current) { confirmed.current = false; return; }
+    e.preventDefault();
+    const form = e.currentTarget;
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    void ask(resolveConfirm(spec, form)).then((ok) => {
+      if (!ok) return;
+      confirmed.current = true;
+      form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+    });
+  };
+}
 
 export type ActionResult = { ok: boolean; message?: string; error?: string } | null;
 export type FormAction = (prev: ActionResult, data: FormData) => Promise<ActionResult>;
@@ -20,8 +39,9 @@ export function SubmitButton({ children, variant = "primary", size = "md", pendi
 
 /** A form bound to a server action that shows the action's success / error message. */
 export function ActionForm({ action, children, className, resetOnSuccess, confirm, onSuccess }: {
-  action: FormAction; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: string; onSuccess?: () => void;
+  action: FormAction; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: ConfirmSpec; onSuccess?: () => void;
 }) {
+  const onSubmit = useConfirmSubmit(confirm);
   const [state, formAction] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
   const cb = useRef(onSuccess);
@@ -36,7 +56,7 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
       ref={ref}
       action={formAction}
       className={className}
-      onSubmit={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}
+      onSubmit={onSubmit}
     >
       {children}
       <ResultMessage state={state} />
@@ -53,12 +73,13 @@ export function ResultMessage({ state }: { state: ActionResult }) {
 
 /** A small one-button form (pause, delete, …) with an optional confirm prompt. */
 export function InlineAction({ action, label, variant = "secondary", confirm, fields, pendingText }: {
-  action: FormAction; label: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; confirm?: string;
+  action: FormAction; label: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; confirm?: ConfirmSpec;
   fields?: Record<string, string>; pendingText?: string;
 }) {
   const [state, formAction] = useActionState(action, null);
+  const onSubmit = useConfirmSubmit(confirm);
   return (
-    <form action={formAction} className="inline-flex flex-col items-start" onSubmit={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}>
+    <form action={formAction} className="inline-flex flex-col items-start" onSubmit={onSubmit}>
       {Object.entries(fields || {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <SubmitButton variant={variant} size="sm" pendingText={pendingText || "…"}>{label}</SubmitButton>
       {state?.error && <span className="mt-1 max-w-xs text-xs text-red-600">{state.error}</span>}
