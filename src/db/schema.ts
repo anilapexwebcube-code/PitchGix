@@ -1,0 +1,272 @@
+import {
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+// ---------- Team ----------
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role").$type<"admin" | "member">().notNull().default("member"),
+  active: boolean("active").notNull().default(true),
+  lastLoginAt: ts("last_login_at"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("users_email_uq").on(sql`lower(${t.email})`)]);
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // sha256 of the cookie token
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: ts("expires_at").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: createdAt(),
+});
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  details: jsonb("details"),
+  createdAt: createdAt(),
+}, (t) => [index("audit_created_idx").on(t.createdAt)]);
+
+// ---------- Mailboxes ----------
+export type MailboxProvider = "smtp" | "gmail" | "microsoft";
+export const mailboxes = pgTable("mailboxes", {
+  id: id(),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  provider: text("provider").$type<MailboxProvider>().notNull(),
+  email: text("email").notNull(),
+  fromName: text("from_name").notNull().default(""),
+  replyTo: text("reply_to"),
+  // SMTP / IMAP (provider = smtp)
+  smtpHost: text("smtp_host"),
+  smtpPort: integer("smtp_port"),
+  smtpSecure: boolean("smtp_secure"),
+  imapHost: text("imap_host"),
+  imapPort: integer("imap_port"),
+  imapSecure: boolean("imap_secure"),
+  username: text("username"),
+  // Gmail / Outlook keep their own copy of mail sent over SMTP; most other hosts need it appended over IMAP.
+  saveSentCopy: boolean("save_sent_copy").notNull().default(true),
+  // password (smtp) or OAuth refresh token (gmail / microsoft) - AES-256-GCM encrypted
+  secretEnc: text("secret_enc"),
+  // sending rules
+  dailyLimit: integer("daily_limit").notNull().default(30),
+  minGapSec: integer("min_gap_sec").notNull().default(120),
+  maxGapSec: integer("max_gap_sec").notNull().default(300),
+  windowStart: text("window_start").notNull().default("09:00"),
+  windowEnd: text("window_end").notNull().default("18:00"),
+  sendDays: jsonb("send_days").$type<number[]>().notNull().default([1, 2, 3, 4, 5]), // 1 = Monday ... 7 = Sunday
+  timezone: text("timezone").notNull(),
+  warmupEnabled: boolean("warmup_enabled").notNull().default(true),
+  warmupStart: integer("warmup_start").notNull().default(5),
+  warmupIncrement: integer("warmup_increment").notNull().default(2),
+  warmupStartedAt: ts("warmup_started_at"),
+  signatureHtml: text("signature_html").notNull().default(""),
+  status: text("status").$type<"active" | "paused" | "error">().notNull().default("active"),
+  lastError: text("last_error"),
+  nextSendAt: ts("next_send_at"),
+  lastSyncAt: ts("last_sync_at"),
+  syncState: jsonb("sync_state").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("mailboxes_email_uq").on(sql`lower(${t.email})`)]);
+
+// ---------- Contacts ----------
+export type ContactStatus = "active" | "unsubscribed" | "bounced" | "invalid";
+export const contacts = pgTable("contacts", {
+  id: id(),
+  email: text("email").notNull(),
+  firstName: text("first_name").notNull().default(""),
+  lastName: text("last_name").notNull().default(""),
+  domain: text("domain").notNull().default(""),
+  website: text("website").notNull().default(""),
+  company: text("company").notNull().default(""),
+  contactPage: text("contact_page").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  custom: jsonb("custom").$type<Record<string, string>>().notNull().default({}),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  notes: text("notes").notNull().default(""),
+  source: text("source").notNull().default("manual"),
+  status: text("status").$type<ContactStatus>().notNull().default("active"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("contacts_email_uq").on(sql`lower(${t.email})`),
+  index("contacts_domain_idx").on(t.domain),
+  index("contacts_created_idx").on(t.createdAt),
+]);
+
+export const lists = pgTable("lists", {
+  id: id(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const listContacts = pgTable("list_contacts", {
+  listId: uuid("list_id").notNull().references(() => lists.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  addedAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.listId, t.contactId] }), index("list_contacts_contact_idx").on(t.contactId)]);
+
+export const suppressions = pgTable("suppressions", {
+  id: id(),
+  kind: text("kind").$type<"email" | "domain">().notNull(),
+  value: text("value").notNull(), // lower-case email or domain
+  reason: text("reason").$type<"unsubscribed" | "bounced" | "manual" | "complaint">().notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("suppressions_uq").on(t.kind, t.value)]);
+
+// ---------- Templates ----------
+export const templates = pgTable("templates", {
+  id: id(),
+  name: text("name").notNull(),
+  subject: text("subject").notNull().default(""),
+  bodyHtml: text("body_html").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+// ---------- Campaigns ----------
+export type CampaignStatus = "draft" | "active" | "paused" | "completed";
+export type CampaignSettings = {
+  trackOpens: boolean;
+  trackClicks: boolean;
+  includeUnsubscribe: boolean;
+  stopOnReply: boolean;
+  stopDomainOnReply: boolean;   // one reply stops every contact of the same domain in this campaign
+  stopOnAutoReply: boolean;
+  skipIfInOtherCampaign: boolean;
+};
+export const campaigns = pgTable("campaigns", {
+  id: id(),
+  name: text("name").notNull(),
+  status: text("status").$type<CampaignStatus>().notNull().default("draft"),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  mailboxIds: jsonb("mailbox_ids").$type<string[]>().notNull().default([]),
+  settings: jsonb("settings").$type<CampaignSettings>().notNull(),
+  startedAt: ts("started_at"),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const campaignSteps = pgTable("campaign_steps", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(), // 0 = first email
+  delayMinutes: integer("delay_minutes").notNull().default(0), // wait after the previous step
+  subject: text("subject").notNull().default(""), // empty on a follow-up = reply in the same thread
+  bodyHtml: text("body_html").notNull().default(""),
+}, (t) => [uniqueIndex("campaign_steps_pos_uq").on(t.campaignId, t.position)]);
+
+export type EnrollmentStatus =
+  | "active" | "completed" | "replied" | "bounced" | "unsubscribed" | "stopped" | "failed" | "skipped";
+export const enrollments = pgTable("enrollments", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  status: text("status").$type<EnrollmentStatus>().notNull().default("active"),
+  statusReason: text("status_reason").notNull().default(""),
+  nextStep: integer("next_step").notNull().default(0),
+  nextSendAt: ts("next_send_at"),
+  attempts: integer("attempts").notNull().default(0),
+  lastSentAt: ts("last_sent_at"),
+  repliedAt: ts("replied_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("enrollments_uq").on(t.campaignId, t.contactId),
+  index("enrollments_due_idx").on(t.status, t.nextSendAt),
+  index("enrollments_contact_idx").on(t.contactId),
+]);
+
+// One row per email sent. Its id is also the tracking id in pixel / link / unsubscribe URLs.
+export const messages = pgTable("messages", {
+  id: id(),
+  campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  enrollmentId: uuid("enrollment_id").references(() => enrollments.id, { onDelete: "set null" }),
+  stepPosition: integer("step_position"),
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  toEmail: text("to_email").notNull(),
+  subject: text("subject").notNull(),
+  bodyHtml: text("body_html").notNull(),
+  messageIdHeader: text("message_id_header"),
+  providerMessageId: text("provider_message_id"),
+  threadId: text("thread_id"),
+  status: text("status").$type<"sent" | "failed" | "bounced">().notNull(),
+  error: text("error"),
+  sentAt: ts("sent_at").notNull().defaultNow(),
+  openCount: integer("open_count").notNull().default(0),
+  firstOpenAt: ts("first_open_at"),
+  clickCount: integer("click_count").notNull().default(0),
+  firstClickAt: ts("first_click_at"),
+  repliedAt: ts("replied_at"),
+  bouncedAt: ts("bounced_at"),
+}, (t) => [
+  index("messages_mailbox_sent_idx").on(t.mailboxId, t.sentAt),
+  index("messages_campaign_idx").on(t.campaignId),
+  index("messages_contact_idx").on(t.contactId),
+  index("messages_msgid_idx").on(t.messageIdHeader),
+  index("messages_thread_idx").on(t.threadId),
+  index("messages_sent_idx").on(t.sentAt),
+]);
+
+export type EventType = "sent" | "open" | "click" | "reply" | "auto_reply" | "bounce" | "unsubscribe" | "failed";
+export const events = pgTable("events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  type: text("type").$type<EventType>().notNull(),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "cascade" }),
+  campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  url: text("url"),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  isBot: boolean("is_bot").notNull().default(false),
+  botReason: text("bot_reason"),
+  detail: text("detail"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("events_created_idx").on(t.createdAt),
+  index("events_message_idx").on(t.messageId),
+  index("events_contact_idx").on(t.contactId),
+  index("events_campaign_type_idx").on(t.campaignId, t.type),
+]);
+
+// Replies (and bounce notices) found in the connected inboxes.
+export const inboundMessages = pgTable("inbound_messages", {
+  id: id(),
+  mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
+  providerId: text("provider_id").notNull(), // IMAP "uidvalidity:uid", Gmail id or Graph id
+  kind: text("kind").$type<"reply" | "auto_reply" | "bounce" | "unsubscribe">().notNull(),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  fromEmail: text("from_email").notNull(),
+  fromName: text("from_name").notNull().default(""),
+  subject: text("subject").notNull().default(""),
+  snippet: text("snippet").notNull().default(""),
+  receivedAt: ts("received_at").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("inbound_provider_uq").on(t.mailboxId, t.providerId),
+  index("inbound_received_idx").on(t.receivedAt),
+]);

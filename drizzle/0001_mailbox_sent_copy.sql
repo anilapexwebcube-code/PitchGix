@@ -1,0 +1,1 @@
+ALTER TABLE "mailboxes" ADD COLUMN "save_sent_copy" boolean DEFAULT true NOT NULL;

@@ -1,0 +1,78 @@
+"use client";
+// Form helpers for Server Actions: pending state, result messages, confirmations.
+import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import { buttonClass, cx } from "./ui";
+
+export type ActionResult = { ok: boolean; message?: string; error?: string } | null;
+export type FormAction = (prev: ActionResult, data: FormData) => Promise<ActionResult>;
+
+export function SubmitButton({ children, variant = "primary", size = "md", pendingText, className, name, value }: {
+  children: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md"; pendingText?: string; className?: string; name?: string; value?: string;
+}) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" name={name} value={value} disabled={pending} className={cx(buttonClass(variant, size), className)}>
+      {pending ? (pendingText || "Saving…") : children}
+    </button>
+  );
+}
+
+/** A form bound to a server action that shows the action's success / error message. */
+export function ActionForm({ action, children, className, resetOnSuccess, confirm, onSuccess }: {
+  action: FormAction; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: string; onSuccess?: () => void;
+}) {
+  const [state, formAction] = useActionState(action, null);
+  const ref = useRef<HTMLFormElement>(null);
+  const cb = useRef(onSuccess);
+  useEffect(() => { cb.current = onSuccess; });
+  useEffect(() => {
+    if (!state?.ok) return;
+    if (resetOnSuccess) ref.current?.reset();
+    cb.current?.();
+  }, [state, resetOnSuccess]);
+  return (
+    <form
+      ref={ref}
+      action={formAction}
+      className={className}
+      onSubmit={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}
+    >
+      {children}
+      <ResultMessage state={state} />
+    </form>
+  );
+}
+
+export function ResultMessage({ state }: { state: ActionResult }) {
+  if (!state) return null;
+  if (state.error) return <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>;
+  if (state.message) return <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.message}</p>;
+  return null;
+}
+
+/** A small one-button form (pause, delete, …) with an optional confirm prompt. */
+export function InlineAction({ action, label, variant = "secondary", confirm, fields, pendingText }: {
+  action: FormAction; label: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; confirm?: string;
+  fields?: Record<string, string>; pendingText?: string;
+}) {
+  const [state, formAction] = useActionState(action, null);
+  return (
+    <form action={formAction} className="inline-flex flex-col items-start" onSubmit={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}>
+      {Object.entries(fields || {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      <SubmitButton variant={variant} size="sm" pendingText={pendingText || "…"}>{label}</SubmitButton>
+      {state?.error && <span className="mt-1 max-w-xs text-xs text-red-600">{state.error}</span>}
+    </form>
+  );
+}
+
+/** "Select all" checkbox for the `ids` checkboxes of the surrounding form. */
+export function SelectAllBox({ label = "Select page" }: { label?: string }) {
+  return (
+    <label className="flex items-center gap-2 text-xs text-slate-600">
+      <input type="checkbox" className="accent-brand-600" onChange={(e) => {
+        e.currentTarget.form?.querySelectorAll<HTMLInputElement>("input[name=ids]").forEach((c) => { c.checked = e.currentTarget.checked; });
+      }} /> {label}
+    </label>
+  );
+}

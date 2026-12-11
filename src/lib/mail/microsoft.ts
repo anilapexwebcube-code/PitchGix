@@ -1,0 +1,90 @@
+// Outlook.com / Microsoft 365 through Microsoft Graph (OAuth).
+// Sending: the full MIME message is saved as a draft, then sent - so our headers (Message-ID,
+// In-Reply-To, List-Unsubscribe) travel with it, the same as over SMTP.
+import { accessToken, forgetToken } from "./oauth";
+import { buildMime, parseIdList } from "./compose";
+import {
+  MailboxAuthError, RecipientRejectedError, type InboundMail, type Mailbox, type OutgoingMail, type SendResult, type SyncResult,
+} from "./types";
+
+const API = "https://graph.microsoft.com/v1.0";
+
+async function call(mb: Mailbox, path: string, init?: RequestInit): Promise<Response> {
+  const token = await accessToken(mb);
+  const res = await fetch(path.startsWith("http") ? path : API + path, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, Prefer: 'IdType="ImmutableId"', ...(init?.headers || {}) },
+  });
+  if (res.ok) return res;
+  const body = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+  const msg = `Microsoft Graph ${res.status}: ${body.error?.code || ""} ${body.error?.message || res.statusText}`.trim();
+  if (res.status === 401) { forgetToken(mb.id); throw new MailboxAuthError(msg); }
+  if (res.status === 403) throw new MailboxAuthError(msg);
+  if (/InvalidRecipients|ErrorInvalidRecipients/i.test(msg)) throw new RecipientRejectedError(msg);
+  throw new Error(msg);
+}
+
+export async function verifyMicrosoft(mb: Mailbox) {
+  await call(mb, "/me?$select=mail");
+}
+
+export async function sendMicrosoft(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
+  const mime = (await buildMime(m)).toString("base64");
+  const draftRes = await call(mb, "/me/messages", { method: "POST", headers: { "Content-Type": "text/plain" }, body: mime });
+  const draft = (await draftRes.json()) as { id: string; internetMessageId?: string; conversationId?: string };
+  await call(mb, `/me/messages/${encodeURIComponent(draft.id)}/send`, { method: "POST", headers: { "Content-Length": "0" } });
+  return {
+    messageIdHeader: draft.internetMessageId || m.messageId,
+    providerMessageId: draft.id,
+    threadId: draft.conversationId || null,
+  };
+}
+
+type GraphMsg = {
+  id: string; subject?: string; bodyPreview?: string; receivedDateTime: string; conversationId?: string;
+  from?: { emailAddress?: { address?: string; name?: string } };
+  internetMessageHeaders?: { name: string; value: string }[];
+};
+
+export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean): Promise<SyncResult> {
+  const since = typeof state.since === "string" ? state.since : new Date(Date.now() - 3 * 86400_000).toISOString();
+  const startedAt = new Date().toISOString();
+  const q = new URLSearchParams({
+    $filter: `receivedDateTime ge ${new Date(new Date(since).getTime() - 300_000).toISOString()}`,
+    $orderby: "receivedDateTime asc",
+    $top: "50",
+    $select: "id,subject,bodyPreview,receivedDateTime,conversationId,from,internetMessageHeaders",
+  });
+  let url = `${API}/me/mailFolders/inbox/messages?${q}`;
+  const items: InboundMail[] = [];
+  const self = mb.email.toLowerCase();
+  for (let pages = 0; url && pages < 20; pages++) {
+    const page = (await (await call(mb, url)).json()) as { value: GraphMsg[]; "@odata.nextLink"?: string };
+    for (const msg of page.value) {
+      const h = Object.fromEntries((msg.internetMessageHeaders || []).map((x) => [x.name.toLowerCase(), x.value]));
+      const fromEmail = (msg.from?.emailAddress?.address || "").toLowerCase();
+      if (fromEmail === self) continue;
+      const item: InboundMail = {
+        providerId: msg.id,
+        fromEmail,
+        fromName: msg.from?.emailAddress?.name || "",
+        subject: msg.subject || "",
+        snippet: (msg.bodyPreview || "").slice(0, 300),
+        receivedAt: new Date(msg.receivedDateTime),
+        inReplyTo: [...parseIdList(h["in-reply-to"]), ...parseIdList(h["references"])],
+        threadId: msg.conversationId || null,
+        headers: h,
+        bodyText: "",
+      };
+      if (wantBody(item)) {
+        const full = (await (await call(mb, `/me/messages/${encodeURIComponent(msg.id)}?$select=body`, {
+          headers: { Prefer: 'IdType="ImmutableId", outlook.body-content-type="text"' },
+        })).json()) as { body?: { content?: string } };
+        item.bodyText = (full.body?.content || "").slice(0, 40_000);
+      }
+      items.push(item);
+    }
+    url = page["@odata.nextLink"] || "";
+  }
+  return { items, state: { ...state, since: startedAt } };
+}

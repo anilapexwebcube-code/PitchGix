@@ -1,0 +1,264 @@
+// The sending engine. Each tick, every mailbox that is due sends at most one email, respecting its
+// window, daily (warm-up) limit and random gap. Follow-ups go before first emails and use the same mailbox.
+import crypto from "node:crypto";
+import { and, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { db, pool, t } from "@/db";
+import { getSettings, type WorkspaceSettings } from "../settings";
+import { effectiveDailyLimit, inWindow, nextWindowStart, randomBetween, startOfLocalDay, startOfNextLocalDay } from "../schedule";
+import { htmlToText, render, variableValues } from "../template";
+import { appendPixel, clickUrl, isPublicBase, openPixelUrl, rewriteLinks, trackingBase, unsubscribeUrl } from "../tracking";
+import { newMessageId } from "../mail/compose";
+import { MailboxAuthError, RecipientRejectedError, sendMail, type Mailbox, type OutgoingMail } from "../mail";
+import { domainOfEmail, isSuppressed, suppress } from "../suppression";
+import { domainAcceptsMail } from "../email-check";
+
+type Enrollment = typeof t.enrollments.$inferSelect;
+type Log = (msg: string) => void;
+
+export async function sendTick(log: Log): Promise<number> {
+  const settings = await getSettings();
+  const now = new Date();
+  const due = await db.select().from(t.mailboxes)
+    .where(and(eq(t.mailboxes.status, "active"), or(isNull(t.mailboxes.nextSendAt), lte(t.mailboxes.nextSendAt, now))));
+  let sent = 0;
+  for (const mb of due) {
+    try {
+      if (await sendForMailbox(mb, settings, log)) sent++;
+    } catch (e) {
+      log(`[send] ${mb.email}: unexpected error ${(e as Error).stack || e}`);
+      await setMailbox(mb.id, { nextSendAt: new Date(Date.now() + 60_000), lastError: (e as Error).message });
+    }
+  }
+  return sent;
+}
+
+const setMailbox = (id: string, v: Partial<typeof t.mailboxes.$inferInsert>) =>
+  db.update(t.mailboxes).set(v).where(eq(t.mailboxes.id, id));
+const setEnrollment = (id: string, v: Partial<typeof t.enrollments.$inferInsert>) =>
+  db.update(t.enrollments).set(v).where(eq(t.enrollments.id, id));
+
+async function sentToday(mb: Mailbox) {
+  const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
+    .where(and(eq(t.messages.mailboxId, mb.id), eq(t.messages.status, "sent"), sql`${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`));
+  return r[0]?.n ?? 0;
+}
+
+async function claim(mailboxId: string): Promise<Enrollment | null> {
+  // Lease the row for 15 minutes so a crash mid-send never sends the same step twice in a row.
+  const r = await pool().query(
+    `UPDATE enrollments e SET mailbox_id = $1, next_send_at = now() + interval '15 minutes'
+     WHERE e.id = (
+       SELECT e2.id FROM enrollments e2 JOIN campaigns c ON c.id = e2.campaign_id
+       WHERE e2.status = 'active' AND c.status = 'active' AND e2.next_send_at <= now()
+         AND (e2.mailbox_id = $1 OR (e2.mailbox_id IS NULL AND c.mailbox_ids ? $1::text))
+       ORDER BY (e2.mailbox_id IS NULL), e2.next_send_at, e2.created_at
+       FOR UPDATE OF e2 SKIP LOCKED LIMIT 1)
+     RETURNING e.id`,
+    [mailboxId],
+  );
+  if (!r.rows[0]) return null;
+  return (await db.query.enrollments.findFirst({ where: eq(t.enrollments.id, r.rows[0].id) })) ?? null;
+}
+
+async function sendForMailbox(mb: Mailbox, settings: WorkspaceSettings, log: Log): Promise<boolean> {
+  const now = new Date();
+  if (!inWindow(mb, now)) {
+    const next = nextWindowStart(mb, now);
+    await setMailbox(mb.id, { nextSendAt: next ?? new Date(Date.now() + 3600_000) });
+    return false;
+  }
+  const limit = effectiveDailyLimit(mb, now);
+  if ((await sentToday(mb)) >= limit) {
+    const tomorrow = startOfNextLocalDay(mb.timezone, now);
+    await setMailbox(mb.id, { nextSendAt: nextWindowStart(mb, tomorrow) ?? tomorrow });
+    return false;
+  }
+
+  const enr = await claim(mb.id);
+  if (!enr) {
+    await setMailbox(mb.id, { nextSendAt: new Date(Date.now() + 30_000) });
+    return false;
+  }
+  return await sendStep(mb, enr, settings, log);
+}
+
+async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSettings, log: Log): Promise<boolean> {
+  const [campaign, contact, step] = await Promise.all([
+    db.query.campaigns.findFirst({ where: eq(t.campaigns.id, enr.campaignId) }),
+    db.query.contacts.findFirst({ where: eq(t.contacts.id, enr.contactId) }),
+    db.query.campaignSteps.findFirst({ where: and(eq(t.campaignSteps.campaignId, enr.campaignId), eq(t.campaignSteps.position, enr.nextStep)) }),
+  ]);
+  if (!campaign || !contact) {
+    await setEnrollment(enr.id, { status: "stopped", statusReason: "Campaign or contact was deleted", nextSendAt: null });
+    return false;
+  }
+  if (!step) {
+    await setEnrollment(enr.id, { status: "completed", nextSendAt: null });
+    return false;
+  }
+  if (contact.status !== "active") {
+    await setEnrollment(enr.id, { status: "stopped", statusReason: `Contact is ${contact.status}`, nextSendAt: null });
+    return false;
+  }
+  if (await domainAcceptsMail(domainOfEmail(contact.email)) === "no") {
+    await db.update(t.contacts).set({ status: "invalid", updatedAt: new Date() }).where(eq(t.contacts.id, contact.id));
+    await setEnrollment(enr.id, { status: "failed", statusReason: `${domainOfEmail(contact.email)} has no mail server - the email would bounce`, nextSendAt: null });
+    return false;
+  }
+  const blocked = await isSuppressed(contact.email);
+  if (blocked) {
+    await setEnrollment(enr.id, { status: "stopped", statusReason: `On the do-not-contact list (${blocked})`, nextSendAt: null });
+    return false;
+  }
+
+  const prev = enr.nextStep > 0
+    ? await db.query.messages.findFirst({
+        where: and(eq(t.messages.enrollmentId, enr.id), eq(t.messages.status, "sent")),
+        orderBy: desc(t.messages.sentAt),
+      })
+    : undefined;
+  const firstStep = enr.nextStep > 0 && !step.subject.trim()
+    ? await db.query.campaignSteps.findFirst({ where: and(eq(t.campaignSteps.campaignId, campaign.id), eq(t.campaignSteps.position, 0)) })
+    : undefined;
+
+  // ---- content ----
+  const values = variableValues(contact, { name: mb.fromName, email: mb.email });
+  const seed = enr.id + ":" + step.position;
+  const threaded = enr.nextStep > 0 && !step.subject.trim();
+  let subject: string;
+  const missing = new Set<string>();
+  if (threaded) {
+    const base = prev?.subject || render(firstStep?.subject || "", values, { html: false, seed: enr.id + ":0" }).text;
+    subject = /^re:/i.test(base) ? base : `Re: ${base}`;
+  } else {
+    const r = render(step.subject, values, { html: false, seed });
+    r.missing.forEach((m) => missing.add(m));
+    subject = r.text.trim();
+  }
+  const body = render(step.bodyHtml, values, { html: true, seed });
+  body.missing.forEach((m) => missing.add(m));
+  if (missing.size) {
+    await setEnrollment(enr.id, {
+      status: "failed", nextSendAt: null,
+      statusReason: `No value for ${[...missing].map((k) => `{{${k}}}`).join(", ")} - add it to the contact or give a fallback like {{${[...missing][0]}|there}}`,
+    });
+    return false;
+  }
+  if (!subject) {
+    await setEnrollment(enr.id, { status: "failed", nextSendAt: null, statusReason: "Subject is empty" });
+    return false;
+  }
+
+  const msgUuid = crypto.randomUUID();
+  const base = trackingBase(settings.trackingBaseUrl);
+  const cs = campaign.settings;
+  let html = body.text;
+  if (mb.signatureHtml.trim()) html += `<div>${mb.signatureHtml}</div>`;
+  // Without a public address, tracking and unsubscribe links would be broken: leave them out and use "reply unsubscribe".
+  const reachable = isPublicBase(base);
+  const unsubByLink = cs.includeUnsubscribe && reachable && settings.unsubscribeMode !== "reply";
+  const unsubMailto = `mailto:${mb.replyTo || mb.email}?subject=unsubscribe`;
+  const footer: string[] = [];
+  if (cs.includeUnsubscribe) {
+    if (unsubByLink) {
+      const url = unsubscribeUrl(base, msgUuid);
+      footer.push(settings.unsubscribeHtml.replace(/\{\{\s*unsubscribe_url\s*\}\}/g, url).replace(/<a\b/gi, "<a data-om-skip"));
+    } else {
+      footer.push(settings.replyUnsubscribeHtml);
+    }
+    const addr = [settings.companyName, settings.companyAddress].filter((x) => x.trim()).join(", ");
+    if (addr) footer.push(addr.replace(/</g, "&lt;"));
+  }
+  if (footer.length) html += `<p style="font-size:12px;color:#888;margin-top:24px">${footer.join("<br>")}</p>`;
+  const text = htmlToText(html);
+  if (cs.trackClicks && reachable) html = rewriteLinks(html, (u) => clickUrl(base, msgUuid, u));
+  if (cs.trackOpens && reachable) html = appendPixel(html, openPixelUrl(base, msgUuid));
+  const finalHtml = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">${html}</div>`;
+
+  const headers: Record<string, string> = {};
+  if (cs.includeUnsubscribe && settings.addListUnsubscribeHeader) {
+    if (unsubByLink) {
+      headers["List-Unsubscribe"] = `<${unsubscribeUrl(base, msgUuid)}>, <${unsubMailto}>`;
+      headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+    } else {
+      headers["List-Unsubscribe"] = `<${unsubMailto}>`; // RFC 2369 mailto form - works without a website
+    }
+  }
+  const messageId = newMessageId(msgUuid, mb.email);
+  const mail: OutgoingMail = {
+    from: { name: mb.fromName, email: mb.email },
+    to: { email: contact.email, name: [contact.firstName, contact.lastName].filter(Boolean).join(" ") || undefined },
+    replyTo: mb.replyTo,
+    subject, html: finalHtml, text, messageId, headers,
+    inReplyTo: threaded && prev?.messageIdHeader ? prev.messageIdHeader : null,
+    references: threaded && prev?.messageIdHeader ? [prev.messageIdHeader] : [],
+    threadId: threaded ? prev?.threadId : null,
+  };
+
+  // ---- send ----
+  const now = new Date();
+  const gapUntil = new Date(now.getTime() + randomBetween(mb.minGapSec, mb.maxGapSec) * 1000);
+  try {
+    const res = await sendMail(mb, mail);
+    await db.insert(t.messages).values({
+      id: msgUuid, campaignId: campaign.id, enrollmentId: enr.id, stepPosition: step.position, contactId: contact.id,
+      mailboxId: mb.id, toEmail: contact.email, subject, bodyHtml: finalHtml, status: "sent", sentAt: now,
+      messageIdHeader: res.messageIdHeader, providerMessageId: res.providerMessageId ?? null,
+      threadId: res.threadId ?? (threaded ? prev?.threadId ?? null : null),
+    });
+    await db.insert(t.events).values({ type: "sent", messageId: msgUuid, contactId: contact.id, campaignId: campaign.id, mailboxId: mb.id, detail: `Step ${step.position + 1}` });
+    const nextStep = await db.query.campaignSteps.findFirst({ where: and(eq(t.campaignSteps.campaignId, campaign.id), eq(t.campaignSteps.position, step.position + 1)) });
+    // a reply that arrived while sending already set the status - keep it
+    await db.update(t.enrollments).set({
+      nextStep: step.position + 1, lastSentAt: now, attempts: 0,
+      nextSendAt: nextStep ? new Date(now.getTime() + nextStep.delayMinutes * 60_000) : null,
+      status: sql`CASE WHEN ${t.enrollments.status} = 'active' THEN ${nextStep ? "active" : "completed"} ELSE ${t.enrollments.status} END`,
+    }).where(eq(t.enrollments.id, enr.id));
+    await setMailbox(mb.id, { nextSendAt: gapUntil, lastError: null, ...(mb.warmupEnabled && !mb.warmupStartedAt ? { warmupStartedAt: now } : {}) });
+    log(`[send] ${mb.email} -> ${contact.email} (${campaign.name}, step ${step.position + 1})`);
+    return true;
+  } catch (err) {
+    const msg = (err as Error).message || String(err);
+    if (err instanceof RecipientRejectedError) {
+      await db.insert(t.messages).values({
+        id: msgUuid, campaignId: campaign.id, enrollmentId: enr.id, stepPosition: step.position, contactId: contact.id,
+        mailboxId: mb.id, toEmail: contact.email, subject, bodyHtml: finalHtml, status: "bounced", error: msg, sentAt: now, bouncedAt: now,
+      });
+      await db.insert(t.events).values({ type: "bounce", messageId: msgUuid, contactId: contact.id, campaignId: campaign.id, mailboxId: mb.id, detail: "Rejected at send time: " + msg.slice(0, 300) });
+      await db.update(t.contacts).set({ status: "bounced", updatedAt: now }).where(eq(t.contacts.id, contact.id));
+      await suppress("email", contact.email, "bounced", msg.slice(0, 200));
+      await setEnrollment(enr.id, { status: "bounced", statusReason: "Address rejected by the receiving server", nextSendAt: null });
+      await setMailbox(mb.id, { nextSendAt: gapUntil });
+      log(`[send] ${mb.email} -> ${contact.email}: rejected (${msg})`);
+      return false;
+    }
+    await db.insert(t.events).values({ type: "failed", contactId: contact.id, campaignId: campaign.id, mailboxId: mb.id, detail: msg.slice(0, 500) });
+    // first emails may be retried from another mailbox; follow-ups stay on theirs to keep the thread
+    const release = enr.nextStep === 0 ? { mailboxId: null } : {};
+    if (err instanceof MailboxAuthError) {
+      await setMailbox(mb.id, { status: "error", lastError: msg });
+      await setEnrollment(enr.id, { nextSendAt: new Date(), ...release });
+      log(`[send] ${mb.email}: mailbox paused - ${msg}`);
+      return false;
+    }
+    const attempts = enr.attempts + 1;
+    if (attempts >= 3) {
+      await setEnrollment(enr.id, { status: "failed", statusReason: `Send failed 3 times: ${msg.slice(0, 300)}`, attempts, nextSendAt: null });
+    } else {
+      await setEnrollment(enr.id, { attempts, nextSendAt: new Date(Date.now() + attempts * 30 * 60_000), ...release });
+    }
+    await setMailbox(mb.id, { nextSendAt: new Date(Date.now() + 5 * 60_000), lastError: msg.slice(0, 500) });
+    log(`[send] ${mb.email} -> ${contact.email}: failed (${msg})`);
+    return false;
+  }
+}
+
+/** Active campaigns with nothing left to send become "completed". */
+export async function completeFinishedCampaigns() {
+  await pool().query(
+    `UPDATE campaigns c SET status = 'completed', updated_at = now()
+     WHERE c.status = 'active'
+       AND EXISTS (SELECT 1 FROM enrollments e WHERE e.campaign_id = c.id)
+       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.campaign_id = c.id AND e.status = 'active')`,
+  );
+}

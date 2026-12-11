@@ -1,0 +1,62 @@
+// Workspace settings - one JSON row per key, all editable from the Settings page.
+import { eq } from "drizzle-orm";
+import { db, t } from "@/db";
+
+export type WorkspaceSettings = {
+  appName: string;
+  companyName: string;
+  companyAddress: string;          // footer address (CAN-SPAM needs a postal address in commercial email)
+  trackingBaseUrl: string;         // e.g. https://track.yourdomain.com - empty = APP_URL
+  timezone: string;
+  defaultTrackOpens: boolean;
+  defaultTrackClicks: boolean;
+  defaultIncludeUnsubscribe: boolean;
+  unsubscribeHtml: string;         // {{unsubscribe_url}} is replaced with the link
+  addListUnsubscribeHeader: boolean;
+  /** link = unsubscribe page (needs a public address); reply = "reply unsubscribe" + mailto header; auto = link when public, else reply */
+  unsubscribeMode: "auto" | "link" | "reply";
+  replyUnsubscribeHtml: string;
+  botWindowSeconds: number;        // opens / clicks this soon after sending are marked "possible bot"
+  inboxSyncMinutes: number;
+  googleClientId: string;
+  googleClientSecretEnc: string;
+  microsoftClientId: string;
+  microsoftClientSecretEnc: string;
+  microsoftTenant: string;
+};
+
+export const SETTINGS_DEFAULTS: WorkspaceSettings = {
+  appName: "PitchGix",
+  companyName: "",
+  companyAddress: "30 N Gould St, STE R, Sheridan, WY 82801, USA",
+  trackingBaseUrl: "",
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  defaultTrackOpens: true,
+  defaultTrackClicks: true,
+  defaultIncludeUnsubscribe: true,
+  unsubscribeHtml: 'If you would rather not hear from me again, <a href="{{unsubscribe_url}}">unsubscribe here</a>.',
+  addListUnsubscribeHeader: true,
+  unsubscribeMode: "auto",
+  replyUnsubscribeHtml: 'If you would rather not hear from me again, just reply "unsubscribe".',
+  botWindowSeconds: 20,
+  inboxSyncMinutes: 5,
+  googleClientId: "",
+  googleClientSecretEnc: "",
+  microsoftClientId: "",
+  microsoftClientSecretEnc: "",
+  microsoftTenant: "common",
+};
+
+const KEY = "workspace";
+
+export async function getSettings(): Promise<WorkspaceSettings> {
+  const row = await db.query.settings.findFirst({ where: eq(t.settings.key, KEY) });
+  return { ...SETTINGS_DEFAULTS, ...((row?.value as Partial<WorkspaceSettings>) || {}) };
+}
+
+export async function saveSettings(patch: Partial<WorkspaceSettings>) {
+  const next = { ...(await getSettings()), ...patch };
+  await db.insert(t.settings).values({ key: KEY, value: next })
+    .onConflictDoUpdate({ target: t.settings.key, set: { value: next, updatedAt: new Date() } });
+  return next;
+}

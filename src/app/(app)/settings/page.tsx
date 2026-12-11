@@ -1,0 +1,143 @@
+import { Suspense } from "react";
+import { requireUser } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
+import { env } from "@/lib/env";
+import { redirectUri } from "@/lib/mail/oauth";
+import { isPublicBase, trackingBase } from "@/lib/tracking";
+import { engineHealthy, engineState } from "@/lib/engine/tick";
+import { ActionForm, SubmitButton } from "@/components/forms";
+import { Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
+import { saveGeneral, saveOAuth, saveTracking } from "./actions";
+
+export const metadata = { title: "Settings" };
+
+async function Body() {
+  const u = await requireUser();
+  if (u.role !== "admin") return <Notice tone="amber">Only an admin can change settings.</Notice>;
+  const s = await getSettings();
+  const appUrl = env.appUrl;
+  const localOnly = !isPublicBase(trackingBase(s.trackingBaseUrl));
+  const engine = await engineState();
+  const healthy = engineHealthy(engine);
+  return (
+    <div className="space-y-6">
+      <Card title="Sending engine" description="Sends due emails, checks inboxes for replies and bounces, and finishes completed campaigns.">
+        <div className="space-y-3 text-sm">
+          <Notice tone={healthy ? "green" : engine.lastTickAt ? "red" : "amber"}>
+            {engine.lastTickAt
+              ? <>Last run: <b>{new Date(engine.lastTickAt).toLocaleString("en-GB", { timeZone: s.timezone })}</b> ({engine.lastSource}) - {engine.lastSummary}{engine.lastError ? <> - error: {engine.lastError}</> : null}{!healthy && " - no run in the last 10 minutes."}</>
+              : "The engine has not run yet."}
+          </Notice>
+          <p className="text-zinc-600">On a server, run <code>npm run worker</code>. On Vercel (or any serverless host), a free cron service such as cron-job.org calls this address every 2-5 minutes:</p>
+          <code className="block break-all rounded-md bg-zinc-100 px-3 py-2 text-xs">{appUrl}/api/cron?key=&lt;CRON_SECRET&gt;</code>
+          <p className="text-xs text-zinc-500">CRON_SECRET is the environment variable set on the host. Keep the full address private.</p>
+        </div>
+      </Card>
+      <ActionForm action={saveGeneral}>
+        <Card title="General" actions={<SubmitButton size="sm">Save</SubmitButton>}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="App name" hint="Shown in the sidebar."><Input name="appName" defaultValue={s.appName} /></Field>
+            <Field label="Default timezone" hint="Used for new mailboxes.">
+              <Select name="timezone" defaultValue={s.timezone}>{Intl.supportedValuesOf("timeZone").map((z) => <option key={z}>{z}</option>)}</Select>
+            </Field>
+            <Field label="Company name (email footer)"><Input name="companyName" defaultValue={s.companyName} /></Field>
+            <Field label="Company postal address (email footer)" hint="US CAN-SPAM rules require a valid postal address in commercial email."><Input name="companyAddress" defaultValue={s.companyAddress} /></Field>
+          </div>
+        </Card>
+      </ActionForm>
+
+      <ActionForm action={saveTracking}>
+        <Card title="Tracking & unsubscribe" actions={<SubmitButton size="sm">Save</SubmitButton>}>
+          <div className="space-y-5">
+            {localOnly && (
+              <Notice tone="blue">
+                <b>No-domain mode.</b> The app address <code>{s.trackingBaseUrl || appUrl}</code> cannot be reached from the internet, so emails go out
+                without open/click tracking and without links to this app. Unsubscribe works by reply instead: the footer asks people to reply
+                &quot;unsubscribe&quot;, a <code>mailto:</code> List-Unsubscribe header is added, and such replies put the contact on the do-not-contact list.
+                Replies, bounces and stop-requests are still tracked. Set a public address below to turn tracking on.
+              </Notice>
+            )}
+            <Field label="Tracking domain" hint={`Public https address of this app, e.g. https://track.yourdomain.com (a CNAME to your server). Empty = APP_URL (${appUrl}).`}>
+              <Input name="trackingBaseUrl" defaultValue={s.trackingBaseUrl} placeholder="https://track.yourdomain.com" />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Check name="defaultTrackOpens" label="Track opens (new campaigns)" description="Adds a 1×1 image. Some apps block images (missed opens) or pre-load them (false opens)." defaultChecked={s.defaultTrackOpens} />
+              <Check name="defaultTrackClicks" label="Track link clicks (new campaigns)" description="Links go through your tracking domain, then to the real page." defaultChecked={s.defaultTrackClicks} />
+              <Check name="defaultIncludeUnsubscribe" label="Unsubscribe link (new campaigns)" description="Adds the footer below with your company address." defaultChecked={s.defaultIncludeUnsubscribe} />
+              <Check name="addListUnsubscribeHeader" label="List-Unsubscribe header" description="Lets mail apps show their own Unsubscribe button. With a public address it is one-click (RFC 8058, as Gmail asks of bulk senders); without one it is a mailto: address." defaultChecked={s.addListUnsubscribeHeader} />
+            </div>
+            <Field label="How people unsubscribe" hint="Automatic uses the link when the app has a public address, and reply otherwise.">
+              <Select name="unsubscribeMode" defaultValue={s.unsubscribeMode}>
+                <option value="auto">Automatic</option>
+                <option value="link">Unsubscribe link (needs a public address)</option>
+                <option value="reply">Reply &quot;unsubscribe&quot;</option>
+              </Select>
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Unsubscribe link text (HTML)" hint="Must contain {{unsubscribe_url}}.">
+                <Textarea name="unsubscribeHtml" rows={2} defaultValue={s.unsubscribeHtml} className="font-mono text-xs" />
+              </Field>
+              <Field label="Reply-to-unsubscribe text (HTML)" hint="Used when unsubscribing is by reply.">
+                <Textarea name="replyUnsubscribeHtml" rows={2} defaultValue={s.replyUnsubscribeHtml} className="font-mono text-xs" />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Bot window (seconds)" hint="Opens/clicks this soon after sending are marked 'possible bot' and not counted.">
+                <Input name="botWindowSeconds" type="number" min={0} max={600} defaultValue={s.botWindowSeconds} />
+              </Field>
+              <Field label="Inbox check every (minutes)" hint="How often mailboxes are checked for replies and bounces.">
+                <Input name="inboxSyncMinutes" type="number" min={1} max={120} defaultValue={s.inboxSyncMinutes} />
+              </Field>
+            </div>
+          </div>
+        </Card>
+      </ActionForm>
+
+      <div id="oauth" className="grid gap-6 lg:grid-cols-2">
+        <ActionForm action={saveOAuth}>
+          <input type="hidden" name="which" value="google" />
+          <Card title="Google OAuth app" description="Needed only for 'Google (OAuth)' mailboxes." actions={<SubmitButton size="sm">Save</SubmitButton>}>
+            <ol className="mb-3 list-decimal space-y-1 pl-5 text-xs text-slate-600">
+              <li>Open <b>console.cloud.google.com</b> (signed in with your Google account) → create a project, e.g. &quot;PitchGix&quot;. No billing account is needed.</li>
+              <li>APIs &amp; Services → Library → <b>Gmail API</b> → Enable.</li>
+              <li>Google Auth Platform (OAuth consent screen) → Get started: app name, support email, Audience <b>External</b> (a free @gmail.com account has no &quot;Internal&quot; option; that is only for Workspace).</li>
+              <li>Data Access → Add or remove scopes → add <code>gmail.send</code> and <code>gmail.readonly</code> (sending, and finding replies and bounces).</li>
+              <li>Audience → <b>Publish app</b> (status &quot;In production&quot;). Do not submit for verification. In &quot;Testing&quot; the login expires every 7 days; in production it does not. Google allows unverified apps for personal use by you and people you know.</li>
+              <li>Clients → Create client → <b>Web application</b> → Authorized redirect URI:<code className="mt-1 block rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("gmail")}</code></li>
+              <li>Paste the Client ID and Client secret below and Save. Then Mailboxes → Add mailbox → Google (OAuth). Google will show &quot;Google hasn&apos;t verified this app&quot;: click <b>Advanced → Go to … (unsafe)</b> → Continue.</li>
+            </ol>
+            <p className="mb-4 text-xs text-slate-500">A free Gmail account can send at most 500 emails a day, and Gmail&apos;s policy forbids unsolicited bulk mail - keep volume low and every email personal. If the app address changes (e.g. after deploying), add the new redirect URI in Google Cloud too.</p>
+            <div className="space-y-3">
+              <Field label="Client ID"><Input name="clientId" defaultValue={s.googleClientId} /></Field>
+              <Field label="Client secret" hint={s.googleClientSecretEnc ? "Saved (encrypted). Leave empty to keep it." : "Not saved yet."}><Input name="clientSecret" type="password" autoComplete="off" /></Field>
+            </div>
+          </Card>
+        </ActionForm>
+        <ActionForm action={saveOAuth}>
+          <input type="hidden" name="which" value="microsoft" />
+          <Card title="Microsoft OAuth app" description="Needed only for 'Microsoft (OAuth)' mailboxes." actions={<SubmitButton size="sm">Save</SubmitButton>}>
+            <ol className="mb-4 list-decimal space-y-1 pl-5 text-xs text-slate-600">
+              <li>Azure portal → Microsoft Entra ID → App registrations → New registration.</li>
+              <li>Redirect URI, platform <b>Web</b>:<code className="mt-1 block rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("microsoft")}</code></li>
+              <li>Certificates &amp; secrets → new client secret. API permissions → Microsoft Graph, delegated: Mail.Send, Mail.ReadWrite, User.Read, offline_access.</li>
+            </ol>
+            <div className="space-y-3">
+              <Field label="Application (client) ID"><Input name="clientId" defaultValue={s.microsoftClientId} /></Field>
+              <Field label="Client secret value" hint={s.microsoftClientSecretEnc ? "Saved (encrypted). Leave empty to keep it." : "Not saved yet."}><Input name="clientSecret" type="password" autoComplete="off" /></Field>
+              <Field label="Tenant" hint="common = work and personal accounts; organizations = work only; or your tenant id."><Input name="tenant" defaultValue={s.microsoftTenant} /></Field>
+            </div>
+          </Card>
+        </ActionForm>
+      </div>
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <>
+      <PageHeader title="Settings" description="Workspace-wide options. Every campaign can still override tracking." />
+      <Suspense fallback={<PanelSkeleton rows={10} />}><Body /></Suspense>
+    </>
+  );
+}

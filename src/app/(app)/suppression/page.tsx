@@ -1,0 +1,98 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
+import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
+import { addSuppressions, removeSuppressions } from "./actions";
+
+export const metadata = { title: "Do-not-contact" };
+const PAGE = 100;
+type SP = { q?: string; reason?: string; page?: string };
+const TONE = { unsubscribed: "amber", bounced: "red", manual: "gray", complaint: "red" } as const;
+
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
+  await requireUser();
+  const sp = await searchParams;
+  const page = Math.max(1, Number(sp.page) || 1);
+  const conds: SQL[] = [];
+  if (sp.q?.trim()) conds.push(ilike(t.suppressions.value, `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`));
+  if (sp.reason && sp.reason in TONE) conds.push(eq(t.suppressions.reason, sp.reason as "manual"));
+  const where = conds.length ? and(...conds) : undefined;
+  const [rows, [{ n }], counts] = await Promise.all([
+    db.select().from(t.suppressions).where(where).orderBy(desc(t.suppressions.createdAt)).limit(PAGE).offset((page - 1) * PAGE),
+    db.select({ n: sql<number>`count(*)::int` }).from(t.suppressions).where(where),
+    db.select({ reason: t.suppressions.reason, n: sql<number>`count(*)::int` }).from(t.suppressions).groupBy(t.suppressions.reason),
+  ]);
+  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.reason ? { reason: sp.reason } : {}), page: String(p) });
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-3">
+      <div className="xl:col-span-2">
+        <form className="mb-4 flex flex-wrap items-end gap-2" action="/suppression">
+          <Input name="q" defaultValue={sp.q} placeholder="Search email or domain…" className="w-72" />
+          <Select name="reason" defaultValue={sp.reason || ""} className="w-44">
+            <option value="">Any reason</option>
+            {Object.keys(TONE).map((r) => <option key={r} value={r}>{r} ({counts.find((c) => c.reason === r)?.n ?? 0})</option>)}
+          </Select>
+          <button className={buttonClass("secondary")}>Filter</button>
+          {(sp.q || sp.reason) && <Link href="/suppression" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
+        </form>
+        <Card padded={false} description={`${n} entr${n === 1 ? "y" : "ies"}`}>
+          {rows.length === 0 ? (
+            <EmptyState title="Nothing here" description="Unsubscribes and hard bounces are added automatically. You can also block emails or whole domains yourself." />
+          ) : (
+            <ActionForm action={removeSuppressions} confirm="Remove the selected entries? Those addresses can then be emailed again.">
+              <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+                <SelectAllBox />
+                <SubmitButton size="sm" variant="secondary" pendingText="Removing…">Remove selected</SubmitButton>
+              </div>
+              <Table>
+                <thead><tr><Th className="w-8" /><Th>Email / domain</Th><Th>Reason</Th><Th>Note</Th><Th>Added</Th></tr></thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <Td><input type="checkbox" name="ids" value={r.id} className="accent-brand-600" /></Td>
+                      <Td className="font-medium text-slate-900">{r.kind === "domain" && <span className="mr-1 text-xs font-normal text-slate-500">domain</span>}{r.value}</Td>
+                      <Td><Badge tone={TONE[r.reason]}>{r.reason}</Badge></Td>
+                      <Td className="text-xs text-slate-500"><span className="block max-w-xs truncate" title={r.note}>{r.note || "-"}</span></Td>
+                      <Td className="text-xs text-slate-500">{fmtDate(r.createdAt)}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </ActionForm>
+          )}
+          {n > PAGE && (
+            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm">
+              <span className="text-slate-500">Page {page} of {Math.ceil(n / PAGE)}</span>
+              <div className="flex gap-2">
+                {page > 1 && <Link className={buttonClass("secondary", "sm")} href={qs(page - 1)}>Previous</Link>}
+                {page * PAGE < n && <Link className={buttonClass("secondary", "sm")} href={qs(page + 1)}>Next</Link>}
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
+      <Card title="Block emails or domains" description="Never email these again - in any campaign, from any mailbox.">
+        <ActionForm action={addSuppressions} resetOnSuccess className="space-y-3">
+          <Field label="Emails or domains" hint="One per line or comma separated. A domain (e.g. competitor.com) blocks every address at it.">
+            <Textarea name="values" rows={8} required placeholder={"someone@site.com\ncompetitor.com"} />
+          </Field>
+          <Field label="Note (optional)"><Input name="note" placeholder="e.g. asked not to be contacted" /></Field>
+          <SubmitButton>Add to do-not-contact</SubmitButton>
+        </ActionForm>
+      </Card>
+    </div>
+  );
+}
+
+export default function SuppressionPage({ searchParams }: PageProps<"/suppression">) {
+  return (
+    <>
+      <PageHeader title="Do-not-contact" description="Checked before every single email. Unsubscribes and hard bounces land here automatically." />
+      <Suspense fallback={<PanelSkeleton rows={8} />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
+    </>
+  );
+}

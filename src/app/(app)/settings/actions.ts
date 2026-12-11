@@ -1,0 +1,66 @@
+"use server";
+import { z } from "zod";
+import { audit, requireAdmin } from "@/lib/auth";
+import { bool, int, run, str } from "@/lib/action";
+import { encrypt } from "@/lib/crypto";
+import { isValidTimezone } from "@/lib/schedule";
+import { saveSettings } from "@/lib/settings";
+import type { ActionResult } from "@/components/forms";
+
+export async function saveGeneral(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    const v = z.object({
+      appName: z.string().min(1, "App name is required").max(60),
+      companyName: z.string().max(120),
+      companyAddress: z.string().max(300),
+      timezone: z.string().refine(isValidTimezone, "Unknown timezone"),
+    }).parse({ appName: str(f, "appName"), companyName: str(f, "companyName"), companyAddress: str(f, "companyAddress"), timezone: str(f, "timezone") });
+    await saveSettings(v);
+    await audit(u.id, "settings.general");
+    return "Saved.";
+  });
+}
+
+export async function saveTracking(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    const base = str(f, "trackingBaseUrl").replace(/\/+$/, "");
+    if (base && !/^https?:\/\/[^/\s]+$/i.test(base)) throw new Error("Tracking domain must look like https://track.yourdomain.com (no path).");
+    const unsub = str(f, "unsubscribeHtml");
+    if (!unsub.includes("{{unsubscribe_url}}")) throw new Error("The unsubscribe text must contain {{unsubscribe_url}}.");
+    const v = {
+      trackingBaseUrl: base,
+      defaultTrackOpens: bool(f, "defaultTrackOpens"),
+      defaultTrackClicks: bool(f, "defaultTrackClicks"),
+      defaultIncludeUnsubscribe: bool(f, "defaultIncludeUnsubscribe"),
+      addListUnsubscribeHeader: bool(f, "addListUnsubscribeHeader"),
+      unsubscribeHtml: unsub,
+      unsubscribeMode: z.enum(["auto", "link", "reply"]).parse(str(f, "unsubscribeMode") || "auto"),
+      replyUnsubscribeHtml: str(f, "replyUnsubscribeHtml") || 'If you would rather not hear from me again, just reply "unsubscribe".',
+      botWindowSeconds: z.number().int().min(0).max(600).parse(int(f, "botWindowSeconds", 20)),
+      inboxSyncMinutes: z.number().int().min(1).max(120).parse(int(f, "inboxSyncMinutes", 5)),
+    };
+    await saveSettings(v);
+    await audit(u.id, "settings.tracking");
+    return "Saved.";
+  });
+}
+
+export async function saveOAuth(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    const which = str(f, "which");
+    const id = str(f, "clientId");
+    const secret = str(f, "clientSecret");
+    if (which === "google") {
+      await saveSettings({ googleClientId: id, ...(secret ? { googleClientSecretEnc: encrypt(secret) } : {}), ...(!id ? { googleClientSecretEnc: "" } : {}) });
+    } else {
+      const tenant = str(f, "tenant") || "common";
+      if (!/^[a-zA-Z0-9.-]+$/.test(tenant)) throw new Error("Tenant must be common, organizations, consumers, a tenant id or a domain.");
+      await saveSettings({ microsoftClientId: id, microsoftTenant: tenant, ...(secret ? { microsoftClientSecretEnc: encrypt(secret) } : {}), ...(!id ? { microsoftClientSecretEnc: "" } : {}) });
+    }
+    await audit(u.id, "settings.oauth", { which });
+    return "Saved.";
+  });
+}

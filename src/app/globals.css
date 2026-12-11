@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Vefogix blue */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #006cd9;
+  --color-brand-700: #0057b0;
+}
+
+html, body { background: #f8fafc; color: #0f172a; }
+
+/* Rich-text editor (TipTap) */
+.om-editor .ProseMirror { min-height: 220px; outline: none; padding: 12px 14px; line-height: 1.55; font-size: 14px; }
+.om-editor .ProseMirror p { margin: 0 0 0.75em; }
+.om-editor .ProseMirror ul { list-style: disc; padding-left: 1.4em; margin: 0 0 0.75em; }
+.om-editor .ProseMirror ol { list-style: decimal; padding-left: 1.4em; margin: 0 0 0.75em; }
+.om-editor .ProseMirror a { color: #006cd9; text-decoration: underline; }
+.om-editor .ProseMirror h2 { font-size: 1.15em; font-weight: 600; margin: 0 0 0.5em; }
+.om-editor .ProseMirror blockquote { border-left: 3px solid #cbd5e1; padding-left: 10px; color: #475569; }
+
+/* Rendered email preview */
+.om-email p { margin: 0 0 0.75em; }
+.om-email ul { list-style: disc; padding-left: 1.4em; }
+.om-email ol { list-style: decimal; padding-left: 1.4em; }
+.om-email a { color: #006cd9; text-decoration: underline; }

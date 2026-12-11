@@ -1,0 +1,109 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
+import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, StatusBadge, Table, Td, Th, fmtDate, buttonClass } from "@/components/ui";
+import { bulkContacts } from "./actions";
+
+export const metadata = { title: "Contacts" };
+const PAGE = 50;
+type SP = { q?: string; list?: string; status?: string; tag?: string; page?: string };
+
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
+  await requireUser();
+  const sp = await searchParams;
+  const page = Math.max(1, Number(sp.page) || 1);
+  const conds: SQL[] = [];
+  if (sp.q?.trim()) {
+    const q = `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`;
+    conds.push(or(ilike(t.contacts.email, q), ilike(t.contacts.domain, q), ilike(t.contacts.firstName, q), ilike(t.contacts.lastName, q), ilike(t.contacts.company, q))!);
+  }
+  if (sp.status && ["active", "unsubscribed", "bounced", "invalid"].includes(sp.status)) conds.push(eq(t.contacts.status, sp.status as "active"));
+  if (sp.tag?.trim()) conds.push(sql`${t.contacts.tags} ? ${sp.tag.trim()}`);
+  if (sp.list && /^[0-9a-f-]{36}$/i.test(sp.list)) conds.push(sql`EXISTS (SELECT 1 FROM list_contacts lc WHERE lc.contact_id = ${t.contacts.id} AND lc.list_id = ${sp.list})`);
+  const where = conds.length ? and(...conds) : undefined;
+
+  const [rows, [{ n }], lists] = await Promise.all([
+    db.select().from(t.contacts).where(where).orderBy(desc(t.contacts.createdAt)).limit(PAGE).offset((page - 1) * PAGE),
+    db.select({ n: sql<number>`count(*)::int` }).from(t.contacts).where(where),
+    db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).orderBy(t.lists.name),
+  ]);
+  const listName = lists.find((l) => l.id === sp.list)?.name;
+  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.list ? { list: sp.list } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.tag ? { tag: sp.tag } : {}), page: String(p) });
+
+  return (
+    <>
+      <form className="mb-4 flex flex-wrap items-end gap-2" action="/contacts">
+        <Input name="q" defaultValue={sp.q} placeholder="Search email, domain, name…" className="w-72" />
+        <Select name="list" defaultValue={sp.list || ""} className="w-48"><option value="">All lists</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select>
+        <Select name="status" defaultValue={sp.status || ""} className="w-40"><option value="">Any status</option><option value="active">Active</option><option value="unsubscribed">Unsubscribed</option><option value="bounced">Bounced</option><option value="invalid">Invalid</option></Select>
+        <Input name="tag" defaultValue={sp.tag} placeholder="Tag" className="w-32" />
+        <button className={buttonClass("secondary")}>Filter</button>
+        {(sp.q || sp.list || sp.status || sp.tag) && <Link href="/contacts" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
+      </form>
+      <Card padded={false} title={listName ? `List: ${listName}` : undefined} description={`${n} contact${n === 1 ? "" : "s"}`}>
+        {rows.length === 0 ? (
+          <EmptyState title="No contacts found" description="Import the export from Contact Details Finder, or add contacts one by one."
+            action={<LinkButton href="/contacts/import">Import contacts</LinkButton>} />
+        ) : (
+          <ActionForm action={bulkContacts} confirm="Apply this action to the selected contacts?">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+              <SelectAllBox />
+              <Select name="op" className="h-8 w-48 text-xs" defaultValue="add-to-list">
+                <option value="add-to-list">Add to list…</option>
+                {sp.list && <option value="remove-from-list">Remove from this list</option>}
+                <option value="check-mx">Check mail servers</option>
+                <option value="suppress">Add to do-not-contact</option>
+                <option value="delete">Delete</option>
+              </Select>
+              <Select name="listId" className="h-8 w-48 text-xs" defaultValue={sp.list || ""}>
+                <option value="">- list -</option>
+                {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </Select>
+              <SubmitButton size="sm" variant="secondary" pendingText="Working…">Apply to selected</SubmitButton>
+            </div>
+            <Table>
+              <thead><tr><Th className="w-8" /><Th>Contact</Th><Th>Domain</Th><Th>Status</Th><Th>Tags</Th><Th>Added</Th></tr></thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50/60">
+                    <Td><input type="checkbox" name="ids" value={c.id} className="accent-brand-600" /></Td>
+                    <Td>
+                      <Link href={`/contacts/${c.id}`} className="font-medium text-slate-900 hover:text-brand-700">{c.email}</Link>
+                      <p className="text-xs text-slate-500">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "No name"}{c.company ? ` · ${c.company}` : ""}</p>
+                    </Td>
+                    <Td>{c.domain}</Td>
+                    <Td><StatusBadge status={c.status} /></Td>
+                    <Td className="text-xs text-slate-500">{c.tags.join(", ")}</Td>
+                    <Td className="text-xs text-slate-500">{fmtDate(c.createdAt)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </ActionForm>
+        )}
+        {n > PAGE && (
+          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm">
+            <span className="text-slate-500">Page {page} of {Math.ceil(n / PAGE)}</span>
+            <div className="flex gap-2">
+              {page > 1 && <Link className={buttonClass("secondary", "sm")} href={qs(page - 1)}>Previous</Link>}
+              {page * PAGE < n && <Link className={buttonClass("secondary", "sm")} href={qs(page + 1)}>Next</Link>}
+            </div>
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+export default function ContactsPage({ searchParams }: PageProps<"/contacts">) {
+  return (
+    <>
+      <PageHeader title="Contacts" description="Everyone you can email. Duplicates are merged by email address."
+        actions={<><LinkButton variant="secondary" href="/contacts/new">Add contact</LinkButton><LinkButton href="/contacts/import">Import CSV / Excel</LinkButton></>} />
+      <Suspense fallback={<PanelSkeleton rows={10} />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
+    </>
+  );
+}

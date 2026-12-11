@@ -1,0 +1,31 @@
+// Runs the sending engine once. Called every few minutes by a cron service (cron-job.org, Vercel Cron, ...).
+// Auth: "Authorization: Bearer <CRON_SECRET>" (what Vercel Cron sends) or ?key=<CRON_SECRET>.
+import crypto from "node:crypto";
+import { connection } from "next/server";
+import { env } from "@/lib/env";
+import { runTick } from "@/lib/engine/tick";
+
+export const maxDuration = 60;
+
+function authorized(req: Request): boolean {
+  const secret = env.cronSecret;
+  if (secret.length < 16) return false;
+  const header = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const given = header || new URL(req.url).searchParams.get("key") || "";
+  const a = Buffer.from(given), b = Buffer.from(secret);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function handle(req: Request) {
+  await connection();
+  if (!env.cronSecret || env.cronSecret.length < 16) {
+    return Response.json({ ok: false, error: "CRON_SECRET is not set (at least 16 characters)." }, { status: 503 });
+  }
+  if (!authorized(req)) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  // stay well inside the 60 s function limit and cron-job.org's 30 s request timeout
+  const r = await runTick({ source: "cron", budgetMs: 25_000 });
+  return Response.json({ ok: !r.error, ...r }, { headers: { "Cache-Control": "no-store" } });
+}
+
+export const GET = handle;
+export const POST = handle;

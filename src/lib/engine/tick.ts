@@ -1,0 +1,74 @@
+// One run of the sending engine: send what is due, check inboxes, close finished campaigns.
+// Called by /api/cron (serverless hosting, triggered by a cron service) or by the long-running worker.
+// A lease row in the settings table makes sure only one run happens at a time, on any hosting.
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { sendTick, completeFinishedCampaigns } from "./send";
+import { syncTick } from "./sync";
+
+const KEY = "engine";
+export type EngineState = { leaseUntil?: string; lastTickAt?: string; lastSource?: string; lastSummary?: string; lastError?: string };
+
+type Log = (m: string) => void;
+
+/** Takes the run lease unless another run holds an unexpired one. Exported for the self-test. */
+export async function takeLease(seconds: number, key = KEY): Promise<boolean> {
+  await db.execute(sql`INSERT INTO settings (key, value) VALUES (${key}, '{}'::jsonb) ON CONFLICT (key) DO NOTHING`);
+  const r = await db.execute(sql`
+    UPDATE settings SET value = value || jsonb_build_object('leaseUntil', to_jsonb(now() + make_interval(secs => ${seconds}))), updated_at = now()
+    WHERE key = ${key} AND (value->>'leaseUntil' IS NULL OR (value->>'leaseUntil')::timestamptz < now())
+    RETURNING key`);
+  return r.rows.length > 0;
+}
+
+export async function finish(patch: EngineState, key = KEY) {
+  await db.execute(sql`
+    UPDATE settings SET value = (value - 'leaseUntil') || ${JSON.stringify(patch)}::jsonb, updated_at = now() WHERE key = ${key}`);
+}
+
+export type TickResult = { ran: boolean; sent: number; synced: number; ms: number; note?: string; error?: string };
+
+/**
+ * @param budgetMs stop starting new work after this long (serverless requests have a time limit)
+ */
+export async function runTick(opts: { source: string; budgetMs: number; log?: Log }): Promise<TickResult> {
+  const started = Date.now();
+  const lines: string[] = [];
+  const log: Log = (m) => { lines.push(m); opts.log?.(m); };
+  if (!(await takeLease(Math.ceil(opts.budgetMs / 1000) + 30))) {
+    return { ran: false, sent: 0, synced: 0, ms: Date.now() - started, note: "Another run is in progress" };
+  }
+  const deadline = started + opts.budgetMs;
+  let sent = 0, synced = 0, error: string | undefined;
+  try {
+    // send passes until nothing more is due or time runs short (mailbox gaps usually allow one per mailbox)
+    while (Date.now() < deadline - 8_000) {
+      const n = await sendTick(log);
+      sent += n;
+      if (!n) break;
+    }
+    if (Date.now() < deadline - 10_000) synced = await syncTick(log, deadline - 5_000);
+    await completeFinishedCampaigns();
+  } catch (e) {
+    error = (e as Error).message || String(e);
+    log("[tick] failed: " + ((e as Error).stack || e));
+  } finally {
+    await finish({
+      lastTickAt: new Date().toISOString(), lastSource: opts.source,
+      lastSummary: `${sent} sent, ${synced} replies/bounces found, ${Math.round((Date.now() - started) / 100) / 10}s`,
+      lastError: error ?? "",
+    }).catch((e) => console.error("[tick] could not record the run", e));
+  }
+  return { ran: true, sent, synced, ms: Date.now() - started, error };
+}
+
+/** Last run of the engine, for the status shown in the app. */
+export async function engineState(): Promise<EngineState> {
+  const r = await db.execute<{ value: EngineState }>(sql`SELECT value FROM settings WHERE key = ${KEY}`);
+  return r.rows[0]?.value ?? {};
+}
+
+/** Healthy when the engine ran within the last `minutes`. */
+export function engineHealthy(s: EngineState, minutes = 10, now = Date.now()): boolean {
+  return !!s.lastTickAt && now - new Date(s.lastTickAt).getTime() < minutes * 60_000;
+}

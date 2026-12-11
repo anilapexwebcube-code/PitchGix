@@ -1,0 +1,46 @@
+// Background worker for a server or PC: runs the sending engine every 10 seconds.
+// Run exactly one worker per database:  npm run worker
+import { loadEnv } from "../src/lib/env";
+loadEnv();
+
+const { runTick } = await import("../src/lib/engine/tick");
+const { pool } = await import("../src/db");
+
+const log = (msg: string) => console.log(new Date().toISOString(), msg);
+const EVERY_MS = 10_000;
+
+let running = true;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// one worker at a time: a Postgres advisory lock held for the life of this process
+// (runs from a cron service are kept apart by the engine's own lease)
+const lockClient = await pool().connect();
+const { rows } = await lockClient.query("SELECT pg_try_advisory_lock(727001) AS ok");
+if (!rows[0].ok) {
+  log("[worker] another worker is already running against this database - exiting.");
+  process.exit(1);
+}
+
+async function loop() {
+  while (running) {
+    try {
+      const r = await runTick({ source: "worker", budgetMs: 50_000, log });
+      if (r.error) log("[tick] " + r.error);
+    } catch (e) { log("[tick] failed: " + ((e as Error).stack || e)); }
+    await sleep(EVERY_MS);
+  }
+}
+
+async function shutdown() {
+  if (!running) return;
+  running = false;
+  log("[worker] stopping ...");
+  lockClient.release();
+  await pool().end().catch(() => {});
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+log("[worker] started");
+void loop();

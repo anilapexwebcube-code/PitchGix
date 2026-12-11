@@ -1,0 +1,58 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
+import { Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { createList, deleteList } from "../contacts/actions";
+
+export const metadata = { title: "Lists" };
+
+async function Body() {
+  await requireUser();
+  const rows = (await db.execute<{ id: string; name: string; description: string; created_at: Date; total: number; active: number }>(sql`
+    SELECT l.id, l.name, l.description, l.created_at,
+      count(lc.contact_id)::int AS total,
+      count(lc.contact_id) FILTER (WHERE c.status = 'active')::int AS active
+    FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id LEFT JOIN contacts c ON c.id = lc.contact_id
+    GROUP BY l.id ORDER BY l.created_at DESC`)).rows;
+  return (
+    <div className="space-y-6">
+      <Card padded={false}>
+        {rows.length === 0 ? <EmptyState title="No lists yet" description="Lists group contacts for a campaign - e.g. one list per niche or per finder export." /> : (
+          <Table>
+            <thead><tr><Th>List</Th><Th className="text-right">Contacts</Th><Th className="text-right">Emailable</Th><Th>Created</Th><Th /></tr></thead>
+            <tbody>
+              {rows.map((l) => (
+                <tr key={l.id}>
+                  <Td><Link href={`/contacts?list=${l.id}`} className="font-medium text-slate-900 hover:text-brand-700">{l.name}</Link>{l.description && <p className="text-xs text-slate-500">{l.description}</p>}</Td>
+                  <Td className="text-right tabular-nums">{l.total}</Td>
+                  <Td className="text-right tabular-nums">{l.active}</Td>
+                  <Td className="text-xs text-slate-500">{fmtDate(l.created_at)}</Td>
+                  <Td className="text-right"><InlineAction action={deleteList} fields={{ id: l.id }} label="Delete" variant="danger" confirm={`Delete the list "${l.name}"? Contacts are kept.`} /></Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+      <Card title="New list">
+        <ActionForm action={createList} resetOnSuccess className="grid gap-4 sm:grid-cols-3 sm:items-end">
+          <Field label="Name"><Input name="name" required placeholder="e.g. Tech blogs - Dec" /></Field>
+          <Field label="Description (optional)"><Input name="description" /></Field>
+          <SubmitButton>Create list</SubmitButton>
+        </ActionForm>
+      </Card>
+    </div>
+  );
+}
+
+export default function ListsPage() {
+  return (
+    <>
+      <PageHeader title="Lists" description="Groups of contacts. A campaign sends to one or more lists." />
+      <Suspense fallback={<PanelSkeleton />}><Body /></Suspense>
+    </>
+  );
+}

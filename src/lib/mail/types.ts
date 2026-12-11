@@ -1,0 +1,43 @@
+import type { t } from "@/db";
+
+export type Mailbox = typeof t.mailboxes.$inferSelect;
+
+export type OutgoingMail = {
+  from: { name: string; email: string };
+  to: { name?: string; email: string };
+  replyTo?: string | null;
+  subject: string;
+  html: string;
+  text: string;
+  messageId: string;            // "<uuid@domain>"
+  inReplyTo?: string | null;
+  references?: string[];
+  headers: Record<string, string>;
+  threadId?: string | null;     // Gmail thread of the earlier step
+};
+
+export type SendResult = {
+  messageIdHeader: string;
+  providerMessageId?: string | null;
+  threadId?: string | null;
+};
+
+export type InboundMail = {
+  providerId: string;
+  fromEmail: string;
+  fromName: string;
+  subject: string;
+  snippet: string;
+  receivedAt: Date;
+  inReplyTo: string[];          // In-Reply-To + References message ids
+  threadId?: string | null;
+  headers: Record<string, string>; // lower-case header names
+  bodyText: string;             // only filled for bounce-looking mail
+};
+
+export type SyncResult = { items: InboundMail[]; state: Record<string, unknown> };
+
+/** Thrown when a recipient address is rejected outright (hard bounce at send time). */
+export class RecipientRejectedError extends Error {}
+/** Thrown when the mailbox itself cannot send (bad password, revoked token, quota hit). */
+export class MailboxAuthError extends Error {}

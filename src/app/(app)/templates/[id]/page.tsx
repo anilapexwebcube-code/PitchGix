@@ -1,0 +1,37 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { editorVariables, previewSamples } from "@/lib/preview-data";
+import { InlineAction } from "@/components/forms";
+import { Notice, PageHeader, PanelSkeleton } from "@/components/ui";
+import { TemplateEditor } from "../template-editor";
+import { deleteTemplate, duplicateTemplate } from "../actions";
+
+export const metadata = { title: "Template" };
+
+async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
+  const user = await requireUser();
+  const { id } = await params;
+  const sp = await searchParams;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const tpl = await db.query.templates.findFirst({ where: eq(t.templates.id, id) });
+  if (!tpl) notFound();
+  const [variables, samples] = await Promise.all([editorVariables(), previewSamples({ name: user.name, email: user.email })]);
+  return (
+    <>
+      <PageHeader title={tpl.name} back={{ href: "/templates", label: "Templates" }}
+        actions={<>
+          <InlineAction action={duplicateTemplate} fields={{ id: tpl.id }} label="Duplicate" />
+          <InlineAction action={deleteTemplate} fields={{ id: tpl.id }} label="Delete" variant="danger" confirm={`Delete the template "${tpl.name}"? Campaigns that used it keep their own copy.`} />
+        </>} />
+      {sp.saved && <div className="mb-4"><Notice tone="green">Template created.</Notice></div>}
+      <TemplateEditor key={tpl.updatedAt.toISOString()} tpl={tpl} variables={variables} samples={samples} />
+    </>
+  );
+}
+
+export default function TemplatePage({ params, searchParams }: PageProps<"/templates/[id]">) {
+  return <Suspense fallback={<PanelSkeleton rows={10} />}><Body params={params} searchParams={searchParams as Promise<{ saved?: string }>} /></Suspense>;
+}

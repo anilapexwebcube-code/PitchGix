@@ -1,0 +1,190 @@
+// Self-test of the logic that is hard to click through: template rendering, schedule windows,
+// reply / auto-reply / bounce classification and what they do to campaigns.
+//   npm run selftest
+// Uses the database from .env: creates its own test rows (domain *.selftest.invalid) and deletes them afterwards.
+import assert from "node:assert/strict";
+import { loadEnv } from "../src/lib/env";
+loadEnv();
+
+const { render, variableValues } = await import("../src/lib/template");
+const { inWindow, nextWindowStart } = await import("../src/lib/schedule");
+const { looksLikeAutoReply, looksLikeBounce, looksLikeUnsubscribe, parseBounce } = await import("../src/lib/inbound");
+const { isPublicBase } = await import("../src/lib/tracking");
+const { domainAcceptsMail } = await import("../src/lib/email-check");
+const { contentTips } = await import("../src/lib/content-check");
+const { buildMaps, processInbound } = await import("../src/lib/engine/sync");
+const { isSuppressed } = await import("../src/lib/suppression");
+const { db, t, pool } = await import("../src/db");
+const { eq, inArray, like } = await import("drizzle-orm");
+type InboundMail = import("../src/lib/mail/types").InboundMail;
+
+let passed = 0;
+const check = async (name: string, fn: () => void | Promise<void>) => {
+  try { await fn(); passed++; console.log("  ok  ", name); }
+  catch (e) { console.error("  FAIL", name, "\n      ", (e as Error).message); process.exitCode = 1; }
+};
+
+console.log("Templates");
+const vals = variableValues({ email: "jo@site.com", firstName: "Jo", custom: { "Pages scanned": "6" } }, { name: "Aman Kumar", email: "a@me.com" });
+await check("variables, fallbacks and custom fields", () => {
+  const r = render("Hi {{first_name}}, {{company|your site}} ({{pages_scanned}}) - {{sender_first_name}}", vals, { html: false, seed: "x" });
+  assert.equal(r.text, "Hi Jo, your site (6) - Aman");
+  assert.deepEqual(r.missing, []);
+});
+await check("missing variable without fallback is reported", () => {
+  assert.deepEqual(render("Hi {{last_name}}", vals, { html: false, seed: "x" }).missing, ["last_name"]);
+});
+await check("spintax is deterministic per seed and picks a real option", () => {
+  const a = render("{Hi|Hello|Hey} there", vals, { html: false, seed: "s1" }).text;
+  assert.equal(a, render("{Hi|Hello|Hey} there", vals, { html: false, seed: "s1" }).text);
+  assert.ok(["Hi there", "Hello there", "Hey there"].includes(a));
+});
+await check("HTML values are escaped", () => {
+  const r = render("<p>{{first_name}}</p>", variableValues({ email: "x@y.com", firstName: "<b>x</b>" }, {}), { html: true, seed: "x" });
+  assert.equal(r.text, "<p>&lt;b&gt;x&lt;/b&gt;</p>");
+});
+
+console.log("Schedule");
+const mbRules = { windowStart: "09:00", windowEnd: "18:00", sendDays: [1, 2, 3, 4, 5], timezone: "Asia/Kolkata",
+  dailyLimit: 30, warmupEnabled: false, warmupStart: 5, warmupIncrement: 2, warmupStartedAt: null };
+await check("inside / outside the sending window (Asia/Kolkata)", () => {
+  assert.equal(inWindow(mbRules, new Date("2026-12-14T05:00:00Z")), true);   // Mon 10:30 IST
+  assert.equal(inWindow(mbRules, new Date("2026-12-14T13:00:00Z")), false);  // Mon 18:30 IST
+  assert.equal(inWindow(mbRules, new Date("2026-12-13T05:00:00Z")), false);  // Sun
+});
+await check("next window after Friday evening is Monday 09:00", () => {
+  const next = nextWindowStart(mbRules, new Date("2026-12-18T13:00:00Z")); // Fri 18:30 IST
+  assert.equal(next?.toISOString(), "2026-12-21T03:30:00.000Z");
+});
+
+console.log("Classifier");
+const base = (p: Partial<InboundMail>): InboundMail => ({
+  providerId: "x", fromEmail: "a@b.com", fromName: "", subject: "", snippet: "", receivedAt: new Date(), inReplyTo: [], headers: {}, bodyText: "", ...p,
+});
+await check("auto-reply by header and by subject; normal reply is not", () => {
+  assert.equal(looksLikeAutoReply(base({ headers: { "auto-submitted": "auto-replied" } })), true);
+  assert.equal(looksLikeAutoReply(base({ subject: "Out of Office: back Monday" })), true);
+  assert.equal(looksLikeAutoReply(base({ subject: "Re: Guest post idea" })), false);
+});
+await check("DSN hard vs soft bounce", () => {
+  const hard = base({ fromEmail: "mailer-daemon@googlemail.com", bodyText: "Final-Recipient: rfc822; x@y.com\nStatus: 5.1.1\n" });
+  assert.equal(looksLikeBounce(hard), true);
+  assert.equal(parseBounce(hard).hard, true);
+  assert.deepEqual(parseBounce(hard).recipients, ["x@y.com"]);
+  assert.equal(parseBounce(base({ fromEmail: "postmaster@x.com", bodyText: "Status: 4.2.2 mailbox full" })).hard, false);
+});
+
+await check("stop requests are recognised; normal replies are not", () => {
+  assert.equal(looksLikeUnsubscribe(base({ subject: "unsubscribe" })), true);
+  assert.equal(looksLikeUnsubscribe(base({ subject: "Re: Guest post idea", snippet: "Please remove me from your list. On Mon, X wrote:" })), true);
+  assert.equal(looksLikeUnsubscribe(base({ subject: "Re: Guest post idea", snippet: "Sure, our price is $80. Do not hesitate to ask." })), false);
+  assert.equal(looksLikeUnsubscribe(base({ subject: "Re: Guest post idea", snippet: "Not interested in removing links, but happy to talk" })), false);
+});
+
+console.log("No-domain mode and pre-send checks");
+await check("public vs private app address", () => {
+  assert.equal(isPublicBase("http://localhost:3000"), false);
+  assert.equal(isPublicBase("http://192.168.1.5:3000"), false);
+  assert.equal(isPublicBase("https://pitchgix.test"), false);
+  assert.equal(isPublicBase("https://pitchgix.vercel.app"), true);
+  assert.equal(isPublicBase("https://track.example-agency.com"), true);
+});
+await check("mail server check (live DNS): gmail.com yes, .invalid no", async () => {
+  assert.equal(await domainAcceptsMail("gmail.com"), "yes");
+  assert.equal(await domainAcceptsMail("no-such-domain.invalid"), "no");
+});
+await check("inbox tips flag shorteners, images and impersonal text", () => {
+  const t1 = contentTips("FREE OFFER!!", '<p>Hi</p><img src="x.png"><a href="https://bit.ly/x">x</a>');
+  assert.ok(t1.some((x) => /shorteners/.test(x.text)) && t1.some((x) => /image/.test(x.text)) && t1.some((x) => /personal/.test(x.text)) && t1.some((x) => /capitals/.test(x.text)));
+  assert.deepEqual(contentTips("Guest post for {{domain}}", '<p>Hi {{first_name|there}}, I read <a href="https://a.com/post">https://a.com/post</a> today.</p>'), []);
+});
+
+console.log("Replies, auto-replies and bounces (database)");
+const D = "selftest.invalid";
+// a throw-away mailbox row (never used to send) so this part runs on an empty database too
+const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `selftest@${D}`, timezone: "UTC", status: "paused" }).returning();
+{
+  const cleanup = async () => {
+    await db.delete(t.campaigns).where(like(t.campaigns.name, "selftest %"));
+    await db.delete(t.contacts).where(like(t.contacts.email, `%${D}`));
+    await db.delete(t.suppressions).where(like(t.suppressions.value, `%${D}`));
+  };
+  const dropMailbox = () => db.delete(t.mailboxes).where(eq(t.mailboxes.id, mb.id));
+  await cleanup();
+  try {
+    const settings = { trackOpens: true, trackClicks: true, includeUnsubscribe: true, stopOnReply: true, stopDomainOnReply: true, stopOnAutoReply: false, skipIfInOtherCampaign: true };
+    const [camp] = await db.insert(t.campaigns).values({ name: "selftest campaign", status: "active", mailboxIds: [mb.id], settings }).returning();
+    const [other] = await db.insert(t.campaigns).values({ name: "selftest other", status: "active", mailboxIds: [mb.id], settings }).returning();
+    await db.insert(t.campaignSteps).values([0, 1].map((p) => ({ campaignId: camp.id, position: p, delayMinutes: p * 1440, subject: p ? "" : "Hi", bodyHtml: "<p>x</p>" })));
+    const cs = await db.insert(t.contacts).values(["ann", "ben", "cat"].map((n) => ({ email: `${n}@${n === "cat" ? "c." : ""}${D}`, domain: n === "cat" ? `c.${D}` : D }))).returning();
+    const [ann, ben, cat] = cs;
+    const enr = await db.insert(t.enrollments).values(cs.map((c) => ({ campaignId: camp.id, contactId: c.id, mailboxId: mb.id, nextStep: 1, nextSendAt: new Date(Date.now() + 86400_000) }))).returning();
+    const [annOther] = await db.insert(t.enrollments).values({ campaignId: other.id, contactId: ann.id, nextSendAt: new Date(Date.now() + 86400_000) }).returning();
+    const msg = async (c: typeof ann, e: typeof enr[number]) => (await db.insert(t.messages).values({
+      campaignId: camp.id, enrollmentId: e.id, stepPosition: 0, contactId: c.id, mailboxId: mb.id, toEmail: c.email,
+      subject: "Hi", bodyHtml: "<p>x</p>", status: "sent", messageIdHeader: `<${e.id}@${D}>`,
+    }).returning())[0];
+    const annMsg = await msg(ann, enr[0]);
+    await msg(ben, enr[1]);
+    const catMsg = await msg(cat, enr[2]);
+    const statusOf = async (id: string) => (await db.query.enrollments.findFirst({ where: eq(t.enrollments.id, id) }))!.status;
+    const maps = await buildMaps(mb);
+
+    await check("unrelated mail is ignored", async () => {
+      assert.equal(await processInbound(mb, base({ providerId: "st-0", fromEmail: "stranger@nowhere.invalid", subject: "Hello" }), maps), false);
+    });
+    await check("auto-reply is recorded but does not stop the sequence (stopOnAutoReply off)", async () => {
+      assert.equal(await processInbound(mb, base({ providerId: "st-1", fromEmail: cat.email, subject: "Automatic reply: away", headers: { "auto-submitted": "auto-replied" }, inReplyTo: [catMsg.messageIdHeader!] }), maps), true);
+      assert.equal(await statusOf(enr[2].id), "active");
+    });
+    await check("reply stops the contact, their other campaign, and the same domain", async () => {
+      assert.equal(await processInbound(mb, base({ providerId: "st-2", fromEmail: ann.email, subject: "Re: Hi", snippet: "Sure, price is $50", inReplyTo: [annMsg.messageIdHeader!] }), maps), true);
+      assert.equal(await statusOf(enr[0].id), "replied");
+      assert.equal(await statusOf(annOther.id), "stopped");
+      assert.equal(await statusOf(enr[1].id), "stopped");          // ben@ same domain
+      assert.equal(await statusOf(enr[2].id), "active");           // cat@ other domain
+      assert.ok((await db.query.messages.findFirst({ where: eq(t.messages.id, annMsg.id) }))!.repliedAt);
+    });
+    await check("the same reply processed twice counts once", async () => {
+      assert.equal(await processInbound(mb, base({ providerId: "st-2", fromEmail: ann.email, inReplyTo: [annMsg.messageIdHeader!] }), maps), false);
+    });
+    await check("a reply asking to stop unsubscribes the contact", async () => {
+      const [dan] = await db.insert(t.contacts).values({ email: `dan@d.${D}`, domain: `d.${D}` }).returning();
+      const [e] = await db.insert(t.enrollments).values({ campaignId: camp.id, contactId: dan.id, mailboxId: mb.id, nextStep: 1, nextSendAt: new Date(Date.now() + 86400_000) }).returning();
+      const dm = await msg(dan, e);
+      const fresh = await buildMaps(mb);
+      assert.equal(await processInbound(mb, base({ providerId: "st-4", fromEmail: dan.email, subject: "Re: Hi", snippet: "Please remove me from your mailing list", inReplyTo: [dm.messageIdHeader!] }), fresh), true);
+      assert.equal(await statusOf(e.id), "unsubscribed");
+      assert.equal((await db.query.contacts.findFirst({ where: eq(t.contacts.id, dan.id) }))!.status, "unsubscribed");
+      assert.ok(await isSuppressed(dan.email));
+    });
+    await check("hard bounce marks the contact bounced, suppresses it and stops the sequence", async () => {
+      const dsn = base({ providerId: "st-3", fromEmail: "mailer-daemon@mx.invalid", subject: "Undelivered Mail Returned to Sender",
+        headers: { "content-type": "multipart/report; report-type=delivery-status" },
+        bodyText: `Final-Recipient: rfc822; ${cat.email}\nAction: failed\nStatus: 5.1.1\n\nMessage-ID: ${catMsg.messageIdHeader}\n` });
+      assert.equal(await processInbound(mb, dsn, maps), true);
+      assert.equal(await statusOf(enr[2].id), "bounced");
+      assert.equal((await db.query.contacts.findFirst({ where: eq(t.contacts.id, cat.id) }))!.status, "bounced");
+      assert.ok(await isSuppressed(cat.email));
+    });
+    await db.delete(t.inboundMessages).where(inArray(t.inboundMessages.providerId, ["st-1", "st-2", "st-3", "st-4"]));
+  } finally {
+    await cleanup();
+    await dropMailbox();
+  }
+  await check("engine lease: only one run at a time, free again after it finishes", async () => {
+    const { takeLease, finish } = await import("../src/lib/engine/tick");
+    const key = "selftest-engine";
+    try {
+      assert.equal(await takeLease(60, key), true);
+      assert.equal(await takeLease(60, key), false);
+      await finish({ lastTickAt: new Date().toISOString() }, key);
+      assert.equal(await takeLease(60, key), true);
+    } finally {
+      await db.delete(t.settings).where(eq(t.settings.key, key));
+    }
+  });
+}
+
+console.log(process.exitCode ? "\nSome checks FAILED." : `\nAll ${passed} checks passed.`);
+await pool().end();
