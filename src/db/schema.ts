@@ -16,6 +16,13 @@ export const users = pgTable("users", {
   role: text("role").$type<"admin" | "member">().notNull().default("member"),
   active: boolean("active").notNull().default(true),
   lastLoginAt: ts("last_login_at"),
+  passwordChangedAt: ts("password_changed_at"),
+  // two-step sign-in (TOTP, RFC 6238); secrets are AES-256-GCM encrypted
+  totpSecretEnc: text("totp_secret_enc"),
+  totpPendingEnc: text("totp_pending_enc"),
+  totpEnabledAt: ts("totp_enabled_at"),
+  totpLastStep: integer("totp_last_step"),
+  recoveryCodes: jsonb("recovery_codes").$type<string[]>().notNull().default([]), // sha256 of unused codes
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("users_email_uq").on(sql`lower(${t.email})`)]);
 
@@ -25,7 +32,16 @@ export const sessions = pgTable("sessions", {
   expiresAt: ts("expires_at").notNull(),
   ip: text("ip"),
   userAgent: text("user_agent"),
+  lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
   createdAt: createdAt(),
+}, (t) => [index("sessions_user_idx").on(t.userId)]);
+
+/** Failed sign-in counters for brute-force protection (per email, per IP, per 2FA user). */
+export const authAttempts = pgTable("auth_attempts", {
+  key: text("key").primaryKey(),
+  fails: integer("fails").notNull().default(0),
+  firstAt: ts("first_at").notNull().defaultNow(),
+  lockedUntil: ts("locked_until"),
 });
 
 export const settings = pgTable("settings", {

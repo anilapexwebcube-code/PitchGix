@@ -69,7 +69,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/60">
-                    <Td><input type="checkbox" name="ids" value={c.id} className="accent-brand-600" /></Td>
+                    <Td><input type="checkbox" name="ids" value={c.id} aria-label={`Select ${c.email}`} /></Td>
                     <Td>
                       <Link href={`/contacts/${c.id}`} className="font-medium text-slate-900 hover:text-brand-700">{c.email}</Link>
                       <p className="text-xs text-slate-500">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "No name"}{c.company ? ` · ${c.company}` : ""}</p>

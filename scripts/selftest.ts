@@ -118,6 +118,34 @@ await check("the quoted earlier email is removed from a reply", async () => {
 });
 
 console.log("Replies, auto-replies and bounces (database)");
+{
+  const { totpAt, verifyTotp, base32Encode, base32Decode, newRecoveryCodes, normalizeRecovery } = await import("../src/lib/totp");
+  const { safeNext } = await import("../src/lib/safe-next");
+  await check("TOTP matches the RFC 6238 test vector and refuses replays", () => {
+    const secret = base32Encode(Buffer.from("12345678901234567890"));
+    assert.equal(base32Decode(secret).toString(), "12345678901234567890");
+    assert.equal(totpAt(secret, 1), "287082");               // T = 59 s
+    assert.equal(totpAt(secret, 37037036), "081804");        // T = 1111111109 s
+    const now = 1111111109_000;
+    assert.equal(verifyTotp(secret, "081804", null, now), 37037036);
+    assert.equal(verifyTotp(secret, "081 804", null, now), 37037036);
+    assert.equal(verifyTotp(secret, "081804", 37037036, now), null, "same code twice");
+    assert.equal(verifyTotp(secret, "000000", null, now), null);
+    assert.equal(verifyTotp(secret, totpAt(secret, 37037037), null, now), 37037037, "next step allowed (clock drift)");
+    assert.equal(verifyTotp(secret, totpAt(secret, 37037039), null, now), null, "far future refused");
+  });
+  await check("recovery codes are unique and normalise", () => {
+    const c = newRecoveryCodes();
+    assert.equal(new Set(c).size, 10);
+    assert.match(c[0], /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    assert.equal(normalizeRecovery(" " + c[0].toUpperCase().replace(/-/g, " ") + " "), c[0].replace(/-/g, ""));
+  });
+  await check("sign-in redirect stays on this site", () => {
+    for (const ok of ["/", "/inbox", "/deals?x=1"]) assert.equal(safeNext(ok), ok);
+    for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "/\\/evil.com", "javascript:alert(1)", "/ok\\..", "/a b", ""]) assert.equal(safeNext(bad), "/", bad);
+  });
+}
+
 const D = "selftest.invalid";
 // a throw-away mailbox row (never used to send) so this part runs on an empty database too
 const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `selftest@${D}`, timezone: "UTC", status: "paused" }).returning();
@@ -203,6 +231,20 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
     await cleanup();
     await dropMailbox();
   }
+  await check("five wrong passwords lock the account key; clearing unlocks it", async () => {
+    const { LIMITS, lockedFor, recordFailure, clearFailures } = await import("../src/lib/rate-limit");
+    const key = "selftest:login:email:x@selftest.invalid";
+    try {
+      for (let i = 1; i < LIMITS.email.max; i++) assert.equal(await recordFailure(key, LIMITS.email), false, `fail ${i}`);
+      assert.equal(await lockedFor([key, "selftest:other"]), 0);
+      assert.equal(await recordFailure(key, LIMITS.email), true, "5th locks");
+      assert.equal(await lockedFor([key]), LIMITS.email.lockMin);
+      await clearFailures([key]);
+      assert.equal(await lockedFor([key]), 0);
+    } finally {
+      await clearFailures([key]);
+    }
+  });
   await check("engine lease: only one run at a time, free again after it finishes", async () => {
     const { takeLease, finish } = await import("../src/lib/engine/tick");
     const key = "selftest-engine";

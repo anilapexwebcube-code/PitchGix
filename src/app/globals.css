@@ -88,3 +88,37 @@ html, body { background: #f8fafc; color: #0f172a; }
 @media (prefers-reduced-motion: reduce) {
   .pgx-dialog[open], .pgx-dialog[open]::backdrop { animation: none; }
 }
+
+/* Checkboxes and radios: brand style with an animated tick, keyboard focus ring */
+@layer base {
+  input[type="checkbox"], input[type="radio"] {
+    appearance: none; flex: none; display: inline-grid; place-content: center;
+    width: 1.05rem; height: 1.05rem; margin: 0; vertical-align: middle;
+    background: #fff; border: 1.5px solid #cbd5e1; border-radius: 5px;
+    box-shadow: 0 1px 2px rgb(15 23 42 / .06);
+    transition: background-color .15s, border-color .15s, box-shadow .15s;
+  }
+  input[type="radio"] { border-radius: 999px; }
+  input[type="checkbox"]::before {
+    content: ""; width: .62rem; height: .62rem;
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    background: #fff; transform: scale(0); transition: transform .12s ease-out;
+  }
+  input[type="radio"]::before {
+    content: ""; width: .45rem; height: .45rem; border-radius: 999px;
+    background: #fff; transform: scale(0); transition: transform .12s ease-out;
+  }
+  input[type="checkbox"]:hover:not(:disabled), input[type="radio"]:hover:not(:disabled) { border-color: var(--color-brand-500); }
+  input[type="checkbox"]:checked, input[type="radio"]:checked,
+  input[type="checkbox"]:indeterminate { background: var(--color-brand-600); border-color: var(--color-brand-600); }
+  input[type="checkbox"]:checked::before, input[type="radio"]:checked::before { transform: scale(1); }
+  input[type="checkbox"]:indeterminate::before { clip-path: none; height: 2px; width: .55rem; border-radius: 2px; transform: scale(1); }
+  input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-brand-100); border-color: var(--color-brand-500); }
+  input[type="checkbox"]:disabled, input[type="radio"]:disabled { background: #f1f5f9; border-color: #e2e8f0; }
+  input[type="checkbox"]:checked:disabled { background: #94a3b8; border-color: #94a3b8; }
+  /* a highlighted row when its checkbox is ticked */
+  tr:has(> td > input[name="ids"]:checked) { background: rgb(239 246 255 / .7); }
+  @media (forced-colors: active) {
+    input[type="checkbox"], input[type="radio"] { appearance: auto; }
+  }
+}

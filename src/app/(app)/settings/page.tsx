@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { sql } from "drizzle-orm";
+import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { env } from "@/lib/env";
@@ -7,7 +9,7 @@ import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
-import { saveGeneral, saveOAuth, saveTracking } from "./actions";
+import { saveGeneral, saveOAuth, saveSecurity, saveTracking } from "./actions";
 
 export const metadata = { title: "Settings" };
 
@@ -17,6 +19,11 @@ async function Body() {
   const s = await getSettings();
   const appUrl = env.appUrl;
   const localOnly = !isPublicBase(trackingBase(s.trackingBaseUrl));
+  const counts = await db.select({
+    members: sql<number>`count(*) filter (where ${t.users.active})::int`,
+    without: sql<number>`count(*) filter (where ${t.users.active} and ${t.users.totpEnabledAt} is null)::int`,
+  }).from(t.users);
+  const { members, without } = counts[0] ?? { members: 0, without: 0 };
   const engine = await engineState();
   const healthy = engineHealthy(engine);
   return (
@@ -33,6 +40,19 @@ async function Body() {
           <p className="text-xs text-zinc-500">CRON_SECRET is the environment variable set on the host. Keep the full address private.</p>
         </div>
       </Card>
+      <ActionForm action={saveSecurity}>
+        <Card title="Security" actions={<SubmitButton size="sm">Save</SubmitButton>}>
+          <div className="space-y-3">
+            <Check name="require2fa" defaultChecked={s.require2fa} label="Require two-step sign-in for everyone"
+              description={`Each user must set up an authenticator app before they can use PitchGix. Active users without it now: ${without} of ${members}.`} />
+            <p className="text-xs text-slate-500">
+              Always on: passwords hashed with bcrypt; mailbox passwords, tokens and OAuth secrets encrypted with AES-256-GCM;
+              accounts lock for 15 minutes after 5 wrong passwords or codes; sessions end after 24 hours idle or 7 days;
+              every sign-in and failed sign-in is in the audit log on Team.
+            </p>
+          </div>
+        </Card>
+      </ActionForm>
       <ActionForm action={saveGeneral}>
         <Card title="General" actions={<SubmitButton size="sm">Save</SubmitButton>}>
           <div className="grid gap-4 sm:grid-cols-2">

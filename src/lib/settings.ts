@@ -23,6 +23,8 @@ export type WorkspaceSettings = {
   microsoftClientId: string;
   microsoftClientSecretEnc: string;
   microsoftTenant: string;
+  /** every user must use two-step sign-in (authenticator app) */
+  require2fa: boolean;
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -45,6 +47,7 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   microsoftClientId: "",
   microsoftClientSecretEnc: "",
   microsoftTenant: "common",
+  require2fa: false,
 };
 
 const KEY = "workspace";

@@ -53,7 +53,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id}>
-                      <Td><input type="checkbox" name="ids" value={r.id} className="accent-brand-600" /></Td>
+                      <Td><input type="checkbox" name="ids" value={r.id} aria-label={`Select ${r.value}`} /></Td>
                       <Td className="font-medium text-slate-900">{r.kind === "domain" && <span className="mr-1 text-xs font-normal text-slate-500">domain</span>}{r.value}</Td>
                       <Td><Badge tone={TONE[r.reason]}>{r.reason}</Badge></Td>
                       <Td className="text-xs text-slate-500"><span className="block max-w-xs truncate" title={r.note}>{r.note || "-"}</span></Td>

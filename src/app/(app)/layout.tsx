@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { Sidebar, SidebarNav } from "@/components/sidebar";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
@@ -6,22 +7,24 @@ import { LogoMark, Wordmark } from "@/components/logo";
 import { logout } from "../(auth)/actions";
 
 async function Brand() {
-  await requireUser();
+  await requireUser({ allowNo2fa: true });
   const s = await getSettings();
   return <Wordmark name={s.appName} dark />;
 }
 
 async function UserMenu() {
-  const u = await requireUser();
+  const u = await requireUser({ allowNo2fa: true });
   return (
     <div className="flex items-center gap-3">
-      <div className="grid size-8 place-items-center rounded-full bg-brand-600 text-xs font-semibold text-white">
-        {u.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-white">{u.name}</p>
-        <p className="truncate text-xs text-slate-400">{u.role === "admin" ? "Admin" : "Member"}</p>
-      </div>
+      <Link href="/account" title="Account security" className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 -m-1 hover:bg-white/5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-xs font-semibold text-white">
+          {u.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-white">{u.name}</span>
+          <span className="block truncate text-xs text-slate-400">{u.role === "admin" ? "Admin" : "Member"}{u.totpEnabled ? " · 2FA on" : ""}</span>
+        </span>
+      </Link>
       <form action={logout}>
         <button className="rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white" title="Sign out">Sign out</button>
       </form>

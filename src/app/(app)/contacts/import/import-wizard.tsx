@@ -150,8 +150,8 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
             </div>
             {!mapping.emailColumns.length && <p className="mt-2 text-xs text-red-600">Pick at least one column that contains email addresses.</p>}
             <div className="mt-3 flex flex-wrap gap-6 text-sm">
-              <label className="flex items-center gap-2"><input type="radio" checked={mapping.emailMode === "first"} onChange={() => set("emailMode", "first")} className="accent-brand-600" /> One contact per row (first email found - recommended)</label>
-              <label className="flex items-center gap-2"><input type="radio" checked={mapping.emailMode === "all"} onChange={() => set("emailMode", "all")} className="accent-brand-600" /> Every email in those columns</label>
+              <label className="flex items-center gap-2"><input type="radio" checked={mapping.emailMode === "first"} onChange={() => set("emailMode", "first")} /> One contact per row (first email found - recommended)</label>
+              <label className="flex items-center gap-2"><input type="radio" checked={mapping.emailMode === "all"} onChange={() => set("emailMode", "all")} /> Every email in those columns</label>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -160,9 +160,9 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
             {fieldSel("contactPage", "Contact page")}{fieldSel("phone", "Phone")}{fieldSel("notes", "Notes")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1 accent-brand-600" checked={mapping.guessNames} onChange={(e) => set("guessNames", e.target.checked)} />
+            <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={mapping.guessNames} onChange={(e) => set("guessNames", e.target.checked)} />
               <span><b className="font-medium text-slate-800">Guess first name from the email</b><span className="block text-xs text-slate-500">john.smith@site.com → John. Role addresses (info@, editor@ …) stay empty. Only used when no name column has a value.</span></span></label>
-            <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1 accent-brand-600" checked={mapping.keepOthersAsCustom} onChange={(e) => set("keepOthersAsCustom", e.target.checked)} />
+            <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={mapping.keepOthersAsCustom} onChange={(e) => set("keepOthersAsCustom", e.target.checked)} />
               <span><b className="font-medium text-slate-800">Keep all other columns as custom fields</b><span className="block text-xs text-slate-500">Usable in templates, e.g. {"{{pages_scanned}}"}.</span></span></label>
           </div>
         </div>

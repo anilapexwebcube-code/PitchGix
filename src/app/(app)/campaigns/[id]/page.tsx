@@ -207,7 +207,7 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
               <tbody>
                 {rows.map(({ e, email, contactId, mailbox }) => (
                   <tr key={e.id}>
-                    <Td><input type="checkbox" name="ids" value={e.id} className="accent-brand-600" /></Td>
+                    <Td><input type="checkbox" name="ids" value={e.id} aria-label={`Select ${email}`} /></Td>
                     <Td><Link href={`/contacts/${contactId}`} className="font-medium text-slate-900 hover:text-brand-700">{email}</Link></Td>
                     <Td><StatusBadge status={e.status} />{e.statusReason && <span className="mt-1 block max-w-xs text-xs text-slate-500">{e.statusReason}</span>}</Td>
                     <Td className="text-xs tabular-nums">{Math.min(e.nextStep, steps)} / {steps} sent</Td>

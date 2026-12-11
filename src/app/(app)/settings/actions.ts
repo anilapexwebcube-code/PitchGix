@@ -4,7 +4,7 @@ import { audit, requireAdmin } from "@/lib/auth";
 import { bool, int, run, str } from "@/lib/action";
 import { encrypt } from "@/lib/crypto";
 import { isValidTimezone } from "@/lib/schedule";
-import { saveSettings } from "@/lib/settings";
+import { getSettings, saveSettings } from "@/lib/settings";
 import type { ActionResult } from "@/components/forms";
 
 export async function saveGeneral(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -61,6 +61,19 @@ export async function saveOAuth(_p: ActionResult, f: FormData): Promise<ActionRe
       await saveSettings({ microsoftClientId: id, microsoftTenant: tenant, ...(secret ? { microsoftClientSecretEnc: encrypt(secret) } : {}), ...(!id ? { microsoftClientSecretEnc: "" } : {}) });
     }
     await audit(u.id, "settings.oauth", { which });
+    return "Saved.";
+  });
+}
+
+export async function saveSecurity(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    const require2fa = bool(f, "require2fa");
+    // you can only require it once you use it yourself, so an admin never locks the team into a setup they have not tried
+    if (require2fa && !u.totpEnabled) throw new Error("Turn on two-step sign-in for your own account first (Account security).");
+    const before = (await getSettings()).require2fa;
+    await saveSettings({ require2fa });
+    if (before !== require2fa) await audit(u.id, require2fa ? "settings.require-2fa-on" : "settings.require-2fa-off");
     return "Saved.";
   });
 }

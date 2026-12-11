@@ -2,11 +2,11 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
-import { audit, checkPassword, hashPassword, requireAdmin, requireUser } from "@/lib/auth";
+import { audit, hashPassword, passwordSchema, requireAdmin } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import type { ActionResult } from "@/components/forms";
 
-const pw = z.string().min(10, "Password must be at least 10 characters");
+const raw = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 export async function addMember(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const admin = await requireAdmin();
@@ -15,11 +15,11 @@ export async function addMember(_p: ActionResult, f: FormData): Promise<ActionRe
       name: z.string().min(2, "Enter a name"),
       email: z.email("Enter a valid email"),
       role: z.enum(["admin", "member"]),
-      password: pw,
-    }).parse({ name: str(f, "name"), email: str(f, "email").toLowerCase(), role: str(f, "role"), password: str(f, "password") });
+      password: passwordSchema,
+    }).parse({ name: str(f, "name"), email: str(f, "email").toLowerCase(), role: str(f, "role"), password: raw(f, "password") });
     const exists = await db.query.users.findFirst({ where: eq(sql`lower(${t.users.email})`, v.email) });
     if (exists) throw new Error("A user with this email already exists.");
-    await db.insert(t.users).values({ name: v.name, email: v.email, role: v.role, passwordHash: await hashPassword(v.password) });
+    await db.insert(t.users).values({ name: v.name, email: v.email, role: v.role, passwordHash: await hashPassword(v.password), passwordChangedAt: new Date() });
     await audit(admin.id, "team.add", { email: v.email, role: v.role });
     return `${v.name} added. Share the password with them privately; they can change it after signing in.`;
   });
@@ -33,13 +33,20 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
     const target = await db.query.users.findFirst({ where: eq(t.users.id, id) });
     if (!target) throw new Error("User not found.");
     if (op === "reset") {
-      const p = pw.parse(str(f, "password"));
-      await db.update(t.users).set({ passwordHash: await hashPassword(p) }).where(eq(t.users.id, id));
+      const p = passwordSchema.parse(raw(f, "password"));
+      await db.update(t.users).set({ passwordHash: await hashPassword(p), passwordChangedAt: new Date() }).where(eq(t.users.id, id));
       await db.delete(t.sessions).where(eq(t.sessions.userId, id));
       await audit(admin.id, "team.reset-password", { email: target.email });
       return `New password set for ${target.name}. They were signed out everywhere.`;
     }
     if (id === admin.id) throw new Error("You cannot change your own role or access here.");
+    if (op === "reset2fa") {
+      // for a lost phone: they sign in with the password only, then set it up again
+      await db.update(t.users).set({ totpSecretEnc: null, totpPendingEnc: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] }).where(eq(t.users.id, id));
+      await db.delete(t.sessions).where(eq(t.sessions.userId, id));
+      await audit(admin.id, "team.reset-2fa", { email: target.email });
+      return `Two-step sign-in turned off for ${target.name}. They were signed out everywhere.`;
+    }
     if (op === "toggle") {
       await db.update(t.users).set({ active: !target.active }).where(eq(t.users.id, id));
       if (target.active) await db.delete(t.sessions).where(eq(t.sessions.userId, id));
@@ -58,18 +65,5 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
       return;
     }
     throw new Error("Unknown action.");
-  });
-}
-
-export async function changeOwnPassword(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const me = await requireUser();
-  return run(async () => {
-    const u = await db.query.users.findFirst({ where: eq(t.users.id, me.id) });
-    if (!u || !(await checkPassword(str(f, "current"), u.passwordHash))) throw new Error("Current password is incorrect.");
-    const next = pw.parse(str(f, "next"));
-    if (next !== str(f, "confirm")) throw new Error("The new passwords do not match.");
-    await db.update(t.users).set({ passwordHash: await hashPassword(next) }).where(eq(t.users.id, me.id));
-    await audit(me.id, "account.password");
-    return "Password changed.";
   });
 }

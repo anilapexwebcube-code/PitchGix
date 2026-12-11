@@ -89,10 +89,26 @@ export function InlineAction({ action, label, variant = "secondary", confirm, fi
 
 /** "Select all" checkbox for the `ids` checkboxes of the surrounding form. */
 export function SelectAllBox({ label = "Select page" }: { label?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const box = ref.current, form = box?.form;
+    if (!box || !form) return;
+    // shows ticked / partly ticked ("–") / empty from the row checkboxes
+    const sync = () => {
+      const all = [...form.querySelectorAll<HTMLInputElement>("input[name=ids]")];
+      const on = all.filter((c) => c.checked).length;
+      box.checked = all.length > 0 && on === all.length;
+      box.indeterminate = on > 0 && on < all.length;
+    };
+    form.addEventListener("change", sync);
+    form.addEventListener("reset", () => setTimeout(sync));
+    return () => form.removeEventListener("change", sync);
+  }, []);
   return (
     <label className="flex items-center gap-2 text-xs text-slate-600">
-      <input type="checkbox" className="accent-brand-600" onChange={(e) => {
-        e.currentTarget.form?.querySelectorAll<HTMLInputElement>("input[name=ids]").forEach((c) => { c.checked = e.currentTarget.checked; });
+      <input ref={ref} type="checkbox" aria-label="Select all on this page" onChange={(e) => {
+        const on = e.currentTarget.checked;
+        e.currentTarget.form?.querySelectorAll<HTMLInputElement>("input[name=ids]").forEach((c) => { c.checked = on; });
       }} /> {label}
     </label>
   );

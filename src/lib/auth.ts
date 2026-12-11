@@ -1,21 +1,55 @@
-// Sessions: a random token in an httpOnly cookie; the database keeps only its SHA-256.
+// Sessions: a random token in an httpOnly "__Host-" cookie; the database keeps only its SHA-256.
+// A session ends after 7 days, after 24 hours without use, on sign-out, on a password change
+// (other devices), or when an admin disables / resets the user.
 import "server-only";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { io } from "next/cache";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, ne, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { db, t } from "@/db";
-import { randomToken, sha256 } from "./crypto";
+import { randomToken, sha256, sign, verify } from "./crypto";
 import { env } from "./env";
+import { getSettings } from "./settings";
+import { MFA_COOKIE, SESSION_COOKIE } from "./session-cookie";
 
-export const SESSION_COOKIE = "om_session";
-const SESSION_DAYS = 14;
+export { SESSION_COOKIE };
+const SESSION_DAYS = 7;
+const IDLE_HOURS = 24;
+const MFA_MINUTES = 5;
 
-export type CurrentUser = { id: string; email: string; name: string; role: "admin" | "member" };
+export type CurrentUser = {
+  id: string; email: string; name: string; role: "admin" | "member";
+  totpEnabled: boolean; sessionId: string;
+};
 
 export const hashPassword = (p: string) => bcrypt.hash(p, 12);
 export const checkPassword = (p: string, h: string) => bcrypt.compare(p, h);
+
+// Compared against when the email is unknown, so a wrong email takes as long as a wrong password
+// (the response time does not tell which accounts exist).
+let dummy: Promise<string> | null = null;
+export async function checkPasswordOrDummy(p: string, h: string | undefined) {
+  if (h) return checkPassword(p, h);
+  dummy ??= bcrypt.hash(randomToken(), 12);
+  await checkPassword(p, await dummy);
+  return false;
+}
+
+/** Password rules for every new password. */
+export const passwordSchema = z.string()
+  .min(12, "Use at least 12 characters")
+  .max(128, "Use at most 128 characters")
+  .refine((p) => new Set(p).size >= 5, "Use a less repetitive password")
+  .refine((p) => !/^(password|qwerty|letmein|welcome|admin|pitchgix)/i.test(p), "That password is too easy to guess");
+
+export async function clientIp(): Promise<string | null> {
+  const h = await headers();
+  return (h.get("x-forwarded-for") || "").split(",")[0].trim() || h.get("x-real-ip") || null;
+}
 
 export async function createSession(userId: string) {
   const token = randomToken();
@@ -23,7 +57,7 @@ export async function createSession(userId: string) {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400_000);
   await db.insert(t.sessions).values({
     id: sha256(token), userId, expiresAt,
-    ip: (h.get("x-forwarded-for") || "").split(",")[0].trim() || null,
+    ip: await clientIp(),
     userAgent: (h.get("user-agent") || "").slice(0, 300) || null,
   });
   await db.update(t.users).set({ lastLoginAt: new Date() }).where(eq(t.users.id, userId));
@@ -39,26 +73,48 @@ export async function destroySession() {
   jar.delete(SESSION_COOKIE);
 }
 
+/** Signs out every other device of this user (keeps the given session). */
+export async function revokeOtherSessions(userId: string, keepSessionId: string) {
+  await db.delete(t.sessions).where(and(eq(t.sessions.userId, userId), ne(t.sessions.id, keepSessionId)));
+}
+
 /** The signed-in user, or null. Reads the cookie, so call it inside a <Suspense> boundary. */
-export async function getCurrentUser(): Promise<CurrentUser | null> {
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   // request-time from here on: lets pages read the clock (session expiry, "today" counts, ...)
   await io();
   if (!token) return null;
+  const sid = sha256(token);
+  const now = new Date();
   const rows = await db
-    .select({ id: t.users.id, email: t.users.email, name: t.users.name, role: t.users.role, active: t.users.active })
+    .select({
+      id: t.users.id, email: t.users.email, name: t.users.name, role: t.users.role, active: t.users.active,
+      totpEnabledAt: t.users.totpEnabledAt, lastSeenAt: t.sessions.lastSeenAt,
+    })
     .from(t.sessions)
     .innerJoin(t.users, eq(t.users.id, t.sessions.userId))
-    .where(and(eq(t.sessions.id, sha256(token)), gt(t.sessions.expiresAt, new Date())))
+    .where(and(
+      eq(t.sessions.id, sid), gt(t.sessions.expiresAt, now),
+      gt(t.sessions.lastSeenAt, new Date(now.getTime() - IDLE_HOURS * 3600_000)),
+    ))
     .limit(1);
   const u = rows[0];
   if (!u || !u.active) return null;
-  return { id: u.id, email: u.email, name: u.name, role: u.role };
-}
+  // keep the idle timer fresh, at most one write per 5 minutes, after the response is sent
+  if (now.getTime() - u.lastSeenAt.getTime() > 5 * 60_000) {
+    after(() => db.update(t.sessions).set({ lastSeenAt: new Date() }).where(eq(t.sessions.id, sid)));
+  }
+  return { id: u.id, email: u.email, name: u.name, role: u.role, totpEnabled: !!u.totpEnabledAt, sessionId: sid };
+});
 
-export async function requireUser(): Promise<CurrentUser> {
+/**
+ * The signed-in user, or a redirect to sign-in. When the workspace requires two-step sign-in,
+ * a user without it is sent to set it up first (`allowNo2fa` for the setup page itself).
+ */
+export async function requireUser(opts: { allowNo2fa?: boolean } = {}): Promise<CurrentUser> {
   const u = await getCurrentUser();
   if (!u) redirect("/login");
+  if (!opts.allowNo2fa && !u.totpEnabled && (await getSettings()).require2fa) redirect("/account?required=2fa");
   return u;
 }
 
@@ -66,6 +122,31 @@ export async function requireAdmin(): Promise<CurrentUser> {
   const u = await requireUser();
   if (u.role !== "admin") throw new Error("Only an admin can do this.");
   return u;
+}
+
+// ---------- password ok, two-step code pending ----------
+
+export async function setMfaPending(userId: string, next: string) {
+  const payload = Buffer.from(JSON.stringify({ u: userId, n: next, e: Date.now() + MFA_MINUTES * 60_000 })).toString("base64url");
+  (await cookies()).set(MFA_COOKIE, `${payload}.${sign(payload, "mfa")}`, {
+    httpOnly: true, sameSite: "lax", secure: env.isProd, path: "/", maxAge: MFA_MINUTES * 60,
+  });
+}
+
+export async function readMfaPending(): Promise<{ userId: string; next: string } | null> {
+  const raw = (await cookies()).get(MFA_COOKIE)?.value || "";
+  const [payload, sig] = raw.split(".");
+  if (!payload || !verify(payload, "mfa", sig)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { u: string; n: string; e: number };
+    return p.e > Date.now() ? { userId: p.u, next: p.n } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearMfaPending() {
+  (await cookies()).delete(MFA_COOKIE);
 }
 
 export async function userCount(): Promise<number> {

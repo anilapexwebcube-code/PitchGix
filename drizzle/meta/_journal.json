@@ -29,6 +29,13 @@
       "when": 1797027379988,
       "tag": "0003_inbox_and_deals",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797029882713,
+      "tag": "0004_security",
+      "breakpoints": true
     }
   ]
 }

@@ -50,7 +50,7 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
 export function Check({ name, label, description, defaultChecked, value = "on" }: { name: string; label: ReactNode; description?: ReactNode; defaultChecked?: boolean; value?: string }) {
   return (
     <label className="flex cursor-pointer items-start gap-3">
-      <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="mt-0.5 size-4 rounded border-slate-300 text-brand-600 accent-brand-600" />
+      <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="mt-0.5" />
       <span>
         <span className="block text-sm font-medium text-slate-800">{label}</span>
         {description && <span className="block text-xs text-slate-500">{description}</span>}

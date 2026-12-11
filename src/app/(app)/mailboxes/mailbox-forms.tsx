@@ -91,7 +91,7 @@ export function RulesFields({ d, timezones }: { d: RulesDefaults; timezones: str
         <div className="flex flex-wrap gap-2">
           {DAYS.map(([n, l]) => (
             <label key={n} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm has-checked:border-brand-500 has-checked:bg-brand-50">
-              <input type="checkbox" name="sendDays" value={n} defaultChecked={d.sendDays.includes(n)} className="accent-brand-600" />{l}
+              <input type="checkbox" name="sendDays" value={n} defaultChecked={d.sendDays.includes(n)} />{l}
             </label>
           ))}
         </div>

@@ -2,8 +2,14 @@
 // Called by /api/cron (serverless hosting, triggered by a cron service) or by the long-running worker.
 // A lease row in the settings table makes sure only one run happens at a time, on any hosting.
 import { sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { sendTick, completeFinishedCampaigns } from "./send";
+
+/** Removes ended sessions and old failed-sign-in counters. */
+async function pruneAuth() {
+  await pool().query(`DELETE FROM sessions WHERE expires_at < now() OR last_seen_at < now() - interval '24 hours'`);
+  await pool().query(`DELETE FROM auth_attempts WHERE first_at < now() - interval '1 day' AND (locked_until IS NULL OR locked_until < now())`);
+}
 import { syncTick } from "./sync";
 
 const KEY = "engine";
@@ -49,6 +55,7 @@ export async function runTick(opts: { source: string; budgetMs: number; log?: Lo
     }
     if (Date.now() < deadline - 10_000) synced = await syncTick(log, deadline - 5_000);
     await completeFinishedCampaigns();
+    await pruneAuth();
   } catch (e) {
     error = (e as Error).message || String(e);
     log("[tick] failed: " + ((e as Error).stack || e));
