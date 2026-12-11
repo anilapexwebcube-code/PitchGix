@@ -155,7 +155,7 @@ When the app's address (`APP_URL`, or the tracking domain in Settings) cannot be
 
 1. **Database: Supabase.** Create a project. In **Connect**, copy the **Transaction pooler** URI (port 6543; the shared pooler works over IPv4, which Vercel needs) and put your database password in it.
 2. **Tables.** Locally, set `DATABASE_URL` to that URI and run `npm run db:migrate`. It switches to the session port (5432) by itself for migrations.
-3. **App: Vercel.** Import the GitHub repo. Environment variables:
+3. **App: Vercel.** Import the GitHub repo. `vercel.json` runs the functions in Mumbai (`bom1`), next to a Supabase project in `ap-south-1`; change both together if you move the database. Environment variables:
    - `DATABASE_URL` - the pooler URI
    - `APP_SECRET`, `ENCRYPTION_KEY` - new random values (see `.env.example`)
    - `CRON_SECRET` - at least 16 random characters
