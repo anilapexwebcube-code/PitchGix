@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LogoMark, Wordmark } from "@/components/logo";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -9,6 +10,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <span className="text-lg"><Wordmark name="PitchGix" /></span>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">{children}</div>
+        <p className="mt-4 flex justify-center gap-4 text-xs text-slate-500">
+          <Link href="/home" className="hover:text-slate-800">About</Link>
+          <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
+          <Link href="/terms" className="hover:text-slate-800">Terms</Link>
+        </p>
       </div>
     </div>
   );

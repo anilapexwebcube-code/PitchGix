@@ -1,0 +1,79 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ADDRESS } from "../company";
+
+export const metadata: Metadata = { title: "Privacy Policy" };
+
+const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 text-xl font-semibold text-slate-900">{children}</h2>;
+
+export default function PrivacyPage() {
+  return (
+    <article className="max-w-3xl space-y-4 leading-relaxed">
+      <h1 className="text-3xl font-semibold text-slate-900">Privacy Policy</h1>
+      <p className="text-sm text-slate-500">Last updated: 12 December 2026</p>
+      <p>
+        This policy explains what data PitchGix (&quot;we&quot;) handles when a workspace uses the PitchGix outreach application at pitchgix.vercel.app,
+        and in particular how it accesses, uses, stores and shares Google user data.
+      </p>
+
+      <H>Who uses PitchGix</H>
+      <p>
+        PitchGix is used by members of an invited workspace to send outreach emails. Workspace members sign in with an email address and password.
+        Contacts who receive emails do not have accounts.
+      </p>
+
+      <H>Google user data we access</H>
+      <p>When a workspace member connects a Gmail or Google Workspace mailbox, PitchGix requests these permissions, and only these:</p>
+      <ul className="list-disc space-y-2 pl-6">
+        <li><b>Send email on your behalf</b> (<code>gmail.send</code>): to deliver the outreach emails and follow-ups that the member writes and schedules in PitchGix.</li>
+        <li>
+          <b>Read your email</b> (<code>gmail.readonly</code>): to find messages that are replies, auto-replies, unsubscribe requests or bounces to emails PitchGix sent,
+          so the sequence stops for people who replied and invalid addresses are not emailed again. To check a message, PitchGix reads its headers and, where needed,
+          its text. Messages that are not related to an email PitchGix sent are not stored.
+        </li>
+      </ul>
+      <p>We also store the email address of the connected mailbox so the member can see which mailbox sends each campaign.</p>
+
+      <H>What we store</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>OAuth tokens for connected mailboxes, encrypted at rest with AES-256-GCM.</li>
+        <li>The emails PitchGix sent: recipient, subject, body and send status.</li>
+        <li>For related replies and bounces only: sender address and name, subject, a short text snippet, date, and which campaign and contact it belongs to.</li>
+        <li>Contacts imported by the workspace, campaigns, templates, and open, click and unsubscribe events.</li>
+      </ul>
+      <p>Data is stored in a PostgreSQL database hosted by Supabase (Mumbai region); the application runs on Vercel.</p>
+
+      <H>How we use and share it</H>
+      <p>
+        Google user data is used only to provide the features described above to the workspace that connected the mailbox. We do not sell it, do not use it
+        for advertising, do not share it with third parties except the hosting providers that run the service, and do not use it to train AI or machine-learning models.
+        People do not read your email, except with your permission for a specific message, when needed for security or to comply with law.
+      </p>
+      <p>
+        PitchGix&apos;s use and transfer of information received from Google APIs to any other app will adhere to the{" "}
+        <a className="text-brand-600 underline" href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>,
+        including the Limited Use requirements.
+      </p>
+
+      <H>Tracking in outreach emails</H>
+      <p>
+        When enabled, outreach emails may contain an open pixel and tracked links, and every email contains an unsubscribe option. Unsubscribed addresses are kept
+        on a do-not-contact list so they are never emailed again.
+      </p>
+
+      <H>Retention and deletion</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>Deleting a mailbox in PitchGix deletes its stored tokens and the replies and bounces recorded for it.</li>
+        <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
+        <li>A workspace admin can delete contacts, campaigns and users. Other data is kept while the workspace uses PitchGix.</li>
+      </ul>
+
+      <H>Security</H>
+      <p>Connections are encrypted with HTTPS/TLS, passwords are hashed, mailbox credentials are encrypted at rest, and the database is not reachable through public APIs.</p>
+
+      <H>Contact</H>
+      <p>Questions or deletion requests: PitchGix, {ADDRESS}, or through the workspace administrator who invited you.</p>
+      <p className="pt-4"><Link href="/home" className="text-brand-600 underline">Back to home</Link></p>
+    </article>
+  );
+}
