@@ -10,6 +10,7 @@ import { Icon } from "@/components/icons";
 import { RefreshButton, SearchBox, SideToggle, ThemeToggle } from "@/components/shell";
 import { buttonClass, cx } from "@/components/ui";
 import { logout } from "../(auth)/actions";
+import { ConfirmForm } from "@/components/forms";
 
 async function Brand() {
   await requireUser({ allowNo2fa: true });
@@ -35,11 +36,11 @@ async function UserMenu() {
         </span>
         <span className="pgx-tip">{u.name}</span>
       </Link>
-      <form action={logout}>
+      <ConfirmForm action={logout} confirm={{ title: "Sign out of PitchGix?", message: "You will need to sign in again on this browser.", confirmLabel: "Sign out", tone: "danger" }}>
         <button className="grid size-8 place-items-center rounded-lg text-[#94a3b8] transition-colors hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out">
           <Icon name="logout" size={16} />
         </button>
-      </form>
+      </ConfirmForm>
     </div>
   );
 }

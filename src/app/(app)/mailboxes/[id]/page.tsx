@@ -34,7 +34,8 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
             <InlineAction action={testMailbox} fields={{ id: mb.id }} label="Test connection" pendingText="Testing…" />
             {mb.status === "paused"
               ? <InlineAction action={setMailboxStatus} fields={{ id: mb.id, status: "active" }} label="Resume sending" variant="primary" />
-              : <InlineAction action={setMailboxStatus} fields={{ id: mb.id, status: mb.status === "error" ? "active" : "paused" }} label={mb.status === "error" ? "Retry (mark active)" : "Pause"} />}
+              : <InlineAction action={setMailboxStatus} fields={{ id: mb.id, status: mb.status === "error" ? "active" : "paused" }} label={mb.status === "error" ? "Retry (mark active)" : "Pause"}
+                  confirm={mb.status === "error" ? undefined : { title: `Pause ${mb.email}?`, message: "This mailbox stops sending emails until you resume it.", confirmLabel: "Pause mailbox", tone: "danger" }} />}
           </>
         } />
       {sp.created && <div className="mb-4"><Notice tone="green">Mailbox saved and the login works. Check the sending rules below, then send yourself a test email.</Notice></div>}

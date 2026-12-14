@@ -6,6 +6,7 @@ import type { DealStage } from "@/db/schema";
 import { STAGES } from "@/lib/deal-stages";
 import { formatMoney, sumByCurrency } from "@/lib/price";
 import { cx } from "@/components/ui";
+import { toast } from "@/components/toast";
 import { moveDeal } from "./actions";
 
 export type BoardDeal = {
@@ -17,7 +18,6 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
   const [items, move] = useOptimistic(deals, (cur, m: { id: string; stage: DealStage }) => cur.map((d) => (d.id === m.id ? { ...d, stage: m.stage } : d)));
   const [, start] = useTransition();
   const [over, setOver] = useState<DealStage | null>(null);
-  const [error, setError] = useState("");
 
   const drop = (id: string, stage: DealStage) => {
     setOver(null);
@@ -25,13 +25,14 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
     start(async () => {
       move({ id, stage });
       const r = await moveDeal(id, stage);
-      setError(r?.error ?? "");
+      const name = items.find((d) => d.id === id)?.website ?? "Deal";
+      if (r?.error) toast.error(r.error, "Could not move the deal");
+      else toast.success(`${name} moved to ${STAGES.find((x) => x.key === stage)?.label ?? stage}.`);
     });
   };
 
   return (
     <>
-      {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <div className="flex gap-3 overflow-x-auto pb-4">
         {STAGES.map((s) => {
           const col = items.filter((d) => d.stage === s.key);

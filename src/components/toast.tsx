@@ -1,14 +1,63 @@
 "use client";
-// Small corner messages ("Saved", "Reply sent") that leave by themselves.
-import { useEffect, useState } from "react";
+// Corner messages for results: success, error, warning, info. They leave by themselves
+// (errors stay longer), pause while the mouse is on them, and can be closed.
+import { useEffect, useRef, useState } from "react";
 
-type Toast = { id: number; text: string; tone: "ok" | "error" };
+export type ToastTone = "ok" | "error" | "warning" | "info";
+type Toast = { id: number; text: string; tone: ToastTone; title?: string };
 const EVENT = "pgx-toast";
 let seq = 0;
 
 /** Shows a corner message from anywhere on the client. */
-export function toast(text: string, tone: Toast["tone"] = "ok") {
-  window.dispatchEvent(new CustomEvent<Toast>(EVENT, { detail: { id: ++seq, text, tone } }));
+export function toast(text: string, tone: ToastTone = "ok", title?: string) {
+  if (typeof window === "undefined" || !text) return;
+  window.dispatchEvent(new CustomEvent<Toast>(EVENT, { detail: { id: ++seq, text, tone, title } }));
+}
+toast.success = (text: string, title?: string) => toast(text, "ok", title);
+toast.error = (text: string, title?: string) => toast(text, "error", title);
+toast.warning = (text: string, title?: string) => toast(text, "warning", title);
+toast.info = (text: string, title?: string) => toast(text, "info", title);
+
+const LOOK: Record<ToastTone, { title: string; color: string; path: string }> = {
+  ok: { title: "Done", color: "bg-emerald-500", path: "M20 6 9 17l-5-5" },
+  error: { title: "Something went wrong", color: "bg-[#ef4444]", path: "M12 7v6M12 17h.01" },
+  warning: { title: "Please check", color: "bg-amber-400", path: "M12 7v6M12 17h.01" },
+  info: { title: "Note", color: "bg-[#3b8cff]", path: "M12 11v6M12 7h.01" },
+};
+const life = (t: Toast) => Math.min(12_000, (t.tone === "error" ? 6500 : t.tone === "warning" ? 5000 : 3500) + t.text.length * 40);
+
+function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
+  const look = LOOK[t.tone];
+  const left = useRef(life(t));
+  const started = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  const run = () => { clearTimeout(timer.current); started.current = Date.now(); timer.current = setTimeout(() => close.current(), left.current); };
+  const pause = () => { clearTimeout(timer.current); left.current = Math.max(1500, left.current - (Date.now() - started.current)); };
+  useEffect(() => {
+    started.current = Date.now();
+    timer.current = setTimeout(() => close.current(), left.current);
+    return () => clearTimeout(timer.current);
+  }, []);
+  const urgent = t.tone === "error" || t.tone === "warning";
+  return (
+    <div role={urgent ? "alert" : "status"} onMouseEnter={pause} onMouseLeave={run} onFocus={pause} onBlur={run}
+      className="pgx-toast pointer-events-auto relative flex w-[22rem] max-w-[calc(100vw-2rem)] items-start gap-3 overflow-hidden rounded-xl border border-white/10 bg-[#0f172a] py-3 pl-4 pr-10 text-sm text-white shadow-[0_18px_36px_-12px_rgb(2_6_23/.6)]">
+      <span className={`absolute inset-y-0 left-0 w-1 ${look.color}`} aria-hidden />
+      <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${look.color}`} aria-hidden>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={t.tone === "warning" ? "#1f2937" : "#fff"} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d={look.path} /></svg>
+      </span>
+      <div className="min-w-0">
+        <p className="font-semibold">{t.title || look.title}</p>
+        <p className="mt-0.5 break-words text-[13px] leading-snug text-[#cbd5e1]">{t.text}</p>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close message"
+        className="absolute right-2 top-2 grid size-6 place-items-center rounded-md text-[#94a3b8] hover:bg-white/10 hover:text-white">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      </button>
+    </div>
+  );
 }
 
 export function Toaster() {
@@ -16,24 +65,15 @@ export function Toaster() {
   useEffect(() => {
     const on = (e: Event) => {
       const t = (e as CustomEvent<Toast>).detail;
-      setItems((xs) => [...xs.slice(-2), t]);
-      setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== t.id)), Math.min(10_000, (t.tone === "error" ? 6000 : 3200) + t.text.length * 40));
+      // the same message twice in a row (double click) shows once
+      setItems((xs) => (xs.some((x) => x.text === t.text && x.tone === t.tone) ? xs : [...xs.slice(-3), t]));
     };
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   }, []);
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
-      {items.map((t) => (
-        <div key={t.id} className="pgx-toast pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-xl border border-white/10 bg-[#0f172a] px-4 py-2.5 text-sm text-white shadow-[0_14px_28px_-10px_rgb(2_6_23/.55)]">
-          <span className={`grid size-5 shrink-0 place-items-center rounded-full ${t.tone === "ok" ? "bg-emerald-500" : "bg-[#dc2626]"}`} aria-hidden>
-            {t.tone === "ok"
-              ? <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-              : <span className="text-xs font-bold">!</span>}
-          </span>
-          {t.text}
-        </div>
-      ))}
+    <div aria-live="polite" className="pointer-events-none fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
+      {items.map((t) => <Item key={t.id} t={t} onClose={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} />)}
     </div>
   );
 }

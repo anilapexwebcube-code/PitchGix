@@ -49,7 +49,8 @@ async function Body() {
                   )}
                   <details className="mt-2 text-xs">
                     <summary className="cursor-pointer text-slate-500">Set a new password</summary>
-                    <ActionForm action={updateMember} resetOnSuccess className="mt-2 flex items-end gap-2">
+                    <ActionForm action={updateMember} resetOnSuccess className="mt-2 flex items-end gap-2"
+                      confirm={{ title: `Set a new password for ${u.name}?`, message: "Their old password stops working and they are signed out everywhere.", confirmLabel: "Set password", tone: "danger" }}>
                       <input type="hidden" name="id" value={u.id} /><input type="hidden" name="op" value="reset" />
                       <Input name="password" type="password" placeholder="New password (12+ chars)" autoComplete="new-password" className="w-56" />
                       <SubmitButton size="sm" variant="secondary">Set</SubmitButton>

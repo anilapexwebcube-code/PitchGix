@@ -1,6 +1,6 @@
 "use client";
 // Form helpers for Server Actions: pending state, result messages, confirmations.
-import { useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { buttonClass, cx } from "./ui";
 import { resolveConfirm, useConfirm, type ConfirmSpec } from "./confirm";
@@ -27,6 +27,18 @@ function useConfirmSubmit(spec: ConfirmSpec | undefined) {
 export type ActionResult = { ok: boolean; message?: string; error?: string } | null;
 export type FormAction = (prev: ActionResult, data: FormData) => Promise<ActionResult>;
 
+/** Shows the result as a toast the moment the action returns, even if the button's row disappears with it. */
+function useToastAction(action: FormAction): FormAction {
+  const ref = useRef(action);
+  useEffect(() => { ref.current = action; });
+  return useCallback<FormAction>(async (prev, data) => {
+    const r = await ref.current(prev, data);
+    if (r?.ok && r.message) toast.success(r.message);
+    else if (r && !r.ok && r.error) toast.error(r.error);
+    return r;
+  }, []);
+}
+
 export function SubmitButton({ children, variant = "primary", size = "md", pendingText, className, name, value }: {
   children: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md"; pendingText?: string; className?: string; name?: string; value?: string;
 }) {
@@ -43,13 +55,12 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
   action: FormAction; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: ConfirmSpec; onSuccess?: () => void;
 }) {
   const onSubmit = useConfirmSubmit(confirm);
-  const [state, formAction] = useActionState(action, null);
+  const [state, formAction] = useActionState(useToastAction(action), null);
   const ref = useRef<HTMLFormElement>(null);
   const cb = useRef(onSuccess);
   useEffect(() => { cb.current = onSuccess; });
   useEffect(() => {
     if (!state?.ok) return;
-    if (state.message) toast(state.message);
     if (resetOnSuccess) ref.current?.reset();
     cb.current?.();
   }, [state, resetOnSuccess]);
@@ -78,16 +89,22 @@ export function InlineAction({ action, label, variant = "secondary", confirm, fi
   action: FormAction; label: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; confirm?: ConfirmSpec;
   fields?: Record<string, string>; pendingText?: string;
 }) {
-  const [state, formAction] = useActionState(action, null);
+  const [, formAction] = useActionState(useToastAction(action), null);
   const onSubmit = useConfirmSubmit(confirm);
-  useEffect(() => { if (state?.ok && state.message) toast(state.message); }, [state]);
   return (
     <form action={formAction} className="inline-flex flex-col items-start" onSubmit={onSubmit}>
       {Object.entries(fields || {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <SubmitButton variant={variant} size="sm" pendingText={pendingText || "…"}>{label}</SubmitButton>
-      {state?.error && <span className="mt-1 max-w-xs text-xs text-red-600">{state.error}</span>}
     </form>
   );
+}
+
+/** A plain form for a server action (e.g. sign out) that asks first. */
+export function ConfirmForm({ action, confirm, children, className }: {
+  action: (data: FormData) => void | Promise<void>; confirm: ConfirmSpec; children: ReactNode; className?: string;
+}) {
+  const onSubmit = useConfirmSubmit(confirm);
+  return <form action={action} onSubmit={onSubmit} className={className}>{children}</form>;
 }
 
 /** "Select all" checkbox for the `ids` checkboxes of the surrounding form. */

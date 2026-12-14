@@ -5,6 +5,7 @@ import Papa from "papaparse";
 import { guessMapping, isFinderExport, mapRows, type Mapping } from "@/lib/import-map";
 import { Badge, Button, Card, Field, Input, Notice, Select, Table, Td, Th, buttonClass } from "@/components/ui";
 import { importChunk } from "../actions";
+import { toast } from "@/components/toast";
 
 type Parsed = { fileName: string; headers: string[]; rows: Record<string, string>[] };
 const CHUNK = 500;
@@ -51,6 +52,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
       setNewList(p.fileName.replace(/\.(csv|xlsx|txt)$/i, ""));
     } catch (e) {
       setError((e as Error).message);
+      toast.error((e as Error).message, "Could not read the file");
     }
   }
 
@@ -70,13 +72,15 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
         newListName: !listId && listChoice === "__new" ? newList || "Imported contacts" : undefined,
         tags: tags.split(",").map((x) => x.trim()).filter(Boolean), source: isFinderExport(parsed!.headers) ? "contact-finder" : "import",
       });
-      if (!res.ok) { setError(`Stopped at row ${i + 1}: ${res.error}`); setProgress(null); return; }
+      if (!res.ok) { setError(`Stopped at row ${i + 1}: ${res.error}`); toast.error(`Stopped at row ${i + 1}: ${res.error}`, "Import stopped"); setProgress(null); return; }
       listId = res.listId || listId;
       sum.created += res.created; sum.updated += res.updated; sum.suppressed += res.suppressed; sum.noMailServer += res.noMailServer;
       setProgress({ done: Math.min(total, i + CHUNK), total });
     }
     setProgress(null);
     setResult({ ...sum, listId, noEmail: mapped.noEmail, duplicates: mapped.duplicates });
+    toast.success(`${sum.created} new, ${sum.updated} already existed.`, "Import finished");
+    if (sum.noMailServer > 0) toast.warning(`${sum.noMailServer} contacts have no mail server on their domain and were marked invalid.`);
   }
 
   if (result) {

@@ -48,7 +48,8 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={c.status} /> {stepCount} email{stepCount === 1 ? "" : "s"} in the sequence · {active} contacts in progress</span>}
         actions={<>
           {c.status === "active"
-            ? <InlineAction action={setCampaignStatus} fields={{ id, status: "paused" }} label="Pause" />
+            ? <InlineAction action={setCampaignStatus} fields={{ id, status: "paused" }} label="Pause"
+                confirm={{ title: `Pause "${c.name}"?`, message: "No more emails or follow-ups go out from this campaign until you resume it.", confirmLabel: "Pause campaign", tone: "danger" }} />
             : <InlineAction action={setCampaignStatus} fields={{ id, status: "active" }} variant="primary" pendingText="Checking…"
                 label={c.status === "draft" ? "Start campaign" : "Resume"} confirm={c.status === "draft" ? { title: "Start this campaign?", message: "Emails start going out within a few minutes, from the selected mailboxes, inside their sending hours and daily limits.", confirmLabel: "Start sending", tone: "primary" } : undefined} />}
           <InlineAction action={duplicateCampaign} fields={{ id }} label="Duplicate" />

@@ -111,7 +111,7 @@ async function Devices({ userId, current }: { userId: string; current: string })
               <Td className="font-mono text-xs">{r.ip || "-"}</Td>
               <Td className="text-xs">{fmtDate(r.lastSeenAt)}</Td>
               <Td className="text-xs">{fmtDate(r.createdAt)}</Td>
-              <Td className="text-right">{r.id !== current && <InlineAction action={signOutDevice} fields={{ id: r.id }} label="Sign out" variant="ghost" />}</Td>
+              <Td className="text-right">{r.id !== current && <InlineAction action={signOutDevice} fields={{ id: r.id }} label="Sign out" variant="ghost" confirm={{ title: "Sign out this device?", message: "That browser has to sign in again with the password and two-step code.", confirmLabel: "Sign out device", tone: "danger" }} />}</Td>
             </tr>
           ))}
         </tbody>

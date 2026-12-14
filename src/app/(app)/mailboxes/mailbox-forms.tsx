@@ -1,9 +1,10 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Check, Field, Input, Select, Badge } from "@/components/ui";
 import { SubmitButton } from "@/components/forms";
 import { RichEditor } from "@/components/rich-editor";
 import { runDnsCheck, type DnsState } from "./actions";
+import { toast } from "@/components/toast";
 
 // Well-known server settings. "Other" leaves everything to fill in.
 const PRESETS = {
@@ -115,6 +116,7 @@ export function RulesFields({ d, timezones }: { d: RulesDefaults; timezones: str
 export function DnsCheck({ defaultDomain }: { defaultDomain: string }) {
   const [state, action] = useActionState<DnsState, FormData>(runDnsCheck, null);
   const tone = { pass: "green", warn: "amber", fail: "red" } as const;
+  useEffect(() => { if (state?.error) toast.error(state.error, "DNS check failed"); }, [state]);
   return (
     <div>
       <form action={action} className="flex flex-wrap items-end gap-3">

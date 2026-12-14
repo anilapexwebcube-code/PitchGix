@@ -1,10 +1,11 @@
 "use client";
 // Forms that return recovery codes: the codes are shown once, here, and never stored in readable form.
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { SubmitButton } from "@/components/forms";
 import { Button, Notice } from "@/components/ui";
 import type { CodesResult } from "./actions";
+import { toast } from "@/components/toast";
 
 export function CodesForm({ action, children, submitLabel }: {
   action: (p: CodesResult, f: FormData) => Promise<CodesResult>; children: ReactNode; submitLabel: string;
@@ -12,6 +13,7 @@ export function CodesForm({ action, children, submitLabel }: {
   const [state, formAction] = useActionState(action, null);
   const [copied, setCopied] = useState(false);
   const router = useRouter();
+  useEffect(() => { if (state?.error) toast.error(state.error); }, [state]);
 
   if (state?.ok && state.codes) {
     const text = state.codes.join("\n");
@@ -22,7 +24,7 @@ export function CodesForm({ action, children, submitLabel }: {
           {state.codes.map((c) => <li key={c}>{c}</li>)}
         </ol>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={() => { void navigator.clipboard.writeText(text).then(() => setCopied(true)); }}>{copied ? "Copied" : "Copy codes"}</Button>
+          <Button type="button" variant="secondary" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); toast.success("Recovery codes copied."); }, () => toast.error("Could not copy. Select the codes and copy them by hand.")); }}>{copied ? "Copied" : "Copy codes"}</Button>
           <Button type="button" variant="secondary" onClick={() => {
             const a = document.createElement("a");
             a.href = URL.createObjectURL(new Blob([`PitchGix recovery codes\n\n${text}\n`], { type: "text/plain" }));

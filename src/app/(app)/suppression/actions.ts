@@ -20,6 +20,7 @@ export async function addSuppressions(_p: ActionResult, f: FormData): Promise<Ac
       if (v.includes("@")) (isEmail(v) ? emails : bad).push(v);
       else { const d = cleanDomain(v); (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? domains : bad).push(d || v); }
     }
+    if (!emails.length && !domains.length) throw new Error(`Nothing added: none of these is a valid email or domain (${bad.slice(0, 5).join(", ")}${bad.length > 5 ? ", …" : ""}).`);
     for (const e of emails) await suppress("email", e, "manual", note);
     for (const d of domains) await suppress("domain", d, "manual", note);
 
