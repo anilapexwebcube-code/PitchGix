@@ -7,6 +7,7 @@ import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { htmlToText, variableValues } from "@/lib/template";
 import { visibleTo } from "@/lib/reply-desk";
+import { aiEnabled } from "@/lib/ai";
 import type { PickerReply } from "@/lib/saved-replies";
 import { stripQuoted } from "@/lib/price";
 import { openDealFor } from "@/lib/deals";
@@ -34,7 +35,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) });
   if (!contact) notFound();
 
-  const [out, inbound, mailboxes, deal, saved] = await Promise.all([
+  const [out, inbound, mailboxes, deal, saved, aiOn] = await Promise.all([
     db.select({ m: t.messages, mailbox: t.mailboxes.email }).from(t.messages)
       .leftJoin(t.mailboxes, eq(t.mailboxes.id, t.messages.mailboxId))
       .where(and(eq(t.messages.contactId, contactId), inArray(t.messages.status, ["sent", "bounced"]))).orderBy(asc(t.messages.sentAt)).limit(200),
@@ -42,6 +43,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
     db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status, fromName: t.mailboxes.fromName }).from(t.mailboxes).orderBy(t.mailboxes.email),
     openDealFor(contactId).then(async (d) => d ?? (await db.query.deals.findFirst({ where: eq(t.deals.contactId, contactId), orderBy: desc(t.deals.createdAt) }))),
     db.select().from(t.savedReplies).where(visibleTo(user.id)).orderBy(desc(t.savedReplies.useCount)).limit(500),
+    aiEnabled(),
   ]);
   const unread = inbound.some((m) => m.kind === "reply" && !m.readAt);
   if (unread) {
@@ -127,7 +129,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
             ) : (
               <Card title={lastOut > lastIn ? "Send another reply" : "Reply"}>
                 <ReplyComposer contactId={contact.id} mailboxes={mailboxes} defaultMailboxId={lastReply.mailboxId} values={values}
-                  replies={pickerReplies} placeholder={`Hi ${contact.firstName || "there"},\n\nType / to use a saved reply.`}
+                  replies={pickerReplies} ai={{ enabled: aiOn, isAdmin: user.role === "admin", analysis: lastReply.ai ?? null }} placeholder={`Hi ${contact.firstName || "there"},\n\nType / to use a saved reply.`}
                   footer={<p className="text-xs text-slate-500">Sent as a reply in the same thread, with the mailbox signature and their last message quoted below. No tracking is added.</p>} />
               </Card>
             )

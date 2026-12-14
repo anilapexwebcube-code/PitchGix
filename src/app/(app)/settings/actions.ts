@@ -5,6 +5,7 @@ import { bool, int, run, str } from "@/lib/action";
 import { encrypt } from "@/lib/crypto";
 import { isValidTimezone } from "@/lib/schedule";
 import { getSettings, saveSettings } from "@/lib/settings";
+import { checkKey } from "@/lib/ai";
 import type { ActionResult } from "@/components/forms";
 
 export async function saveGeneral(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -62,6 +63,24 @@ export async function saveOAuth(_p: ActionResult, f: FormData): Promise<ActionRe
     }
     await audit(u.id, "settings.oauth", { which });
     return "Saved.";
+  });
+}
+
+export async function saveAi(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    if (str(f, "remove") === "1") {
+      await saveSettings({ openaiKeyEnc: "" });
+      await audit(u.id, "settings.ai", { key: "removed" });
+      return "OpenAI key removed. AI features are off.";
+    }
+    const key = str(f, "openaiKey");
+    if (!key) throw new Error("Paste the OpenAI API key first.");
+    if (!/^sk-[A-Za-z0-9_-]{20,}$/.test(key)) throw new Error("That does not look like an OpenAI API key (it starts with sk-).");
+    await checkKey(key);
+    await saveSettings({ openaiKeyEnc: encrypt(key) });
+    await audit(u.id, "settings.ai", { key: "saved" });
+    return "Key checked and saved. AI features are on.";
   });
 }
 

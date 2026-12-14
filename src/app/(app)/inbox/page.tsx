@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { stageInfo } from "@/lib/deal-stages";
 import { INBOX_BASE, NEEDS_REPLY } from "@/lib/inbox-queries";
+import { INTENT_LABEL, PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE } from "@/lib/ai-labels";
+import type { ReplyIntent, ReplyPriority } from "@/db/schema";
 import { Icon } from "@/components/icons";
 import { Badge, Card, EmptyState, Input, PageHeader, PanelSkeleton, buttonClass, cx, fmtDate } from "@/components/ui";
 
@@ -13,12 +15,13 @@ const AVATAR = ["bg-brand-50 text-brand-700", "bg-violet-50 text-violet-700", "b
 const PAGE = 50;
 const TABS = { needs: "Needs reply", unread: "Unread", all: "All", done: "Done" } as const;
 type Tab = keyof typeof TABS;
-type SP = { tab?: string; q?: string; page?: string };
+type SP = { tab?: string; q?: string; page?: string; pri?: string; sort?: string };
 
 type Row = {
   contact_id: string; email: string; first_name: string; last_name: string; domain: string;
   last_in: Date; last_out: Date | null; unread: number; n: number; subject: string; snippet: string; price: string | null;
   campaign_id: string | null; campaign: string | null; stage: string | null; done_at: Date | null;
+  priority: ReplyPriority | null; intent: ReplyIntent | null;
 };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
@@ -27,6 +30,8 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const tab: Tab = sp.tab && sp.tab in TABS ? (sp.tab as Tab) : "needs";
   const q = (sp.q || "").trim();
   const page = Math.max(1, Number(sp.page) || 1);
+  const pri = sp.pri === "none" || PRIORITIES.includes(sp.pri as ReplyPriority) ? sp.pri! : "";
+  const byPriority = sp.sort === "priority";
 
   const needs = NEEDS_REPLY;
   const filter = {
@@ -35,33 +40,47 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   }[tab];
   const search = q ? sql`AND (c.email ILIKE ${"%" + q + "%"} OR c.domain ILIKE ${"%" + q + "%"} OR c.first_name ILIKE ${"%" + q + "%"})` : sql``;
   const base = INBOX_BASE;
+  const priFilter = !pri ? sql`` : pri === "none" ? sql`AND li.ai IS NULL` : sql`AND li.ai->>'priority' = ${pri}`;
+  const order = byPriority
+    ? sql`ORDER BY CASE li.ai->>'priority' WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 WHEN 'low' THEN 4 ELSE 3 END, i.last_in DESC`
+    : sql`ORDER BY i.last_in DESC`;
 
   const [list, counts] = await Promise.all([
     db.execute<Row>(sql`
       SELECT c.id AS contact_id, c.email, c.first_name, c.last_name, c.domain, c.inbox_done_at AS done_at,
-             i.last_in, i.unread, i.n, o.last_out, li.subject, li.snippet, li.price_mentioned AS price, li.campaign_id, cm.name AS campaign, d.stage
+             i.last_in, i.unread, i.n, o.last_out, li.subject, li.snippet, li.price_mentioned AS price, li.campaign_id, cm.name AS campaign, d.stage,
+             li.ai->>'priority' AS priority, li.ai->>'intent' AS intent
       ${base}
-      JOIN LATERAL (SELECT subject, snippet, price_mentioned, campaign_id FROM inbound_messages
+      JOIN LATERAL (SELECT subject, snippet, price_mentioned, campaign_id, ai FROM inbound_messages
                     WHERE contact_id = c.id AND kind = 'reply' ORDER BY received_at DESC LIMIT 1) li ON true
       LEFT JOIN campaigns cm ON cm.id = li.campaign_id
       LEFT JOIN LATERAL (SELECT stage FROM deals WHERE contact_id = c.id ORDER BY created_at DESC LIMIT 1) d ON true
-      WHERE ${filter} ${search}
-      ORDER BY i.last_in DESC LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`),
+      WHERE ${filter} ${search} ${priFilter}
+      ${order} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`),
     db.execute<{ needs: number; unread: number; all: number; done: number }>(sql`
       SELECT count(*) FILTER (WHERE ${needs})::int AS needs, count(*) FILTER (WHERE i.unread > 0)::int AS unread,
              count(*)::int AS all, count(*) FILTER (WHERE NOT (${needs}))::int AS done ${base}`),
   ]);
   const cnt = counts.rows[0] ?? { needs: 0, unread: 0, all: 0, done: 0 };
   const rows = list.rows;
-  const total = cnt[tab];
-  const href = (p: Record<string, string | number>) => "/inbox?" + new URLSearchParams({ tab, ...(q ? { q } : {}), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) });
+  const total = pri
+    ? (await db.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n ${base}
+        JOIN LATERAL (SELECT ai FROM inbound_messages WHERE contact_id = c.id AND kind = 'reply' ORDER BY received_at DESC LIMIT 1) li ON true
+        WHERE ${filter} ${search} ${priFilter}`)).rows[0]?.n ?? 0
+    : cnt[tab];
+  const keep = { tab, ...(q ? { q } : {}), ...(pri ? { pri } : {}), ...(byPriority ? { sort: "priority" } : {}) } as Record<string, string>;
+  const href = (p: Record<string, string | number>) => {
+    const all: Record<string, string> = { ...keep, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) };
+    return "/inbox?" + new URLSearchParams(Object.fromEntries(Object.entries(all).filter(([, v]) => v !== "")));
+  };
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Filter" className="flex flex-wrap gap-1.5">
           {(Object.keys(TABS) as Tab[]).map((k) => (
-            <Link key={k} href={`/inbox?tab=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`} aria-current={k === tab ? "true" : undefined}
+            <Link key={k} href={href({ tab: k })} aria-current={k === tab ? "true" : undefined}
               className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium",
                 k === tab ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>
               {TABS[k]} <span className="tabular-nums opacity-70">{cnt[k]}</span>
@@ -70,8 +89,27 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         </nav>
         <form className="flex gap-2" role="search">
           <input type="hidden" name="tab" value={tab} />
+          {pri && <input type="hidden" name="pri" value={pri} />}
+          {byPriority && <input type="hidden" name="sort" value="priority" />}
           <Input name="q" defaultValue={q} aria-label="Search the inbox" placeholder="Search email or website" className="w-64" />
         </form>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="text-slate-500">Priority:</span>
+          {[["", "Any"], ...PRIORITIES.map((p) => [p, PRIORITY_LABEL[p]]), ["none", "Not read by AI"]].map(([k, label]) => (
+            <Link key={k} href={href({ pri: k, page: 1 })} aria-current={pri === k ? "true" : undefined}
+              className={cx("rounded-full px-2.5 py-0.5 font-medium", pri === k ? "bg-ink text-ink-fg" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>{label}</Link>
+          ))}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="text-slate-500">Sort:</span>
+          <Link href={href({ sort: "", page: 1 })} aria-current={!byPriority ? "true" : undefined}
+            className={cx("rounded-full px-2.5 py-0.5 font-medium", !byPriority ? "bg-ink text-ink-fg" : "text-slate-600 hover:bg-slate-100")}>Newest</Link>
+          <Link href={href({ sort: "priority", page: 1 })} aria-current={byPriority ? "true" : undefined}
+            className={cx("rounded-full px-2.5 py-0.5 font-medium", byPriority ? "bg-ink text-ink-fg" : "text-slate-600 hover:bg-slate-100")}>Priority first</Link>
+        </span>
+        <span className="text-xs text-slate-400">AI reads a reply when someone opens the conversation.</span>
       </div>
       <Card padded={false}>
         {!rows.length ? (
@@ -105,6 +143,8 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                       <p className={cx("truncate text-sm", r.unread ? "text-slate-800" : "text-slate-600")}>{r.subject || "(no subject)"}</p>
                       <p className="truncate text-sm text-slate-500">{r.snippet}</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {r.priority && PRIORITY_LABEL[r.priority] && <Badge tone={PRIORITY_TONE[r.priority]} dot>{PRIORITY_LABEL[r.priority]}</Badge>}
+                        {r.intent && INTENT_LABEL[r.intent] && r.intent !== "other" && <Badge tone="violet">{INTENT_LABEL[r.intent]}</Badge>}
                         {st && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
                         {r.price && <Badge tone="amber" dot>Price: {r.price}</Badge>}
                         {r.campaign && <Badge tone="gray">{r.campaign}</Badge>}

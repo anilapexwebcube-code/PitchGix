@@ -1,17 +1,20 @@
 "use client";
 // Inbox reply box with saved replies: type "/" (or use the button) to pick one; variables are filled from the contact and deal.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Input, Select, Textarea, cx } from "@/components/ui";
 import { MISSING_RE, fillReply, rankReplies, type PickerReply } from "@/lib/saved-replies";
 import { replyToContact } from "./actions";
+import { saveSentAsReply } from "./ai-actions";
+import { AiAssist, type AiProps } from "./ai-assist";
 
 type Mailbox = { id: string; email: string; status: string; fromName: string };
 type Picker = { mode: "slash"; start: number } | { mode: "button" };
 
-export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, replies, placeholder, footer }: {
+export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, replies, placeholder, footer, ai }: {
   contactId: string; mailboxes: Mailbox[]; defaultMailboxId: string; values: Record<string, string>; replies: PickerReply[]; placeholder: string; footer?: ReactNode;
+  ai?: AiProps;
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -24,6 +27,11 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
   const [mailboxId, setMailboxId] = useState(defaultMailboxId);
   const [used, setUsed] = useState<string[]>([]);
   const caret = useRef<[number, number] | null>(null);
+  const [undo, setUndo] = useState<{ text: string; used: string[] } | null>(null);
+  const [lastSent, setLastSent] = useState("");
+  const [saved, setSaved] = useState<{ id: string; ai: boolean } | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const [saving, startSaving] = useTransition();
   const missing = useMemo(() => [...new Set([...text.matchAll(MISSING_RE)].map((m) => m[1]))], [text]);
 
   const matches = useMemo(() => rankReplies(replies, query).slice(0, 8), [replies, query]);
@@ -41,7 +49,29 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
   useEffect(() => { list.current?.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }, [active]);
   useEffect(() => { if (picker?.mode === "button") search.current?.focus(); }, [picker?.mode]);
 
-  function sent() { setText(""); setUsed([]); setPicker(null); setMailboxId(defaultMailboxId); }
+  function sent() {
+    setLastSent(used.length ? "" : text); // offer "save as saved reply" only for replies written here, not ones inserted from the library
+    setSaved(null); setSaveError(""); setUndo(null);
+    setText(""); setUsed([]); setPicker(null); setMailboxId(defaultMailboxId);
+  }
+
+  function saveSent() {
+    setSaveError("");
+    startSaving(async () => {
+      const r = await saveSentAsReply(contactId, lastSent);
+      if (r.ok) setSaved(r.data); else setSaveError(r.error);
+    });
+  }
+
+  /** Puts an AI draft in the box (the previous text can be restored) and selects the first gap to fill. */
+  function placeDraft(draft: string) {
+    setUndo(text.trim() ? { text, used } : null);
+    setUsed([]); // the draft replaces any inserted saved reply, so it no longer counts as used
+    setText(draft);
+    setPicker(null);
+    const gap = new RegExp(MISSING_RE.source).exec(draft);
+    caret.current = gap ? [gap.index, gap.index + gap[0].length] : [draft.length, draft.length];
+  }
 
   function onInput() {
     const el = ta.current!;
@@ -55,13 +85,15 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
     } else if (picker?.mode === "slash") setPicker(null);
   }
 
-  function insert(r: PickerReply) {
+  function insert(r: PickerReply, fromAi = false) {
     const el = ta.current!;
+    if (fromAi) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     const filled = fillReply(r.body, {
       ...values, sender_name: senderName, sender_first_name: senderName.split(/\s+/)[0] || "", sender_email: mb?.email || "",
     }, contactId).text;
-    const from = picker?.mode === "slash" ? picker.start : el.selectionStart;
-    const to = picker?.mode === "slash" ? el.selectionStart : el.selectionEnd;
+    const slash = !fromAi && picker?.mode === "slash";
+    const from = slash ? picker.start : el.selectionStart;
+    const to = slash ? el.selectionStart : el.selectionEnd;
     setText(el.value.slice(0, from) + filled + el.value.slice(to));
     setPicker(null);
     setQuery("");
@@ -82,6 +114,22 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
 
   return (
     <ActionForm action={replyToContact} onSuccess={sent} className="space-y-3">
+      {ai && <AiAssist contactId={contactId} ai={ai} replies={replies} senderName={senderName}
+        onInsert={(r) => insert(r, true)} onDraft={placeDraft} />}
+      {lastSent && !text && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+          {saved ? (
+            <span>Saved to your saved replies{saved.ai ? " with the client details turned into variables" : ""} (only you see it until you share it). <Link href={`/reply-desk/${saved.id}`} className="font-medium underline">Review it</Link></span>
+          ) : (<>
+            <span>Will you answer this kind of message again?</span>
+            <button type="button" onClick={saveSent} disabled={saving} className="font-medium underline disabled:opacity-50">
+              {saving ? "Saving…" : "Save this reply as a saved reply"}
+            </button>
+            <button type="button" onClick={() => setLastSent("")} className="ml-auto text-emerald-800/70 hover:text-emerald-900" aria-label="Dismiss">Dismiss</button>
+            {saveError && <span className="w-full text-red-700">{saveError}</span>}
+          </>)}
+        </div>
+      )}
       <input type="hidden" name="contactId" value={contactId} />
       <input type="hidden" name="savedReplyIds" value={used.join(",")} />
       <Textarea ref={ta} name="text" rows={7} required placeholder={placeholder} value={text} onChange={onInput} onKeyDown={onKeys}
@@ -125,9 +173,14 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
         </div>
       )}
 
+      {undo !== null && (
+        <p className="text-xs text-slate-500">The AI draft replaced what you had typed. <button type="button" className="font-medium text-brand-700 hover:underline"
+          onClick={() => { setText(undo.text); setUsed(undo.used); setUndo(null); }}>Undo</button></p>
+      )}
+
       {missing.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          Fill in {missing.map((k) => `[${k}?]`).join(", ")} before sending. This contact or deal has no value for {missing.length === 1 ? "it" : "them"}.
+          Replace {missing.map((k) => `[${k}?]`).join(", ")} with the real value before sending. PitchGix has no value for {missing.length === 1 ? "it" : "them"} in this contact, deal or Team Knowledge.
         </p>
       )}
 

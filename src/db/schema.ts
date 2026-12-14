@@ -272,6 +272,13 @@ export const events = pgTable("events", {
 ]);
 
 // Replies (and bounce notices) found in the connected inboxes.
+export type ReplyIntent = "price_request" | "negotiation" | "site_metrics" | "content_question" | "sample_request" | "ready_to_publish" | "payment" | "not_interested" | "other";
+export type ReplyPriority = "urgent" | "high" | "normal" | "low";
+export type ReplyAnalysis = {
+  intent: ReplyIntent; priority: ReplyPriority; reason: string; summary: string; questions: string[];
+  suggestions: { replyId: string; match: number; reason: string }[];
+  model: string; at: string;
+};
 export const inboundMessages = pgTable("inbound_messages", {
   id: id(),
   mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
@@ -290,6 +297,8 @@ export const inboundMessages = pgTable("inbound_messages", {
   threadId: text("thread_id"),
   /** A price found in the reply, e.g. "$80" (see lib/price.ts). */
   priceMentioned: text("price_mentioned"),
+  /** AI reading of this reply (what they ask, priority, suggested saved replies), set when the conversation is opened. */
+  ai: jsonb("ai").$type<ReplyAnalysis>(),
   readAt: ts("read_at"),
   receivedAt: ts("received_at").notNull(),
   createdAt: createdAt(),
@@ -380,3 +389,14 @@ export const knowledgeFacts = pgTable("knowledge_facts", {
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [index("knowledge_topic_idx").on(t.topic)]);
+
+/** One row per AI request, for the cost shown in Settings. */
+export const aiUsage = pgTable("ai_usage", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  feature: text("feature").notNull(),
+  model: text("model").notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [index("ai_usage_created_idx").on(t.createdAt)]);

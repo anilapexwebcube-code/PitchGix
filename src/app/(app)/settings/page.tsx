@@ -9,7 +9,8 @@ import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
-import { saveGeneral, saveOAuth, saveSecurity, saveTracking } from "./actions";
+import { saveAi, saveGeneral, saveOAuth, saveSecurity, saveTracking } from "./actions";
+import { AI_MODEL, AI_PRICE, aiCost } from "@/lib/ai";
 
 export const metadata = { title: "Settings" };
 
@@ -18,6 +19,9 @@ async function Body() {
   if (u.role !== "admin") return <Notice tone="amber">Only an admin can change settings.</Notice>;
   const s = await getSettings();
   const appUrl = env.appUrl;
+  const usage = (await db.execute<{ n: number; input: number; output: number }>(sql`
+    SELECT count(*)::int AS n, coalesce(sum(input_tokens), 0)::int AS input, coalesce(sum(output_tokens), 0)::int AS output
+    FROM ai_usage WHERE created_at >= date_trunc('month', now())`)).rows[0] ?? { n: 0, input: 0, output: 0 };
   const localOnly = !isPublicBase(trackingBase(s.trackingBaseUrl));
   const counts = await db.select({
     members: sql<number>`count(*) filter (where ${t.users.active})::int`,
@@ -149,6 +153,32 @@ async function Body() {
           </Card>
         </ActionForm>
       </div>
+
+      <div id="ai" className="scroll-mt-20" />
+      <ActionForm action={saveAi}>
+        <Card title="AI replies" description="Powers the AI help in inbox conversations: what the client is asking, priority, suggested saved replies and drafts."
+          actions={<SubmitButton size="sm">Check &amp; save</SubmitButton>}>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="space-y-3">
+              <Field label="OpenAI API key" hint={s.openaiKeyEnc ? "Saved (encrypted). Paste a new one to replace it." : "Not saved yet, so AI features are off."}>
+                <Input name="openaiKey" type="password" autoComplete="off" placeholder="sk-..." />
+              </Field>
+              <p className="text-xs text-slate-500">
+                Create a key at <b>platform.openai.com → API keys</b>. The key is checked with OpenAI before it is saved.
+              </p>
+              {s.openaiKeyEnc && <SubmitButton variant="ghost" size="sm" name="remove" value="1">Remove key (turn AI off)</SubmitButton>}
+            </div>
+            <div className="space-y-2 text-sm text-slate-600">
+              <p>Model: <b>{AI_MODEL}</b> (OpenAI GPT-6 Luna), ${AI_PRICE.input.toFixed(2)} per 1M input tokens and ${AI_PRICE.output.toFixed(2)} per 1M output tokens.</p>
+              <p>This month: <b className="tabular-nums">{usage.n}</b> AI request{usage.n === 1 ? "" : "s"}, about <b className="tabular-nums">{usage.n > 0 && aiCost(usage.input, usage.output) < 0.01 ? "under $0.01" : "$" + aiCost(usage.input, usage.output).toFixed(2)}</b>
+                <span className="text-xs text-slate-400"> ({usage.input.toLocaleString()} input + {usage.output.toLocaleString()} output tokens; OpenAI&apos;s bill is the final word)</span></p>
+              <p className="text-xs text-slate-500">
+                What is sent to OpenAI: the conversation with the contact, the deal details, your saved replies and Team Knowledge facts. Requests are sent with <code>store: false</code> (OpenAI does not store the response for later retrieval); OpenAI&apos;s own data-retention policy still applies. AI runs only when someone opens a conversation or clicks a button; nothing is ever sent to a client without a person pressing Send.
+              </p>
+            </div>
+          </div>
+        </Card>
+      </ActionForm>
     </div>
   );
 }

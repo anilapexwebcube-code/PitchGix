@@ -25,6 +25,8 @@ export type WorkspaceSettings = {
   microsoftTenant: string;
   /** every user must use two-step sign-in (authenticator app) */
   require2fa: boolean;
+  /** OpenAI API key for the Reply Desk AI features (encrypted); empty = AI off */
+  openaiKeyEnc: string;
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -48,6 +50,7 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   microsoftClientSecretEnc: "",
   microsoftTenant: "common",
   require2fa: false,
+  openaiKeyEnc: "",
 };
 
 const KEY = "workspace";
