@@ -12,6 +12,7 @@ const NAV: Item[] = [
   { href: "/lists", label: "Lists", icon: "lists" },
   { href: "/templates", label: "Templates", icon: "templates" },
   { href: "/inbox", label: "Inbox", icon: "inbox", count: "inbox" },
+  { href: "/reply-desk", label: "Reply Desk", icon: "replyDesk" },
   { href: "/deals", label: "Deals", icon: "deals" },
   { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes" },
   { href: "/suppression", label: "Do-not-contact", icon: "block" },

@@ -1,0 +1,99 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { visibleTo } from "@/lib/reply-desk";
+import { readSort, sortRows } from "@/lib/sort";
+import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, buttonClass, fmtDate } from "@/components/ui";
+import { DeskTabs } from "./tabs";
+
+export const metadata = { title: "Reply Desk" };
+type SP = { q?: string; cat?: string; sort?: string; dir?: string };
+
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
+  const user = await requireUser();
+  const sp = await searchParams;
+  const q = (sp.q || "").trim().slice(0, 100);
+  const like = `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+  const [all, cats] = await Promise.all([
+    db.select({ r: t.savedReplies, by: t.users.name }).from(t.savedReplies)
+      .leftJoin(t.users, eq(t.users.id, t.savedReplies.createdBy))
+      .where(and(
+        visibleTo(user.id),
+        sp.cat ? eq(t.savedReplies.category, sp.cat) : undefined,
+        q ? or(ilike(t.savedReplies.title, like), ilike(t.savedReplies.body, like), ilike(t.savedReplies.category, like), ilike(t.savedReplies.shortcut, like)) : undefined,
+      ))
+      .orderBy(desc(t.savedReplies.updatedAt)),
+    db.selectDistinct({ c: t.savedReplies.category }).from(t.savedReplies).where(visibleTo(user.id)).orderBy(t.savedReplies.category),
+  ]);
+  type Row = (typeof all)[number];
+  const GET = {
+    title: (x: Row) => x.r.title, category: (x: Row) => x.r.category, uses: (x: Row) => x.r.useCount,
+    last: (x: Row) => x.r.lastUsedAt, updated: (x: Row) => x.r.updatedAt,
+  };
+  const s = readSort("/reply-desk", sp, Object.keys(GET), "uses");
+  const rows = sortRows(all, GET[s.key as keyof typeof GET], s.dir);
+  const filtered = !!(q || sp.cat);
+
+  return (
+    <>
+      <DeskTabs userId={user.id} active="replies" />
+      <form className="mb-4 flex flex-wrap items-end gap-2" action="/reply-desk">
+        <Input name="q" defaultValue={q} placeholder="Search title, text, shortcut…" className="w-72" />
+        <Select name="cat" defaultValue={sp.cat || ""} className="w-48">
+          <option value="">All categories</option>
+          {cats.filter((c) => c.c).map((c) => <option key={c.c} value={c.c}>{c.c}</option>)}
+        </Select>
+        <button className={buttonClass("secondary")}>Filter</button>
+        {filtered && <Link href="/reply-desk" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
+      </form>
+      <Card padded={false}>
+        {!rows.length ? (
+          filtered
+            ? <EmptyState title="Nothing matches" description="Try other words, or clear the filter." />
+            : <EmptyState title="No saved replies yet"
+                description={<>Save the answers your team types again and again (prices, payment, turnaround…). In any inbox conversation, type <b>/</b> in the reply box to drop one in with the contact&apos;s details filled.</>}
+                action={<LinkButton href="/reply-desk/new">New saved reply</LinkButton>} />
+        ) : (
+          <Table id="saved-replies">
+            <thead><tr>
+              <SortTh k="title" s={s}>Reply</SortTh><SortTh k="category" s={s}>Category</SortTh>
+              <SortTh k="uses" s={s} first="desc" className="text-right">Used</SortTh><SortTh k="last" s={s} first="desc">Last used</SortTh>
+              <SortTh k="updated" s={s} first="desc">Updated</SortTh>
+            </tr></thead>
+            <tbody>
+              {rows.map(({ r, by }) => (
+                <tr key={r.id}>
+                  <Td>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/reply-desk/${r.id}`} className="font-medium text-slate-900 hover:text-brand-700">{r.title}</Link>
+                      {r.shortcut && <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">/{r.shortcut}</code>}
+                      {r.visibility === "personal" && <Badge tone="gray">Only me</Badge>}
+                    </div>
+                    <p className="max-w-xl truncate text-xs text-slate-500">{r.body.slice(0, 160)}</p>
+                    {r.visibility === "team" && by && r.createdBy !== user.id && <p className="text-[11px] text-slate-400">by {by}</p>}
+                  </Td>
+                  <Td>{r.category ? <Badge tone="blue">{r.category}</Badge> : <span className="text-slate-400">-</span>}</Td>
+                  <Td className="text-right tabular-nums">{r.useCount}</Td>
+                  <Td className="text-xs text-slate-500">{r.lastUsedAt ? fmtDate(r.lastUsedAt) : "Never"}</Td>
+                  <Td className="text-xs text-slate-500">{fmtDate(r.updatedAt)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    </>
+  );
+}
+
+export default function ReplyDeskPage({ searchParams }: PageProps<"/reply-desk">) {
+  return (
+    <>
+      <PageHeader title="Reply Desk" description="Ready answers for client questions. Type / in any inbox reply to use one."
+        actions={<LinkButton href="/reply-desk/new">New saved reply</LinkButton>} />
+      <Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
+    </>
+  );
+}

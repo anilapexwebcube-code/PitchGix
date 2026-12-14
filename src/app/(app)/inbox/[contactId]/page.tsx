@@ -5,15 +5,21 @@ import { after } from "next/server";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { htmlToText } from "@/lib/template";
+import { htmlToText, variableValues } from "@/lib/template";
+import { visibleTo } from "@/lib/reply-desk";
+import type { PickerReply } from "@/lib/saved-replies";
 import { stripQuoted } from "@/lib/price";
 import { openDealFor } from "@/lib/deals";
 import { stageInfo } from "@/lib/deal-stages";
-import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
-import { Badge, Card, Notice, PageHeader, PanelSkeleton, Select, Textarea, cx, fmtDate } from "@/components/ui";
+import { InlineAction } from "@/components/forms";
+import { Badge, Card, Notice, PageHeader, PanelSkeleton, cx, fmtDate } from "@/components/ui";
 import { DealForm } from "../../deals/deal-form";
 import { DealActivity } from "../../deals/deal-activity";
-import { markUnread, replyToContact, setConversationDone } from "../actions";
+import { markUnread, setConversationDone } from "../actions";
+import { ReplyComposer } from "../reply-composer";
+
+/** "USD 120" from a numeric column value; "" when empty. */
+const money = (cur: string, v: string | null) => (v ? `${cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "");
 
 export const metadata = { title: "Conversation" };
 
@@ -22,19 +28,20 @@ type Item =
   | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null };
 
 async function Body({ params }: { params: Promise<{ contactId: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { contactId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(contactId)) notFound();
   const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) });
   if (!contact) notFound();
 
-  const [out, inbound, mailboxes, deal] = await Promise.all([
+  const [out, inbound, mailboxes, deal, saved] = await Promise.all([
     db.select({ m: t.messages, mailbox: t.mailboxes.email }).from(t.messages)
       .leftJoin(t.mailboxes, eq(t.mailboxes.id, t.messages.mailboxId))
       .where(and(eq(t.messages.contactId, contactId), inArray(t.messages.status, ["sent", "bounced"]))).orderBy(asc(t.messages.sentAt)).limit(200),
     db.select().from(t.inboundMessages).where(eq(t.inboundMessages.contactId, contactId)).orderBy(asc(t.inboundMessages.receivedAt)).limit(200),
-    db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status }).from(t.mailboxes).orderBy(t.mailboxes.email),
+    db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status, fromName: t.mailboxes.fromName }).from(t.mailboxes).orderBy(t.mailboxes.email),
     openDealFor(contactId).then(async (d) => d ?? (await db.query.deals.findFirst({ where: eq(t.deals.contactId, contactId), orderBy: desc(t.deals.createdAt) }))),
+    db.select().from(t.savedReplies).where(visibleTo(user.id)).orderBy(desc(t.savedReplies.useCount)).limit(500),
   ]);
   const unread = inbound.some((m) => m.kind === "reply" && !m.readAt);
   if (unread) {
@@ -59,6 +66,19 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const lastOut = out.length ? out[out.length - 1].m.sentAt.getTime() : 0;
   const done = !!contact.inboxDoneAt && contact.inboxDoneAt.getTime() >= lastIn;
   const st = deal ? stageInfo(deal.stage) : null;
+  const pickerReplies: PickerReply[] = saved.map((r) => ({
+    id: r.id, title: r.title, category: r.category, shortcut: r.shortcut, body: r.body,
+    mine: r.createdBy === user.id, personal: r.visibility === "personal", uses: r.useCount,
+  }));
+  const values: Record<string, string> = {
+    ...variableValues(contact, {}),
+    deal_website: deal?.website ?? "",
+    quoted_price: deal ? money(deal.currency, deal.quotedPrice) : "",
+    final_price: deal ? money(deal.currency, deal.finalPrice) : "",
+    client: deal?.client ?? "",
+    target_url: deal?.targetUrl ?? "",
+    published_url: deal?.publishedUrl ?? "",
+  };
 
   return (
     <>
@@ -106,17 +126,9 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
               <Notice tone="amber">This contact is {contact.status}, so PitchGix will not email them.</Notice>
             ) : (
               <Card title={lastOut > lastIn ? "Send another reply" : "Reply"}>
-                <ActionForm action={replyToContact} resetOnSuccess className="space-y-3">
-                  <input type="hidden" name="contactId" value={contact.id} />
-                  <Textarea name="text" rows={6} required placeholder={`Hi ${contact.firstName || "there"},\n\n`} />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Select name="mailboxId" defaultValue={lastReply.mailboxId} className="w-auto">
-                      {mailboxes.map((m) => <option key={m.id} value={m.id} disabled={m.status !== "active"}>From {m.email}{m.status !== "active" ? ` (${m.status})` : ""}</option>)}
-                    </Select>
-                    <SubmitButton pendingText="Sending…">Send reply</SubmitButton>
-                  </div>
-                  <p className="text-xs text-slate-500">Sent as a reply in the same thread, with the mailbox signature and their last message quoted below. No tracking is added.</p>
-                </ActionForm>
+                <ReplyComposer contactId={contact.id} mailboxes={mailboxes} defaultMailboxId={lastReply.mailboxId} values={values}
+                  replies={pickerReplies} placeholder={`Hi ${contact.firstName || "there"},\n\nType / to use a saved reply.`}
+                  footer={<p className="text-xs text-slate-500">Sent as a reply in the same thread, with the mailbox signature and their last message quoted below. No tracking is added.</p>} />
               </Card>
             )
           ) : <Notice tone="blue">No reply from this contact yet.</Notice>}

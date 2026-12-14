@@ -77,7 +77,7 @@ export type RenderResult = { text: string; missing: string[] };
  * Renders one template string. `html` escapes variable values for an HTML body.
  * Variables without a value and without a fallback are reported in `missing`.
  */
-export function render(tpl: string, values: Record<string, string>, opts: { html: boolean; seed: string }): RenderResult {
+export function render(tpl: string, values: Record<string, string>, opts: { html: boolean; seed: string; missingMark?: (key: string) => string }): RenderResult {
   const missing = new Set<string>();
   // 1. protect {{...}} from the spintax pass
   const vars: string[] = [];
@@ -102,7 +102,7 @@ export function render(tpl: string, values: Record<string, string>, opts: { html
     let v = values[key] ?? "";
     if (!v) {
       if (fallback !== undefined) v = fallback;
-      else missing.add(key);
+      else { missing.add(key); if (opts.missingMark) v = opts.missingMark(key); }
     }
     return opts.html ? escapeHtml(v) : v;
   });

@@ -334,3 +334,49 @@ export const dealActivity = pgTable("deal_activity", {
   text: text("text").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("deal_activity_deal_idx").on(t.dealId, t.createdAt)]);
+
+// ---------- Reply Desk: saved replies and team knowledge ----------
+export type ReplyVisibility = "team" | "personal";
+
+/** A ready-made answer the team pastes into inbox replies. Plain text with {{variables}}. */
+export const savedReplies = pgTable("saved_replies", {
+  id: id(),
+  title: text("title").notNull(),
+  category: text("category").notNull().default(""),
+  /** Typed after "/" in the reply box, e.g. "price". Lower case, unique per person who can see it. */
+  shortcut: text("shortcut").notNull().default(""),
+  body: text("body").notNull(),
+  /** team = everyone sees and edits it; personal = only its creator. */
+  visibility: text("visibility").$type<ReplyVisibility>().notNull().default("team"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  useCount: integer("use_count").notNull().default(0),
+  lastUsedAt: ts("last_used_at"),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("saved_replies_owner_idx").on(t.visibility, t.createdBy),
+]);
+
+/** One row each time a saved reply went out in an inbox reply (for usage and, later, outcome stats). */
+export const savedReplyUses = pgTable("saved_reply_uses", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  replyId: uuid("reply_id").notNull().references(() => savedReplies.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  usedAt: ts("used_at").notNull().defaultNow(),
+}, (t) => [
+  index("saved_reply_uses_reply_idx").on(t.replyId, t.usedAt),
+  index("saved_reply_uses_contact_idx").on(t.contactId),
+]);
+
+/** Facts the team answers with: prices, payment methods, turnaround, rules. */
+export const knowledgeFacts = pgTable("knowledge_facts", {
+  id: id(),
+  topic: text("topic").notNull(),
+  content: text("content").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("knowledge_topic_idx").on(t.topic)]);

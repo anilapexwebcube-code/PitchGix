@@ -4,13 +4,19 @@ import { db, t } from "@/db";
 import { audit, requireUser } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { sendInboxReply } from "@/lib/inbox";
+import { recordReplyUses } from "@/lib/reply-desk";
 import type { ActionResult } from "@/components/forms";
 
 export async function replyToContact(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const user = await requireUser();
   return run(async () => {
-    const r = await sendInboxReply({ contactId: str(f, "contactId"), mailboxId: str(f, "mailboxId") || undefined, text: String(f.get("text") ?? ""), userId: user.id });
+    const text = String(f.get("text") ?? "");
+    const gaps = [...new Set([...text.matchAll(/\[([a-z0-9_]+)\?\]/g)].map((m) => m[0]))];
+    if (gaps.length) throw new Error(`Fill in ${gaps.join(", ")} before sending.`);
+    const r = await sendInboxReply({ contactId: str(f, "contactId"), mailboxId: str(f, "mailboxId") || undefined, text, userId: user.id });
     await audit(user.id, "inbox.reply", { contactId: str(f, "contactId"), from: r.from });
+    try { await recordReplyUses(user.id, str(f, "contactId"), str(f, "savedReplyIds")); }
+    catch (e) { console.error("[reply-desk] could not record saved reply use", e); }
     return `Reply sent to ${r.to} from ${r.from}.`;
   });
 }
