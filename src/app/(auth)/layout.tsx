@@ -9,7 +9,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <LogoMark className="size-9" />
           <span className="text-lg"><Wordmark name="PitchGix" /></span>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">{children}</div>
+        <div className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-6 shadow-[var(--pgx-card-shadow)]">{children}</div>
         <p className="mt-4 flex justify-center gap-4 text-xs text-slate-500">
           <Link href="/home" className="hover:text-slate-800">About</Link>
           <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>

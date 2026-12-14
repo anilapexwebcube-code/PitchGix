@@ -112,7 +112,7 @@ function KpiSkeleton() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-surface p-5">
+        <div key={i} className="flex items-center gap-4 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]">
           <Skeleton className="size-14 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-7 w-24" /><Skeleton className="h-3 w-28" /></div>
         </div>
       ))}
@@ -305,7 +305,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
       <Suspense fallback={<KpiSkeleton />}><Kpis searchParams={sp} /></Suspense>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="pgx-rise flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgb(15_23_42/.04)] [animation-delay:.2s]">
+        <section className="pgx-rise flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.2s]">
           <header className="px-5 pb-3.5 pt-5">
             <h2 className="text-[15px] font-semibold text-slate-900">Replies waiting for you</h2>
             <p className="mt-0.5 text-[13px] text-slate-500">Prices found in replies are filled in for you.</p>
@@ -313,10 +313,10 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
           <Suspense fallback={<div className="px-5 pb-5"><PanelSkeleton rows={5} /></div>}><Waiting /></Suspense>
         </section>
         <div className="flex flex-col gap-4">
-          <section className="pgx-lift pgx-rise rounded-2xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgb(15_23_42/.04)] [animation-delay:.25s]">
+          <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.25s]">
             <Suspense fallback={<div className="p-5"><Skeleton className="h-40" /></div>}><Engine /></Suspense>
           </section>
-          <section className="pgx-lift pgx-rise rounded-2xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgb(15_23_42/.04)] [animation-delay:.3s]">
+          <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.3s]">
             <h2 className="px-5 pb-3.5 pt-5 text-[15px] font-semibold text-slate-900">Live activity</h2>
             <Suspense fallback={<div className="px-5 pb-5"><Skeleton className="h-32" /></div>}><Activity /></Suspense>
           </section>

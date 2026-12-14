@@ -65,7 +65,7 @@ export function Card({ title, description, actions, children, className, padded 
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string; padded?: boolean; lift?: boolean;
 }) {
   return (
-    <section className={cx("rounded-2xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgb(15_23_42/.04)]", lift && "pgx-lift", className)}>
+    <section className={cx("rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", lift && "pgx-lift", className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
@@ -184,7 +184,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function PanelSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-200 bg-surface p-5">
+    <div className="space-y-3 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]">
       {Array.from({ length: rows }).map((_, i) => <Skeleton key={i} className="h-5 w-full" />)}
     </div>
   );

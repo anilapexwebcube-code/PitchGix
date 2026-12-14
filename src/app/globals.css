@@ -29,7 +29,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --pgx-canvas: #f6f7fb; --pgx-surface: #fff; --pgx-surface-2: #f8fafc; --pgx-line: #eef1f6;
+  --pgx-canvas: #eceff5; --pgx-surface: #fff; --pgx-surface-2: #f8fafc; --pgx-line: #eef1f6;
+  --pgx-card-border: #dbe1ea; --pgx-card-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 4px 12px -4px rgb(15 23 42 / .08);
   --pgx-ink: #0f172a; --pgx-ink-fg: #fff; --pgx-btn: #006cd9; --pgx-btn-hover: #0057b0; --pgx-selected: #eef5ff;
   --pgx-track: #eef1f6; --pgx-chart: #006cd9; --pgx-grid: #e2e8f0; --pgx-axis: #64748b;
   --pgx-lift: 0 14px 30px -12px rgb(15 23 42 / .18), 0 2px 6px rgb(15 23 42 / .05);
@@ -41,6 +42,7 @@
 html.dark {
   color-scheme: dark;
   --pgx-canvas: #07080c; --pgx-surface: #0f1218; --pgx-surface-2: #0c0f14; --pgx-line: #171b24;
+  --pgx-card-border: #1e2430; --pgx-card-shadow: 0 1px 2px rgb(0 0 0 / .4);
   --pgx-ink: #e2e8f0; --pgx-ink-fg: #0f1218; --pgx-btn: #1d6ee0; --pgx-btn-hover: #2b7cf0; --pgx-selected: #13213a;
   --pgx-track: #1c2230; --pgx-chart: #3b8cff; --pgx-grid: #1e2430; --pgx-axis: #8391a7;
   --pgx-lift: 0 0 0 1px rgb(59 140 255 / .25), 0 18px 40px -18px rgb(59 140 255 / .45);
