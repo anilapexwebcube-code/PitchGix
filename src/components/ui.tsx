@@ -2,6 +2,8 @@
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { Icon } from "./icons";
+import { ColumnTable } from "./column-table";
+import { sortHref, type Dir, type SortState } from "@/lib/sort";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -65,7 +67,7 @@ export function Card({ title, description, actions, children, className, padded 
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string; padded?: boolean; lift?: boolean;
 }) {
   return (
-    <section className={cx("rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", lift && "pgx-lift", className)}>
+    <section className={cx("rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", !padded && "overflow-clip", lift && "pgx-lift", className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
@@ -123,11 +125,31 @@ const STATUS_TONE: Record<string, Tone> = {
 export const StatusBadge = ({ status, title }: { status: string; title?: string }) =>
   <Badge tone={STATUS_TONE[status] || "gray"} title={title} dot>{status.replace(/_/g, " ")}</Badge>;
 
-export function Table({ children }: { children: ReactNode }) {
-  return <div className="overflow-x-auto"><table className="pgx-table w-full text-left text-sm">{children}</table></div>;
+/** Pass `id` to let people resize and hide columns (saved per browser under that id). */
+export function Table({ children, id }: { children: ReactNode; id?: string }) {
+  const table = <table className="pgx-table w-full text-left text-sm">{children}</table>;
+  return id ? <ColumnTable id={id}>{table}</ColumnTable> : <div className="overflow-x-auto">{table}</div>;
 }
+const thClass = "pgx-th whitespace-nowrap border-b border-[var(--pgx-card-border)] bg-[var(--pgx-thead)] text-xs font-semibold text-[var(--pgx-thead-fg)]";
 export const Th = ({ children, className }: { children?: ReactNode; className?: string }) =>
-  <th scope="col" className={cx("whitespace-nowrap border-b border-line bg-surface-2 px-4 py-2.5 text-xs font-medium text-slate-500", className)}>{children}</th>;
+  <th scope="col" className={cx(thClass, "px-4 py-2.5", className)}>{children}<span className="pgx-grip" aria-hidden /></th>;
+
+/** A heading that sorts the table in one click; clicking it again flips the order. */
+export function SortTh({ children, k, s, first = "asc", className }: { children: ReactNode; k: string; s: SortState; first?: Dir; className?: string }) {
+  const on = s.key === k;
+  const right = className?.includes("text-right");
+  return (
+    <th scope="col" aria-sort={on ? (s.dir === "asc" ? "ascending" : "descending") : undefined} className={cx(thClass, className)}>
+      <Link href={sortHref(s, k, first)} scroll={false} title={`Sort by ${typeof children === "string" ? children.toLowerCase() : "this column"}`}
+        className={cx("group/sort flex items-center gap-1 px-4 py-2.5 hover:text-slate-900", right && "flex-row-reverse", on && "text-brand-700")}>
+        {children}
+        <Icon name={on ? (s.dir === "asc" ? "sortUp" : "sortDown") : "sortBoth"} size={12} strokeWidth={2.4}
+          className={cx("shrink-0", on ? "opacity-100" : "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60")} />
+      </Link>
+      <span className="pgx-grip" aria-hidden />
+    </th>
+  );
+}
 export const Td = ({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) =>
   <td colSpan={colSpan} className={cx("border-b border-line px-4 py-3 align-middle text-slate-700", className)}>{children}</td>;
 

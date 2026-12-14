@@ -1,15 +1,17 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
-import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
+import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
 import { addSuppressions, removeSuppressions } from "./actions";
 
 export const metadata = { title: "Do-not-contact" };
 const PAGE = 100;
-type SP = { q?: string; reason?: string; page?: string };
+type SP = { q?: string; reason?: string; page?: string; sort?: string; dir?: string };
+const SORT = { value: t.suppressions.value, reason: t.suppressions.reason, note: t.suppressions.note, added: t.suppressions.createdAt };
 const TONE = { unsubscribed: "amber", bounced: "red", manual: "gray", complaint: "red" } as const;
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
@@ -20,12 +22,13 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   if (sp.q?.trim()) conds.push(ilike(t.suppressions.value, `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`));
   if (sp.reason && sp.reason in TONE) conds.push(eq(t.suppressions.reason, sp.reason as "manual"));
   const where = conds.length ? and(...conds) : undefined;
+  const s = readSort("/suppression", sp, Object.keys(SORT), "added");
   const [rows, [{ n }], counts] = await Promise.all([
-    db.select().from(t.suppressions).where(where).orderBy(desc(t.suppressions.createdAt)).limit(PAGE).offset((page - 1) * PAGE),
+    db.select().from(t.suppressions).where(where).orderBy(orderSql(SORT[s.key as keyof typeof SORT], s.dir), desc(t.suppressions.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.suppressions).where(where),
     db.select({ reason: t.suppressions.reason, n: sql<number>`count(*)::int` }).from(t.suppressions).groupBy(t.suppressions.reason),
   ]);
-  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.reason ? { reason: sp.reason } : {}), page: String(p) });
+  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.reason ? { reason: sp.reason } : {}), ...sortParams(s), page: String(p) });
 
   return (
     <div className="grid gap-6 xl:grid-cols-3">
@@ -44,12 +47,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
             <EmptyState title="Nothing here" description="Unsubscribes and hard bounces are added automatically. You can also block emails or whole domains yourself." />
           ) : (
             <ActionForm action={removeSuppressions} confirm={{ title: "Remove {count} entries from do-not-contact?", message: "Those addresses and domains can be emailed again by campaigns. Only do this if you are sure they want to hear from you.", confirmLabel: "Remove", tone: "danger" }}>
-              <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+              <div className="pgx-bulk flex items-center gap-3 border-b border-slate-100 px-4 py-3">
                 <SelectAllBox />
                 <SubmitButton size="sm" variant="secondary" pendingText="Removing…">Remove selected</SubmitButton>
               </div>
-              <Table>
-                <thead><tr><Th className="w-8" /><Th>Email / domain</Th><Th>Reason</Th><Th>Note</Th><Th>Added</Th></tr></thead>
+              <Table id="suppression">
+                <thead><tr><Th className="w-8" /><SortTh k="value" s={s}>Email / domain</SortTh><SortTh k="reason" s={s}>Reason</SortTh><SortTh k="note" s={s}>Note</SortTh><SortTh k="added" s={s} first="desc">Added</SortTh></tr></thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id}>

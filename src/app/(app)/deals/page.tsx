@@ -3,13 +3,14 @@ import Link from "next/link";
 import { and, desc, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { stageInfo } from "@/lib/deal-stages";
+import { STAGES, stageInfo } from "@/lib/deal-stages";
+import { readSort, sortRows } from "@/lib/sort";
 import { formatMoney, sumByCurrency } from "@/lib/price";
-import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Stat, Table, Td, Th, cx, fmtDate } from "@/components/ui";
+import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, SortTh, Stat, Table, Td, cx, fmtDate } from "@/components/ui";
 import { Board, type BoardDeal } from "./board";
 
 export const metadata = { title: "Deals" };
-type SP = { view?: string; q?: string };
+type SP = { view?: string; q?: string; sort?: string; dir?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
@@ -35,6 +36,14 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const paidMonth = rows.filter((r) => r.paidThisMonth).map((r) => r.d);
   const decided = deals.filter((d) => ["agreed", "published", "paid", "lost"].includes(d.stage));
   const won = decided.filter((d) => d.stage !== "lost").length;
+  type Row = (typeof rows)[number];
+  const num = (v: string | number | null) => (v === null || v === "" ? null : Number(v));
+  const GET = {
+    website: (r: Row) => r.d.website, stage: (r: Row) => STAGES.findIndex((x) => x.key === r.d.stage), contact: (r: Row) => r.email,
+    client: (r: Row) => r.d.client, quoted: (r: Row) => num(r.d.quotedPrice), final: (r: Row) => num(r.d.finalPrice), updated: (r: Row) => r.d.updatedAt,
+  };
+  const s = readSort("/deals", sp, Object.keys(GET), "updated");
+  const sorted = sortRows(rows, GET[s.key as keyof typeof GET], s.dir);
 
   return (
     <>
@@ -62,10 +71,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           action={<LinkButton href="/deals/new">New deal</LinkButton>} /></Card>
       ) : view === "board" ? <Board deals={deals} /> : (
         <Card padded={false}>
-          <Table>
-            <thead><tr><Th>Website</Th><Th>Stage</Th><Th>Contact</Th><Th>Client</Th><Th className="text-right">Quoted</Th><Th className="text-right">Final</Th><Th>Updated</Th></tr></thead>
+          <Table id="deals">
+            <thead><tr><SortTh k="website" s={s}>Website</SortTh><SortTh k="stage" s={s}>Stage</SortTh><SortTh k="contact" s={s}>Contact</SortTh><SortTh k="client" s={s}>Client</SortTh><SortTh k="quoted" s={s} first="desc" className="text-right">Quoted</SortTh><SortTh k="final" s={s} first="desc" className="text-right">Final</SortTh><SortTh k="updated" s={s} first="desc">Updated</SortTh></tr></thead>
             <tbody>
-              {rows.map(({ d, email }) => {
+              {sorted.map(({ d, email }) => {
                 const s = stageInfo(d.stage);
                 return (
                   <tr key={d.id} className="hover:bg-slate-50">

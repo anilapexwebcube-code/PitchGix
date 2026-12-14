@@ -3,26 +3,32 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { readSort, sortRows } from "@/lib/sort";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
-import { Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, SortTh, Table, Td, Th, fmtDate } from "@/components/ui";
 import { createList, deleteList } from "../contacts/actions";
 
 export const metadata = { title: "Lists" };
+type SP = { sort?: string; dir?: string };
+type Row = { id: string; name: string; description: string; created_at: Date; total: number; active: number };
+const GET = { name: (l: Row) => l.name, contacts: (l: Row) => l.total, emailable: (l: Row) => l.active, created: (l: Row) => new Date(l.created_at) };
 
-async function Body() {
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
-  const rows = (await db.execute<{ id: string; name: string; description: string; created_at: Date; total: number; active: number }>(sql`
+  const s = readSort("/lists", await searchParams, Object.keys(GET), "created");
+  const all = (await db.execute<Row>(sql`
     SELECT l.id, l.name, l.description, l.created_at,
       count(lc.contact_id)::int AS total,
       count(lc.contact_id) FILTER (WHERE c.status = 'active')::int AS active
     FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id LEFT JOIN contacts c ON c.id = lc.contact_id
     GROUP BY l.id ORDER BY l.created_at DESC`)).rows;
+  const rows = sortRows(all, GET[s.key as keyof typeof GET], s.dir);
   return (
     <div className="space-y-6">
       <Card padded={false}>
         {rows.length === 0 ? <EmptyState title="No lists yet" description="Lists group contacts for a campaign - e.g. one list per niche or per finder export." /> : (
-          <Table>
-            <thead><tr><Th>List</Th><Th className="text-right">Contacts</Th><Th className="text-right">Emailable</Th><Th>Created</Th><Th /></tr></thead>
+          <Table id="lists">
+            <thead><tr><SortTh k="name" s={s}>List</SortTh><SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="emailable" s={s} first="desc" className="text-right">Emailable</SortTh><SortTh k="created" s={s} first="desc">Created</SortTh><Th /></tr></thead>
             <tbody>
               {rows.map((l) => (
                 <tr key={l.id}>
@@ -48,11 +54,11 @@ async function Body() {
   );
 }
 
-export default function ListsPage() {
+export default function ListsPage({ searchParams }: PageProps<"/lists">) {
   return (
     <>
       <PageHeader title="Lists" description="Groups of contacts. A campaign sends to one or more lists." />
-      <Suspense fallback={<PanelSkeleton />}><Body /></Suspense>
+      <Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
     </>
   );
 }

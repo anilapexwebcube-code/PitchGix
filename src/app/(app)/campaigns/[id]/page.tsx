@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import type { EnrollmentStatus } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { getSettings } from "@/lib/settings";
 import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { dailySeries, recentActivity, totals } from "@/lib/stats";
@@ -14,7 +15,7 @@ import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, InlineAction, SelectAllBox, SubmitButton } from "@/components/forms";
 import { DailyBars } from "@/components/bar-chart";
 import { ActivityList } from "@/components/activity";
-import { Card, EmptyState, Field, Notice, PageHeader, PanelSkeleton, Select, Stat, StatusBadge, Table, Td, Th, buttonClass, cx, fmtDate, pct } from "@/components/ui";
+import { Card, EmptyState, Field, Notice, PageHeader, PanelSkeleton, Select, SortTh, Stat, StatusBadge, Table, Td, Th, buttonClass, cx, fmtDate, pct } from "@/components/ui";
 import { addContactsFromList, deleteCampaign, duplicateCampaign, enrollmentBulk, setCampaignStatus, updateCampaign } from "../actions";
 import { CampaignFields } from "../settings-fields";
 import { SequenceEditor } from "../sequence-editor";
@@ -22,7 +23,8 @@ import { SequenceEditor } from "../sequence-editor";
 export const metadata = { title: "Campaign" };
 const TABS = ["overview", "sequence", "contacts", "settings"] as const;
 type Tab = (typeof TABS)[number];
-type SP = { tab?: string; status?: string; page?: string };
+type SP = { tab?: string; status?: string; page?: string; sort?: string; dir?: string };
+const ENR_SORT = { email: t.contacts.email, status: t.enrollments.status, progress: t.enrollments.nextStep, next: t.enrollments.nextSendAt, mailbox: t.mailboxes.email, added: t.enrollments.createdAt };
 type Campaign = typeof t.campaigns.$inferSelect;
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
@@ -159,15 +161,16 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
   const conds: SQL[] = [eq(t.enrollments.campaignId, c.id)];
   if (sp.status) conds.push(eq(t.enrollments.status, sp.status as EnrollmentStatus));
   const where = and(...conds);
+  const s = readSort(`/campaigns/${c.id}`, { ...sp, tab: "contacts" }, Object.keys(ENR_SORT), "added");
   const [rows, [{ n }], lists, steps] = await Promise.all([
     db.select({ e: t.enrollments, email: t.contacts.email, contactId: t.contacts.id, mailbox: t.mailboxes.email }).from(t.enrollments)
       .innerJoin(t.contacts, eq(t.contacts.id, t.enrollments.contactId)).leftJoin(t.mailboxes, eq(t.mailboxes.id, t.enrollments.mailboxId))
-      .where(where).orderBy(desc(t.enrollments.createdAt)).limit(PAGE).offset((page - 1) * PAGE),
+      .where(where).orderBy(orderSql(ENR_SORT[s.key as keyof typeof ENR_SORT], s.dir), desc(t.enrollments.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.enrollments).where(where),
     db.execute<{ id: string; name: string; n: number }>(sql`SELECT l.id, l.name, count(lc.contact_id)::int AS n FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id GROUP BY l.id ORDER BY l.name`),
     db.$count(t.campaignSteps, eq(t.campaignSteps.campaignId, c.id)),
   ]);
-  const qs = (p: number) => `/campaigns/${c.id}?tab=contacts${sp.status ? `&status=${sp.status}` : ""}&page=${p}`;
+  const qs = (p: number) => `/campaigns/${c.id}?${new URLSearchParams({ tab: "contacts", ...(sp.status ? { status: sp.status } : {}), ...sortParams(s), page: String(p) })}`;
   return (
     <div className="space-y-6">
       <Card title="Add contacts from a list" description={c.settings.skipIfInOtherCampaign ? "Unsubscribed, bounced, do-not-contact and contacts active in another campaign are skipped." : "Unsubscribed, bounced and do-not-contact contacts are skipped."}>
@@ -202,8 +205,8 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
               </Select>
               <SubmitButton size="sm" variant="secondary" pendingText="Working…">Apply to selected</SubmitButton>
             </div>
-            <Table>
-              <thead><tr><Th className="w-8" /><Th>Contact</Th><Th>Status</Th><Th>Progress</Th><Th>Next email</Th><Th>Mailbox</Th></tr></thead>
+            <Table id="campaign-contacts">
+              <thead><tr><Th className="w-8" /><SortTh k="email" s={s}>Contact</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="progress" s={s} first="desc">Progress</SortTh><SortTh k="next" s={s}>Next email</SortTh><SortTh k="mailbox" s={s}>Mailbox</SortTh></tr></thead>
               <tbody>
                 {rows.map(({ e, email, contactId, mailbox }) => (
                   <tr key={e.id}>

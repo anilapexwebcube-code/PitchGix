@@ -2,20 +2,30 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { campaignTable } from "@/lib/stats";
-import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, StatusBadge, Table, Td, Th, pct } from "@/components/ui";
+import { readSort, sortRows } from "@/lib/sort";
+import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, pct } from "@/components/ui";
 
 export const metadata = { title: "Campaigns" };
+type SP = { sort?: string; dir?: string };
+const rate = (n: number, d: number) => (d ? n / d : null);
+const GET = {
+  name: (c: Row) => c.name, status: (c: Row) => c.status, contacts: (c: Row) => c.enrolled, sent: (c: Row) => c.sent,
+  opened: (c: Row) => rate(c.opened, c.sent), clicked: (c: Row) => rate(c.clicked, c.sent), replied: (c: Row) => c.replied, bounced: (c: Row) => c.bounced,
+};
+type Row = Awaited<ReturnType<typeof campaignTable>>[number];
 
-async function Body() {
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
-  const rows = await campaignTable();
+  const s = readSort("/campaigns", await searchParams, Object.keys(GET), null);
+  const all = await campaignTable();
+  const rows = s.key ? sortRows(all, GET[s.key as keyof typeof GET], s.dir) : all;
   if (!rows.length) {
     return <EmptyState title="No campaigns yet" description="A campaign = a list of contacts + a sequence of emails (first email and follow-ups) + the mailboxes that send it."
       action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />;
   }
   return (
-    <Table>
-      <thead><tr><Th>Campaign</Th><Th>Status</Th><Th className="text-right">Contacts</Th><Th className="text-right">Sent</Th><Th className="text-right">Opened</Th><Th className="text-right">Clicked</Th><Th className="text-right">Replied</Th><Th className="text-right">Bounced</Th></tr></thead>
+    <Table id="campaigns">
+      <thead><tr><SortTh k="name" s={s}>Campaign</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="sent" s={s} first="desc" className="text-right">Sent</SortTh><SortTh k="opened" s={s} first="desc" className="text-right">Opened</SortTh><SortTh k="clicked" s={s} first="desc" className="text-right">Clicked</SortTh><SortTh k="replied" s={s} first="desc" className="text-right">Replied</SortTh><SortTh k="bounced" s={s} first="desc" className="text-right">Bounced</SortTh></tr></thead>
       <tbody>
         {rows.map((c) => (
           <tr key={c.id} className="hover:bg-slate-50/60">
@@ -34,12 +44,12 @@ async function Body() {
   );
 }
 
-export default function CampaignsPage() {
+export default function CampaignsPage({ searchParams }: PageProps<"/campaigns">) {
   return (
     <>
       <PageHeader title="Campaigns" description="Opens and clicks exclude bot / pre-load events. Replies count contacts who replied."
         actions={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />
-      <Card padded={false}><Suspense fallback={<PanelSkeleton />}><Body /></Suspense></Card>
+      <Card padded={false}><Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense></Card>
     </>
   );
 }

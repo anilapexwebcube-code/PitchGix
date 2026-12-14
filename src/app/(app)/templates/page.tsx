@@ -3,21 +3,27 @@ import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { readSort, sortRows } from "@/lib/sort";
 import { htmlToText } from "@/lib/template";
-import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, Table, Td, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Templates" };
+type SP = { sort?: string; dir?: string };
 
-async function Body() {
+async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
-  const rows = await db.select().from(t.templates).orderBy(desc(t.templates.updatedAt));
+  const all = await db.select().from(t.templates).orderBy(desc(t.templates.updatedAt));
+  type Row = (typeof all)[number];
+  const GET = { name: (r: Row) => r.name, subject: (r: Row) => r.subject, updated: (r: Row) => r.updatedAt };
+  const s = readSort("/templates", await searchParams, Object.keys(GET), "updated");
+  const rows = sortRows(all, GET[s.key as keyof typeof GET], s.dir);
   if (!rows.length) {
     return <EmptyState title="No templates yet" description="Save your best pitches once and reuse them in any campaign step."
       action={<LinkButton href="/templates/new">New template</LinkButton>} />;
   }
   return (
-    <Table>
-      <thead><tr><Th>Template</Th><Th>Subject</Th><Th>Updated</Th></tr></thead>
+    <Table id="templates">
+      <thead><tr><SortTh k="name" s={s}>Template</SortTh><SortTh k="subject" s={s}>Subject</SortTh><SortTh k="updated" s={s} first="desc">Updated</SortTh></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.id}>
@@ -34,12 +40,12 @@ async function Body() {
   );
 }
 
-export default function TemplatesPage() {
+export default function TemplatesPage({ searchParams }: PageProps<"/templates">) {
   return (
     <>
       <PageHeader title="Templates" description="Reusable emails with variables like {{first_name|there}} and spintax like {Hi|Hello}."
         actions={<LinkButton href="/templates/new">New template</LinkButton>} />
-      <Card padded={false}><Suspense fallback={<PanelSkeleton />}><Body /></Suspense></Card>
+      <Card padded={false}><Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense></Card>
     </>
   );
 }

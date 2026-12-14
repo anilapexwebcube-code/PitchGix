@@ -31,6 +31,7 @@
 :root {
   --pgx-canvas: #eceff5; --pgx-surface: #fff; --pgx-surface-2: #f8fafc; --pgx-line: #eef1f6;
   --pgx-card-border: #dbe1ea; --pgx-card-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 4px 12px -4px rgb(15 23 42 / .08);
+  --pgx-thead: #e7eef9; --pgx-thead-fg: #334a6b;
   --pgx-ink: #0f172a; --pgx-ink-fg: #fff; --pgx-btn: #006cd9; --pgx-btn-hover: #0057b0; --pgx-selected: #eef5ff;
   --pgx-track: #eef1f6; --pgx-chart: #006cd9; --pgx-grid: #e2e8f0; --pgx-axis: #64748b;
   --pgx-lift: 0 14px 30px -12px rgb(15 23 42 / .18), 0 2px 6px rgb(15 23 42 / .05);
@@ -43,6 +44,7 @@ html.dark {
   color-scheme: dark;
   --pgx-canvas: #07080c; --pgx-surface: #0f1218; --pgx-surface-2: #0c0f14; --pgx-line: #171b24;
   --pgx-card-border: #1e2430; --pgx-card-shadow: 0 1px 2px rgb(0 0 0 / .4);
+  --pgx-thead: #151d2c; --pgx-thead-fg: #a9bad3;
   --pgx-ink: #e2e8f0; --pgx-ink-fg: #0f1218; --pgx-btn: #1d6ee0; --pgx-btn-hover: #2b7cf0; --pgx-selected: #13213a;
   --pgx-track: #1c2230; --pgx-chart: #3b8cff; --pgx-grid: #1e2430; --pgx-axis: #8391a7;
   --pgx-lift: 0 0 0 1px rgb(59 140 255 / .25), 0 18px 40px -18px rgb(59 140 255 / .45);
@@ -228,5 +230,16 @@ html[data-side="rail"] .pgx-chevron { rotate: 180deg; }
 }
 
 /* Bulk-action toolbars stay in view and light up while rows are ticked */
-.pgx-bulk { position: sticky; top: 65px; z-index: 10; background: var(--pgx-surface); transition: background-color .2s, box-shadow .2s; }
+.pgx-bulk { position: sticky; border-radius: 0; top: 65px; z-index: 10; background: var(--pgx-surface); transition: background-color .2s, box-shadow .2s; }
 form:has(input[name="ids"]:checked) .pgx-bulk { background: var(--pgx-selected); box-shadow: 0 8px 18px -12px rgb(0 108 217 / .55); }
+
+/* Resizable columns: a grab strip on each heading's right edge */
+.pgx-grip { display: none; }
+[data-cols] th.pgx-th { position: relative; }
+[data-cols] th.pgx-th:last-child { padding-right: 2.75rem; }
+[data-cols] .pgx-grip { display: block; position: absolute; top: 0; right: -4px; z-index: 1; width: 9px; height: 100%; cursor: col-resize; touch-action: none; }
+[data-cols] .pgx-grip::after { content: ""; position: absolute; inset: 25% 4px; width: 1px; background: var(--color-slate-300); transition: background-color .15s, inset .15s; }
+[data-cols] .pgx-grip:hover::after { inset: 0 3px; width: 3px; background: var(--pgx-btn); border-radius: 2px; }
+[data-cols] th.pgx-th:last-child .pgx-grip { right: 0; }
+html.pgx-resizing, html.pgx-resizing * { cursor: col-resize !important; user-select: none; }
+.pgx-colmenu:not(:popover-open) { display: none; }

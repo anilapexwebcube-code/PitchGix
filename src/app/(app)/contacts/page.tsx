@@ -1,15 +1,17 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
-import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, StatusBadge, Table, Td, Th, fmtDate, buttonClass } from "@/components/ui";
+import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, StatusBadge, Table, Td, Th, fmtDate, buttonClass } from "@/components/ui";
 import { bulkContacts } from "./actions";
 
 export const metadata = { title: "Contacts" };
 const PAGE = 50;
-type SP = { q?: string; list?: string; status?: string; tag?: string; page?: string };
+type SP = { q?: string; list?: string; status?: string; tag?: string; page?: string; sort?: string; dir?: string };
+const SORT = { email: t.contacts.email, domain: t.contacts.domain, status: t.contacts.status, added: t.contacts.createdAt };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
@@ -24,14 +26,15 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   if (sp.tag?.trim()) conds.push(sql`${t.contacts.tags} ? ${sp.tag.trim()}`);
   if (sp.list && /^[0-9a-f-]{36}$/i.test(sp.list)) conds.push(sql`EXISTS (SELECT 1 FROM list_contacts lc WHERE lc.contact_id = ${t.contacts.id} AND lc.list_id = ${sp.list})`);
   const where = conds.length ? and(...conds) : undefined;
+  const s = readSort("/contacts", sp, Object.keys(SORT), "added");
 
   const [rows, [{ n }], lists] = await Promise.all([
-    db.select().from(t.contacts).where(where).orderBy(desc(t.contacts.createdAt)).limit(PAGE).offset((page - 1) * PAGE),
+    db.select().from(t.contacts).where(where).orderBy(orderSql(SORT[s.key as keyof typeof SORT], s.dir), desc(t.contacts.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.contacts).where(where),
     db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).orderBy(t.lists.name),
   ]);
   const listName = lists.find((l) => l.id === sp.list)?.name;
-  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.list ? { list: sp.list } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.tag ? { tag: sp.tag } : {}), page: String(p) });
+  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.list ? { list: sp.list } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.tag ? { tag: sp.tag } : {}), ...sortParams(s), page: String(p) });
 
   return (
     <>
@@ -64,8 +67,8 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               </Select>
               <SubmitButton size="sm" variant="secondary" pendingText="Working…">Apply to selected</SubmitButton>
             </div>
-            <Table>
-              <thead><tr><Th className="w-8" /><Th>Contact</Th><Th>Domain</Th><Th>Status</Th><Th>Tags</Th><Th>Added</Th></tr></thead>
+            <Table id="contacts">
+              <thead><tr><Th className="w-8" /><SortTh k="email" s={s}>Contact</SortTh><SortTh k="domain" s={s}>Domain</SortTh><SortTh k="status" s={s}>Status</SortTh><Th>Tags</Th><SortTh k="added" s={s} first="desc">Added</SortTh></tr></thead>
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/60">

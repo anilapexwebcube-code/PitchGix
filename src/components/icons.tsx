@@ -29,6 +29,10 @@ const P = {
   x: "M18 6 6 18M6 6l12 12",
   sparkle: "M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z",
   dollar: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+  columns: "M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3v18M15 3v18",
+  sortUp: "M12 19V5M6 11l6-6 6 6",
+  sortDown: "M12 5v14M18 13l-6 6-6-6",
+  sortBoth: "M8 9l4-4 4 4M16 15l-4 4-4-4",
 } as const;
 
 export type IconName = keyof typeof P;
