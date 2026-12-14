@@ -7,8 +7,8 @@ import { env } from "@/lib/env";
 import { redirectUri } from "@/lib/mail/oauth";
 import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
+import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
+import { Badge, Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
 import { saveAi, saveGeneral, saveOAuth, saveSecurity, saveTracking } from "./actions";
 import { AI_MODEL, AI_PRICE, aiCost } from "@/lib/ai";
 
@@ -155,18 +155,28 @@ async function Body() {
       </div>
 
       <div id="ai" className="scroll-mt-20" />
-      <ActionForm action={saveAi}>
-        <Card title="AI replies" description="Powers the AI help in inbox conversations: what the client is asking, priority, suggested saved replies and drafts."
-          actions={<SubmitButton size="sm">Check &amp; save</SubmitButton>}>
+      <Card title="AI replies" description="Powers the AI help in inbox conversations and the Ask box: what the client is asking, priority, suggested saved replies and drafts."
+          actions={s.openaiKeyEnc ? <Badge tone="green" dot>AI on</Badge> : <Badge tone="gray" dot>AI off</Badge>}>
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-3">
-              <Field label="OpenAI API key" hint={s.openaiKeyEnc ? "Saved (encrypted). Paste a new one to replace it." : "Not saved yet, so AI features are off."}>
-                <Input name="openaiKey" type="password" autoComplete="off" placeholder="sk-..." />
-              </Field>
+              <ActionForm action={saveAi} resetOnSuccess>
+                <Field label="OpenAI API key" hint={s.openaiKeyEnc ? "A key is saved (encrypted). Paste a new one to replace it." : "Not saved yet, so AI features are off."}>
+                  <div className="flex gap-2">
+                    <Input name="openaiKey" type="password" autoComplete="off" placeholder={s.openaiKeyEnc ? "••••••••  (saved)" : "sk-..."} className="flex-1" />
+                    <SubmitButton pendingText="Checking…">{s.openaiKeyEnc ? "Replace key" : "Check & save"}</SubmitButton>
+                  </div>
+                </Field>
+              </ActionForm>
               <p className="text-xs text-slate-500">
                 Create a key at <b>platform.openai.com → API keys</b>. The key is checked with OpenAI before it is saved.
               </p>
-              {s.openaiKeyEnc && <SubmitButton variant="ghost" size="sm" name="remove" value="1">Remove key (turn AI off)</SubmitButton>}
+              {s.openaiKeyEnc && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-100 bg-red-50/50 px-3 py-2.5">
+                  <p className="flex-1 text-xs text-slate-600">Removing the key turns off every AI feature for the whole team right away.</p>
+                  <InlineAction action={saveAi} fields={{ remove: "1" }} variant="danger" label="Remove key" pendingText="Removing…"
+                    confirm={{ title: "Remove the OpenAI key?", message: "AI help in the inbox and the Ask box stops working for everyone until an admin adds a key again.", confirmLabel: "Remove key", tone: "danger" }} />
+                </div>
+              )}
             </div>
             <div className="space-y-2 text-sm text-slate-600">
               <p>Model: <b>{AI_MODEL}</b> (OpenAI GPT-6 Luna), ${AI_PRICE.input.toFixed(2)} per 1M input tokens and ${AI_PRICE.output.toFixed(2)} per 1M output tokens.</p>
@@ -178,7 +188,6 @@ async function Body() {
             </div>
           </div>
         </Card>
-      </ActionForm>
     </div>
   );
 }

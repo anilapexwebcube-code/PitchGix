@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 // Fast cookie-presence check. Real session validation happens on the server for every page and action.
-const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/api\/health/, /^\/api\/cron/, /^\/home$/, /^\/privacy$/, /^\/terms$/];
+// /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
+const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/home$/, /^\/privacy$/, /^\/terms$/];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

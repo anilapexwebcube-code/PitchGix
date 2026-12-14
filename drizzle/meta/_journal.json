@@ -50,6 +50,13 @@
       "when": 1797285558747,
       "tag": "0006_ai_assist",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797286950827,
+      "tag": "0007_ask_and_tokens",
+      "breakpoints": true
     }
   ]
 }

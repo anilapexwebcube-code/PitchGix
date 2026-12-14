@@ -400,3 +400,39 @@ export const aiUsage = pgTable("ai_usage", {
   outputTokens: integer("output_tokens").notNull().default(0),
   createdAt: createdAt(),
 }, (t) => [index("ai_usage_created_idx").on(t.createdAt)]);
+
+// ---------- Reply Desk phase 3: Ask box and browser extension ----------
+export type AskChannel = "whatsapp" | "linkedin" | "email" | "other";
+export type AskResult = {
+  summary: string; questions: string[];
+  suggestions: { replyId: string; match: number; reason: string }[];
+  factsUsed: string[]; missing: string[]; ai: boolean;
+};
+
+/** A client question asked in the Ask box or the browser extension, with the answer that was given. */
+export const deskQueries = pgTable("desk_queries", {
+  id: id(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  source: text("source").$type<"app" | "extension">().notNull().default("app"),
+  channel: text("channel").$type<AskChannel>().notNull().default("other"),
+  clientName: text("client_name").notNull().default(""),
+  message: text("message").notNull(),
+  answer: text("answer").notNull().default(""),
+  result: jsonb("result").$type<AskResult>(),
+  /** set by the teammate: did the answer help? */
+  helpful: boolean("helpful"),
+  createdAt: createdAt(),
+}, (t) => [index("desk_queries_user_idx").on(t.userId, t.createdAt)]);
+
+/** Personal access tokens for the browser extension. Only a hash is stored. */
+export const apiTokens = pgTable("api_tokens", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** first characters, to tell tokens apart in the list */
+  prefix: text("prefix").notNull(),
+  lastUsedAt: ts("last_used_at"),
+  revokedAt: ts("revoked_at"),
+  createdAt: createdAt(),
+}, (t) => [index("api_tokens_user_idx").on(t.userId)]);

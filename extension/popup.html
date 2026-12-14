@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PitchGix Reply Desk</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="20" height="20" />
+    <strong>Reply Desk</strong>
+    <span id="who" class="muted"></span>
+    <button id="toSettings" class="link" type="button">Settings</button>
+  </header>
+
+  <section id="settings" hidden>
+    <h2>Connect to PitchGix</h2>
+    <p class="muted">In PitchGix open Reply Desk → Extension, create a token and paste it here.</p>
+    <label>App address<input id="appUrl" type="url" placeholder="https://pitchgix.vercel.app" /></label>
+    <label>Access token<input id="token" type="password" autocomplete="off" placeholder="pgx_…" /></label>
+    <div class="row">
+      <button id="saveSettings" type="button" class="primary">Save</button>
+      <button id="cancelSettings" type="button" class="link">Back</button>
+    </div>
+    <p id="settingsMsg" role="status"></p>
+  </section>
+
+  <section id="main" hidden>
+    <form id="askForm">
+      <label>Client's message<textarea id="message" rows="5" maxlength="20000" placeholder="Paste or select the client's message"></textarea></label>
+      <div class="row wrap" role="radiogroup" aria-label="Channel" id="channels">
+        <button type="button" data-ch="whatsapp">WhatsApp</button>
+        <button type="button" data-ch="linkedin">LinkedIn</button>
+        <button type="button" data-ch="email">Email</button>
+        <button type="button" data-ch="other">Other</button>
+      </div>
+      <div class="row">
+        <input id="clientName" maxlength="100" placeholder="Client name (optional)" aria-label="Client name" />
+      </div>
+      <input id="instruction" maxlength="500" placeholder="Optional: how to answer" aria-label="Instruction for the AI" />
+      <button id="askBtn" type="submit" class="primary wide">Find the best reply</button>
+    </form>
+    <p id="error" role="alert"></p>
+    <div id="results"></div>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

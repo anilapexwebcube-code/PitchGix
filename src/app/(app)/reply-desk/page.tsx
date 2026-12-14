@@ -3,7 +3,7 @@ import Link from "next/link";
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { visibleTo } from "@/lib/reply-desk";
+import { RATED_AFTER, replyOutcomes, visibleTo } from "@/lib/reply-desk";
 import { readSort, sortRows } from "@/lib/sort";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "./tabs";
@@ -27,9 +27,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       .orderBy(desc(t.savedReplies.updatedAt)),
     db.selectDistinct({ c: t.savedReplies.category }).from(t.savedReplies).where(visibleTo(user.id)).orderBy(t.savedReplies.category),
   ]);
+  const outcomes = await replyOutcomes(all.map((x) => x.r.id));
   type Row = (typeof all)[number];
+  const rate = (x: Row) => { const o = outcomes.get(x.r.id); return o && o.tracked >= RATED_AFTER ? o.replied / o.tracked : null; };
   const GET = {
     title: (x: Row) => x.r.title, category: (x: Row) => x.r.category, uses: (x: Row) => x.r.useCount,
+    rate, won: (x: Row) => outcomes.get(x.r.id)?.won ?? 0,
     last: (x: Row) => x.r.lastUsedAt, updated: (x: Row) => x.r.updatedAt,
   };
   const s = readSort("/reply-desk", sp, Object.keys(GET), "uses");
@@ -59,7 +62,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           <Table id="saved-replies">
             <thead><tr>
               <SortTh k="title" s={s}>Reply</SortTh><SortTh k="category" s={s}>Category</SortTh>
-              <SortTh k="uses" s={s} first="desc" className="text-right">Used</SortTh><SortTh k="last" s={s} first="desc">Last used</SortTh>
+              <SortTh k="uses" s={s} first="desc" className="text-right">Used</SortTh>
+              <SortTh k="rate" s={s} first="desc" className="text-right">Got a reply</SortTh>
+              <SortTh k="won" s={s} first="desc" className="text-right">Deals agreed</SortTh>
+              <SortTh k="last" s={s} first="desc">Last used</SortTh>
               <SortTh k="updated" s={s} first="desc">Updated</SortTh>
             </tr></thead>
             <tbody>
@@ -76,6 +82,14 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   </Td>
                   <Td>{r.category ? <Badge tone="blue">{r.category}</Badge> : <span className="text-slate-400">-</span>}</Td>
                   <Td className="text-right tabular-nums">{r.useCount}</Td>
+                  <Td className="text-right tabular-nums">{(() => {
+                    const o = outcomes.get(r.id);
+                    if (!o || o.tracked < RATED_AFTER) return <span className="text-xs text-slate-400" title={`Shown after ${RATED_AFTER} inbox uses`}>{o ? `${o.tracked} of ${RATED_AFTER} uses` : "-"}</span>;
+                    const pct = Math.round((o.replied / o.tracked) * 100);
+                    return <span title={`${o.replied} of ${o.tracked} inbox uses got an answer within 14 days`}
+                      className={pct >= 50 ? "font-medium text-emerald-700" : pct >= 25 ? "text-amber-700" : "text-slate-600"}>{pct}%</span>;
+                  })()}</Td>
+                  <Td className="text-right tabular-nums">{outcomes.get(r.id)?.won || <span className="text-slate-400">0</span>}</Td>
                   <Td className="text-xs text-slate-500">{r.lastUsedAt ? fmtDate(r.lastUsedAt) : "Never"}</Td>
                   <Td className="text-xs text-slate-500">{fmtDate(r.updatedAt)}</Td>
                 </tr>
@@ -84,6 +98,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           </Table>
         )}
       </Card>
+      {rows.length > 0 && (
+        <p className="mt-3 text-xs text-slate-500">
+          <b>Got a reply</b>: of the inbox replies that used this saved reply, the share where the contact answered within 14 days (shown after {RATED_AFTER} uses).{" "}
+          <b>Deals agreed</b>: of those contacts, how many deals reached Agreed, Published or Paid afterwards. The AI uses these results when it suggests replies.
+        </p>
+      )}
     </>
   );
 }

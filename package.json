@@ -17,7 +17,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "selftest": "tsx scripts/selftest.ts",
-    "e2e:local": "tsx scripts/e2e-local.ts"
+    "e2e:local": "tsx scripts/e2e-local.ts",
+    "ext:zip": "node scripts/zip-extension.mjs"
   },
   "dependencies": {
     "@tiptap/pm": "^3.35.2",

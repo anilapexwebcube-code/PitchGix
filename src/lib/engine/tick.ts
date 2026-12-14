@@ -5,10 +5,12 @@ import { sql } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { sendTick, completeFinishedCampaigns } from "./send";
 
-/** Removes ended sessions and old failed-sign-in counters. */
+/** Removes ended sessions, old failed-sign-in counters and Ask box history older than 90 days. */
 async function pruneAuth() {
   await pool().query(`DELETE FROM sessions WHERE expires_at < now() OR last_seen_at < now() - interval '24 hours'`);
   await pool().query(`DELETE FROM auth_attempts WHERE first_at < now() - interval '1 day' AND (locked_until IS NULL OR locked_until < now())`);
+  // Ask box history (client messages from other channels) is kept for 90 days
+  await pool().query(`DELETE FROM desk_queries WHERE created_at < now() - interval '90 days'`);
 }
 import { syncTick } from "./sync";
 
