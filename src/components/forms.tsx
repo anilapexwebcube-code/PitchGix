@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, type FormEvent, type ReactNode } fro
 import { useFormStatus } from "react-dom";
 import { buttonClass, cx } from "./ui";
 import { resolveConfirm, useConfirm, type ConfirmSpec } from "./confirm";
+import { toast } from "./toast";
 
 /** onSubmit handler that asks first (custom popup) and then re-submits with the same button. */
 function useConfirmSubmit(spec: ConfirmSpec | undefined) {
@@ -48,6 +49,7 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
   useEffect(() => { cb.current = onSuccess; });
   useEffect(() => {
     if (!state?.ok) return;
+    if (state.message) toast(state.message);
     if (resetOnSuccess) ref.current?.reset();
     cb.current?.();
   }, [state, resetOnSuccess]);
@@ -59,15 +61,15 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
       onSubmit={onSubmit}
     >
       {children}
-      <ResultMessage state={state} />
+      <ResultMessage state={state?.ok ? null : state} />
     </form>
   );
 }
 
 export function ResultMessage({ state }: { state: ActionResult }) {
   if (!state) return null;
-  if (state.error) return <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>;
-  if (state.message) return <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.message}</p>;
+  if (state.error) return <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>;
+  if (state.message) return <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.message}</p>;
   return null;
 }
 
@@ -78,6 +80,7 @@ export function InlineAction({ action, label, variant = "secondary", confirm, fi
 }) {
   const [state, formAction] = useActionState(action, null);
   const onSubmit = useConfirmSubmit(confirm);
+  useEffect(() => { if (state?.ok && state.message) toast(state.message); }, [state]);
   return (
     <form action={formAction} className="inline-flex flex-col items-start" onSubmit={onSubmit}>
       {Object.entries(fields || {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

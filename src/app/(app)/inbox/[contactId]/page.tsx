@@ -86,7 +86,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
               <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>
             </div>
           ) : (
-            <div key={it.id} className={cx("mr-8 rounded-xl border bg-white p-4 shadow-sm", it.type === "reply" ? "border-slate-200" : "border-dashed border-slate-300")}>
+            <div key={it.id} className={cx("mr-8 rounded-xl border bg-surface p-4 shadow-sm", it.type === "reply" ? "border-slate-200" : "border-dashed border-slate-300")}>
               <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-500">
                 <span><b className="text-slate-700">{it.from}</b>
                   {it.type === "auto_reply" && <Badge tone="gray">Auto-reply</Badge>}

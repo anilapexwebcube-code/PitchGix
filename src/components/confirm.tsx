@@ -73,7 +73,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <dialog ref={ref} aria-labelledby="pgx-confirm-title" aria-describedby="pgx-confirm-msg"
       onCancel={(e) => { e.preventDefault(); close(false); }}
       onClick={(e) => { if (e.target === ref.current) close(false); }}
-      className="pgx-dialog m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl">
+      className="pgx-dialog m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-surface p-0 text-slate-900 shadow-2xl">
       {pending && (
         <div className="p-6">
           <div className="flex gap-4">
@@ -88,7 +88,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           <div className="mt-6 flex justify-end gap-2">
             <button ref={cancelRef} type="button" className={buttonClass("secondary")} onClick={() => close(false)}>{pending.cancelLabel || "Cancel"}</button>
             <button ref={okRef} type="button" onClick={() => close(true)}
-              className={cx(buttonClass("primary"), danger && "bg-red-600 hover:bg-red-700 focus-visible:outline-red-500")}>
+              className={buttonClass(danger ? "danger-solid" : "primary")}>
               {pending.confirmLabel || (danger ? "Yes, continue" : "Confirm")}
             </button>
           </div>

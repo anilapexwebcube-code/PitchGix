@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ConfirmProvider } from "@/components/confirm";
+import { Toaster } from "@/components/toast";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -12,10 +13,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// Runs before the first paint, so the saved theme and menu width never flash.
+// Theme: the saved choice, else the device setting. Menu: full width unless collapsed before.
+const PREFS = `try{var d=document.documentElement,t=localStorage.getItem("pgx-theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");if(localStorage.getItem("pgx-side")==="rail")d.dataset.side="rail"}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full font-sans"><ConfirmProvider>{children}</ConfirmProvider></body>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <head><script dangerouslySetInnerHTML={{ __html: PREFS }} /></head>
+      <body className="min-h-full font-sans"><ConfirmProvider>{children}</ConfirmProvider><Toaster /></body>
     </html>
   );
 }

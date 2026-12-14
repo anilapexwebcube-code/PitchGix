@@ -28,14 +28,15 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const n = counts.find((c) => c.kind === kind)?.n ?? 0;
   return (
     <>
-      <div className="mb-4 flex gap-1">
+      <nav aria-label="Filter" className="mb-4 flex flex-wrap gap-1.5">
         {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
-          <Link key={k} href={`/replies?kind=${k}`}
-            className={cx("rounded-md px-3 py-1.5 text-sm font-medium", k === kind ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200")}>
-            {KINDS[k]} <span className="opacity-60">{counts.find((c) => c.kind === k)?.n ?? 0}</span>
+          <Link key={k} href={`/replies?kind=${k}`} aria-current={k === kind ? "true" : undefined}
+            className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium",
+              k === kind ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>
+            {KINDS[k]} <span className="tabular-nums opacity-70">{counts.find((c) => c.kind === k)?.n ?? 0}</span>
           </Link>
         ))}
-      </div>
+      </nav>
       {mailboxes[0]?.noImap > 0 && (
         <p className="mb-4 text-xs text-amber-700">{mailboxes[0].noImap} SMTP mailbox(es) have no IMAP set, so their replies and bounces cannot be found.</p>
       )}

@@ -14,8 +14,8 @@ export function DailyBars({ data, label }: { data: { day: string; value: number 
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
         {ticks.map((tk) => (
           <g key={tk}>
-            <line x1={padL} x2={W} y1={y(tk)} y2={y(tk)} stroke="#e2e8f0" strokeWidth={1} />
-            <text x={padL - 6} y={y(tk) + 4} textAnchor="end" fontSize={10} fill="#64748b">{tk}</text>
+            <line x1={padL} x2={W} y1={y(tk)} y2={y(tk)} strokeWidth={1} style={{ stroke: "var(--pgx-grid)" }} />
+            <text x={padL - 6} y={y(tk) + 4} textAnchor="end" fontSize={10} style={{ fill: "var(--pgx-axis)" }}>{tk}</text>
           </g>
         ))}
         {data.map((d, i) => {
@@ -30,14 +30,14 @@ export function DailyBars({ data, label }: { data: { day: string; value: number 
                 <title>{`${d.day}: ${d.value} ${label.toLowerCase()}`}</title>
               </rect>
               {h > 0 && (
-                <path pointerEvents="none" fill="#4f46e5"
+                <path pointerEvents="none" style={{ fill: "var(--pgx-chart)" }}
                   d={`M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${y(0)} Z`} />
               )}
-              {i % labelEvery === 0 && <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize={10} fill="#64748b">{d.day}</text>}
+              {i % labelEvery === 0 && <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize={10} style={{ fill: "var(--pgx-axis)" }}>{d.day}</text>}
             </g>
           );
         })}
-        <line x1={padL} x2={W} y1={y(0)} y2={y(0)} stroke="#94a3b8" strokeWidth={1} />
+        <line x1={padL} x2={W} y1={y(0)} y2={y(0)} strokeWidth={1} style={{ stroke: "var(--color-slate-400)" }} />
       </svg>
       <details className="mt-2 text-xs text-slate-500">
         <summary className="cursor-pointer select-none">Show as table</summary>

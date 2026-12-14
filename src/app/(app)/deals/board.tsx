@@ -53,7 +53,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
                 {col.map((d) => (
                   <Link key={d.id} href={`/deals/${d.id}`} draggable
                     onDragStart={(e) => { e.dataTransfer.setData("text/deal", d.id); e.dataTransfer.effectAllowed = "move"; }}
-                    className="cursor-grab rounded-lg border border-slate-200 bg-white p-3 shadow-sm hover:border-brand-300 active:cursor-grabbing">
+                    className="cursor-grab rounded-lg border border-slate-200 bg-surface p-3 shadow-sm hover:border-brand-300 active:cursor-grabbing">
                     <p className="truncate text-sm font-medium text-slate-900">{d.website}</p>
                     {d.contact && <p className="truncate text-xs text-slate-500">{d.contact}</p>}
                     <div className="mt-2 flex items-center justify-between text-xs">

@@ -48,7 +48,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
           {(["board", "table"] as const).map((v) => (
             <Link key={v} href={`/deals?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-              className={cx("rounded-md px-3 py-1 font-medium capitalize", view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{v}</Link>
+              className={cx("rounded-md px-3 py-1 font-medium capitalize", view === v ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{v}</Link>
           ))}
         </div>
         <form className="flex gap-2">

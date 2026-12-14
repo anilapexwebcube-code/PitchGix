@@ -18,7 +18,7 @@ export async function DealActivity({ dealId }: { dealId: string }) {
       <ol className="space-y-3 border-l border-slate-200 pl-4">
         {items.map(({ a, user }) => (
           <li key={a.id} className="relative">
-            <span className={cx("absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-2 ring-white",
+            <span className={cx("absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-2 ring-surface",
               a.kind === "price" ? "bg-indigo-500" : a.kind === "stage" ? "bg-amber-500" : a.kind === "reply" ? "bg-sky-500" : a.kind === "note" ? "bg-slate-500" : "bg-emerald-500")} />
             <p className="whitespace-pre-wrap text-sm text-slate-800">{a.text}</p>
             <p className="text-xs text-slate-400">{fmtDate(a.createdAt)} · {user ?? "PitchGix"}</p>

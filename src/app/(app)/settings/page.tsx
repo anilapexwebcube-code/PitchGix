@@ -35,9 +35,9 @@ async function Body() {
               ? <>Last run: <b>{new Date(engine.lastTickAt).toLocaleString("en-GB", { timeZone: s.timezone })}</b> ({engine.lastSource}) - {engine.lastSummary}{engine.lastError ? <> - error: {engine.lastError}</> : null}{!healthy && " - no run in the last 10 minutes."}</>
               : "The engine has not run yet."}
           </Notice>
-          <p className="text-zinc-600">On a server, run <code>npm run worker</code>. On Vercel (or any serverless host), a free cron service such as cron-job.org calls this address every 2-5 minutes:</p>
-          <code className="block break-all rounded-md bg-zinc-100 px-3 py-2 text-xs">{appUrl}/api/cron?key=&lt;CRON_SECRET&gt;</code>
-          <p className="text-xs text-zinc-500">CRON_SECRET is the environment variable set on the host. Keep the full address private.</p>
+          <p className="text-slate-600">On a server, run <code>npm run worker</code>. On Vercel (or any serverless host), a free cron service such as cron-job.org calls this address every 2-5 minutes:</p>
+          <code className="block break-all rounded-md bg-slate-100 px-3 py-2 text-xs">{appUrl}/api/cron?key=&lt;CRON_SECRET&gt;</code>
+          <p className="text-xs text-slate-500">CRON_SECRET is the environment variable set on the host. Keep the full address private.</p>
         </div>
       </Card>
       <ActionForm action={saveSecurity}>

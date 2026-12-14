@@ -193,7 +193,7 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
         {rows.length === 0 ? <EmptyState title="No contacts here" description="Add a list above." /> : (
           <ActionForm action={enrollmentBulk} confirm={{ title: "Apply to {count} selected contacts?", message: "\"{op}\" will be applied to the {count} selected contacts in this campaign.", confirmLabel: "Apply", dangerOps: ["stop", "remove"] }}>
             <input type="hidden" name="id" value={c.id} />
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+            <div className="pgx-bulk flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
               <SelectAllBox />
               <Select name="op" className="h-8 w-56 text-xs" defaultValue="stop">
                 <option value="stop">Stop (no more emails)</option>

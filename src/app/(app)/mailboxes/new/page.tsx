@@ -26,7 +26,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ type?: string; e
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         {TABS.map((x) => (
           <Link key={x.key} href={`/mailboxes/new?type=${x.key}`}
-            className={cx("rounded-xl border bg-white p-4 shadow-sm transition", type === x.key ? "border-brand-500 ring-2 ring-brand-100" : "border-slate-200 hover:border-slate-300")}>
+            className={cx("rounded-xl border bg-surface p-4 shadow-sm transition", type === x.key ? "border-brand-500 ring-2 ring-brand-100" : "border-slate-200 hover:border-slate-300")}>
             <p className="text-sm font-semibold text-slate-900">{x.label}</p>
             <p className="mt-0.5 text-xs text-slate-500">{x.sub}</p>
           </Link>

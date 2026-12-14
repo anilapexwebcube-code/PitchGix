@@ -22,7 +22,7 @@ export default function HomePage() {
           mailbox, follows up on a schedule, and stops as soon as they reply.
         </p>
         <div className="flex gap-3">
-          <Link href="/login" className="rounded-full bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700">Sign in</Link>
+          <Link href="/login" className="rounded-full bg-btn px-5 py-2.5 text-sm font-medium text-white hover:bg-btn-hover">Sign in</Link>
           <Link href="/privacy" className="rounded-full border border-slate-300 px-5 py-2.5 text-sm font-medium hover:bg-slate-50">Privacy Policy</Link>
         </div>
       </section>

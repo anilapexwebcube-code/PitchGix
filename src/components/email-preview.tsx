@@ -39,7 +39,7 @@ export function EmailPreview({ subject, body, samples, threadedSubject, position
           (marked &quot;failed&quot;) - add a fallback like <code>{`{{${missing[0]}|there}}`}</code>.
         </Notice>
       )}
-      <div className="rounded-lg border border-slate-200 bg-white">
+      <div className="rounded-lg border border-slate-200 bg-surface">
         <div className="border-b border-slate-100 px-4 py-2 text-sm">
           <span className="text-slate-500">Subject: </span>
           <span className="font-medium text-slate-900">{subjectText || <em className="text-slate-400">empty</em>}</span>
@@ -67,7 +67,7 @@ function InboxTips({ subject, body, followUp }: { subject: string; body: string;
 }
 
 const FRAME_CSS = `<base target="_blank"><style>
-html,body{margin:0}body{padding:12px 16px;font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#0f172a;overflow-wrap:anywhere}
+html,body{margin:0}html{background:#fff;color-scheme:light}body{padding:12px 16px;font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#0f172a;overflow-wrap:anywhere}
 p{margin:0 0 .75em}ul{list-style:disc;padding-left:1.4em}ol{list-style:decimal;padding-left:1.4em}a{color:#006cd9}img{max-width:100%;height:auto}
 </style>`;
 

@@ -195,7 +195,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           <Button onClick={runImport} disabled={!!progress || !mapped.rows.length}>{progress ? "Importing…" : `Import ${mapped.rows.length} contacts`}</Button>
           {progress && (
             <div className="flex-1">
-              <div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-brand-600 transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+              <div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-btn transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
               <p className="mt-1 text-xs text-slate-500">{progress.done} / {progress.total}</p>
             </div>
           )}
