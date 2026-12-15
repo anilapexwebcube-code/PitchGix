@@ -9,6 +9,8 @@ export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
   if (!req.cookies.get(SESSION_COOKIE)?.value) {
+    // Visitors who are not signed in see the landing page first.
+    if (pathname === "/") return NextResponse.redirect(new URL("/home", req.url));
     const url = new URL("/login", req.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
