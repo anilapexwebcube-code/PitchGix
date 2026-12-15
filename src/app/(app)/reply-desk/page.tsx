@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { RATED_AFTER, replyOutcomes, visibleTo } from "@/lib/reply-desk";
 import { readSort, sortRows } from "@/lib/sort";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, buttonClass, fmtDate } from "@/components/ui";
@@ -12,7 +12,7 @@ export const metadata = { title: "Reply Desk" };
 type SP = { q?: string; cat?: string; sort?: string; dir?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const q = (sp.q || "").trim().slice(0, 100);
   const like = `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;

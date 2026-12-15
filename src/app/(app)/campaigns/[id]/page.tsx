@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import type { EnrollmentStatus } from "@/db/schema";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { getSettings } from "@/lib/settings";
 import { isPublicBase, trackingBase } from "@/lib/tracking";
@@ -28,7 +28,7 @@ const ENR_SORT = { email: t.contacts.email, status: t.enrollments.status, progre
 type Campaign = typeof t.campaigns.$inferSelect;
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

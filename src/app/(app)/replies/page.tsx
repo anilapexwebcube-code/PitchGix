@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, cx, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Mail log" };
@@ -11,7 +11,7 @@ const KINDS = { reply: "Replies", auto_reply: "Auto-replies", unsubscribe: "Aske
 type SP = { kind?: string; page?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const sp = await searchParams;
   const kind = (sp.kind && sp.kind in KINDS ? sp.kind : "reply") as keyof typeof KINDS;
   const page = Math.max(1, Number(sp.page) || 1);

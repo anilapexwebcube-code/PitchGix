@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
-import { audit, requireUser, type CurrentUser } from "@/lib/auth";
+import { audit, requireTool, type CurrentUser } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { visibleTo } from "@/lib/reply-desk";
 import { normShortcut } from "@/lib/saved-replies";
@@ -20,7 +20,7 @@ async function editable(user: CurrentUser, id: string) {
 }
 
 export async function saveSavedReply(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
     const v = z.object({
@@ -56,7 +56,7 @@ export async function saveSavedReply(_p: ActionResult, f: FormData): Promise<Act
 }
 
 export async function deleteSavedReply(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const res = await run(async () => {
     const row = await editable(user, str(f, "id"));
     await db.delete(t.savedReplies).where(eq(t.savedReplies.id, row.id));
@@ -67,7 +67,7 @@ export async function deleteSavedReply(_p: ActionResult, f: FormData): Promise<A
 }
 
 export async function duplicateSavedReply(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
     const src = await editable(user, str(f, "id"));
@@ -81,7 +81,7 @@ export async function duplicateSavedReply(_p: ActionResult, f: FormData): Promis
 }
 
 export async function saveFact(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const v = z.object({
       topic: z.string().min(1, "Give the fact a topic").max(80),
@@ -103,7 +103,7 @@ export async function saveFact(_p: ActionResult, f: FormData): Promise<ActionRes
 }
 
 export async function deleteFact(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
     if (!isId(id)) throw new Error("Fact not found.");

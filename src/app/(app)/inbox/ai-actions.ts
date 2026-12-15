@@ -2,7 +2,7 @@
 // Reply Desk AI actions, called from the conversation page.
 import { unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import { analyzeConversation, draftReply, saveAsReusable, type DraftResult } from "@/lib/ai-replies";
 import type { ReplyAnalysis } from "@/db/schema";
@@ -26,7 +26,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<Res<T>> {
 }
 
 export async function aiAnalyze(contactId: string): Promise<Res<ReplyAnalysis>> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return guard(async () => {
     if (!UUID.test(contactId)) throw new Error("Contact not found.");
     const r = await analyzeConversation(contactId, user.id);
@@ -36,7 +36,7 @@ export async function aiAnalyze(contactId: string): Promise<Res<ReplyAnalysis>> 
 }
 
 export async function aiDraft(contactId: string, senderName: string, instruction: string, suggested: string[]): Promise<Res<DraftResult>> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return guard(async () => {
     if (!UUID.test(contactId)) throw new Error("Contact not found.");
     const ids = (Array.isArray(suggested) ? suggested : []).filter((s) => typeof s === "string" && UUID.test(s)).slice(0, 3);
@@ -46,7 +46,7 @@ export async function aiDraft(contactId: string, senderName: string, instruction
 
 /** Saves a reply that was just sent as a personal saved reply (AI swaps client details for variables when AI is on). */
 export async function saveSentAsReply(contactId: string, text: string): Promise<Res<{ id: string; ai: boolean }>> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return guard(async () => {
     if (!UUID.test(contactId)) throw new Error("Contact not found.");
     const body = String(text || "").trim();

@@ -19,8 +19,26 @@ async function Brand() {
 }
 
 async function Nav() {
-  await requireUser({ allowNo2fa: true });
-  return <Sidebar inbox={await needsReplyCount()} />;
+  const u = await requireUser({ allowNo2fa: true });
+  const outreach = u.tools.includes("outreach");
+  return <Sidebar inbox={outreach ? await needsReplyCount() : 0} access={{ tools: u.tools, admin: u.role === "admin" }} />;
+}
+
+/** Contact search: outreach users only. */
+async function HeaderSearch() {
+  const u = await requireUser({ allowNo2fa: true });
+  return u.tools.includes("outreach") ? <SearchBox /> : null;
+}
+
+/** "New campaign": outreach users only. */
+async function NewCampaign() {
+  const u = await requireUser({ allowNo2fa: true });
+  if (!u.tools.includes("outreach")) return null;
+  return (
+    <Link href="/campaigns/new" className={cx(buttonClass("primary"), "h-10 rounded-xl px-4")}>
+      <Icon name="plus" size={15} strokeWidth={2.4} /><span className="hidden sm:inline">New campaign</span>
+    </Link>
+  );
 }
 
 async function UserMenu() {
@@ -32,7 +50,7 @@ async function UserMenu() {
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#006cd9] text-xs font-semibold text-white">{initials}</span>
         <span className="pgx-side-label min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-white">{u.name}</span>
-          <span className="block truncate text-[11px] text-[#8391a7]">{u.role === "admin" ? "Admin" : "Member"}{u.totpEnabled ? " · 2FA on" : ""}</span>
+          <span className="block truncate text-[11px] text-[#8391a7]">{u.role === "admin" ? "Admin" : u.teamName ? `${u.teamName} team` : "No team yet"}{u.totpEnabled ? " · 2FA on" : ""}</span>
         </span>
         <span className="pgx-tip">{u.name}</span>
       </Link>
@@ -47,7 +65,8 @@ async function UserMenu() {
 
 /** Green while the sending engine has run in the last 10 minutes. */
 async function EngineStatus() {
-  await requireUser({ allowNo2fa: true });
+  const u = await requireUser({ allowNo2fa: true });
+  if (!u.tools.includes("outreach")) return null;
   const s = await engineState();
   const ok = engineHealthy(s);
   const last = s.lastTickAt ? new Date(s.lastTickAt).toLocaleString("en-GB", { timeZone: (await getSettings()).timezone || "UTC" }) : "never";
@@ -77,14 +96,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-canvas/80 backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl items-center gap-2.5 px-8 py-3">
-            <SearchBox />
+            <Suspense fallback={null}><HeaderSearch /></Suspense>
             <div className="flex-1" />
             <Suspense fallback={null}><EngineStatus /></Suspense>
             <ThemeToggle />
             <RefreshButton />
-            <Link href="/campaigns/new" className={cx(buttonClass("primary"), "h-10 rounded-xl px-4")}>
-              <Icon name="plus" size={15} strokeWidth={2.4} /><span className="hidden sm:inline">New campaign</span>
-            </Link>
+            <Suspense fallback={null}><NewCampaign /></Suspense>
           </div>
         </header>
         <main className="px-8 pb-10 pt-7">

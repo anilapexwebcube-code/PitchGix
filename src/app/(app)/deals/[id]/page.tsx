@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { stageInfo } from "@/lib/deal-stages";
 import { formatMoney } from "@/lib/price";
 import { InlineAction } from "@/components/forms";
@@ -15,7 +15,7 @@ import { DealActivity } from "../deal-activity";
 export const metadata = { title: "Deal" };
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireTool("outreach");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const deal = await db.query.deals.findFirst({ where: eq(t.deals.id, id) });

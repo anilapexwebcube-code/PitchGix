@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { desc } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { mailboxOptions } from "@/lib/campaign-data";
 import { ActionForm, SubmitButton } from "@/components/forms";
@@ -12,7 +12,7 @@ import { CampaignFields } from "../settings-fields";
 export const metadata = { title: "New campaign" };
 
 async function Body() {
-  await requireUser();
+  await requireTool("outreach");
   const [s, mailboxes, templates] = await Promise.all([
     getSettings(), mailboxOptions(),
     db.select({ id: t.templates.id, name: t.templates.name }).from(t.templates).orderBy(desc(t.templates.updatedAt)),

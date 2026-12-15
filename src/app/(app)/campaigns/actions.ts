@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
 import type { CampaignSettings } from "@/db/schema";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { bool, run, str } from "@/lib/action";
 import { getSettings } from "@/lib/settings";
 import { BUILTIN_VARIABLES, htmlToText, render, variableValues } from "@/lib/template";
@@ -30,7 +30,7 @@ async function readMailboxIds(f: FormData) {
 }
 
 export async function createCampaign(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let id = "";
   const res = await run(async () => {
     const name = z.string().min(1, "Give the campaign a name").max(150).parse(str(f, "name"));
@@ -47,7 +47,7 @@ export async function createCampaign(_p: ActionResult, f: FormData): Promise<Act
 }
 
 export async function updateCampaign(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const name = z.string().min(1, "Give the campaign a name").max(150).parse(str(f, "name"));
@@ -68,7 +68,7 @@ const StepSchema = z.object({
 });
 
 export async function saveSequence(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const steps = z.array(StepSchema).min(1, "Keep at least one email").max(20, "At most 20 steps").parse(JSON.parse(String(f.get("steps") || "[]")));
@@ -90,7 +90,7 @@ export async function saveSequence(_p: ActionResult, f: FormData): Promise<Actio
 
 /** Adds every emailable contact of a list. Reports exactly why the others were skipped. */
 export async function addContactsFromList(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const listId = uuid.parse(str(f, "listId"));
@@ -135,7 +135,7 @@ export async function addContactsFromList(_p: ActionResult, f: FormData): Promis
 }
 
 export async function enrollmentBulk(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const ids = f.getAll("ids").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
@@ -160,7 +160,7 @@ export async function enrollmentBulk(_p: ActionResult, f: FormData): Promise<Act
 }
 
 export async function setCampaignStatus(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const to = str(f, "status");
@@ -191,7 +191,7 @@ export async function setCampaignStatus(_p: ActionResult, f: FormData): Promise<
 }
 
 export async function deleteCampaign(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const res = await run(async () => {
     const id = uuid.parse(str(f, "id"));
     await db.delete(t.campaigns).where(eq(t.campaigns.id, id));
@@ -202,7 +202,7 @@ export async function deleteCampaign(_p: ActionResult, f: FormData): Promise<Act
 }
 
 export async function duplicateCampaign(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
     const src = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, uuid.parse(str(f, "id"))) });
@@ -218,7 +218,7 @@ export async function duplicateCampaign(_p: ActionResult, f: FormData): Promise<
 
 /** Sends one step to any address, rendered for a real or sample contact. No tracking, nothing recorded. */
 export async function sendStepTest(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const position = Number(str(f, "position")) || 0;

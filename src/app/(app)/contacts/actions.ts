@@ -2,7 +2,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { cleanDomain, isEmail, type ImportRow } from "@/lib/import-map";
 import { domainOfEmail, suppressedSet, suppress } from "@/lib/suppression";
@@ -20,7 +20,7 @@ export type ImportChunkResult = { ok: boolean; error?: string; created: number; 
 
 /** Imports one chunk (≤ 500 rows). New contacts are created; existing ones only get their empty fields filled. */
 export async function importChunk(input: { rows: ImportRow[]; listId?: string; newListName?: string; tags?: string[]; source?: string }): Promise<ImportChunkResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   try {
     if (input.rows.length > 500) throw new Error("Send at most 500 rows per chunk.");
     const rows = z.array(RowSchema).parse(input.rows);
@@ -79,7 +79,7 @@ function readCustom(f: FormData) {
 }
 
 export async function saveContact(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const v = readContact(f);
     const id = str(f, "id");
@@ -101,7 +101,7 @@ export async function saveContact(_p: ActionResult, f: FormData): Promise<Action
 }
 
 export async function bulkContacts(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const ids = f.getAll("ids").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
     if (!ids.length) throw new Error("Select at least one contact.");
@@ -139,7 +139,7 @@ export async function bulkContacts(_p: ActionResult, f: FormData): Promise<Actio
 }
 
 export async function createList(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const name = z.string().min(1, "Enter a name").max(120).parse(str(f, "name"));
     await db.insert(t.lists).values({ name, description: str(f, "description").slice(0, 500), createdBy: user.id });
@@ -148,7 +148,7 @@ export async function createList(_p: ActionResult, f: FormData): Promise<ActionR
 }
 
 export async function deleteList(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     await db.delete(t.lists).where(eq(t.lists.id, str(f, "id")));
     await audit(user.id, "list.delete", { id: str(f, "id") });

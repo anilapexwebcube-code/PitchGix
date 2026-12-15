@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { getSettings, SETTINGS_DEFAULTS } from "@/lib/settings";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Notice, PageHeader, PanelSkeleton, buttonClass, cx } from "@/components/ui";
@@ -16,7 +16,7 @@ const TABS = [
 ] as const;
 
 async function Body({ searchParams }: { searchParams: Promise<{ type?: string; error?: string }> }) {
-  await requireUser();
+  await requireTool("outreach");
   const sp = await searchParams;
   const type = TABS.some((x) => x.key === sp.type) ? sp.type! : "smtp";
   const s = await getSettings();

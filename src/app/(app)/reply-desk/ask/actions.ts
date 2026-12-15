@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import { answerQuery, saveAsReusable } from "@/lib/ai-replies";
 import { recordReplyUses } from "@/lib/reply-desk";
@@ -34,7 +34,7 @@ const AskInput = z.object({
 });
 
 export async function askQuestion(input: z.infer<typeof AskInput>): Promise<Res<{ id: string; answer: string; result: AskResult }>> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return guard(async () => {
     const i = AskInput.parse(input);
     const r = await answerQuery({ ...i, userId: user.id, source: "app", senderName: user.name, useAi: await aiEnabled() });
@@ -44,7 +44,7 @@ export async function askQuestion(input: z.infer<typeof AskInput>): Promise<Res<
 }
 
 export async function rateAnswer(id: string, helpful: boolean): Promise<Res<null>> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return guard(async () => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Not found.");
     await db.update(t.deskQueries).set({ helpful: !!helpful }).where(and(eq(t.deskQueries.id, id), eq(t.deskQueries.userId, user.id)));
@@ -54,12 +54,12 @@ export async function rateAnswer(id: string, helpful: boolean): Promise<Res<null
 
 /** A saved reply copied from the Ask box counts as a use (no contact, so no result tracking). */
 export async function countCopy(replyId: string): Promise<void> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   try { await recordReplyUses(user.id, null, String(replyId)); } catch (e) { console.error("[ask] could not count copy", e); }
 }
 
 export async function saveAnswer(text: string): Promise<Res<{ id: string }>> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return guard(async () => {
     const body = String(text || "").trim().slice(0, 20_000);
     if (!body) throw new Error("Nothing to save.");

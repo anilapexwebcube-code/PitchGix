@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { visibleTo } from "@/lib/reply-desk";
 import { InlineAction } from "@/components/forms";
 import { Notice, PageHeader, PanelSkeleton, fmtDate } from "@/components/ui";
@@ -13,7 +13,7 @@ export const metadata = { title: "Saved reply" };
 type SP = { saved?: string };
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

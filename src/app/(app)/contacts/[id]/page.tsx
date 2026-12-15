@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { isSuppressed } from "@/lib/suppression";
 import { Badge, Card, Notice, PageHeader, PanelSkeleton, StatusBadge, fmtDate } from "@/components/ui";
 import { ContactForm } from "../contact-form";
@@ -11,7 +11,7 @@ import { ContactForm } from "../contact-form";
 export const metadata = { title: "Contact" };
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireTool("outreach");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const c = await db.query.contacts.findFirst({ where: eq(t.contacts.id, id) });

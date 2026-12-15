@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
 import { DEAL_STAGES, type DealStage } from "@/db/schema";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { logDeal } from "@/lib/deals";
 import { CURRENCIES, stageInfo } from "@/lib/deal-stages";
@@ -30,7 +30,7 @@ function fields(f: FormData) {
 }
 
 export async function createDeal(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let id = "";
   const res = await run(async () => {
     const v = fields(f);
@@ -51,7 +51,7 @@ export async function createDeal(_p: ActionResult, f: FormData): Promise<ActionR
 }
 
 export async function updateDeal(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
     const before = await db.query.deals.findFirst({ where: eq(t.deals.id, id) });
@@ -72,7 +72,7 @@ export async function updateDeal(_p: ActionResult, f: FormData): Promise<ActionR
 
 /** Board drag & drop. */
 export async function moveDeal(id: string, stage: DealStage): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     if (!DEAL_STAGES.includes(stage)) throw new Error("Unknown stage.");
     const before = await db.query.deals.findFirst({ where: eq(t.deals.id, id) });
@@ -84,7 +84,7 @@ export async function moveDeal(id: string, stage: DealStage): Promise<ActionResu
 }
 
 export async function addDealNote(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const text = str(f, "text");
     if (!text) throw new Error("Write a note first.");
@@ -93,7 +93,7 @@ export async function addDealNote(_p: ActionResult, f: FormData): Promise<Action
 }
 
 export async function deleteDeal(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const res = await run(async () => {
     await db.delete(t.deals).where(eq(t.deals.id, str(f, "id")));
     await audit(user.id, "deal.delete", { id: str(f, "id") });

@@ -8,12 +8,22 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 // ---------- Team ----------
+
+/** A group of users and the tools they may open (keys from src/lib/tools.ts). Admins always get every tool. */
+export const teams = pgTable("teams", {
+  id: id(),
+  name: text("name").notNull(),
+  tools: jsonb("tools").$type<string[]>().notNull().default([]),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("teams_name_uq").on(sql`lower(${t.name})`)]);
 export const users = pgTable("users", {
   id: id(),
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
   role: text("role").$type<"admin" | "member">().notNull().default("member"),
+  // a member sees only their team's tools; no team means no tools until an admin picks one
+  teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   lastLoginAt: ts("last_login_at"),
   passwordChangedAt: ts("password_changed_at"),

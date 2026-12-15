@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { InlineAction } from "@/components/forms";
 import { Card, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
@@ -13,7 +13,7 @@ import { TokenMaker } from "./token-maker";
 export const metadata = { title: "Browser extension · Reply Desk" };
 
 async function Body() {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const tokens = await db.select().from(t.apiTokens)
     .where(and(eq(t.apiTokens.userId, user.id), isNull(t.apiTokens.revokedAt))).orderBy(desc(t.apiTokens.createdAt));
   return (

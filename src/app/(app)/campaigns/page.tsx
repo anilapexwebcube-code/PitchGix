@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { campaignTable } from "@/lib/stats";
 import { readSort, sortRows } from "@/lib/sort";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, pct } from "@/components/ui";
@@ -15,7 +15,7 @@ const GET = {
 type Row = Awaited<ReturnType<typeof campaignTable>>[number];
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const s = readSort("/campaigns", await searchParams, Object.keys(GET), null);
   const all = await campaignTable();
   const rows = s.key ? sortRows(all, GET[s.key as keyof typeof GET], s.dir) : all;

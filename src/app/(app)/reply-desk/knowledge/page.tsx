@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { asc, eq, ilike, or } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { InlineAction, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, Input, LinkButton, PageHeader, PanelSkeleton, Textarea, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "../tabs";
@@ -14,7 +14,7 @@ type SP = { q?: string; edit?: string };
 const TOPICS = ["Prices", "Payment", "Turnaround", "Content rules", "Link policy", "Sites we work with", "Company details"];
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const q = (sp.q || "").trim().slice(0, 100);
   const like = `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;

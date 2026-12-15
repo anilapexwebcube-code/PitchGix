@@ -3,12 +3,12 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import type { ActionResult } from "@/components/forms";
 
 export async function saveTemplate(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
     const v = z.object({
@@ -30,7 +30,7 @@ export async function saveTemplate(_p: ActionResult, f: FormData): Promise<Actio
 }
 
 export async function deleteTemplate(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const res = await run(async () => {
     await db.delete(t.templates).where(eq(t.templates.id, str(f, "id")));
     await audit(user.id, "template.delete", { id: str(f, "id") });
@@ -40,7 +40,7 @@ export async function deleteTemplate(_p: ActionResult, f: FormData): Promise<Act
 }
 
 export async function duplicateTemplate(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
     const src = await db.query.templates.findFirst({ where: eq(t.templates.id, str(f, "id")) });

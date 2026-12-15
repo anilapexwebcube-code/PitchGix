@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Notice, PageHeader, PanelSkeleton, Stat, StatusBadge, fmtDate } from "@/components/ui";
@@ -13,7 +13,7 @@ export const metadata = { title: "Mailbox" };
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; connected?: string }> }) {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const { id } = await params;
   const sp = await searchParams;
   if (!isUuid(id)) notFound();

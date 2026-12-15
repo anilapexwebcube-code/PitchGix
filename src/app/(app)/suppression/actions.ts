@@ -1,7 +1,7 @@
 "use server";
 import { and, inArray, sql } from "drizzle-orm";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { cleanDomain, isEmail } from "@/lib/import-map";
 import { suppress } from "@/lib/suppression";
@@ -9,7 +9,7 @@ import type { ActionResult } from "@/components/forms";
 
 /** Paste many emails / domains at once (one per line, or separated by commas). */
 export async function addSuppressions(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const items = str(f, "values").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     if (!items.length) throw new Error("Enter at least one email or domain.");
@@ -42,7 +42,7 @@ export async function addSuppressions(_p: ActionResult, f: FormData): Promise<Ac
 }
 
 export async function removeSuppressions(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const ids = f.getAll("ids").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
     if (!ids.length) throw new Error("Select at least one entry.");

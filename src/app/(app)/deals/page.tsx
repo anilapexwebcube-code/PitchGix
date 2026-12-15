@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { STAGES, stageInfo } from "@/lib/deal-stages";
 import { readSort, sortRows } from "@/lib/sort";
 import { formatMoney, sumByCurrency } from "@/lib/price";
@@ -13,7 +13,7 @@ export const metadata = { title: "Deals" };
 type SP = { view?: string; q?: string; sort?: string; dir?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const sp = await searchParams;
   const view = sp.view === "table" ? "table" : "board";
   const q = (sp.q || "").trim();

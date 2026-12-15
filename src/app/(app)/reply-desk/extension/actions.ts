@@ -2,14 +2,14 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { createToken } from "@/lib/api-tokens";
 import type { ActionResult } from "@/components/forms";
 
 /** Returns the new token once; it is never shown again. */
 export async function newToken(name: string): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   try {
     const token = await createToken(user.id, String(name || ""));
     await audit(user.id, "api_token.create", { name: String(name || "").slice(0, 60) });
@@ -21,7 +21,7 @@ export async function newToken(name: string): Promise<{ ok: true; token: string 
 }
 
 export async function revokeToken(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Token not found.");

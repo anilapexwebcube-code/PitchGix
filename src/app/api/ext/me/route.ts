@@ -6,6 +6,6 @@ import { aiEnabled } from "@/lib/ai";
 export async function GET(req: Request) {
   await connection();
   const user = await userFromToken(req);
-  if (!user) return Response.json({ error: "The token is not valid, was revoked, or the account is off. Create a new one in PitchGix → Reply Desk → Extension." }, { status: 401 });
+  if (!user) return Response.json({ error: "The token is not valid, was revoked, the account is off, or your team has no outreach access. Create a new one in PitchGix → Reply Desk → Extension." }, { status: 401 });
   return Response.json({ name: user.name, email: user.email, ai: await aiEnabled() });
 }

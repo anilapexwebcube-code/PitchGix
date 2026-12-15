@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { htmlToText, variableValues } from "@/lib/template";
 import { visibleTo } from "@/lib/reply-desk";
 import { aiEnabled } from "@/lib/ai";
@@ -29,7 +29,7 @@ type Item =
   | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null };
 
 async function Body({ params }: { params: Promise<{ contactId: string }> }) {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const { contactId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(contactId)) notFound();
   const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) });

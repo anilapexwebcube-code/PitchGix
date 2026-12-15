@@ -3,7 +3,7 @@ import Link from "next/link";
 import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
 import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
 import { addSuppressions, removeSuppressions } from "./actions";
@@ -15,7 +15,7 @@ const SORT = { value: t.suppressions.value, reason: t.suppressions.reason, note:
 const TONE = { unsubscribed: "amber", bounced: "red", manual: "gray", complaint: "red" } as const;
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const conds: SQL[] = [];

@@ -3,8 +3,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, type IconName } from "./icons";
+import { GMB_TOOLS, type ToolKey } from "@/lib/tools";
 
-type Item = { href: string; label: string; icon: IconName; count?: "inbox" };
+type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean };
 const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
   { href: "/campaigns", label: "Campaigns", icon: "campaigns" },
@@ -23,15 +24,20 @@ const ADMIN: Item[] = [
 ];
 
 /** Reads the current path, so the layout renders it inside <Suspense> (the path is request data on dynamic routes). */
-export function Sidebar({ inbox }: { inbox?: number }) {
-  return <SidebarNav path={usePathname()} inbox={inbox} />;
+export function Sidebar({ inbox, access }: { inbox?: number; access: Access }) {
+  return <SidebarNav path={usePathname()} inbox={inbox} access={access} />;
 }
 
-/** The nav itself; with path = null nothing is highlighted (used as the Suspense fallback). */
-export function SidebarNav({ path, inbox = 0 }: { path: string | null; inbox?: number }) {
-  const active = (href: string) => !!path && (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+type Access = { tools: readonly ToolKey[]; admin: boolean };
+
+/**
+ * The nav itself, showing only the tools this user may open; with path = null nothing is highlighted.
+ * Without `access` (the Suspense fallback) it shows no links yet.
+ */
+export function SidebarNav({ path, inbox = 0, access }: { path: string | null; inbox?: number; access?: Access }) {
+  const active = (n: Item) => !!path && (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
   const item = (n: Item) => {
-    const on = active(n.href);
+    const on = active(n);
     const count = n.count === "inbox" ? inbox : 0;
     return (
       <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}
@@ -46,12 +52,21 @@ export function SidebarNav({ path, inbox = 0 }: { path: string | null; inbox?: n
       </Link>
     );
   };
+  const heading = (label: string, first: boolean) => (
+    <>
+      <p className={cx("pgx-side-label mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#64748b]", first ? "mt-1" : "mt-5")}>{label}</p>
+      {!first && <div className="pgx-side-dot my-3 h-px bg-white/10" />}
+    </>
+  );
+  if (!access) return <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 px-3" />;
+  const outreach = access.tools.includes("outreach");
+  const gmb: Item[] = GMB_TOOLS.filter((x) => access.tools.includes(x.key)).map((x) => ({ href: x.href, label: x.label, icon: x.icon }));
   return (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 px-3">
-      {NAV.map(item)}
-      <p className="pgx-side-label mb-1 mt-5 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">Admin</p>
-      <div className="pgx-side-dot my-3 h-px bg-white/10" />
-      {ADMIN.map(item)}
+      {outreach && <>{gmb.length > 0 && heading("Outreach", true)}{NAV.map(item)}</>}
+      {gmb.length > 0 && <>{heading("GMB tools", !outreach)}{item({ href: "/gmb", label: "All GMB tools", icon: "grid", exact: true })}{gmb.map(item)}</>}
+      {!outreach && gmb.length === 0 && item({ href: "/welcome", label: "Getting started", icon: "dashboard" })}
+      {access.admin && <>{heading("Admin", false)}{ADMIN.map(item)}</>}
     </nav>
   );
 }

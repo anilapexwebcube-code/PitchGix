@@ -15,6 +15,7 @@ import { randomToken, sha256, sign, verify } from "./crypto";
 import { env } from "./env";
 import { getSettings } from "./settings";
 import { MFA_COOKIE, SESSION_COOKIE } from "./session-cookie";
+import { ALL_TOOLS, homeFor, isToolKey, type ToolKey } from "./tools";
 
 export { SESSION_COOKIE };
 const SESSION_DAYS = 7;
@@ -24,7 +25,15 @@ const MFA_MINUTES = 5;
 export type CurrentUser = {
   id: string; email: string; name: string; role: "admin" | "member";
   totpEnabled: boolean; sessionId: string;
+  /** The tools this user may open: every tool for an admin, else their team's. */
+  tools: ToolKey[]; teamId: string | null; teamName: string | null;
 };
+
+/** Admins get every tool; a member gets their team's tools (none without a team). */
+export function toolsFor(role: "admin" | "member", teamTools: readonly string[] | null | undefined): ToolKey[] {
+  if (role === "admin") return [...ALL_TOOLS];
+  return (teamTools ?? []).filter(isToolKey);
+}
 
 export const hashPassword = (p: string) => bcrypt.hash(p, 12);
 export const checkPassword = (p: string, h: string) => bcrypt.compare(p, h);
@@ -90,9 +99,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     .select({
       id: t.users.id, email: t.users.email, name: t.users.name, role: t.users.role, active: t.users.active,
       totpEnabledAt: t.users.totpEnabledAt, lastSeenAt: t.sessions.lastSeenAt,
+      teamId: t.teams.id, teamName: t.teams.name, teamTools: t.teams.tools,
     })
     .from(t.sessions)
     .innerJoin(t.users, eq(t.users.id, t.sessions.userId))
+    .leftJoin(t.teams, eq(t.teams.id, t.users.teamId))
     .where(and(
       eq(t.sessions.id, sid), gt(t.sessions.expiresAt, now),
       gt(t.sessions.lastSeenAt, new Date(now.getTime() - IDLE_HOURS * 3600_000)),
@@ -104,7 +115,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (now.getTime() - u.lastSeenAt.getTime() > 5 * 60_000) {
     after(() => db.update(t.sessions).set({ lastSeenAt: new Date() }).where(eq(t.sessions.id, sid)));
   }
-  return { id: u.id, email: u.email, name: u.name, role: u.role, totpEnabled: !!u.totpEnabledAt, sessionId: sid };
+  return {
+    id: u.id, email: u.email, name: u.name, role: u.role, totpEnabled: !!u.totpEnabledAt, sessionId: sid,
+    tools: toolsFor(u.role, u.teamTools), teamId: u.teamId, teamName: u.teamName,
+  };
 });
 
 /**
@@ -115,6 +129,16 @@ export async function requireUser(opts: { allowNo2fa?: boolean } = {}): Promise<
   const u = await getCurrentUser();
   if (!u) redirect("/login");
   if (!opts.allowNo2fa && !u.totpEnabled && (await getSettings()).require2fa) redirect("/account?required=2fa");
+  return u;
+}
+
+/**
+ * The signed-in user who may open `tool`. Anyone else goes to the page they can use
+ * (their first tool, or the "no tools yet" page), so pages and server actions are both covered.
+ */
+export async function requireTool(tool: ToolKey): Promise<CurrentUser> {
+  const u = await requireUser();
+  if (!u.tools.includes(tool)) redirect(homeFor(u.tools));
   return u;
 }
 

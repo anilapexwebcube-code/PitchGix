@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "node:crypto";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { bool, int, run, str } from "@/lib/action";
 import { encrypt } from "@/lib/crypto";
 import { isValidTimezone } from "@/lib/schedule";
@@ -66,7 +66,7 @@ function smtpFields(f: FormData) {
 }
 
 export async function createSmtpMailbox(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   let id = "";
   const res = await run(async () => {
     const conn = smtpFields(f);
@@ -89,7 +89,7 @@ export async function createSmtpMailbox(_p: ActionResult, f: FormData): Promise<
 }
 
 export async function updateMailboxRules(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
     const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
@@ -105,7 +105,7 @@ export async function updateMailboxRules(_p: ActionResult, f: FormData): Promise
 }
 
 export async function updateSmtpConnection(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
     const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
@@ -124,7 +124,7 @@ export async function updateSmtpConnection(_p: ActionResult, f: FormData): Promi
 }
 
 export async function testMailbox(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireUser();
+  await requireTool("outreach");
   return run(async () => {
     const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, str(f, "id")) });
     if (!mb) throw new Error("Mailbox not found.");
@@ -136,7 +136,7 @@ export async function testMailbox(_p: ActionResult, f: FormData): Promise<Action
 }
 
 export async function sendTestEmail(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, str(f, "id")) });
     if (!mb) throw new Error("Mailbox not found.");
@@ -153,7 +153,7 @@ export async function sendTestEmail(_p: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function setMailboxStatus(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
     const status = str(f, "status") === "paused" ? "paused" : "active";
@@ -163,7 +163,7 @@ export async function setMailboxStatus(_p: ActionResult, f: FormData): Promise<A
 }
 
 export async function deleteMailbox(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const res = await run(async () => {
     const id = str(f, "id");
     const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
@@ -177,7 +177,7 @@ export async function deleteMailbox(_p: ActionResult, f: FormData): Promise<Acti
 
 export type DnsState = (ActionResult & { checks?: Awaited<ReturnType<typeof checkDomain>> }) | null;
 export async function runDnsCheck(_p: DnsState, f: FormData): Promise<DnsState> {
-  await requireUser();
+  await requireTool("outreach");
   const domain = str(f, "domain").toLowerCase();
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return { ok: false, error: "Enter a domain like example.com" };
   try {

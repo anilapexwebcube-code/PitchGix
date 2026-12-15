@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { readSort, sortRows } from "@/lib/sort";
 import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, fmtDate } from "@/components/ui";
@@ -12,7 +12,7 @@ const PROVIDER = { smtp: "SMTP / IMAP", gmail: "Gmail API", microsoft: "Microsof
 type SP = { sort?: string; dir?: string };
 
 async function List({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const sp = await searchParams;
   const mbs = await db.select().from(t.mailboxes).orderBy(t.mailboxes.email);
   if (!mbs.length) {

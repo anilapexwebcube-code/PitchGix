@@ -1,14 +1,14 @@
 "use server";
 import { and, eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { audit, requireUser } from "@/lib/auth";
+import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { sendInboxReply } from "@/lib/inbox";
 import { recordReplyUses } from "@/lib/reply-desk";
 import type { ActionResult } from "@/components/forms";
 
 export async function replyToContact(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   return run(async () => {
     const text = String(f.get("text") ?? "");
     const gaps = [...new Set([...text.matchAll(/\[([a-z0-9_]+)\?\]/g)].map((m) => m[0]))];
@@ -22,7 +22,7 @@ export async function replyToContact(_p: ActionResult, f: FormData): Promise<Act
 }
 
 export async function setConversationDone(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireUser();
+  await requireTool("outreach");
   return run(async () => {
     const done = str(f, "done") === "1";
     const id = str(f, "contactId");
@@ -32,7 +32,7 @@ export async function setConversationDone(_p: ActionResult, f: FormData): Promis
 }
 
 export async function markUnread(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireUser();
+  await requireTool("outreach");
   return run(async () => {
     const id = str(f, "contactId");
     const last = await db.query.inboundMessages.findFirst({

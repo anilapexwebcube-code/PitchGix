@@ -1,12 +1,12 @@
 import { Suspense } from "react";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { Card, PageHeader, PanelSkeleton } from "@/components/ui";
 import { DealForm } from "../deal-form";
 
 export const metadata = { title: "New deal" };
 
 async function Body() {
-  await requireUser();
+  await requireTool("outreach");
   return <Card><DealForm /></Card>;
 }
 

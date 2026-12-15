@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { stageInfo } from "@/lib/deal-stages";
 import { INBOX_BASE, NEEDS_REPLY } from "@/lib/inbox-queries";
 import { INTENT_LABEL, PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE } from "@/lib/ai-labels";
@@ -25,7 +25,7 @@ type Row = {
 };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const sp = await searchParams;
   const tab: Tab = sp.tab && sp.tab in TABS ? (sp.tab as Tab) : "needs";
   const q = (sp.q || "").trim();

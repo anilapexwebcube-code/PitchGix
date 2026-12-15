@@ -5,8 +5,72 @@ import { db, t } from "@/db";
 import { audit, hashPassword, passwordSchema, requireAdmin } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import type { ActionResult } from "@/components/forms";
+import { TOOL_KEYS } from "@/lib/tools";
 
 const raw = (f: FormData, k: string) => String(f.get(k) ?? "");
+
+/** The team id from a form ("" = no team), checked to exist. */
+async function teamIdFrom(f: FormData): Promise<string | null> {
+  const id = str(f, "teamId");
+  if (!id) return null;
+  if (!z.uuid().safeParse(id).success) throw new Error("Pick a team.");
+  const [team] = await db.select().from(t.teams).where(eq(t.teams.id, id)).limit(1);
+  if (!team) throw new Error("That team no longer exists.");
+  return team.id;
+}
+
+const teamSchema = z.object({
+  name: z.string().trim().min(2, "Enter a team name").max(40, "Use at most 40 characters"),
+  tools: z.array(z.string()).transform((a) => TOOL_KEYS.filter((k) => a.includes(k))),
+});
+
+export async function createTeam(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  return run(async () => {
+    const v = teamSchema.parse({ name: str(f, "name"), tools: f.getAll("tools").map(String) });
+    await db.insert(t.teams).values({ name: v.name, tools: v.tools });
+    await audit(admin.id, "team.create", { team: v.name, tools: v.tools });
+    return `Team "${v.name}" created. Add people to it from the members list.`;
+  });
+}
+
+export async function updateTeam(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  return run(async () => {
+    const [team] = await db.select().from(t.teams).where(eq(t.teams.id, z.uuid().parse(str(f, "id")))).limit(1);
+    if (!team) throw new Error("That team no longer exists.");
+    const v = teamSchema.parse({ name: str(f, "name"), tools: f.getAll("tools").map(String) });
+    await db.update(t.teams).set({ name: v.name, tools: v.tools }).where(eq(t.teams.id, team.id));
+    await audit(admin.id, "team.update", { team: v.name, tools: v.tools });
+    return `Saved. Members of ${v.name} see these tools the next time a page loads.`;
+  });
+}
+
+export async function deleteTeam(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  return run(async () => {
+    const [team] = await db.select().from(t.teams).where(eq(t.teams.id, z.uuid().parse(str(f, "id")))).limit(1);
+    if (!team) throw new Error("That team no longer exists.");
+    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(t.users).where(eq(t.users.teamId, team.id));
+    const n = r?.n ?? 0;
+    if (n > 0) throw new Error(`Move the ${n} ${n === 1 ? "person" : "people"} in ${team.name} to another team first.`);
+    await db.delete(t.teams).where(eq(t.teams.id, team.id));
+    await audit(admin.id, "team.delete", { team: team.name });
+    return `Team "${team.name}" deleted.`;
+  });
+}
+
+export async function setMemberTeam(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  return run(async () => {
+    const target = await db.query.users.findFirst({ where: eq(t.users.id, z.uuid().parse(str(f, "id"))) });
+    if (!target) throw new Error("User not found.");
+    const teamId = await teamIdFrom(f);
+    await db.update(t.users).set({ teamId }).where(eq(t.users.id, target.id));
+    await audit(admin.id, "team.member-team", { email: target.email, teamId });
+    return `${target.name}'s team changed.`;
+  });
+}
 
 export async function addMember(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const admin = await requireAdmin();
@@ -17,10 +81,12 @@ export async function addMember(_p: ActionResult, f: FormData): Promise<ActionRe
       role: z.enum(["admin", "member"]),
       password: passwordSchema,
     }).parse({ name: str(f, "name"), email: str(f, "email").toLowerCase(), role: str(f, "role"), password: raw(f, "password") });
+    const teamId = await teamIdFrom(f);
+    if (v.role === "member" && !teamId) throw new Error("Pick a team, so the new member can see their tools.");
     const exists = await db.query.users.findFirst({ where: eq(sql`lower(${t.users.email})`, v.email) });
     if (exists) throw new Error("A user with this email already exists.");
-    await db.insert(t.users).values({ name: v.name, email: v.email, role: v.role, passwordHash: await hashPassword(v.password), passwordChangedAt: new Date() });
-    await audit(admin.id, "team.add", { email: v.email, role: v.role });
+    await db.insert(t.users).values({ name: v.name, email: v.email, role: v.role, teamId, passwordHash: await hashPassword(v.password), passwordChangedAt: new Date() });
+    await audit(admin.id, "team.add", { email: v.email, role: v.role, teamId });
     return `${v.name} added. Share the password with them privately; they can change it after signing in.`;
   });
 }

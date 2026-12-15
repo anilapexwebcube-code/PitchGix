@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { db, t } from "@/db";
 import { visibleTo } from "@/lib/reply-desk";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
@@ -8,7 +8,7 @@ import { ReplyEditor } from "../reply-editor";
 export const metadata = { title: "New saved reply" };
 
 async function Body() {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const cats = await db.selectDistinct({ c: t.savedReplies.category }).from(t.savedReplies).where(visibleTo(user.id));
   return <ReplyEditor categories={cats.map((c) => c.c)} canChangeVisibility />;
 }

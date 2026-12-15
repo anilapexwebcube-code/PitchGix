@@ -1,0 +1,56 @@
+// The tools a team can be given. Safe to import from client components (no server code).
+import type { IconName } from "@/components/icons";
+
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan";
+export type ToolGroup = "Outreach" | "GMB";
+
+export type Tool = {
+  key: ToolKey;
+  label: string;
+  group: ToolGroup;
+  description: string;
+  href: string;
+  icon: IconName;
+  /** "live" works today; the others show a placeholder page until they are built. */
+  status: "live" | "building" | "planned";
+};
+
+export const TOOLS: Tool[] = [
+  {
+    key: "outreach", label: "Email outreach", group: "Outreach", href: "/", icon: "campaigns", status: "live",
+    description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
+  },
+  {
+    key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "building",
+    description: "A short reply to a Google review, with reviews about injury, money or legal action flagged.",
+  },
+  {
+    key: "gmb_review_link", label: "Review link and QR code", group: "GMB", href: "/gmb/review-link", icon: "qr", status: "building",
+    description: "A link that opens a business's Google review form, plus a QR code to print.",
+  },
+  {
+    key: "gmb_meta_tags", label: "Meta tag writer", group: "GMB", href: "/gmb/meta-tags", icon: "tag", status: "building",
+    description: "Title and description options for a web page, within Google's length limits.",
+  },
+  {
+    key: "gmb_audit", label: "Business Profile audit", group: "GMB", href: "/gmb/audit", icon: "audit", status: "planned",
+    description: "Profile, website and mobile speed checks with the fixes to make first.",
+  },
+  {
+    key: "gmb_grid_scan", label: "Map rank grid scan", group: "GMB", href: "/gmb/grid-scan", icon: "pin", status: "planned",
+    description: "A keyword searched from points around a business, with its Maps position at each.",
+  },
+];
+
+export const TOOL_KEYS = TOOLS.map((x) => x.key);
+export const ALL_TOOLS: ToolKey[] = [...TOOL_KEYS];
+export const isToolKey = (k: string): k is ToolKey => (TOOL_KEYS as string[]).includes(k);
+export const toolOf = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
+export const GMB_TOOLS = TOOLS.filter((x) => x.group === "GMB");
+
+/** Where a user lands: the outreach dashboard, else the GMB tools page, else the "no tools yet" page. */
+export function homeFor(tools: readonly ToolKey[]): string {
+  if (tools.includes("outreach")) return "/";
+  if (tools.some((k) => toolOf(k).group === "GMB")) return "/gmb";
+  return "/welcome";
+}

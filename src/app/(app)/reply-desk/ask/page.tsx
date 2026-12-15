@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import { visibleTo } from "@/lib/reply-desk";
 import type { PickerReply } from "@/lib/saved-replies";
@@ -12,7 +12,7 @@ import { AskBox, type PastAsk } from "./ask-box";
 export const metadata = { title: "Ask · Reply Desk" };
 
 async function Body() {
-  const user = await requireUser();
+  const user = await requireTool("outreach");
   const [saved, aiOn, past] = await Promise.all([
     db.select().from(t.savedReplies).where(visibleTo(user.id)).orderBy(desc(t.savedReplies.useCount)).limit(500),
     aiEnabled(),

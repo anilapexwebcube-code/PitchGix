@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { readSort, sortRows } from "@/lib/sort";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, SortTh, Table, Td, Th, fmtDate } from "@/components/ui";
@@ -14,7 +14,7 @@ type Row = { id: string; name: string; description: string; created_at: Date; to
 const GET = { name: (l: Row) => l.name, contacts: (l: Row) => l.total, emailable: (l: Row) => l.active, created: (l: Row) => new Date(l.created_at) };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const s = readSort("/lists", await searchParams, Object.keys(GET), "created");
   const all = (await db.execute<Row>(sql`
     SELECT l.id, l.name, l.description, l.created_at,

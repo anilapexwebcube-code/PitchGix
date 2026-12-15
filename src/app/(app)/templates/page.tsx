@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireTool } from "@/lib/auth";
 import { readSort, sortRows } from "@/lib/sort";
 import { htmlToText } from "@/lib/template";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, Table, Td, fmtDate } from "@/components/ui";
@@ -11,7 +11,7 @@ export const metadata = { title: "Templates" };
 type SP = { sort?: string; dir?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireUser();
+  await requireTool("outreach");
   const all = await db.select().from(t.templates).orderBy(desc(t.templates.updatedAt));
   type Row = (typeof all)[number];
   const GET = { name: (r: Row) => r.name, subject: (r: Row) => r.subject, updated: (r: Row) => r.updatedAt };
