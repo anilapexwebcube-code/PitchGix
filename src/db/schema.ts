@@ -454,6 +454,8 @@ export const apiTokens = pgTable("api_tokens", {
 export const gmbClients = pgTable("gmb_clients", {
   id: id(),
   name: text("name").notNull(),
+  /** Google place ID of the listing, when it was picked from Google search */
+  placeId: text("place_id").notNull().default(""),
   /** the Google Maps link of the listing, if there is one */
   mapsUrl: text("maps_url").notNull().default(""),
   website: text("website").notNull().default(""),

@@ -8,6 +8,7 @@ import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
 import { finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
 import { normalizeUrl } from "@/lib/gmb/safe-fetch";
+import { placeDetails, searchPlaces, type PlaceDetails, type PlaceSuggestion } from "@/lib/gmb/places";
 import { STEPS, type ProfileEntry, type StepName, type YesNo } from "@/lib/gmb/types";
 import type { ActionResult } from "@/components/forms";
 
@@ -45,16 +46,17 @@ const ClientForm = z.object({
   city: z.string().trim().max(80),
   keywords: z.string().max(400),
   notes: z.string().trim().max(4000),
+  placeId: z.string().trim().regex(/^([A-Za-z0-9_-]{10,300})?$/, "Pick the business again from the Google search."),
 });
 
 export async function saveClient(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireTool("gmb_audit");
   let newId: string | null = null;
   const r = await run(async () => {
-    const v = ClientForm.parse(Object.fromEntries(["name", "website", "mapsUrl", "phone", "address", "city", "keywords", "notes"].map((k) => [k, str(f, k)])));
+    const v = ClientForm.parse(Object.fromEntries(["name", "website", "mapsUrl", "phone", "address", "city", "keywords", "notes", "placeId"].map((k) => [k, str(f, k)])));
     const values = {
       name: v.name, website: cleanWebsite(v.website), mapsUrl: cleanMapsUrl(v.mapsUrl), phone: v.phone, address: v.address,
-      city: v.city, keywords: parseKeywords(v.keywords), notes: v.notes, updatedAt: new Date(),
+      city: v.city, keywords: parseKeywords(v.keywords), notes: v.notes, placeId: v.placeId, updatedAt: new Date(),
     };
     const id = str(f, "id");
     if (id) {
@@ -226,4 +228,21 @@ export async function deleteAudit(_p: ActionResult, f: FormData): Promise<Action
   });
   if (r?.ok) redirect(row ? `/gmb/audit/${row.clientId}` : "/gmb/audit");
   return r;
+}
+
+export type PlaceSearch = { ok: true; items: PlaceSuggestion[] } | { ok: false; error: string };
+export type PlaceLookup = { ok: true; place: PlaceDetails } | { ok: false; error: string };
+
+/** Google listings whose name matches what the teammate typed. */
+export async function findBusiness(input: string, session: string): Promise<PlaceSearch> {
+  await requireTool("gmb_audit");
+  try { return { ok: true, items: await searchPlaces(String(input), String(session)) }; }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Google search failed." }; }
+}
+
+/** The details of one Google listing, read now from Google. */
+export async function getBusiness(placeId: string, session: string): Promise<PlaceLookup> {
+  await requireTool("gmb_audit");
+  try { return { ok: true, place: await placeDetails(String(placeId), String(session)) }; }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Google lookup failed." }; }
 }

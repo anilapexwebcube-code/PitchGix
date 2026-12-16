@@ -1,0 +1,1 @@
+ALTER TABLE "gmb_clients" ADD COLUMN "place_id" text DEFAULT '' NOT NULL;

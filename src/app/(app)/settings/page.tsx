@@ -189,7 +189,7 @@ async function Body() {
           </div>
         </Card>
       <div id="pagespeed" className="scroll-mt-20" />
-      <Card title="Google PageSpeed (Business Profile audit)" description="The audit measures mobile and desktop speed with Google PageSpeed Insights, which is free. Without a key Google allows a small shared number of tests; a free key from your own Google Cloud project gives the audit its own limit."
+      <Card title="Google API key (Business Profile audit)" description="Used to find a client's Google listing by its name and fill the details, and for the PageSpeed speed test."
           actions={s.pagespeedKeyEnc ? <Badge tone="green" dot>Key saved</Badge> : <Badge tone="gray" dot>No key</Badge>}>
         <div className="grid gap-6 lg:grid-cols-2">
           <ActionForm action={savePagespeed} resetOnSuccess>
@@ -201,9 +201,9 @@ async function Body() {
             </Field>
           </ActionForm>
           <div className="space-y-2 text-sm text-slate-600">
-            <p>In Google Cloud Console: create or pick a project, enable <b>PageSpeed Insights API</b>, then <b>APIs &amp; Services → Credentials → Create credentials → API key</b>. Restrict the key to the PageSpeed Insights API.</p>
+            <p>In Google Cloud Console: pick the project, enable <b>Places API (New)</b> and <b>PageSpeed Insights API</b>, then <b>APIs &amp; Services → Credentials → Create credentials → API key</b>. Restrict the key to those two APIs. The same key you use in your other Maps tools works if both APIs are on in its project.</p>
             {s.pagespeedKeyEnc && <InlineAction action={savePagespeed} fields={{ remove: "1" }} variant="danger" label="Remove key" pendingText="Removing…"
-              confirm={{ title: "Remove the Google API key?", message: "Audits keep working with Google's keyless limit.", confirmLabel: "Remove key", tone: "danger" }} />}
+              confirm={{ title: "Remove the Google API key?", message: "Google search on the client form stops; PageSpeed falls back to Google's keyless limit.", confirmLabel: "Remove key", tone: "danger" }} />}
           </div>
         </div>
       </Card>

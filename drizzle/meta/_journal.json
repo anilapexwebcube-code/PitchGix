@@ -71,6 +71,13 @@
       "when": 1797441447194,
       "tag": "0009_gmb_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797444438419,
+      "tag": "0010_gmb_place_id",
+      "breakpoints": true
     }
   ]
 }

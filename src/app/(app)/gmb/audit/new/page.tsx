@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import { requireTool } from "@/lib/auth";
 import { Card, PageHeader, PanelSkeleton } from "@/components/ui";
 import { ClientForm } from "../forms";
+import { googleKey } from "@/lib/gmb/places";
 
 export const metadata = { title: "Add a client" };
 
 async function Body() {
   await requireTool("gmb_audit");
-  return <Card><ClientForm /></Card>;
+  return <Card><ClientForm hasKey={Boolean(await googleKey())} /></Card>;
 }
 
 export default function Page() {

@@ -4,13 +4,15 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Textarea, cx } from "@/components/ui";
 import type { ProfileEntry } from "@/lib/gmb/types";
 import { saveClient, startAudit } from "./actions";
+import { BusinessFinder, FillFromGoogle } from "./google-fill";
 
-type ClientValues = { id?: string; name: string; website: string; mapsUrl: string; phone: string; address: string; city: string; keywords: string[]; notes: string };
+type ClientValues = { id?: string; placeId: string; name: string; website: string; mapsUrl: string; phone: string; address: string; city: string; keywords: string[]; notes: string };
 
-export function ClientForm({ client }: { client?: ClientValues }) {
+export function ClientForm({ client, hasKey }: { client?: ClientValues; hasKey: boolean }) {
   return (
     <ActionForm action={saveClient}>
       {client?.id && <input type="hidden" name="id" value={client.id} />}
+      <div className="mb-5"><BusinessFinder placeId={client?.placeId ?? ""} hasKey={hasKey} /></div>
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Business name"><Input name="name" required maxLength={200} defaultValue={client?.name} /></Field>
         <Field label="City" hint="Used to check the website title names the city."><Input name="city" maxLength={80} defaultValue={client?.city} placeholder="Jaipur" /></Field>
@@ -57,12 +59,13 @@ function Group({ title, sub, children, className }: { title: string; sub?: strin
 }
 
 /** What the teammate reads from the profile. Empty fields = not measured; the hints say when empty means "none". */
-export function ProfileForm({ clientId, prefill, today, client }: { clientId: string; prefill: ProfileEntry | null; today: string; client: { name: string; phone: string; address: string; website: string } }) {
+export function ProfileForm({ clientId, prefill, today, client, googleFill }: { clientId: string; prefill: ProfileEntry | null; today: string; client: { name: string; phone: string; address: string; website: string }; googleFill?: string }) {
   const p = prefill;
   return (
     <ActionForm action={startAudit} className="space-y-5">
       <input type="hidden" name="clientId" value={clientId} />
       <Group title="Where you read it">
+        {googleFill && <div className="md:col-span-2"><FillFromGoogle placeId={googleFill} /></div>}
         <Choice name="hasProfile" legend="Does the business have a Google Business Profile?" value={p?.hasProfile ?? "yes"} options={YN} />
         <Choice name="source" legend="Read from" value={p?.source === "maps" ? "maps" : "dashboard"}
           options={[["dashboard", "Owner's dashboard"], ["maps", "Public Maps listing"]]}
