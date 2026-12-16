@@ -1,6 +1,7 @@
 // Line icons (24px grid, 2px stroke) used across the app. Decorative: hidden from screen readers.
 const P = {
   dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  puzzle: "M10 3.5a2 2 0 1 1 4 0V5h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 1 0 0 4H19v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 1 0-4 0V19H6a1 1 0 0 1-1-1v-4h1.5a2 2 0 1 0 0-4H5V6a1 1 0 0 1 1-1h4z",
   campaigns: "M22 2 11 13M22 2 15 22l-4-9-9-4 20-7z",
   contacts: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   lists: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",

@@ -5,6 +5,7 @@ import { db, t } from "@/db";
 import { randomToken, sha256 } from "./crypto";
 import { getSettings } from "./settings";
 import { toolsFor } from "./auth";
+import type { ToolKey } from "./tools";
 
 export const MAX_TOKENS = 5;
 
@@ -16,10 +17,13 @@ export async function createToken(userId: string, name: string): Promise<string>
   return token;
 }
 
-export type TokenUser = { id: string; name: string; email: string; role: "admin" | "member" };
+export type TokenUser = { id: string; name: string; email: string; role: "admin" | "member"; tools: ToolKey[] };
 
-/** The user behind an "Authorization: Bearer pgx_..." header, or null. */
-export async function userFromToken(req: Request): Promise<TokenUser | null> {
+/** Tools the extension serves: Reply Desk (outreach) and the Google Maps tools (Business Profile audit). */
+export const EXTENSION_TOOLS: ToolKey[] = ["outreach", "gmb_audit"];
+
+/** The user behind an "Authorization: Bearer pgx_..." header who may use one of `need`, or null. */
+export async function userFromToken(req: Request, need: ToolKey[] = ["outreach"]): Promise<TokenUser | null> {
   const m = /^Bearer\s+(pgx_[A-Za-z0-9_-]{20,80})$/.exec(req.headers.get("authorization") ?? "");
   if (!m) return null;
   const [row] = await db.select({ tokenId: t.apiTokens.id, lastUsedAt: t.apiTokens.lastUsedAt, u: t.users, teamTools: t.teams.tools })
@@ -27,14 +31,14 @@ export async function userFromToken(req: Request): Promise<TokenUser | null> {
     .leftJoin(t.teams, eq(t.teams.id, t.users.teamId))
     .where(and(eq(t.apiTokens.tokenHash, sha256(m[1])), isNull(t.apiTokens.revokedAt))).limit(1);
   if (!row || !row.u.active) return null;
-  // the extension is part of the outreach tools (Reply Desk)
-  if (!toolsFor(row.u.role, row.teamTools).includes("outreach")) return null;
+  const tools = toolsFor(row.u.role, row.teamTools);
+  if (!need.some((k) => tools.includes(k))) return null;
   // the workspace rule "everyone uses two-step sign-in" also applies to tokens
   if ((await getSettings()).require2fa && !row.u.totpEnabledAt) return null;
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
     await db.update(t.apiTokens).set({ lastUsedAt: new Date() }).where(eq(t.apiTokens.id, row.tokenId));
   }
-  return { id: row.u.id, name: row.u.name, email: row.u.email, role: row.u.role };
+  return { id: row.u.id, name: row.u.name, email: row.u.email, role: row.u.role, tools };
 }
 
 /** At most `max` extension questions per user in 10 minutes. */

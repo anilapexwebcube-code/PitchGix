@@ -178,6 +178,16 @@ async function init() {
   $("toSettings").addEventListener("click", () => { $("appUrl").value = cfg.appUrl || DEFAULT_URL; $("settingsMsg").textContent = ""; show("settings"); });
   $("cancelSettings").addEventListener("click", () => { if (cfg.token) show("main"); });
   $("saveSettings").addEventListener("click", saveSettings);
+  const maps = await chrome.storage.local.get(["mapsOn", "delayMs"]);
+  const showSwitch = (on) => { $("mapsOn").setAttribute("aria-checked", String(on)); $("mapsOn").textContent = on ? "On" : "Off"; };
+  showSwitch(maps.mapsOn !== false);
+  $("mapsOn").addEventListener("click", async () => {
+    const on = $("mapsOn").getAttribute("aria-checked") !== "true";
+    showSwitch(on);
+    await chrome.storage.local.set({ mapsOn: on });
+  });
+  $("delay").value = String(maps.delayMs || 1500);
+  $("delay").addEventListener("change", () => chrome.storage.local.set({ delayMs: Number($("delay").value) }));
 
   cfg = { appUrl: "", token: "", ...(await chrome.storage.local.get(["appUrl", "token"])) };
   if (!cfg.appUrl || !cfg.token) {

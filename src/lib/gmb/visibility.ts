@@ -93,3 +93,28 @@ export function benchmark(k: RankData["keywords"][number], you: MapResult | null
     leader: others[0] ?? null,
   };
 }
+
+/** Colour of a grid dot: green top 3, yellow 4–10, orange 11–20, red not in the top 20, grey not measured. */
+export function rankColor(pos: number | null, failed?: boolean) {
+  if (failed) return { fill: "#94a3b8", text: "#fff" };
+  if (pos == null || pos > 20) return { fill: "#dc2626", text: "#fff" };
+  if (pos <= 3) return { fill: "#059669", text: "#fff" };
+  if (pos <= 10) return { fill: "#ca8a04", text: "#fff" };
+  return { fill: "#ea580c", text: "#fff" };
+}
+
+/** Label on a grid dot. */
+export const rankLabel = (pos: number | null, failed?: boolean) => (failed ? "?" : pos == null || pos > 20 ? "20+" : String(pos));
+
+/** Dot radius in map pixels (on a 600 px map): smaller as the grid gets denser. */
+export const dotRadius = (size: number) => Math.max(9, Math.min(21, Math.round(260 / (size + 1))));
+
+/** The point nearest the grid centre (the business address). */
+export function centreIndex(g: Pick<GridData, "lat" | "lng" | "points">): number {
+  let best = 0, bestD = Infinity;
+  g.points.forEach((p, i) => {
+    const d = (p.lat - g.lat) ** 2 + (p.lng - g.lng) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}

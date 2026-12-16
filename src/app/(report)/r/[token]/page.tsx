@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { previousAudit } from "@/lib/gmb/audits";
 import { AuditReport } from "@/components/gmb/audit-report";
 import { PanelSkeleton } from "@/components/ui";
-import { PdfButton } from "@/app/(app)/gmb/audit/report/[auditId]/print-button";
+import { ReportDownloads } from "@/app/(app)/gmb/audit/report/[auditId]/print-button";
 
 export const metadata: Metadata = { title: "Local SEO audit", robots: { index: false, follow: false } };
 
@@ -25,7 +25,7 @@ async function Body({ params }: { params: Promise<{ token: string }> }) {
   const by = s.companyName || s.appName;
   return (
     <>
-      <div className="mb-4 flex justify-end print:hidden"><PdfButton href={`/api/gmb/pdf?token=${encodeURIComponent(token)}`} variant="primary" /></div>
+      <div className="mb-4 flex justify-end print:hidden"><ReportDownloads query={`token=${encodeURIComponent(token)}`} /></div>
       <AuditReport audit={a} client={client} previous={previous} preparedBy={by} />
       <footer className="mt-8 border-t border-line pt-4 text-xs text-slate-500">Prepared by {by}.</footer>
     </>

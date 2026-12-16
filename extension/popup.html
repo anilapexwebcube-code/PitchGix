@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>PitchGix Reply Desk</title>
+  <title>PitchGix</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -15,9 +15,12 @@
 
   <section id="settings" hidden>
     <h2>Connect to PitchGix</h2>
-    <p class="muted">In PitchGix open Reply Desk → Extension, create a token and paste it here.</p>
+    <p class="muted">In PitchGix open Browser extension (in the sidebar), create a token and paste it here.</p>
     <label>App address<input id="appUrl" type="url" placeholder="https://pitchgix.vercel.app" /></label>
     <label>Access token<input id="token" type="password" autocomplete="off" placeholder="pgx_…" /></label>
+    <label>Pause between Google Maps searches (rank grid)
+      <select id="delay"><option value="1000">1 second</option><option value="1500">1.5 seconds</option><option value="2500">2.5 seconds</option><option value="4000">4 seconds</option></select>
+    </label>
     <div class="row">
       <button id="saveSettings" type="button" class="primary">Save</button>
       <button id="cancelSettings" type="button" class="link">Back</button>
@@ -43,6 +46,11 @@
     <p id="error" role="alert"></p>
     <div id="results"></div>
   </section>
+
+  <footer id="mapsBar">
+    <span><b>Google Maps tools</b><br /><span class="muted">Panel, rank grid and badges on google.com/maps</span></span>
+    <button id="mapsOn" type="button" role="switch" aria-checked="true" aria-label="Google Maps tools">On</button>
+  </footer>
 
   <script src="popup.js"></script>
 </body>

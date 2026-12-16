@@ -3,8 +3,8 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 // Fast cookie-presence check. Real session validation happens on the server for every page and action.
 // /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
-// /api/gmb/pdf checks itself: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/pdf$/, /^\/home$/, /^\/privacy$/, /^\/terms$/];
+// /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
+const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx)$/, /^\/home$/, /^\/privacy$/, /^\/terms$/];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

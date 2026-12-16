@@ -111,7 +111,7 @@ export function ExtensionFill({ mapsUrl, editHref }: { mapsUrl: string; editHref
       {!mapsUrl ? (
         <Notice tone="amber">Save the client&apos;s Google Maps link first, then the extension can read the listing. <Link href={editHref} className="font-medium underline">Edit the client</Link></Notice>
       ) : ext === "missing" ? (
-        <Notice tone="amber">Install the PitchGix browser extension to read the full listing and every review in one click. <Link href="/gmb/extension" className="font-medium underline">How to install</Link> (then refresh this page)</Notice>
+        <Notice tone="amber">Install the PitchGix browser extension to read the full listing and every review in one click. <Link href="/extension" className="font-medium underline">How to install</Link> (then refresh this page)</Notice>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" onClick={fetchNow} disabled={busy || ext === "checking"}>{busy ? "Reading Google Maps…" : "Fetch with extension"}</Button>

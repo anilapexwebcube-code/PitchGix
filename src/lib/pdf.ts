@@ -31,8 +31,8 @@ async function launch(): Promise<Browser> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** A4 PDF of the page at `url`, with the title and page numbers in the footer. */
-export async function pdfFromUrl(url: string, footerTitle: string): Promise<Uint8Array> {
+/** Opens `url` in headless Chrome, waits for fonts and pictures, and hands the page to `work`. */
+async function withPage<T>(url: string, work: (page: import("puppeteer-core").Page) => Promise<T>): Promise<T> {
   const browser = await launch();
   try {
     const page = await browser.newPage();
@@ -45,16 +45,34 @@ export async function pdfFromUrl(url: string, footerTitle: string): Promise<Uint
       // map tiles and other pictures: wait until each has loaded or failed
       await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; }))));
     });
-    return await page.pdf({
-      format: "A4",
-      printBackground: true,
-      scale: 0.9,
-      margin: { top: "12mm", bottom: "14mm", left: "11mm", right: "11mm" },
-      displayHeaderFooter: true,
-      headerTemplate: "<div></div>",
-      footerTemplate: `<div style="width:100%;padding:0 11mm;font-family:Arial,Helvetica,sans-serif;font-size:7.5px;color:#64748b;display:flex;justify-content:space-between"><span>${esc(footerTitle)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
-    });
+    return await work(page);
   } finally {
     await browser.close().catch(() => {});
   }
+}
+
+/** A4 PDF of the page at `url`, with the title and page numbers in the footer. */
+export async function pdfFromUrl(url: string, footerTitle: string): Promise<Uint8Array> {
+  return withPage(url, (page) => page.pdf({
+    format: "A4",
+    printBackground: true,
+    scale: 0.9,
+    margin: { top: "12mm", bottom: "14mm", left: "11mm", right: "11mm" },
+    displayHeaderFooter: true,
+    headerTemplate: "<div></div>",
+    footerTemplate: `<div style="width:100%;padding:0 11mm;font-family:Arial,Helvetica,sans-serif;font-size:7.5px;color:#64748b;display:flex;justify-content:space-between"><span>${esc(footerTitle)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+  }));
+}
+
+/** PNG pictures of the elements matching each selector on the page at `url` (null when one is missing). */
+export async function elementPngs(url: string, selectors: string[]): Promise<(Uint8Array | null)[]> {
+  return withPage(url, async (page) => {
+    await page.setViewport({ width: 900, height: 1270, deviceScaleFactor: 2 });
+    const out: (Uint8Array | null)[] = [];
+    for (const sel of selectors) {
+      const el = await page.$(sel);
+      out.push(el ? await el.screenshot({ type: "png" }) : null);
+    }
+    return out;
+  });
 }

@@ -66,6 +66,7 @@ export function SidebarNav({ path, inbox = 0, access }: { path: string | null; i
       {outreach && <>{gmb.length > 0 && heading("Outreach", true)}{NAV.map(item)}</>}
       {gmb.length > 0 && <>{heading("GMB tools", !outreach)}{item({ href: "/gmb", label: "All GMB tools", icon: "grid", exact: true })}{gmb.map(item)}</>}
       {!outreach && gmb.length === 0 && item({ href: "/welcome", label: "Getting started", icon: "dashboard" })}
+      {(outreach || access.tools.includes("gmb_audit")) && <>{heading("Browser", false)}{item({ href: "/extension", label: "Browser extension", icon: "puzzle" })}</>}
       {access.admin && <>{heading("Admin", false)}{ADMIN.map(item)}</>}
     </nav>
   );

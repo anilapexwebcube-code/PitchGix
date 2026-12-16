@@ -12,7 +12,7 @@ import { Badge, Card, Input, PageHeader, PanelSkeleton } from "@/components/ui";
 import { deleteAudit, retryStep, setSharing } from "../../actions";
 import { AuditRunner } from "./runner";
 import { IssueForm } from "./issue-form";
-import { PdfButton } from "./print-button";
+import { ReportDownloads } from "./print-button";
 
 export const metadata = { title: "Audit report" };
 // each automatic check runs in its own request (Server Action) of up to a minute
@@ -31,7 +31,7 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
     <PageHeader title={`${client.name}: ${a.kind === "first" ? "first audit" : "follow-up audit"}`}
       back={{ href: `/gmb/audit/${client.id}`, label: client.name }}
       description={`Started ${a.createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}${a.keywords.length ? ` · Search terms: ${a.keywords.join(", ")}` : ""}`}
-      actions={a.status === "done" ? <PdfButton href={`/api/gmb/pdf?audit=${a.id}`} variant="primary" /> : undefined} />
+      actions={a.status === "done" ? <ReportDownloads query={`audit=${a.id}`} /> : undefined} />
   );
 
   if (a.status !== "done") {

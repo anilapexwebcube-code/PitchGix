@@ -15,7 +15,7 @@ export async function DeskTabs({ userId, active }: { userId: string; active: "re
     { key: "replies", href: "/reply-desk", label: "Saved replies", n: r.n },
     { key: "knowledge", href: "/reply-desk/knowledge", label: "Team Knowledge", n: k.n },
     { key: "ask", href: "/reply-desk/ask", label: "Ask", n: a.n },
-    { key: "extension", href: "/reply-desk/extension", label: "Extension", n: null },
+    { key: "extension", href: "/extension", label: "Extension", n: null },
   ] as const;
   return (
     <nav aria-label="Reply Desk" className="mb-4 flex flex-wrap gap-1.5">

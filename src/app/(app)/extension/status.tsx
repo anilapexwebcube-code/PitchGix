@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Notice } from "@/components/ui";
 
-export function ExtensionStatus() {
+export function ExtensionStatus({ latest }: { latest: string }) {
   const [v, setV] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     const id = Math.random().toString(36).slice(2);
@@ -17,6 +17,12 @@ export function ExtensionStatus() {
     return () => { window.removeEventListener("message", h); clearTimeout(timer); };
   }, []);
   if (v === undefined) return <p className="text-xs text-slate-500">Looking for the extension in this browser…</p>;
-  return v ? <Notice tone="green">The extension is installed in this browser (version {v}).</Notice>
-    : <Notice tone="amber">Not found in this browser yet. After installing, refresh this page.</Notice>;
+  if (!v) return <Notice tone="amber">Not found in this browser yet. After installing, refresh this page.</Notice>;
+  const older = v.split(".").map(Number).some((n, i, a) => {
+    const l = latest.split(".").map(Number);
+    return a.slice(0, i).every((x, j) => x === l[j]) && n < (l[i] ?? 0);
+  });
+  return older
+    ? <Notice tone="amber">Version {v} is installed; {latest} is out. Download it again, replace the folder, and click the reload icon on the extension in chrome://extensions.</Notice>
+    : <Notice tone="green">Installed in this browser (version {v}), the latest.</Notice>;
 }

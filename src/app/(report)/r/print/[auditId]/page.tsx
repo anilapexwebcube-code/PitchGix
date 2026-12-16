@@ -20,7 +20,7 @@ async function Body({ params, searchParams }: { params: Promise<{ auditId: strin
   const row = await loadAudit(auditId);
   if (!row || row.audit.status !== "done") notFound();
   const [previous, s] = await Promise.all([previousAudit(row.audit), getSettings()]);
-  return <AuditReport audit={row.audit} client={row.client} previous={previous} preparedBy={s.companyName || s.appName} />;
+  return <AuditReport audit={row.audit} client={row.client} previous={previous} preparedBy={s.companyName || s.appName} forPrint />;
 }
 
 export default function Page({ params, searchParams }: PageProps<"/r/print/[auditId]">) {

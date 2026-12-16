@@ -1,23 +1,30 @@
 "use client";
-// One click: the server makes the PDF (headless Chrome) and the browser saves it.
+// One click: the server makes the PDF (headless Chrome) or the Word file, and the browser saves it.
 import { useState } from "react";
 import { Button } from "@/components/ui";
 
-export function PdfButton({ href, variant = "secondary" }: { href: string; variant?: "primary" | "secondary" }) {
-  const [busy, setBusy] = useState(false);
+const KINDS = {
+  pdf: { path: "/api/gmb/pdf", label: "Download PDF", busy: "Making the PDF…", type: "pdf", what: "The PDF" },
+  docx: { path: "/api/gmb/docx", label: "Download Word", busy: "Making the Word file…", type: "wordprocessingml", what: "The Word file" },
+} as const;
+
+/** PDF and Word buttons for one audit. `query` is "audit=<id>" (team) or "token=<share token>" (client link). */
+export function ReportDownloads({ query }: { query: string }) {
+  const [busy, setBusy] = useState<keyof typeof KINDS | null>(null);
   const [error, setError] = useState("");
 
-  async function download() {
-    setBusy(true);
+  async function download(kind: keyof typeof KINDS) {
+    const k = KINDS[kind];
+    setBusy(kind);
     setError("");
     try {
-      const res = await fetch(href, { cache: "no-store" });
-      if (!res.ok || !(res.headers.get("content-type") || "").includes("pdf")) {
+      const res = await fetch(`${k.path}?${query}`, { cache: "no-store" });
+      if (!res.ok || !(res.headers.get("content-type") || "").includes(k.type)) {
         const body = await res.json().catch(() => null) as { error?: string } | null;
-        throw new Error(body?.error || `The PDF could not be made (HTTP ${res.status}).`);
+        throw new Error(body?.error || `${k.what} could not be made (HTTP ${res.status}).`);
       }
       const cd = res.headers.get("content-disposition") || "";
-      const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] || "") || /filename="([^"]+)"/i.exec(cd)?.[1] || "Local SEO audit.pdf";
+      const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] || "") || /filename="([^"]+)"/i.exec(cd)?.[1] || `Local SEO audit.${kind}`;
       const blob = await res.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -27,18 +34,23 @@ export function PdfButton({ href, variant = "secondary" }: { href: string; varia
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The PDF could not be made.");
+      setError(e instanceof Error ? e.message : `${k.what} could not be made.`);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
+  const spin = <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />;
   return (
     <span className="inline-flex flex-col items-end gap-1 print:hidden">
-      <Button variant={variant} onClick={download} disabled={busy}>
-        {busy ? <><span className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden /> Making the PDF…</> : "Download PDF"}
-      </Button>
-      {error && <span role="alert" className="max-w-xs text-right text-xs text-red-700">{error}</span>}
+      <span className="inline-flex gap-2">
+        {(["pdf", "docx"] as const).map((kind) => (
+          <Button key={kind} variant={kind === "pdf" ? "primary" : "secondary"} onClick={() => download(kind)} disabled={busy != null}>
+            {busy === kind ? <>{spin} {KINDS[kind].busy}</> : KINDS[kind].label}
+          </Button>
+        ))}
+      </span>
+      {error && <span role="alert" className="max-w-sm text-right text-xs text-red-700">{error}</span>}
     </span>
   );
 }

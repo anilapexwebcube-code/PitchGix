@@ -116,3 +116,99 @@ chrome.runtime.onConnect.addListener((port) => {
     send({ type: "result", result });
   });
 });
+
+// ---------- Google Maps tools: searches for the Maps panel, and calls to PitchGix ----------
+importScripts("lib/maps-data.js");
+
+const DEFAULT_APP = "https://pitchgix.vercel.app";
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+let lastGoogle = 0;
+let googleQueue = Promise.resolve();
+
+/**
+ * One Google Maps search, sent without the user's Google cookies (results are not personalised).
+ * Searches run one at a time, at least `gap` ms apart, so a grid scan stays gentle on Google.
+ */
+function mapsSearch(q, near, gap) {
+  const run = googleQueue.then(async () => {
+    const wait = lastGoogle + gap - Date.now();
+    if (wait > 0) await sleepMs(wait);
+    try {
+      for (let attempt = 0; ; attempt++) {
+        let res;
+        try {
+          res = await fetch(PGX.searchUrl(q, near), { credentials: "omit", cache: "no-store", headers: { "Accept-Language": "en-IN,en;q=0.9" } });
+        } catch {
+          if (attempt < 1) { await sleepMs(1500); continue; }
+          return { ok: false, error: "Google Maps did not answer. Check the internet connection." };
+        }
+        if (res.status === 429) {
+          if (attempt < 1) { await sleepMs(5000); continue; }
+          return { ok: false, limit: true, error: "Google is limiting searches from this browser for now. Wait a few minutes, or make the pause between searches longer in Settings." };
+        }
+        if (!res.ok) return { ok: false, error: `Google Maps search failed (HTTP ${res.status}).` };
+        return { ok: true, places: PGX.parseSearch(await res.text()) };
+      }
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Google Maps search failed." };
+    } finally {
+      lastGoogle = Date.now();
+    }
+  });
+  googleQueue = run.catch(() => {});
+  return run;
+}
+
+/** A call to the user's PitchGix with their token (from the extension's Settings). */
+async function pitchgix(path, method, body) {
+  const { appUrl, token } = await chrome.storage.local.get(["appUrl", "token"]);
+  if (!token) return { ok: false, status: 401, error: "Connect the extension to PitchGix first: click the extension icon → Settings." };
+  let res;
+  try {
+    res = await fetch((appUrl || DEFAULT_APP) + path, {
+      method: method || "GET",
+      headers: { "content-type": "application/json", authorization: "Bearer " + token },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    return { ok: false, status: 0, error: "Could not reach PitchGix at " + (appUrl || DEFAULT_APP) + "." };
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* not json */ }
+  if (!res.ok) return { ok: false, status: res.status, error: (data && data.error) || `PitchGix answered ${res.status}.` };
+  return { ok: true, status: res.status, data };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || typeof msg.type !== "string") return;
+  if (msg.type === "maps-search") {
+    const near = msg.near && Number.isFinite(msg.near.lat) && Number.isFinite(msg.near.lng)
+      ? { lat: msg.near.lat, lng: msg.near.lng, span: Math.min(Math.max(Number(msg.near.span) || 3000, 200), 100000) } : null;
+    const gap = Math.min(Math.max(Number(msg.gap) || 0, 0), 30000);
+    mapsSearch(String(msg.q || ""), near, gap).then(reply);
+    return true;
+  }
+  if (msg.type === "pgx-api") {
+    const path = String(msg.path || "");
+    if (!/^\/api\/ext\/[a-z0-9/_-]+$/.test(path)) { reply({ ok: false, error: "Bad request." }); return; }
+    pitchgix(path, msg.method === "POST" ? "POST" : "GET", msg.body).then(reply);
+    return true;
+  }
+  if (msg.type === "open-tab" && typeof msg.url === "string") {
+    chrome.storage.local.get("appUrl").then(({ appUrl }) => {
+      const base = appUrl || DEFAULT_APP;
+      if (msg.url.startsWith(base + "/")) chrome.tabs.create({ url: msg.url });
+    });
+    return;
+  }
+});
+
+// The toolbar badge shows OFF while the Google Maps tools are switched off.
+async function showMapsSwitch() {
+  const { mapsOn } = await chrome.storage.local.get("mapsOn");
+  await chrome.action.setBadgeText({ text: mapsOn === false ? "OFF" : "" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#64748b" });
+}
+chrome.storage.onChanged.addListener((ch) => { if (ch.mapsOn) showMapsSwitch(); });
+chrome.runtime.onStartup.addListener(showMapsSwitch);
+chrome.runtime.onInstalled.addListener(showMapsSwitch);

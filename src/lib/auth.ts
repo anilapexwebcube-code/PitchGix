@@ -142,6 +142,13 @@ export async function requireTool(tool: ToolKey): Promise<CurrentUser> {
   return u;
 }
 
+/** Like requireTool, for a page any of `tools` opens (the browser extension page). */
+export async function requireAnyTool(tools: ToolKey[]): Promise<CurrentUser> {
+  const u = await requireUser();
+  if (!tools.some((k) => u.tools.includes(k))) redirect(homeFor(u.tools));
+  return u;
+}
+
 export async function requireAdmin(): Promise<CurrentUser> {
   const u = await requireUser();
   if (u.role !== "admin") throw new Error("Only an admin can do this.");
