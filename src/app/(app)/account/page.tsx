@@ -10,10 +10,10 @@ import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Field, Input, Notice, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 import { CodesForm } from "./codes-form";
 import {
-  cancelTwoStep, changePassword, confirmTwoStep, disableTwoStep, newRecoveryCodesAction, signOutDevice, signOutOthers, startTwoStep,
+  cancelTwoStep, changePassword, confirmTwoStep, updateProfile, disableTwoStep, newRecoveryCodesAction, signOutDevice, signOutOthers, startTwoStep,
 } from "./actions";
 
-export const metadata = { title: "Account security" };
+export const metadata = { title: "Profile and security" };
 
 /** "Chrome on Windows" from a user-agent string (good enough to recognise your own devices). */
 function device(ua: string | null) {
@@ -127,6 +127,16 @@ async function Body({ required }: { required: boolean }) {
       {required && !u.totpEnabled && (
         <Notice tone="amber">Your workspace requires two-step sign-in. Set it up below to continue using PitchGix.</Notice>
       )}
+      <Card title="Profile" description="Your name is shown to your team on issues, notes and the top bar.">
+        <ActionForm action={updateProfile} className="space-y-3">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Name"><Input name="name" required maxLength={80} defaultValue={u.name} autoComplete="name" /></Field>
+            <Field label="Email" hint="Ask an admin to change the sign-in email."><Input value={u.email} readOnly disabled /></Field>
+            <Field label="Role"><Input value={u.role === "admin" ? "Admin" : u.teamName ? `${u.teamName} team` : "No team yet"} readOnly disabled /></Field>
+          </div>
+          <SubmitButton variant="secondary">Save profile</SubmitButton>
+        </ActionForm>
+      </Card>
       <TwoStep userId={u.id} email={u.email} />
       <Card title="Password">
         <ActionForm action={changePassword} resetOnSuccess className="space-y-3">
@@ -147,7 +157,7 @@ async function Body({ required }: { required: boolean }) {
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
     <>
-      <PageHeader title="Account security" description="Your password, two-step sign-in and signed-in devices." />
+      <PageHeader title="Profile and security" description="Your name, password, two-step sign-in and signed-in devices." />
       <Suspense fallback={<PanelSkeleton rows={8} />}>
         {searchParams.then((sp) => <Body required={sp.required === "2fa"} />)}
       </Suspense>

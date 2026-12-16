@@ -9,8 +9,7 @@ import { LogoMark, Wordmark } from "@/components/logo";
 import { Icon } from "@/components/icons";
 import { RefreshButton, SearchBox, SideToggle, ThemeToggle } from "@/components/shell";
 import { buttonClass, cx } from "@/components/ui";
-import { logout } from "../(auth)/actions";
-import { ConfirmForm } from "@/components/forms";
+import { AccountMenu, NotificationBell } from "@/components/top-menus";
 
 async function Brand() {
   await requireUser({ allowNo2fa: true });
@@ -41,25 +40,14 @@ async function NewCampaign() {
   );
 }
 
-async function UserMenu() {
+/** Top right: the notification bell and the account menu. */
+async function TopMenus() {
   const u = await requireUser({ allowNo2fa: true });
-  const initials = u.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white/[.06] bg-white/[.04] p-2">
-      <Link href="/account" title="Account security" className="pgx-side-item flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:bg-white/5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#006cd9] text-xs font-semibold text-white">{initials}</span>
-        <span className="pgx-side-label min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium text-white">{u.name}</span>
-          <span className="block truncate text-[11px] text-[#8391a7]">{u.role === "admin" ? "Admin" : u.teamName ? `${u.teamName} team` : "No team yet"}{u.totpEnabled ? " · 2FA on" : ""}</span>
-        </span>
-        <span className="pgx-tip">{u.name}</span>
-      </Link>
-      <ConfirmForm action={logout} confirm={{ title: "Sign out of PitchGix?", message: "You will need to sign in again on this browser.", confirmLabel: "Sign out", tone: "danger" }}>
-        <button className="grid size-8 place-items-center rounded-lg text-[#94a3b8] transition-colors hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out">
-          <Icon name="logout" size={16} />
-        </button>
-      </ConfirmForm>
-    </div>
+    <>
+      <NotificationBell />
+      <AccountMenu name={u.name} email={u.email} role={u.role} teamName={u.teamName} twoStep={u.totpEnabled} />
+    </>
   );
 }
 
@@ -90,7 +78,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Suspense fallback={<SidebarNav path={null} />}><Nav /></Suspense>
         <div className="mt-4 flex flex-col gap-2 px-3">
           <SideToggle />
-          <Suspense fallback={<div className="h-12" />}><UserMenu /></Suspense>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
@@ -102,6 +89,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <ThemeToggle />
             <RefreshButton />
             <Suspense fallback={null}><NewCampaign /></Suspense>
+            <Suspense fallback={<div className="size-10" />}><TopMenus /></Suspense>
           </div>
         </header>
         <main className="px-8 pb-10 pt-7">

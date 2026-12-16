@@ -71,7 +71,7 @@ export function SearchBox() {
       <Icon name="search" size={16} />
       <input ref={ref} name="q" type="search" aria-label="Search contacts" placeholder="Search contacts by email, name or website…"
         className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500" />
-      <kbd className="hidden rounded-md border border-slate-300 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 sm:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <kbd className="hidden shrink-0 whitespace-nowrap rounded-md border border-slate-300 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 sm:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
     </form>
   );
 }

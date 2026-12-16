@@ -501,3 +501,17 @@ export const gmbIssues = pgTable("gmb_issues", {
   note: text("note").notNull().default(""),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("gmb_issues_audit_check_uq").on(t.auditId, t.checkKey)]);
+
+// ---------- Notifications ----------
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue";
+export const notifications = pgTable("notifications", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<NotificationKind>().notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  /** in-app path to open, e.g. /inbox/<contactId> */
+  href: text("href").notNull().default(""),
+  readAt: ts("read_at"),
+  createdAt: createdAt(),
+}, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);

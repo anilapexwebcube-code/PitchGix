@@ -78,6 +78,13 @@
       "when": 1797444438419,
       "tag": "0010_gmb_place_id",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797448533298,
+      "tag": "0011_notifications",
+      "breakpoints": true
     }
   ]
 }

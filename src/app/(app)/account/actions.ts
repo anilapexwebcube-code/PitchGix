@@ -55,6 +55,19 @@ const saveCodes = async (userId: string) => {
   return codes;
 };
 
+export async function updateProfile(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await me();
+  return run(async () => {
+    const name = raw(f, "name").trim().replace(/\s+/g, " ");
+    if (!name) throw new Error("Enter your name.");
+    if (name.length > 80) throw new Error("Keep your name under 80 characters.");
+    await db.update(t.users).set({ name }).where(eq(t.users.id, u.id));
+    await audit(u.id, "account.profile", { name });
+    revalidatePath("/", "layout");
+    return "Profile saved.";
+  });
+}
+
 export async function changePassword(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await me();
   return run(async () => {

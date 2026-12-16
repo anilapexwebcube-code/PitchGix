@@ -11,6 +11,8 @@ import { normalizeUrl } from "@/lib/gmb/safe-fetch";
 import { placeDetails, searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
 import { STEPS, type ProfileEntry, type StepName, type YesNo } from "@/lib/gmb/types";
 import type { ActionResult } from "@/components/forms";
+import { notify } from "@/lib/notify";
+import { checkDef } from "@/lib/gmb/checks";
 
 const uuid = z.string().uuid();
 
@@ -189,7 +191,7 @@ export async function retryStep(_p: ActionResult, f: FormData): Promise<ActionRe
 // ---------- Issues, sharing ----------
 
 export async function updateIssue(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireTool("gmb_audit");
+  const me = await requireTool("gmb_audit");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const status = z.enum(["open", "done", "skipped"]).parse(str(f, "status"));
@@ -202,7 +204,17 @@ export async function updateIssue(_p: ActionResult, f: FormData): Promise<Action
       if (!user) throw new Error("That team member is not active.");
       assigneeId = user.id;
     }
+    const [before] = await db.select({ assigneeId: t.gmbIssues.assigneeId, checkKey: t.gmbIssues.checkKey, auditId: t.gmbIssues.auditId, client: t.gmbClients.name })
+      .from(t.gmbIssues).innerJoin(t.gmbAudits, eq(t.gmbAudits.id, t.gmbIssues.auditId)).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId))
+      .where(eq(t.gmbIssues.id, id)).limit(1);
+    if (!before) throw new Error("That issue no longer exists.");
     await db.update(t.gmbIssues).set({ status, assigneeId, note, updatedAt: new Date() }).where(eq(t.gmbIssues.id, id));
+    if (assigneeId && assigneeId !== before.assigneeId && assigneeId !== me.id) {
+      await notify([assigneeId], {
+        kind: "gmb_issue", title: `${me.name} assigned you an issue for ${before.client}`,
+        body: checkDef(before.checkKey)?.label ?? before.checkKey, href: `/gmb/audit/report/${before.auditId}`,
+      });
+    }
     return "Saved.";
   });
 }

@@ -9,6 +9,7 @@ import { unsubscribe } from "../track-events";
 import { suppress } from "../suppression";
 import { findPrice, stripQuoted } from "../price";
 import { dealFromReply } from "../deals";
+import { adminIds, notify } from "../notify";
 
 type Log = (msg: string) => void;
 type SentRow = {
@@ -37,6 +38,12 @@ export async function syncTick(log: Log, deadline = Infinity): Promise<number> {
         lastSyncAt: new Date(), lastError: "Inbox sync: " + msg.slice(0, 400),
         ...(e instanceof MailboxAuthError ? { status: "error" as const } : {}),
       }).where(eq(t.mailboxes.id, mb.id));
+      if (e instanceof MailboxAuthError) {
+        await notify([mb.ownerId, ...(await adminIds())], {
+          kind: "mailbox_error", title: `${mb.email} stopped working`,
+          body: "Sign-in to this mailbox failed, so it no longer sends or reads replies. Reconnect it.", href: `/mailboxes/${mb.id}`,
+        });
+      }
     }
   }
   return found;
@@ -147,6 +154,12 @@ export async function processInbound(mb: Mailbox, m: InboundMail, maps: Maps): P
       await dealFromReply({ contactId: target.contactId, campaignId: target.campaignId, price, subject: m.subject });
     } catch (e) { console.error("[sync] deal update failed", e); }
   }
+  const owner = campaign?.ownerId ?? mb.ownerId;
+  await notify(owner ? [owner] : await adminIds(), {
+    kind: "reply", title: `New reply from ${m.fromName || m.fromEmail}`,
+    body: [campaign?.name, m.subject].filter(Boolean).join(" · "),
+    href: target.contactId ? `/inbox/${target.contactId}` : "/inbox",
+  });
   if (target.enrollmentId) {
     await db.update(t.enrollments).set({
       repliedAt: sql`coalesce(${t.enrollments.repliedAt}, ${m.receivedAt})`,
