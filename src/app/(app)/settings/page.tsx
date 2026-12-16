@@ -9,7 +9,7 @@ import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
-import { saveAi, saveGeneral, saveOAuth, saveSecurity, saveTracking } from "./actions";
+import { saveAi, saveGeneral, saveOAuth, savePagespeed, saveSecurity, saveTracking } from "./actions";
 import { AI_MODEL, AI_PRICE, aiCost } from "@/lib/ai";
 
 export const metadata = { title: "Settings" };
@@ -188,6 +188,25 @@ async function Body() {
             </div>
           </div>
         </Card>
+      <div id="pagespeed" className="scroll-mt-20" />
+      <Card title="Google PageSpeed (Business Profile audit)" description="The audit measures mobile and desktop speed with Google PageSpeed Insights, which is free. Without a key Google allows a small shared number of tests; a free key from your own Google Cloud project gives the audit its own limit."
+          actions={s.pagespeedKeyEnc ? <Badge tone="green" dot>Key saved</Badge> : <Badge tone="gray" dot>No key</Badge>}>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <ActionForm action={savePagespeed} resetOnSuccess>
+            <Field label="Google API key" hint={s.pagespeedKeyEnc ? "A key is saved (encrypted). Paste a new one to replace it." : "Optional."}>
+              <div className="flex gap-2">
+                <Input name="pagespeedKey" type="password" autoComplete="off" placeholder={s.pagespeedKeyEnc ? "••••••••  (saved)" : "AIza..."} className="flex-1" />
+                <SubmitButton>{s.pagespeedKeyEnc ? "Replace key" : "Save key"}</SubmitButton>
+              </div>
+            </Field>
+          </ActionForm>
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>In Google Cloud Console: create or pick a project, enable <b>PageSpeed Insights API</b>, then <b>APIs &amp; Services → Credentials → Create credentials → API key</b>. Restrict the key to the PageSpeed Insights API.</p>
+            {s.pagespeedKeyEnc && <InlineAction action={savePagespeed} fields={{ remove: "1" }} variant="danger" label="Remove key" pendingText="Removing…"
+              confirm={{ title: "Remove the Google API key?", message: "Audits keep working with Google's keyless limit.", confirmLabel: "Remove key", tone: "danger" }} />}
+          </div>
+        </div>
+      </Card>
     </div>
   );
 }

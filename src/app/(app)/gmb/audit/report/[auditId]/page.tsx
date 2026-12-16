@@ -1,0 +1,96 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireTool } from "@/lib/auth";
+import { env } from "@/lib/env";
+import { loadAudit, pendingSteps, previousAudit } from "@/lib/gmb/audits";
+import { STEPS } from "@/lib/gmb/types";
+import { AuditReport } from "@/components/gmb/audit-report";
+import { InlineAction } from "@/components/forms";
+import { Badge, Card, Input, PageHeader, PanelSkeleton } from "@/components/ui";
+import { deleteAudit, retryStep, setSharing } from "../../actions";
+import { AuditRunner } from "./runner";
+import { IssueForm } from "./issue-form";
+import { PrintButton } from "./print-button";
+
+export const metadata = { title: "Audit report" };
+// each automatic check runs in its own request (Server Action) of up to a minute
+export const maxDuration = 60;
+
+const STEP_LABEL = { website: "Website", ai: "AI crawlers", speed_mobile: "Mobile speed", speed_desktop: "Desktop speed" } as const;
+
+async function Body({ params }: { params: Promise<{ auditId: string }> }) {
+  await requireTool("gmb_audit");
+  const { auditId } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(auditId)) notFound();
+  const row = await loadAudit(auditId);
+  if (!row) notFound();
+  const { audit: a, client } = row;
+  const header = (
+    <PageHeader title={`${client.name}: ${a.kind === "first" ? "first audit" : "follow-up audit"}`}
+      back={{ href: `/gmb/audit/${client.id}`, label: client.name }}
+      description={`Started ${a.createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}${a.keywords.length ? ` · Search terms: ${a.keywords.join(", ")}` : ""}`}
+      actions={a.status === "done" ? <PrintButton /> : undefined} />
+  );
+
+  if (a.status !== "done") {
+    return <>{header}<AuditRunner auditId={a.id} pending={pendingSteps(a)} /></>;
+  }
+
+  const [previous, issues, people] = await Promise.all([
+    previousAudit(a),
+    db.select().from(t.gmbIssues).where(eq(t.gmbIssues.auditId, a.id)),
+    db.select({ id: t.users.id, name: t.users.name }).from(t.users).where(eq(t.users.active, true)).orderBy(asc(t.users.name)),
+  ]);
+  const issueNodes = Object.fromEntries(issues.map((i) => [i.checkKey, <IssueForm key={`${i.id}-${i.updatedAt.getTime()}`} issue={i} people={people} />]));
+  const failedSteps = a.website ? STEPS.filter((s) => a.results[s] && !a.results[s]!.ok) : [];
+  const link = a.shareToken ? `${env.appUrl.replace(/\/$/, "")}/r/${a.shareToken}` : null;
+  const open = issues.filter((i) => i.status === "open").length;
+
+  return (
+    <>
+      {header}
+      <div className="space-y-5">
+        <Card title="Client report" description="A read-only page for the client, without the team's fix steps, notes or names." className="print:hidden"
+          actions={link ? <Badge tone="green" dot>Shared</Badge> : <Badge tone="gray" dot>Not shared</Badge>}>
+          {link ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Input readOnly value={link} className="min-w-0 flex-1 font-mono text-xs" aria-label="Client report link" />
+              <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-700 hover:underline">Open</a>
+              <InlineAction action={setSharing} fields={{ id: a.id, on: "0" }} label="Turn off link" variant="danger"
+                confirm={{ title: "Turn off the client link?", message: "The link stops working. Creating a new one later gives a different address.", confirmLabel: "Turn off", tone: "danger" }} />
+            </div>
+          ) : (
+            <InlineAction action={setSharing} fields={{ id: a.id, on: "1" }} label="Create client link" variant="primary" />
+          )}
+        </Card>
+
+        {(failedSteps.length > 0 || issues.length > 0) && (
+          <Card className="print:hidden">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+              {issues.length > 0 && <p><b className="text-slate-900">{open}</b> of {issues.length} issues still to do</p>}
+              {failedSteps.map((s) => (
+                <span key={s} className="flex items-center gap-2">
+                  <span className="text-slate-600">{STEP_LABEL[s]} could not be measured.</span>
+                  <InlineAction action={retryStep} fields={{ id: a.id, step: s }} label="Try again" pendingText="Starting…" />
+                </span>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        <AuditReport audit={a} client={client} previous={previous} team issues={issueNodes} />
+
+        <div className="flex justify-end print:hidden">
+          <InlineAction action={deleteAudit} fields={{ id: a.id }} label="Delete this audit" variant="danger"
+            confirm={{ title: "Delete this audit?", message: "Its issues, notes and client link are deleted too. This cannot be undone.", confirmLabel: "Delete audit", tone: "danger" }} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function Page({ params }: PageProps<"/gmb/audit/report/[auditId]">) {
+  return <Suspense fallback={<PanelSkeleton rows={12} />}><Body params={params} /></Suspense>;
+}

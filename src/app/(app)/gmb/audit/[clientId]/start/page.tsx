@@ -1,0 +1,36 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { desc, eq } from "drizzle-orm";
+import { db, t } from "@/db";
+import { requireTool } from "@/lib/auth";
+import { Notice, PageHeader, PanelSkeleton } from "@/components/ui";
+import { ProfileForm } from "../../forms";
+
+export const metadata = { title: "Run an audit" };
+
+async function Body({ params }: { params: Promise<{ clientId: string }> }) {
+  await requireTool("gmb_audit");
+  const { clientId } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(clientId)) notFound();
+  const [client] = await db.select().from(t.gmbClients).where(eq(t.gmbClients.id, clientId)).limit(1);
+  if (!client) notFound();
+  const [last] = await db.select({ profile: t.gmbAudits.profile }).from(t.gmbAudits)
+    .where(eq(t.gmbAudits.clientId, clientId)).orderBy(desc(t.gmbAudits.createdAt)).limit(1);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return (
+    <>
+      <PageHeader title={`Audit: ${client.name}`} back={{ href: `/gmb/audit/${client.id}`, label: client.name }}
+        description="Open the client's Business Profile and copy what you see. Anything you leave empty is marked as not measured, never guessed." />
+      <div className="space-y-5">
+        {last && <Notice>The form starts with the values of the last audit. Update every field from the profile as it is today.</Notice>}
+        {client.mapsUrl && <Notice tone="green">Maps listing: <a href={client.mapsUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline">open in a new tab</a></Notice>}
+        <ProfileForm clientId={client.id} prefill={last?.profile ?? null} today={today}
+          client={{ name: client.name, phone: client.phone, address: client.address, website: client.website }} />
+      </div>
+    </>
+  );
+}
+
+export default function Page({ params }: PageProps<"/gmb/audit/[clientId]/start">) {
+  return <Suspense fallback={<PanelSkeleton rows={12} />}><Body params={params} /></Suspense>;
+}

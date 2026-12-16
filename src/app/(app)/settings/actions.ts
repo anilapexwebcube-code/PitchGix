@@ -84,6 +84,23 @@ export async function saveAi(_p: ActionResult, f: FormData): Promise<ActionResul
   });
 }
 
+export async function savePagespeed(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    if (str(f, "remove") === "1") {
+      await saveSettings({ pagespeedKeyEnc: "" });
+      await audit(u.id, "settings.pagespeed", { key: "removed" });
+      return "Google API key removed. PageSpeed checks use Google's keyless limit.";
+    }
+    const key = str(f, "pagespeedKey");
+    if (!key) throw new Error("Paste the Google API key first.");
+    if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(key)) throw new Error("That does not look like a Google API key (it starts with AIza).");
+    await saveSettings({ pagespeedKeyEnc: encrypt(key) });
+    await audit(u.id, "settings.pagespeed", { key: "saved" });
+    return "Key saved. The next audit uses it for PageSpeed.";
+  });
+}
+
 export async function saveSecurity(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireAdmin();
   return run(async () => {

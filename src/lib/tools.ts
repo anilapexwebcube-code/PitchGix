@@ -33,8 +33,8 @@ export const TOOLS: Tool[] = [
     description: "Title and description options for a web page, within Google's length limits.",
   },
   {
-    key: "gmb_audit", label: "Business Profile audit", group: "GMB", href: "/gmb/audit", icon: "audit", status: "planned",
-    description: "Profile, website and mobile speed checks with the fixes to make first.",
+    key: "gmb_audit", label: "Business Profile audit", group: "GMB", href: "/gmb/audit", icon: "audit", status: "live",
+    description: "Profile, reviews, website, speed and AI-access checks for a client, the fix steps for the team, and a before / after report to share.",
   },
   {
     key: "gmb_grid_scan", label: "Map rank grid scan", group: "GMB", href: "/gmb/grid-scan", icon: "pin", status: "planned",

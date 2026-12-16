@@ -27,6 +27,8 @@ export type WorkspaceSettings = {
   require2fa: boolean;
   /** OpenAI API key for the Reply Desk AI features (encrypted); empty = AI off */
   openaiKeyEnc: string;
+  /** optional Google API key for PageSpeed Insights (encrypted); empty = Google's keyless limit */
+  pagespeedKeyEnc: string;
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -51,6 +53,7 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   microsoftTenant: "common",
   require2fa: false,
   openaiKeyEnc: "",
+  pagespeedKeyEnc: "",
 };
 
 const KEY = "workspace";

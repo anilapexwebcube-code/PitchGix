@@ -2,6 +2,7 @@ import {
   pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -446,3 +447,55 @@ export const apiTokens = pgTable("api_tokens", {
   revokedAt: ts("revoked_at"),
   createdAt: createdAt(),
 }, (t) => [index("api_tokens_user_idx").on(t.userId)]);
+
+// ---------- GMB: Business Profile audit ----------
+
+/** A business the GMB team looks after (or is pitching to). */
+export const gmbClients = pgTable("gmb_clients", {
+  id: id(),
+  name: text("name").notNull(),
+  /** the Google Maps link of the listing, if there is one */
+  mapsUrl: text("maps_url").notNull().default(""),
+  website: text("website").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  address: text("address").notNull().default(""),
+  city: text("city").notNull().default(""),
+  /** up to 3 search terms the client wants to be found for */
+  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("gmb_clients_name_idx").on(sql`lower(${t.name})`)]);
+
+/** One audit of a client: what the teammate read from the profile, the automatic checks, the score. */
+export const gmbAudits = pgTable("gmb_audits", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  /** first = before the work starts; followup = after work, compared with the one before */
+  kind: text("kind").$type<"first" | "followup">().notNull().default("first"),
+  status: text("status").$type<"running" | "done">().notNull().default("running"),
+  /** copy of the client's website and keywords at the time, so later edits do not change old reports */
+  website: text("website").notNull().default(""),
+  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+  profile: jsonb("profile").$type<ProfileEntry>().notNull(),
+  results: jsonb("results").$type<AuditResults>().notNull().default({}),
+  summary: jsonb("summary").$type<AuditSummary>(),
+  score: integer("score"),
+  /** link for the client report; null = not shared */
+  shareToken: text("share_token").unique(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+}, (t) => [index("gmb_audits_client_idx").on(t.clientId, t.createdAt)]);
+
+/** A problem found by an audit, and the team's work on it. */
+export const gmbIssues = pgTable("gmb_issues", {
+  id: id(),
+  auditId: uuid("audit_id").notNull().references(() => gmbAudits.id, { onDelete: "cascade" }),
+  checkKey: text("check_key").notNull(),
+  status: text("status").$type<"open" | "done" | "skipped">().notNull().default("open"),
+  assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+  note: text("note").notNull().default(""),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("gmb_issues_audit_check_uq").on(t.auditId, t.checkKey)]);
