@@ -34,6 +34,35 @@ export type ProfileEntry = {
   bookingLink: YesNo | "na";
   /** the day the values were read (yyyy-mm-dd) */
   readOn: string;
+  /** what the browser extension read from the public reviews; missing on audits typed by hand */
+  reviewInsights?: ReviewInsights | null;
+};
+
+/** One review that needs an answer: 1 or 2 stars and no reply from the owner. */
+export type ReviewToAnswer = { author: string; stars: number; ago: string; text: string };
+
+/**
+ * Read by the PitchGix browser extension from the public Google Maps reviews.
+ * Dates are Google's own "2 weeks ago" labels, so the 30 / 90 day counts follow them.
+ */
+export type ReviewInsights = {
+  /** reviews the extension could read, and the total Google shows */
+  read: number;
+  total: number;
+  /** every review was read, so the counts below cover all of them */
+  complete: boolean;
+  /** the reviews were sorted newest first, so the 30 / 90 day counts are right */
+  sortedNewest: boolean;
+  replied: number;
+  last30: number | null;
+  last90: number | null;
+  /** Google's label for the newest review, e.g. "a week ago" */
+  newestAgo: string;
+  /** 1 and 2 star reviews without a reply, among the ones read */
+  negativeUnreplied: number;
+  toAnswer: ReviewToAnswer[];
+  /** ISO time the extension read them */
+  readAt: string;
 };
 
 export type StepName = "website" | "ai" | "speed_mobile" | "speed_desktop";

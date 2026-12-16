@@ -13,6 +13,7 @@ import { STEPS, type ProfileEntry, type StepName, type YesNo } from "@/lib/gmb/t
 import type { ActionResult } from "@/components/forms";
 import { notify } from "@/lib/notify";
 import { checkDef } from "@/lib/gmb/checks";
+import { ReviewInsightsSchema } from "@/lib/gmb/extension";
 
 const uuid = z.string().uuid();
 
@@ -96,6 +97,17 @@ function num(v: string, max: number, label: string, decimals = false): number | 
   return n;
 }
 
+/** The review details the browser extension read, sent back by the form as JSON (or nothing). */
+function parseInsights(raw: string): ProfileEntry["reviewInsights"] {
+  if (!raw) return null;
+  if (raw.length > 20_000) throw new Error("The review details from the extension are too large. Fetch again.");
+  let data: unknown;
+  try { data = JSON.parse(raw); } catch { throw new Error("The review details from the extension are damaged. Fetch again."); }
+  const r = ReviewInsightsSchema.safeParse(data);
+  if (!r.success) throw new Error("The review details from the extension are not valid. Fetch again.");
+  return r.data;
+}
+
 function parseProfile(f: FormData): ProfileEntry {
   const hasProfile = yn(str(f, "hasProfile"));
   const source = hasProfile !== "yes" ? "none" : str(f, "source") === "maps" ? "maps" : "dashboard";
@@ -131,6 +143,7 @@ function parseProfile(f: FormData): ProfileEntry {
     postsLast30: num(str(f, "postsLast30"), 10_000, "Posts in the last 30 days"),
     bookingLink: booking === "na" ? "na" : yn(booking),
     readOn,
+    reviewInsights: parseInsights(str(f, "reviewInsights")),
   };
 }
 

@@ -5,13 +5,13 @@ import { Button, Input, Notice } from "@/components/ui";
 import type { PlaceDetails } from "@/lib/gmb/places";
 import { findBusiness, getBusiness } from "./actions";
 
-function setField(form: HTMLFormElement, name: string, value: string | number | null | undefined) {
+export function setField(form: HTMLFormElement, name: string, value: string | number | null | undefined) {
   if (value == null || value === "") return;
   const el = form.elements.namedItem(name);
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.value = String(value);
 }
 
-function setChoice(form: HTMLFormElement, name: string, value: string) {
+export function setChoice(form: HTMLFormElement, name: string, value: string) {
   const el = form.querySelector<HTMLInputElement>(`input[type=radio][name="${name}"][value="${value}"]`);
   if (el) el.checked = true;
 }

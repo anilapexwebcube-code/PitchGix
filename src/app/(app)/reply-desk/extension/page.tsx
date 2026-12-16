@@ -25,7 +25,7 @@ async function Body() {
             <li><a href="/pitchgix-extension.zip" download className="font-medium text-brand-700 hover:underline">Download the extension (zip)</a> and unzip it to a folder you will keep.</li>
             <li>Open <code className="rounded bg-slate-100 px-1">chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
             <li>Click <b>Load unpacked</b> and choose the unzipped <b>pitchgix-extension</b> folder.</li>
-            <li>Pin it: puzzle icon in the toolbar → pin <b>PitchGix Reply Desk</b>.</li>
+            <li>Pin it: puzzle icon in the toolbar → pin <b>PitchGix</b>.</li>
           </ol>
           <p className="mt-3 text-xs text-slate-500">It is not in the Chrome Web Store, so Chrome may show a &quot;developer mode extensions&quot; notice. When a new version comes out, download it again and replace the folder, then click the reload icon on the extension.</p>
         </Card>

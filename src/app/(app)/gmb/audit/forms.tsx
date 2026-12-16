@@ -5,6 +5,7 @@ import { Card, Field, Input, Textarea, cx } from "@/components/ui";
 import type { ProfileEntry } from "@/lib/gmb/types";
 import { saveClient, startAudit } from "./actions";
 import { BusinessFinder, FillFromGoogle } from "./google-fill";
+import { ExtensionFill } from "./ext-fill";
 
 type ClientValues = { id?: string; placeId: string; name: string; website: string; mapsUrl: string; phone: string; address: string; city: string; keywords: string[]; notes: string };
 
@@ -59,12 +60,13 @@ function Group({ title, sub, children, className }: { title: string; sub?: strin
 }
 
 /** What the teammate reads from the profile. Empty fields = not measured; the hints say when empty means "none". */
-export function ProfileForm({ clientId, prefill, today, client, googleFill }: { clientId: string; prefill: ProfileEntry | null; today: string; client: { name: string; phone: string; address: string; website: string }; googleFill?: { placeId: string; name: string; address: string } }) {
+export function ProfileForm({ clientId, prefill, today, client, googleFill, mapsUrl }: { clientId: string; prefill: ProfileEntry | null; today: string; client: { name: string; phone: string; address: string; website: string }; googleFill?: { placeId: string; name: string; address: string }; mapsUrl: string }) {
   const p = prefill;
   return (
     <ActionForm action={startAudit} className="space-y-5">
       <input type="hidden" name="clientId" value={clientId} />
       <Group title="Where you read it">
+        <div className="md:col-span-2"><ExtensionFill mapsUrl={mapsUrl} editHref={`/gmb/audit/${clientId}`} /></div>
         {googleFill && <div className="md:col-span-2"><FillFromGoogle {...googleFill} /></div>}
         <Choice name="hasProfile" legend="Does the business have a Google Business Profile?" value={p?.hasProfile ?? "yes"} options={YN} />
         <Choice name="source" legend="Read from" value={p?.source === "maps" ? "maps" : "dashboard"}

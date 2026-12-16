@@ -161,6 +161,17 @@ export const CHECKS: CheckDef[] = [
     steps: ["Reply to every review without a reply, starting with the negative ones.", "Thank the person, mention the service, never share private details."],
     run: (c) => noProfile(c) || c.profile.unrepliedReviews == null ? na() : res(c.profile.unrepliedReviews === 0, c.profile.unrepliedReviews === 0 ? "All reviews answered" : `${c.profile.unrepliedReviews} reviews without a reply`),
   },
+  {
+    key: "reviews_negative_replied", pillar: "reviews", severity: "critical", label: "Every 1–2 star review has a reply",
+    why: "People read the bad reviews first; a calm answer from the owner turns a complaint into proof that the business cares.",
+    steps: ["Answer each 1–2 star review listed in the report: apologise, say what was fixed, invite them to call.", "Never argue or share private details; keep it short and polite."],
+    run: (c) => {
+      const i = c.profile.reviewInsights;
+      if (noProfile(c) || !i) return na();
+      if (i.negativeUnreplied > 0) return res(false, `${i.negativeUnreplied} reviews of 1–2 stars without a reply${i.complete ? "" : ` (in the ${i.read} newest reviews read)`}`);
+      return i.complete ? res(true, `All 1–2 star reviews answered (${i.total} reviews read)`) : na(`None found in the ${i.read} of ${i.total} reviews read`);
+    },
+  },
   // ---------- Website ----------
   {
     key: "site_reachable", pillar: "website", severity: "critical", label: "Website opens",

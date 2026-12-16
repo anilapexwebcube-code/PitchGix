@@ -57,7 +57,7 @@ export default function Page() {
     <>
       <PageHeader eyebrow="GMB tools" title="Business Profile audit"
         description="Find what holds a client's Google Business Profile back, fix it, and show the client the before and after."
-        actions={<LinkButton href="/gmb/audit/new">Add a client</LinkButton>} />
+        actions={<><LinkButton href="/gmb/extension" variant="secondary">Browser extension</LinkButton><LinkButton href="/gmb/audit/new">Add a client</LinkButton></>} />
       <Suspense fallback={<PanelSkeleton rows={6} />}><Body /></Suspense>
     </>
   );

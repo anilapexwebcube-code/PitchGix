@@ -26,7 +26,8 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
         {client.mapsUrl && <Notice tone="green">Maps listing: <a href={client.mapsUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline">open in a new tab</a></Notice>}
         <ProfileForm clientId={client.id} prefill={last?.profile ?? null} today={today}
           client={{ name: client.name, phone: client.phone, address: client.address, website: client.website }}
-          googleFill={client.placeId || client.address ? { placeId: client.placeId, name: client.name, address: client.address } : undefined} />
+          googleFill={client.placeId || client.address ? { placeId: client.placeId, name: client.name, address: client.address } : undefined}
+          mapsUrl={client.mapsUrl} />
       </div>
     </>
   );

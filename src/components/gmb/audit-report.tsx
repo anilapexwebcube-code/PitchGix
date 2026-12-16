@@ -198,6 +198,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues }: {
               ) : <p className="text-sm text-slate-500">Star breakdown not entered.</p>}
             </div>
           </div>
+          {p.reviewInsights && <ReviewDetails i={p.reviewInsights} />}
         </Section>
       )}
 
@@ -310,6 +311,40 @@ export function AuditReport({ audit: a, client: c, previous, team, issues }: {
           <li>Nothing in this report is estimated. A check without data is shown as not measured.</li>
         </ul>
       </Section>
+    </div>
+  );
+}
+
+/** What the browser extension read from the public reviews, and the bad reviews still waiting for an answer. */
+function ReviewDetails({ i }: { i: NonNullable<ReportAudit["profile"]["reviewInsights"]> }) {
+  const pct = i.read ? Math.round((i.replied / i.read) * 100) : 0;
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <p className="text-sm font-medium text-slate-700">From the public Google reviews</p>
+      <p className="text-xs text-slate-500">
+        {i.complete ? `All ${i.total} reviews read` : `${i.read} of ${i.total} reviews read${i.sortedNewest ? ", newest first" : ""}`} on {new Date(i.readAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Times are Google&apos;s own labels (&quot;2 weeks ago&quot;).
+      </p>
+      <dl className="mt-2 grid gap-x-6 md:grid-cols-2">
+        <Row k="Owner replied">{`${i.replied} of ${i.read} (${pct}%)`}</Row>
+        <Row k="Newest review">{i.newestAgo || "Not known"}</Row>
+        <Row k="New in last 30 days">{i.last30 ?? "Not known"}</Row>
+        <Row k="New in last 90 days">{i.last90 ?? "Not known"}</Row>
+      </dl>
+      {i.toAnswer.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-2 text-sm font-medium text-slate-700">
+            1–2 star reviews without a reply ({i.negativeUnreplied}{i.negativeUnreplied > i.toAnswer.length ? `, newest ${i.toAnswer.length} shown` : ""})
+          </p>
+          <ul className="space-y-2">
+            {i.toAnswer.map((r, k) => (
+              <li key={k} className="break-inside-avoid rounded-xl border border-line p-3 text-sm">
+                <p className="flex flex-wrap items-center gap-x-2 text-slate-900"><b>{r.author || "Google user"}</b><span className="text-amber-600">{"★".repeat(r.stars)}</span><span className="text-xs text-slate-500">{r.ago}</span></p>
+                {r.text ? <p className="mt-1 text-slate-600">{r.text}</p> : <p className="mt-1 text-xs text-slate-500">Rating only, no text.</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
