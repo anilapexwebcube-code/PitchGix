@@ -7,7 +7,6 @@ import { requireTool } from "@/lib/auth";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 import { ClientForm } from "../forms";
-import { googleKey } from "@/lib/gmb/places";
 import { deleteClient } from "../actions";
 
 export const metadata = { title: "Client" };
@@ -52,7 +51,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
             </Table>
           )}
         </Card>
-        <Card title="Client details"><ClientForm client={client} hasKey={Boolean(await googleKey())} /></Card>
+        <Card title="Client details"><ClientForm client={client} /></Card>
         <div className="flex justify-end">
           <InlineAction action={deleteClient} fields={{ id: client.id }} label="Delete client" variant="danger"
             confirm={{ title: `Delete ${client.name}?`, message: "Every audit of this client, its issues and any client links are deleted too. This cannot be undone.", confirmLabel: "Delete client", tone: "danger" }} />

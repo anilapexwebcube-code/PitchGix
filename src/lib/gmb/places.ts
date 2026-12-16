@@ -1,10 +1,8 @@
-// Google Places API (New): find a business by name and read its listing details.
-// Uses the Google API key saved in Settings (the same key as PageSpeed).
+// Find a business's Google listing by name, from the Google Maps search results (no API key).
+// The response format is Google's own and undocumented: every field is read defensively, and a
+// field that is missing simply stays empty for the teammate to fill.
 import "server-only";
-import { decrypt } from "@/lib/crypto";
-import { getSettings } from "@/lib/settings";
 
-export type PlaceSuggestion = { placeId: string; name: string; detail: string };
 export type PlaceDetails = {
   placeId: string;
   name: string;
@@ -14,80 +12,97 @@ export type PlaceDetails = {
   website: string;
   mapsUrl: string;
   category: string;
+  additionalCategories: number | null;
   rating: number | null;
   reviews: number | null;
   hoursSet: boolean;
-  status: string;
 };
 
-export async function googleKey(): Promise<string> {
-  const enc = (await getSettings()).pagespeedKeyEnc;
-  if (!enc) return "";
-  try { return decrypt(enc); } catch { return ""; }
-}
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-async function call(url: string, init: RequestInit): Promise<unknown> {
-  const key = await googleKey();
-  if (!key) throw new Error("Add the Google API key in Settings → Google API key first.");
-  const res = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, ...(init.headers || {}) },
-    signal: AbortSignal.timeout(10_000),
-    cache: "no-store",
-  });
-  const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; status?: string } };
-  if (!res.ok) {
-    const msg = body.error?.message || `HTTP ${res.status}`;
-    if (body.error?.status === "PERMISSION_DENIED") throw new Error(`Google refused the key: ${msg} Enable "Places API (New)" for the key's project.`);
-    throw new Error(`Google Places: ${msg}`);
+/** Safe nested read: at(x, 4, 7) is x[4][7], or undefined when any step is missing. */
+function at(x: unknown, ...path: number[]): unknown {
+  let cur = x;
+  for (const i of path) {
+    if (!Array.isArray(cur)) return undefined;
+    cur = cur[i];
   }
-  return body;
+  return cur;
 }
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-const SESSION = /^[A-Za-z0-9_-]{8,64}$/;
-
-export async function searchPlaces(input: string, session: string): Promise<PlaceSuggestion[]> {
-  const q = input.trim().slice(0, 200);
-  if (q.length < 2) return [];
-  const body = (await call("https://places.googleapis.com/v1/places:autocomplete", {
-    method: "POST",
-    body: JSON.stringify({ input: q, languageCode: "en", ...(SESSION.test(session) ? { sessionToken: session } : {}) }),
-  })) as { suggestions?: { placePrediction?: { placeId: string; text?: { text: string }; structuredFormat?: { mainText?: { text: string }; secondaryText?: { text: string } } } }[] };
-  return (body.suggestions || []).flatMap((s) => {
-    const p = s.placePrediction;
-    if (!p?.placeId) return [];
-    return [{ placeId: p.placeId, name: p.structuredFormat?.mainText?.text || p.text?.text || "", detail: p.structuredFormat?.secondaryText?.text || "" }];
-  });
-}
-
-const FIELDS = [
-  "id", "displayName", "formattedAddress", "addressComponents", "nationalPhoneNumber", "internationalPhoneNumber",
-  "websiteUri", "googleMapsUri", "primaryTypeDisplayName", "rating", "userRatingCount", "regularOpeningHours", "businessStatus",
-].join(",");
-
-export async function placeDetails(placeId: string, session = ""): Promise<PlaceDetails> {
-  if (!/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) throw new Error("Not a valid Google place.");
-  const qs = SESSION.test(session) ? `?sessionToken=${session}` : "";
-  const p = (await call(`https://places.googleapis.com/v1/places/${placeId}${qs}`, { method: "GET", headers: { "X-Goog-FieldMask": FIELDS } })) as {
-    id: string; displayName?: { text: string }; formattedAddress?: string;
-    addressComponents?: { longText: string; types: string[] }[];
-    nationalPhoneNumber?: string; internationalPhoneNumber?: string; websiteUri?: string; googleMapsUri?: string;
-    primaryTypeDisplayName?: { text: string }; rating?: number; userRatingCount?: number;
-    regularOpeningHours?: unknown; businessStatus?: string;
-  };
-  const comp = (type: string) => p.addressComponents?.find((c) => c.types.includes(type))?.longText || "";
+function toPlace(info: unknown): PlaceDetails | null {
+  const name = text(at(info, 11));
+  if (!name) return null;
+  const placeId = text(at(info, 78));
+  const cidHex = text(at(info, 10)).split(":")[1] || "";
+  let mapsUrl = "";
+  if (/^0x[0-9a-f]+$/i.test(cidHex)) mapsUrl = `https://maps.google.com/?cid=${BigInt(cidHex).toString()}`;
+  else if (placeId) mapsUrl = `https://www.google.com/maps/place/?q=place_id:${placeId}`;
+  const categories = at(info, 13);
+  const cats = Array.isArray(categories) ? categories.filter((c): c is string => typeof c === "string") : [];
+  const website = text(at(info, 7, 0));
   return {
-    placeId: p.id || placeId,
-    name: p.displayName?.text || "",
-    address: p.formattedAddress || "",
-    city: comp("locality") || comp("administrative_area_level_3") || comp("administrative_area_level_2"),
-    phone: p.nationalPhoneNumber || p.internationalPhoneNumber || "",
-    website: p.websiteUri || "",
-    mapsUrl: p.googleMapsUri || "",
-    category: p.primaryTypeDisplayName?.text || "",
-    rating: typeof p.rating === "number" ? p.rating : null,
-    reviews: typeof p.userRatingCount === "number" ? p.userRatingCount : null,
-    hoursSet: Boolean(p.regularOpeningHours),
-    status: p.businessStatus || "",
+    placeId,
+    name,
+    address: text(at(info, 39)) || text(at(info, 18)),
+    city: text(at(info, 183, 1, 3)),
+    phone: text(at(info, 178, 0, 0)),
+    website: /^https?:\/\//i.test(website) ? website : "",
+    mapsUrl,
+    category: cats[0] || "",
+    additionalCategories: cats.length ? cats.length - 1 : null,
+    rating: num(at(info, 4, 7)),
+    reviews: num(at(info, 4, 8)),
+    hoursSet: Array.isArray(at(info, 203)),
   };
+}
+
+/** Listings on Google Maps for the search (best match first, at most 8). */
+export async function searchPlaces(input: string): Promise<PlaceDetails[]> {
+  const q = input.trim().replace(/\s+/g, " ").slice(0, 200);
+  if (q.length < 2) return [];
+  const url = `https://www.google.com/search?tbm=map&hl=en&gl=in&q=${encodeURIComponent(q)}`;
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "en-IN,en;q=0.9" }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+  } catch {
+    throw new Error("Google Maps did not answer. Try again, or fill the fields by hand.");
+  }
+  if (res.status === 429) throw new Error("Google Maps is limiting searches from this server right now. Try again in a few minutes, or fill the fields by hand.");
+  if (!res.ok) throw new Error(`Google Maps search failed (HTTP ${res.status}). Fill the fields by hand.`);
+  const raw = await res.text();
+  const start = raw.indexOf("\n");
+  let data: unknown;
+  try { data = JSON.parse(raw.slice(start + 1).replace(/\/\*""\*\/\s*$/, "")); }
+  catch { throw new Error("Google Maps answered in a form this tool cannot read. Fill the fields by hand."); }
+  const rows = at(data, 0, 1);
+  if (!Array.isArray(rows)) return [];
+  // Several branches match: Google then sends only map pins, not the listings themselves.
+  const pins = at(data, 16, 0, 0, 7, 11, 2);
+  const noDetails = !rows.some((r) => Array.isArray(at(r, 14)));
+  if (noDetails && Array.isArray(pins) && pins.length) {
+    throw new Error(`Google Maps found ${pins.length} places for this name. Add the area or street, e.g. "${q} Malviya Nagar", to get the exact listing.`);
+  }
+  const seen = new Set<string>();
+  const out: PlaceDetails[] = [];
+  for (const row of rows) {
+    const p = toPlace(at(row, 14));
+    if (!p) continue;
+    const key = p.placeId || `${p.name}|${p.address}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+/** The listing with this place ID, found again by searching its name and address. */
+export async function placeDetails(placeId: string, name: string, address: string): Promise<PlaceDetails> {
+  const found = await searchPlaces(`${name} ${address}`.trim());
+  const match = found.find((p) => p.placeId === placeId) ?? (placeId ? undefined : found[0]);
+  if (!match) throw new Error("Google Maps did not return this listing for its name and address. Check the client's name and address, or fill the fields by hand.");
+  return match;
 }

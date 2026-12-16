@@ -253,7 +253,7 @@ export async function checkSpeed(website: string, strategy: "mobile" | "desktop"
   } | null;
   if (!res.ok || !body?.lighthouseResult) {
     const msg = body?.error?.message || `PageSpeed answered HTTP ${res.status}`;
-    if (res.status === 429) throw new Error(apiKey ? "Google PageSpeed's limit for this API key is used up for now. Try again later." : "Google's shared limit for PageSpeed tests without a key is used up. An admin can add a Google API key in Settings → Google API key so audits get their own limit.");
+    if (res.status === 429) throw new Error(apiKey ? "Google PageSpeed's limit for this API key is used up for now. Try again later." : "Google's shared limit for PageSpeed tests without a key is used up. An admin can add a Google API key in Settings → Google PageSpeed so audits get their own limit.");
     throw new Error(msg.length > 200 ? msg.slice(0, 200) + "…" : msg);
   }
   const lr = body.lighthouseResult;

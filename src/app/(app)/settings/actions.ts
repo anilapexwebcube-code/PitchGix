@@ -97,7 +97,7 @@ export async function savePagespeed(_p: ActionResult, f: FormData): Promise<Acti
     if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(key)) throw new Error("That does not look like a Google API key (it starts with AIza).");
     await saveSettings({ pagespeedKeyEnc: encrypt(key) });
     await audit(u.id, "settings.pagespeed", { key: "saved" });
-    return "Key saved. Google search on the client form and PageSpeed now use it.";
+    return "Key saved. The next audit uses it for PageSpeed.";
   });
 }
 

@@ -8,7 +8,7 @@ import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
 import { finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
 import { normalizeUrl } from "@/lib/gmb/safe-fetch";
-import { placeDetails, searchPlaces, type PlaceDetails, type PlaceSuggestion } from "@/lib/gmb/places";
+import { placeDetails, searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
 import { STEPS, type ProfileEntry, type StepName, type YesNo } from "@/lib/gmb/types";
 import type { ActionResult } from "@/components/forms";
 
@@ -230,19 +230,19 @@ export async function deleteAudit(_p: ActionResult, f: FormData): Promise<Action
   return r;
 }
 
-export type PlaceSearch = { ok: true; items: PlaceSuggestion[] } | { ok: false; error: string };
+export type PlaceSearch = { ok: true; items: PlaceDetails[] } | { ok: false; error: string };
 export type PlaceLookup = { ok: true; place: PlaceDetails } | { ok: false; error: string };
 
 /** Google listings whose name matches what the teammate typed. */
-export async function findBusiness(input: string, session: string): Promise<PlaceSearch> {
+export async function findBusiness(input: string): Promise<PlaceSearch> {
   await requireTool("gmb_audit");
-  try { return { ok: true, items: await searchPlaces(String(input), String(session)) }; }
+  try { return { ok: true, items: await searchPlaces(String(input)) }; }
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Google search failed." }; }
 }
 
-/** The details of one Google listing, read now from Google. */
-export async function getBusiness(placeId: string, session: string): Promise<PlaceLookup> {
+/** The client's Google listing as Google Maps shows it now. */
+export async function getBusiness(placeId: string, name: string, address: string): Promise<PlaceLookup> {
   await requireTool("gmb_audit");
-  try { return { ok: true, place: await placeDetails(String(placeId), String(session)) }; }
+  try { return { ok: true, place: await placeDetails(String(placeId), String(name).slice(0, 200), String(address).slice(0, 400)) }; }
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Google lookup failed." }; }
 }
