@@ -347,7 +347,7 @@ function Compare({ before, after }: { before: ReportAudit; after: ReportAudit })
     ["Overall score", b.score, a.score],
     ...a.pillars.map((p) => [pillarLabel(p.pillar), b.pillars.find((x) => x.pillar === p.pillar)?.score ?? null, p.score] as [string, number | null, number | null]),
     ["Rating", before.profile.rating?.toFixed(1) ?? null, after.profile.rating?.toFixed(1) ?? null],
-    ["Reviews", before.profile.reviews, after.profile.reviews],
+    ["Number of reviews", before.profile.reviews, after.profile.reviews],
     ["Photos", before.profile.photos, after.profile.photos],
     ["Mobile speed", bm?.performance ?? null, am?.performance ?? null],
   ];
