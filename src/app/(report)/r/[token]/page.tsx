@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { previousAudit } from "@/lib/gmb/audits";
 import { AuditReport } from "@/components/gmb/audit-report";
 import { PanelSkeleton } from "@/components/ui";
-import { PrintButton } from "@/app/(app)/gmb/audit/report/[auditId]/print-button";
+import { PdfButton } from "@/app/(app)/gmb/audit/report/[auditId]/print-button";
 
 export const metadata: Metadata = { title: "Local SEO audit", robots: { index: false, follow: false } };
 
@@ -23,18 +23,10 @@ async function Body({ params }: { params: Promise<{ token: string }> }) {
   const { audit: a, client } = row;
   const [previous, s] = await Promise.all([previousAudit(a), getSettings()]);
   const by = s.companyName || s.appName;
-  const date = (a.finishedAt ?? a.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
   return (
     <>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-slate-500">Local SEO audit{a.kind === "followup" ? " · progress report" : ""} · {date}</p>
-          <h1 className="mt-1 text-[28px] font-bold leading-tight tracking-[-0.02em] text-slate-900">{client.name}</h1>
-          <p className="mt-1 text-sm text-slate-600">{[client.address, a.keywords.length ? `Search terms: ${a.keywords.join(", ")}` : ""].filter(Boolean).join(" · ")}</p>
-        </div>
-        <PrintButton />
-      </header>
-      <AuditReport audit={a} client={client} previous={previous} />
+      <div className="mb-4 flex justify-end print:hidden"><PdfButton href={`/api/gmb/pdf?token=${encodeURIComponent(token)}`} variant="primary" /></div>
+      <AuditReport audit={a} client={client} previous={previous} preparedBy={by} />
       <footer className="mt-8 border-t border-line pt-4 text-xs text-slate-500">Prepared by {by}.</footer>
     </>
   );

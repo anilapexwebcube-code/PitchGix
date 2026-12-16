@@ -134,8 +134,9 @@ export function FillFromGoogle({ placeId, name, address }: { placeId: string; na
       setField(form, "address", p.address);
       setField(form, "rating", p.rating);
       setField(form, "reviews", p.reviews);
-      if (p.hoursSet) setChoice(form, "hoursSet", "yes");
-      setMsg({ tone: "green", text: "Filled name, categories, phone, website, address, rating, reviews and hours from Google Maps. Fill the rest (verified, description, photos, services, posts, star breakdown) from the dashboard." });
+      setField(form, "description", p.description);
+      setChoice(form, "hoursSet", p.hoursSet ? "yes" : "no");
+      setMsg({ tone: "green", text: `Filled name, categories, phone, website, address, rating, reviews, hours${p.description ? ", description" : ""} from Google Maps. Fill the rest (verified, photos, services, posts) from the dashboard; the extension reads the star breakdown and reviews. Day-by-day hours, attributes and map ranks are read automatically when the audit runs.` });
     });
   }
 

@@ -4,21 +4,21 @@ import { asc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { loadAudit, pendingSteps, previousAudit } from "@/lib/gmb/audits";
-import { STEPS } from "@/lib/gmb/types";
+import { loadAudit, pendingSteps, previousAudit, stepsFor } from "@/lib/gmb/audits";
+import { getSettings } from "@/lib/settings";
 import { AuditReport } from "@/components/gmb/audit-report";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, Input, PageHeader, PanelSkeleton } from "@/components/ui";
 import { deleteAudit, retryStep, setSharing } from "../../actions";
 import { AuditRunner } from "./runner";
 import { IssueForm } from "./issue-form";
-import { PrintButton } from "./print-button";
+import { PdfButton } from "./print-button";
 
 export const metadata = { title: "Audit report" };
 // each automatic check runs in its own request (Server Action) of up to a minute
 export const maxDuration = 60;
 
-const STEP_LABEL = { website: "Website", ai: "AI crawlers", speed_mobile: "Mobile speed", speed_desktop: "Desktop speed" } as const;
+const STEP_LABEL = { listing: "Google listing", rank: "Rank at the address", grid: "Map visibility", website: "Website", ai: "AI crawlers", speed_mobile: "Mobile speed", speed_desktop: "Desktop speed" } as const;
 
 async function Body({ params }: { params: Promise<{ auditId: string }> }) {
   await requireTool("gmb_audit");
@@ -31,20 +31,21 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
     <PageHeader title={`${client.name}: ${a.kind === "first" ? "first audit" : "follow-up audit"}`}
       back={{ href: `/gmb/audit/${client.id}`, label: client.name }}
       description={`Started ${a.createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}${a.keywords.length ? ` · Search terms: ${a.keywords.join(", ")}` : ""}`}
-      actions={a.status === "done" ? <PrintButton /> : undefined} />
+      actions={a.status === "done" ? <PdfButton href={`/api/gmb/pdf?audit=${a.id}`} variant="primary" /> : undefined} />
   );
 
   if (a.status !== "done") {
-    return <>{header}<AuditRunner auditId={a.id} pending={pendingSteps(a)} /></>;
+    return <>{header}<AuditRunner auditId={a.id} pending={pendingSteps(a)} steps={stepsFor(a)} /></>;
   }
 
-  const [previous, issues, people] = await Promise.all([
+  const [previous, issues, people, settings] = await Promise.all([
     previousAudit(a),
     db.select().from(t.gmbIssues).where(eq(t.gmbIssues.auditId, a.id)),
     db.select({ id: t.users.id, name: t.users.name }).from(t.users).where(eq(t.users.active, true)).orderBy(asc(t.users.name)),
+    getSettings(),
   ]);
   const issueNodes = Object.fromEntries(issues.map((i) => [i.checkKey, <IssueForm key={`${i.id}-${i.updatedAt.getTime()}`} issue={i} people={people} />]));
-  const failedSteps = a.website ? STEPS.filter((s) => a.results[s] && !a.results[s]!.ok) : [];
+  const failedSteps = stepsFor(a).filter((s) => a.results[s] && !a.results[s]!.ok);
   const link = a.shareToken ? `${env.appUrl.replace(/\/$/, "")}/r/${a.shareToken}` : null;
   const open = issues.filter((i) => i.status === "open").length;
 
@@ -80,7 +81,7 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
           </Card>
         )}
 
-        <AuditReport audit={a} client={client} previous={previous} team issues={issueNodes} />
+        <AuditReport audit={a} client={client} previous={previous} team issues={issueNodes} preparedBy={settings.companyName || settings.appName} />
 
         <div className="flex justify-end print:hidden">
           <InlineAction action={deleteAudit} fields={{ id: a.id }} label="Delete this audit" variant="danger"

@@ -1,4 +1,6 @@
 // Shapes stored for the Business Profile audit. Safe to import from client components.
+import type { PlaceDetails } from "./places";
+export type { DayHours, PlaceAttribute, PlaceDetails } from "./places";
 
 /** "yes" / "no", or "unknown" when the teammate could not see it. */
 export type YesNo = "yes" | "no" | "unknown";
@@ -65,8 +67,11 @@ export type ReviewInsights = {
   readAt: string;
 };
 
-export type StepName = "website" | "ai" | "speed_mobile" | "speed_desktop";
-export const STEPS: StepName[] = ["website", "ai", "speed_mobile", "speed_desktop"];
+export type StepName = "listing" | "rank" | "grid" | "website" | "ai" | "speed_mobile" | "speed_desktop";
+/** in the order they run: the listing first (its location is needed for the map steps) */
+export const STEPS: StepName[] = ["listing", "rank", "grid", "website", "ai", "speed_mobile", "speed_desktop"];
+export const MAP_STEPS: StepName[] = ["listing", "rank", "grid"];
+export const SITE_STEPS: StepName[] = ["website", "ai", "speed_mobile", "speed_desktop"];
 
 export type StepResult<T> = { ok: true; at: string; data: T } | { ok: false; at: string; error: string };
 
@@ -111,14 +116,36 @@ export type SpeedData = {
   lighthouseVersion: string;
 };
 
+/** A business in the Google Maps results for a search term. */
+export type MapResult = {
+  name: string; placeId: string; cid: string; rating: number | null; reviews: number | null;
+  category: string; categories: number; hoursPerWeek: number | null; you: boolean;
+};
+
+/** Where the business comes up for each search term, searched from its own address. */
+export type RankData = {
+  lat: number; lng: number;
+  /** metres the map showed across: the same for every audit, so results compare */
+  span: number;
+  keywords: { keyword: string; position: number | null; results: MapResult[] }[];
+};
+
+/** The main search term searched from a square of points around the address. */
+export type GridPoint = { row: number; col: number; lat: number; lng: number; position: number | null; failed?: boolean; top: string[] };
+export type GridData = { keyword: string; size: number; spacingM: number; span: number; lat: number; lng: number; points: GridPoint[] };
+
 export type AuditResults = {
+  /** the client's listing as Google Maps showed it when the audit ran */
+  listing?: StepResult<PlaceDetails>;
+  rank?: StepResult<RankData>;
+  grid?: StepResult<GridData>;
   website?: StepResult<WebsiteData>;
   ai?: StepResult<AiData>;
   speed_mobile?: StepResult<SpeedData>;
   speed_desktop?: StepResult<SpeedData>;
 };
 
-export type Pillar = "profile" | "reviews" | "website" | "speed" | "ai";
+export type Pillar = "profile" | "reviews" | "map" | "website" | "speed" | "ai";
 export type CheckStatus = "pass" | "fail" | "na";
 export type Severity = "critical" | "warning" | "minor";
 

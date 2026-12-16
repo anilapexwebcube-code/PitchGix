@@ -161,7 +161,7 @@ export async function startAudit(_p: ActionResult, f: FormData): Promise<ActionR
       clientId, kind: done ? "followup" : "first", website: client.website, keywords: client.keywords, profile, createdBy: u.id,
     }).returning({ id: t.gmbAudits.id });
     auditId = row.id;
-    if (!client.website) await finishAudit(row.id);
+    if (!pendingSteps({ website: client.website, keywords: client.keywords, profile, results: {} }).length) await finishAudit(row.id);
     await audit(u.id, "gmb.audit.start", { id: row.id, clientId });
   });
   if (r?.ok && auditId) redirect(`/gmb/audit/report/${auditId}`);
@@ -196,6 +196,9 @@ export async function retryStep(_p: ActionResult, f: FormData): Promise<ActionRe
     if (!row) throw new Error("That audit no longer exists.");
     const results = { ...row.audit.results };
     delete results[step];
+    // the map steps need the listing's location: run them again too when they failed without it
+    if (step === "listing") for (const s of ["rank", "grid"] as const) if (results[s] && !results[s]!.ok) delete results[s];
+    if (step === "rank" && results.grid && !results.grid.ok) delete results.grid;
     await db.update(t.gmbAudits).set({ results, status: "running", finishedAt: null }).where(eq(t.gmbAudits.id, id));
     return "Running the check again…";
   });

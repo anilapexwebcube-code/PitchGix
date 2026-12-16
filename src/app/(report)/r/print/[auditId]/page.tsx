@@ -1,0 +1,32 @@
+// The client report as the PDF maker opens it: no sign-in, but only with a link signed by the
+// PDF route a few minutes earlier (/api/gmb/pdf), so the address alone is useless.
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { printLinkValid } from "@/lib/gmb/print-link";
+import { getSettings } from "@/lib/settings";
+import { loadAudit, previousAudit } from "@/lib/gmb/audits";
+import { AuditReport } from "@/components/gmb/audit-report";
+
+export const metadata: Metadata = { title: "Local SEO audit", robots: { index: false, follow: false } };
+
+async function Body({ params, searchParams }: { params: Promise<{ auditId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await connection();
+  const { auditId } = await params;
+  const sp = await searchParams;
+  const exp = String(sp.exp ?? ""), sig = String(sp.sig ?? "");
+  if (!printLinkValid(auditId, exp, sig)) notFound();
+  const row = await loadAudit(auditId);
+  if (!row || row.audit.status !== "done") notFound();
+  const [previous, s] = await Promise.all([previousAudit(row.audit), getSettings()]);
+  return <AuditReport audit={row.audit} client={row.client} previous={previous} preparedBy={s.companyName || s.appName} />;
+}
+
+export default function Page({ params, searchParams }: PageProps<"/r/print/[auditId]">) {
+  return (
+    <main className="mx-auto max-w-[900px] bg-white">
+      <Suspense><Body params={params} searchParams={searchParams} /></Suspense>
+    </main>
+  );
+}

@@ -6,7 +6,8 @@ import { decrypt } from "@/lib/crypto";
 import { getSettings } from "@/lib/settings";
 import { evaluate } from "./checks";
 import { checkAiAccess, checkSpeed, checkWebsite } from "./site-check";
-import { STEPS, type AuditResults, type StepName, type StepResult } from "./types";
+import { rankAtAddress, rankGrid, readListing } from "./map-check";
+import { SITE_STEPS, STEPS, type AuditResults, type StepName, type StepResult } from "./types";
 
 export type Audit = typeof t.gmbAudits.$inferSelect;
 export type Client = typeof t.gmbClients.$inferSelect;
@@ -25,10 +26,20 @@ export async function previousAudit(a: Audit): Promise<Audit | null> {
   return row ?? null;
 }
 
-/** Steps that still have to run (no website = only the profile checks). */
-export function pendingSteps(a: Pick<Audit, "website" | "results">): StepName[] {
-  if (!a.website) return [];
-  return STEPS.filter((s) => !a.results[s]);
+/** Every automatic step of this audit: the Maps steps when there is a profile, the site steps when there is a website. */
+export function stepsFor(a: Pick<Audit, "website" | "keywords" | "profile">): StepName[] {
+  const out: StepName[] = [];
+  if (a.profile.hasProfile === "yes") {
+    out.push("listing");
+    if (a.keywords.length) out.push("rank", "grid");
+  }
+  if (a.website) out.push(...SITE_STEPS);
+  return STEPS.filter((s) => out.includes(s));
+}
+
+/** Steps that still have to run. */
+export function pendingSteps(a: Pick<Audit, "website" | "keywords" | "profile" | "results">): StepName[] {
+  return stepsFor(a).filter((s) => !a.results[s]);
 }
 
 async function pagespeedKey(): Promise<string> {
@@ -42,11 +53,24 @@ export async function runStep(a: Audit, client: Client, step: StepName): Promise
   const at = new Date().toISOString();
   let result: StepResult<unknown>;
   try {
+    const results = a.results as AuditResults;
+    const listing = results.listing?.ok ? results.listing.data : null;
+    const needListing = () => {
+      if (!listing) throw new Error("The Google listing could not be read, so its location is not known. Run the listing step again first.");
+      return listing;
+    };
     const data =
-      step === "website" ? await checkWebsite(a.website, a.keywords, a.profile, client.name)
+      step === "listing" ? await readListing(client)
+      : step === "rank" ? await rankAtAddress(needListing(), a.keywords)
+      : step === "grid" ? await rankGrid(needListing(), a.keywords[0], results.rank?.ok ? results.rank.data.keywords[0] : undefined)
+      : step === "website" ? await checkWebsite(a.website, a.keywords, a.profile, client.name)
       : step === "ai" ? await checkAiAccess(a.website)
       : await checkSpeed(a.website, step === "speed_mobile" ? "mobile" : "desktop", await pagespeedKey());
     result = { ok: true, at, data };
+    // remember the listing found by name, so the next audit reads exactly this one
+    if (step === "listing" && !client.placeId && (data as { placeId: string }).placeId) {
+      await db.update(t.gmbClients).set({ placeId: (data as { placeId: string }).placeId }).where(eq(t.gmbClients.id, client.id));
+    }
   } catch (e) {
     result = { ok: false, at, error: (e as Error).message || "The check failed." };
   }

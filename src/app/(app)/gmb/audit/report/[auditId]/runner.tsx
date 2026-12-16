@@ -6,13 +6,16 @@ import type { StepName } from "@/lib/gmb/types";
 import { runAuditStep } from "../../actions";
 
 const LABEL: Record<StepName, string> = {
+  listing: "Google listing (details, hours, attributes)",
+  rank: "Rank at the business address, each search term",
+  grid: "Map visibility: 25 points around the address",
   website: "Website, sitemap and structured data",
   ai: "AI and search crawler access",
   speed_mobile: "Mobile speed (Google PageSpeed)",
   speed_desktop: "Desktop speed (Google PageSpeed)",
 };
 
-export function AuditRunner({ auditId, pending }: { auditId: string; pending: StepName[] }) {
+export function AuditRunner({ auditId, pending, steps }: { auditId: string; pending: StepName[]; steps: StepName[] }) {
   const router = useRouter();
   const [left, setLeft] = useState(pending);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +27,7 @@ export function AuditRunner({ auditId, pending }: { auditId: string; pending: St
     (async () => {
       let todo = [...pending];
       // if nothing is left (all steps stored, score not saved yet) one call finishes the audit
-      if (!todo.length) todo = ["website"];
+      if (!todo.length) todo = [steps[0] ?? "website"];
       while (todo.length) {
         const step = todo[0];
         try {
@@ -40,13 +43,13 @@ export function AuditRunner({ auditId, pending }: { auditId: string; pending: St
       }
       router.refresh();
     })();
-  }, [auditId, pending, router]);
+  }, [auditId, pending, steps, router]);
 
-  const all: StepName[] = ["website", "ai", "speed_mobile", "speed_desktop"];
+  const all = steps;
   return (
     <div className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]" aria-live="polite">
       <p className="font-semibold text-slate-900">Running the automatic checks…</p>
-      <p className="mt-1 text-sm text-slate-500">Keep this page open. It usually takes about a minute.</p>
+      <p className="mt-1 text-sm text-slate-500">Keep this page open. It usually takes one to two minutes.</p>
       <ul className="mt-4 space-y-2 text-sm">
         {all.map((s) => {
           const done = !left.includes(s);

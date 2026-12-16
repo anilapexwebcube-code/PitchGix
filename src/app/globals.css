@@ -65,6 +65,7 @@ html.dark {
 }
 
 html, body { background: var(--pgx-canvas); color: var(--pgx-ink); }
+@media print { html, body { background: #fff; } }
 body { transition: background-color .25s, color .25s; }
 
 /* Thin themed scrollbars */
