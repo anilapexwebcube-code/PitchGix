@@ -82,7 +82,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-canvas/80 backdrop-blur-md">
-          <div className="mx-auto flex max-w-[1440px] items-center gap-2.5 px-8 py-3">
+          <div className="flex items-center gap-2.5 px-8 py-3">
             <Suspense fallback={null}><HeaderSearch /></Suspense>
             <div className="flex-1" />
             <Suspense fallback={null}><EngineStatus /></Suspense>
