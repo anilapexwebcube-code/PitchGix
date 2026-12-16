@@ -25,7 +25,7 @@ export const TOOLS: Tool[] = [
     description: "A short reply to a Google review, with reviews about injury, money or legal action flagged.",
   },
   {
-    key: "gmb_review_link", label: "Review link and QR code", group: "GMB", href: "/gmb/review-link", icon: "qr", status: "building",
+    key: "gmb_review_link", label: "Review link and QR code", group: "GMB", href: "/gmb/review-link", icon: "qr", status: "live",
     description: "A link that opens a business's Google review form, plus a QR code to print.",
   },
   {
