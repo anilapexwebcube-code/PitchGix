@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { InlineAction } from "@/components/forms";
-import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { Badge, Card, CollapsibleCard, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 import { ClientForm } from "../forms";
 import { deleteClient } from "../actions";
 
@@ -51,7 +51,9 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
             </Table>
           )}
         </Card>
-        <Card title="Client details"><ClientForm client={client} /></Card>
+        <CollapsibleCard title="Client details" description="Name, website, Google listing, search terms and notes." defaultOpen={audits.length === 0}>
+          <ClientForm client={client} />
+        </CollapsibleCard>
         <div className="flex justify-end">
           <InlineAction action={deleteClient} fields={{ id: client.id }} label="Delete client" variant="danger"
             confirm={{ title: `Delete ${client.name}?`, message: "Every audit of this client, its issues and any client links are deleted too. This cannot be undone.", confirmLabel: "Delete client", tone: "danger" }} />

@@ -18,7 +18,12 @@ function useDropdown() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    // a click in the confirm popup (e.g. "Sign out?") must not close the menu: its form would leave
+    // the page before the confirm submits it, and nothing would happen
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Element;
+      if (!ref.current?.contains(target) && !target.closest?.("dialog[open]")) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);

@@ -22,7 +22,7 @@ const makeCsp = (extra: { connect?: string; worker?: string } = {}) => [
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 const csp = makeCsp();
-const PERMISSIONS = (geo: string) => `camera=(), microphone=(), geolocation=${geo}, payment=(), usb=(), interest-cohort=()`;
+const PERMISSIONS = (geo: string) => `camera=(), microphone=(), geolocation=${geo}, payment=(), usb=()`;
 
 // The public landing page (/home) only: its 3D map loads tiles from OpenFreeMap (connect-src),
 // MapLibre runs its map worker from a blob: URL, and "Use my location" needs geolocation.

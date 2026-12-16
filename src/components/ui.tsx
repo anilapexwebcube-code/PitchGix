@@ -82,6 +82,28 @@ export function Card({ title, description, actions, children, className, padded 
   );
 }
 
+/** A Card whose body opens and closes from a "Show / Hide" button in its header (no script needed). */
+export function CollapsibleCard({ title, description, children, defaultOpen = false, className }: {
+  title: ReactNode; description?: ReactNode; children?: ReactNode; defaultOpen?: boolean; className?: string;
+}) {
+  return (
+    <details open={defaultOpen} className={cx("group rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", className)}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 group-open:rounded-b-none group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
+        <div>
+          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+          {description && <p className="mt-0.5 text-[13px] text-slate-500">{description}</p>}
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:border-slate-300 hover:text-slate-900">
+          <span className="group-open:hidden">Show details</span>
+          <span className="hidden group-open:inline">Hide details</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" className="transition-transform group-open:rotate-180" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+        </span>
+      </summary>
+      <div className="p-5">{children}</div>
+    </details>
+  );
+}
+
 export function PageHeader({ title, description, actions, back, eyebrow }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; eyebrow?: ReactNode }) {
   return (
     <div className="mb-6">
