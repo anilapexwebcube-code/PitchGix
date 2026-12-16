@@ -29,8 +29,8 @@ export const TOOLS: Tool[] = [
     description: "A link that opens a business's Google review form, plus a QR code to print.",
   },
   {
-    key: "gmb_meta_tags", label: "Meta tag writer", group: "GMB", href: "/gmb/meta-tags", icon: "tag", status: "building",
-    description: "Title and description options for a web page, within Google's length limits.",
+    key: "gmb_meta_tags", label: "AI meta tag generator", group: "GMB", href: "/gmb/meta-tags", icon: "tag", status: "live",
+    description: "Read a webpage and generate search-ready title and description options within Google's length limits.",
   },
   {
     key: "gmb_audit", label: "Business Profile audit", group: "GMB", href: "/gmb/audit", icon: "audit", status: "live",
