@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Badge, Button, Card, Field, Input, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
 
@@ -17,6 +17,13 @@ type Result = {
     titleHasKeyword: boolean;
     descriptionHasKeyword: boolean;
     bodyHasKeyword: boolean;
+    metadata: {
+      titleCount: number;
+      descriptionCount: number;
+      canonicalCount: number;
+      openGraphTitleCount: number;
+      openGraphDescriptionCount: number;
+    };
   };
   options: { title: string; description: string }[];
 };
@@ -49,11 +56,43 @@ function CheckRow({ status, label, detail }: { status: "good" | "warn" | "bad"; 
   );
 }
 
-function GooglePreview({ url, title, description }: { url: string; title: string; description: string }) {
+type SerpDevice = "desktop" | "mobile";
+
+function SerpPreview({ url, title, description, device }: { url: string; title: string; description: string; device: SerpDevice }) {
+  const [widths, setWidths] = useState<{ key: string; title: number; description: number } | null>(null);
   const parsedUrl = new URL(url);
   const breadcrumb = `${parsedUrl.hostname}${parsedUrl.pathname === "/" ? "" : parsedUrl.pathname}`;
+  const targetWidth = device === "desktop" ? 600 : 328;
+  const titleFont = device === "desktop" ? "20px Arial" : "18px Arial";
+  const descriptionFont = "14px Arial";
+  const measurementKey = `${device}\u0000${title}\u0000${description}`;
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) {
+        setWidths(null);
+        return;
+      }
+      context.font = titleFont;
+      const titleWidth = context.measureText(title).width;
+      context.font = descriptionFont;
+      setWidths({ key: measurementKey, title: titleWidth, description: context.measureText(`Today › ${description}`).width });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [description, descriptionFont, measurementKey, title, titleFont]);
+
+  const measuredWidths = widths?.key === measurementKey ? widths : null;
+
+  const widthLabel = (label: string, width: number | undefined) => (
+    <span className={width === undefined ? "text-slate-500" : width > targetWidth ? "text-amber-700" : "text-emerald-700"}>
+      {label}: {width === undefined ? "pixel-width check unavailable" : `${Math.round(width)} / ${targetWidth}px${width > targetWidth ? " · may wrap or truncate" : " · fits estimate"}`}
+    </span>
+  );
+
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 sm:px-4 sm:py-3.5">
+    <div className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 sm:px-4 sm:py-3.5" style={{ maxWidth: device === "desktop" ? 632 : 360 }}>
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" aria-hidden>
           {parsedUrl.hostname.slice(0, 1).toUpperCase()}
@@ -63,10 +102,14 @@ function GooglePreview({ url, title, description }: { url: string; title: string
           <p className="truncate text-xs leading-4 text-[#5f6368]">{breadcrumb} <span aria-hidden>⌄</span></p>
         </div>
       </div>
-      <p className="mt-2 line-clamp-2 break-words text-[18px] leading-6 text-[#1a0dab]">{title}</p>
-      <p className="mt-1 line-clamp-2 break-words text-[13px] leading-[1.55] text-[#4d5156]">
+      <p className={`mt-2 line-clamp-2 break-words leading-6 text-[#1a0dab] ${device === "desktop" ? "text-[20px]" : "text-[18px]"}`}>{title}</p>
+      <p className="mt-1 line-clamp-2 break-words text-[14px] leading-[1.55] text-[#4d5156]">
         <span className="text-[#202124]">Today&nbsp;›&nbsp;</span>{description}
       </p>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium" aria-live="polite">
+        {widthLabel("Title", measuredWidths?.title)}
+        {widthLabel("Description", measuredWidths?.description)}
+      </div>
     </div>
   );
 }
@@ -79,6 +122,7 @@ export function MetaTagGenerator() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [device, setDevice] = useState<SerpDevice>("desktop");
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,6 +180,13 @@ export function MetaTagGenerator() {
   const normalizedKeyword = result?.primaryKeyword.trim().toLowerCase() ?? "";
   const titleMatchesH1 = !!result?.page.h1 && result.page.title.trim().toLowerCase() === result.page.h1.trim().toLowerCase();
   const option = result?.options[selected];
+  const metadataChecks = result ? [
+    { label: "Title tag", count: result.page.metadata.titleCount, missing: "No title tag found.", present: "One title tag found.", duplicate: "Multiple title tags found.", missingStatus: "bad" as const },
+    { label: "Meta description", count: result.page.metadata.descriptionCount, missing: "No meta description found.", present: "One meta description found.", duplicate: "Multiple meta descriptions found.", missingStatus: "warn" as const },
+    { label: "Canonical URL", count: result.page.metadata.canonicalCount, missing: "No canonical link found.", present: "One canonical link found.", duplicate: "Multiple canonical links found.", missingStatus: "warn" as const },
+    { label: "Open Graph title", count: result.page.metadata.openGraphTitleCount, missing: "No og:title tag found.", present: "One og:title tag found.", duplicate: "Multiple og:title tags found.", missingStatus: "warn" as const },
+    { label: "Open Graph description", count: result.page.metadata.openGraphDescriptionCount, missing: "No og:description tag found.", present: "One og:description tag found.", duplicate: "Multiple og:description tags found.", missingStatus: "warn" as const },
+  ] : [];
 
   return (
     <div data-meta-tag-page className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
@@ -202,6 +253,16 @@ export function MetaTagGenerator() {
             </div>
           </Card>
 
+          <Card title="Metadata validation" description="Checks for missing and duplicate page-level search and social tags.">
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {metadataChecks.map((check) => {
+                const status = check.count === 0 ? check.missingStatus : check.count > 1 ? "bad" : "good";
+                const detail = check.count === 0 ? check.missing : check.count > 1 ? check.duplicate : check.present;
+                return <CheckRow key={check.label} status={status} label={check.label} detail={detail} />;
+              })}
+            </ul>
+          </Card>
+
           <Card title="What we checked" description={`SEO checks for “${result.primaryKeyword}”.`}>
             <ul className="grid gap-2 sm:grid-cols-2">
               <CheckRow
@@ -256,6 +317,19 @@ export function MetaTagGenerator() {
               </div>
               <Badge tone="blue">{result.options.length} options</Badge>
             </div>
+            <div className="flex w-fit rounded-xl border border-line bg-surface-2 p-1" role="group" aria-label="SERP preview device">
+              {(["desktop", "mobile"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={device === value}
+                  onClick={() => setDevice(value)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${device === value ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
 
             {result.options.map((item, index) => {
               const active = selected === index;
@@ -288,7 +362,7 @@ export function MetaTagGenerator() {
                   </div>
 
                   <div className="mt-3.5">
-                    <GooglePreview url={result.url} title={item.title} description={item.description} />
+                    <SerpPreview url={result.url} title={item.title} description={item.description} device={device} />
                   </div>
 
                   <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">

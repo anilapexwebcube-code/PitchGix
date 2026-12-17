@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
+import { clientIp, getCurrentUser } from "@/lib/auth";
+import { sign } from "@/lib/crypto";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { generateMetaTags, MetaTagError } from "@/lib/meta-tags";
 
 const MAX_BODY_BYTES = 4_096;
+const PUBLIC_LIMIT = { max: 5, windowMin: 15, lockMin: 15 };
 export const maxDuration = 60;
 
 const Body = z.object({
@@ -60,16 +62,18 @@ export async function POST(request: Request) {
   }
 
   try {
-    const user = await getCurrentUser();
-    if (!user) return Response.json({ message: "Sign in to use the meta tag generator." }, { status: 401 });
-    if (!user.tools.includes("gmb_meta_tags")) return Response.json({ message: "You don't have access to this tool." }, { status: 403 });
-    const settings = await getSettings();
-    if (settings.require2fa && !user.totpEnabled) {
-      return Response.json({ message: "Set up two-step sign-in before using this tool." }, { status: 403 });
+    const body = await readBody(request);
+    const ip = await clientIp();
+    if (!ip) {
+      return Response.json({ message: "We couldn't identify your network address. Please try again later." }, { status: 503 });
+    }
+    const allowed = await consumeRateLimit(`public-meta-tags:${sign(ip, "public-meta-tags-limit")}`, PUBLIC_LIMIT);
+    if (!allowed) {
+      return Response.json({ message: "This free tool allows up to 5 generations every 15 minutes from your network. Please try again later." }, { status: 429 });
     }
 
-    const body = await readBody(request);
-    const result = await generateMetaTags({ ...body, userId: user.id });
+    const user = await getCurrentUser();
+    const result = await generateMetaTags({ ...body, userId: user?.id ?? null });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof MetaTagError) {

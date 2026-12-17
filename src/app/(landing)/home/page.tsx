@@ -15,7 +15,7 @@ const dm = DM_Sans({ subsets: ["latin"], axes: ["opsz"], variable: "--font-dm" }
 
 export const metadata: Metadata = {
   title: { absolute: "PitchGix: outreach and local SEO workspace" },
-  description: "PitchGix sends personal outreach emails from your own mailbox, follows up, helps you answer replies and tracks every deal to paid. Try the free Google review link and QR code generator.",
+  description: "PitchGix sends personal outreach emails from your own mailbox, follows up, helps you answer replies and tracks every deal to paid. Try the free Google review link and AI meta tag generator.",
 };
 
 // Unsplash photos (free to use under the Unsplash License).
@@ -51,10 +51,10 @@ const STEPS = [
   ["Close the deal", "Move it through Replied, Price received, Negotiating, Agreed, Published and Paid."],
 ];
 
-const GMB_TOOLS: [IconName, string, "live" | "building" | "planned", string][] = [
+const GMB_TOOLS: [IconName, string, "live" | "building" | "planned", string, string?][] = [
   ["star", "AI review replies", "building", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund."],
-  ["qr", "Review link and QR code", "live", "A link that opens the review form, plus a QR code and a card to print."],
-  ["tag", "Meta tag writer", "building", "Three title and description options from the page itself, within Google's length limits."],
+  ["qr", "Review link and QR code", "live", "A link that opens the review form, plus a QR code and a card to print.", "/google-review-link"],
+  ["tag", "Meta tag writer", "live", "Three title and description options from the page itself, within Google's length limits.", "/gmb/meta-tags"],
   ["audit", "Business Profile audit", "planned", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
   ["pin", "Map rank grid scan", "planned", "A keyword searched from 25 points around the business, with its Maps position at each."],
 ];
@@ -72,7 +72,7 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["Can I create a Google review link without signing in?", "Yes. The free review link and QR code generator is available at /google-review-link and does not require an account or API key. AI review replies and the meta tag writer are still being built."],
+  ["Can I use the free tools without signing in?", "Yes. The Google review link and QR code generator is at /google-review-link, and the AI meta tag generator is at /gmb/meta-tags. Both are free to use without an account."],
 ];
 
 function Brand() {
@@ -265,14 +265,14 @@ export default function LandingPage() {
               <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
               <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map.</p>
               <div className="tools">
-                {GMB_TOOLS.map(([icon, h, status, p]) => (
+                {GMB_TOOLS.map(([icon, h, status, p, href]) => (
                   <div key={h} className="tool">
                     <span className="mini-ic"><Ic n={icon} /></span>
                     <h3 className="h3" style={{ fontSize: "1.05rem" }}>{h}</h3>
                     <span className={`chip ${status === "live" ? "chip-ok" : status === "building" ? "chip-warn" : "chip-muted"}`}>
                       {status === "live" ? "Available now" : status === "building" ? "Building" : "Planned"}
                     </span>
-                    <p className="body">{p}{status === "live" && <> <Link href="/google-review-link" className="font-semibold text-brand-700 underline underline-offset-2">Try it free</Link></>}</p>
+                    <p className="body">{p}{status === "live" && href && <> <Link href={href} className="font-semibold text-brand-700 underline underline-offset-2">Try it free</Link></>}</p>
                   </div>
                 ))}
               </div>

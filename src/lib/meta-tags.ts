@@ -6,9 +6,9 @@ import { request as httpsRequest } from "node:https";
 import type { LookupAddress } from "node:dns";
 import { z } from "zod";
 import { askStructured } from "./ai";
+import { extractPage, PageAnalysisError } from "./meta-tag-analysis";
 
 const MAX_HTML_BYTES = 1_000_000;
-const MAX_PAGE_TEXT = 10_000;
 const MAX_REDIRECTS = 3;
 const TITLE_LIMIT = 60;
 const DESCRIPTION_LIMIT = 158;
@@ -164,45 +164,6 @@ async function fetchPage(startUrl: URL) {
   throw new MetaTagError("The webpage redirected too many times.", 502);
 }
 
-function decodeEntities(value: string) {
-  return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, code: string) => {
-    const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-    if (!code.startsWith("#")) return named[code.toLowerCase()] ?? entity;
-    const point = code[1]?.toLowerCase() === "x" ? Number.parseInt(code.slice(2), 16) : Number.parseInt(code.slice(1), 10);
-    return Number.isInteger(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
-  });
-}
-
-function textFromHtml(value: string) {
-  return decodeEntities(value.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
-}
-
-function attribute(tag: string, name: string) {
-  const match = tag.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"));
-  return decodeEntities(match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim();
-}
-
-function extractPage(html: string) {
-  const title = textFromHtml(html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] ?? "").slice(0, 300);
-  const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map(([tag]) => tag);
-  const descriptionTag = metaTags.find((tag) => attribute(tag, "name").toLowerCase() === "description");
-  const metaDescription = descriptionTag ? attribute(descriptionTag, "content").slice(0, 1_000) : "";
-  const h1 = textFromHtml(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i)?.[1] ?? "").slice(0, 300);
-  const article = html.match(/<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)\s*>/i)?.[1] ?? html;
-  const fullBodyText = textFromHtml(article
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|iframe|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<(script|style|noscript|svg|iframe)\b[^>]*\/?>/gi, " "));
-  if (fullBodyText.length < 40) throw new MetaTagError("This page doesn't contain enough readable text to generate useful tags.", 422);
-  return {
-    title,
-    description: metaDescription,
-    h1,
-    bodyText: fullBodyText.slice(0, MAX_PAGE_TEXT),
-    wordCount: fullBodyText.split(/\s+/).filter(Boolean).length,
-  };
-}
-
 function clipText(value: string, limit: number) {
   const clean = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "");
   if (clean.length <= limit) return clean;
@@ -211,7 +172,7 @@ function clipText(value: string, limit: number) {
   return (wordBoundary > limit * 0.65 ? clipped.slice(0, wordBoundary) : clipped).trim().replace(/[,:;–—-]+$/g, "");
 }
 
-export async function generateMetaTags(input: { url: string; keyword: string; userId: string }) {
+export async function generateMetaTags(input: { url: string; keyword: string; userId: string | null }) {
   let url: URL;
   try {
     url = new URL(input.url.includes("://") ? input.url : `https://${input.url}`);
@@ -220,7 +181,15 @@ export async function generateMetaTags(input: { url: string; keyword: string; us
   }
   assertSafeUrl(url);
   const { html, url: finalUrl } = await fetchPage(url);
-  const page = extractPage(html);
+  let page;
+  try {
+    page = extractPage(html);
+  } catch (error) {
+    if (error instanceof PageAnalysisError) {
+      throw new MetaTagError(error.message, 422);
+    }
+    throw error;
+  }
   const generated = await askStructured({
     feature: "meta_tags",
     userId: input.userId,
@@ -266,6 +235,7 @@ export async function generateMetaTags(input: { url: string; keyword: string; us
       titleHasKeyword: keywordIn(page.title),
       descriptionHasKeyword: keywordIn(page.description),
       bodyHasKeyword: keywordIn(page.bodyText),
+      metadata: page.metadata,
     },
     options,
   };
