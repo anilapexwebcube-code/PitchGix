@@ -1,6 +1,6 @@
 // Do-not-contact list: unsubscribed / bounced emails and blocked domains. Checked before every send.
 import { and, eq, inArray, or } from "drizzle-orm";
-import { db, t } from "@/db";
+import { db, t, type Executor } from "@/db";
 
 export const domainOfEmail = (email: string) => (email.split("@")[1] || "").toLowerCase().replace(/^www\./, "");
 
@@ -27,8 +27,8 @@ export async function suppressedSet(emails: string[]): Promise<Set<string>> {
   return new Set(list.filter((e) => emailsBlocked.has(e) || domainsBlocked.has(domainOfEmail(e))));
 }
 
-export async function suppress(kind: "email" | "domain", value: string, reason: "unsubscribed" | "bounced" | "manual" | "complaint", note = "") {
+export async function suppress(kind: "email" | "domain", value: string, reason: "unsubscribed" | "bounced" | "manual" | "complaint", note = "", x: Executor = db) {
   const v = value.trim().toLowerCase().replace(/^www\./, "");
   if (!v) return;
-  await db.insert(t.suppressions).values({ kind, value: v, reason, note }).onConflictDoNothing();
+  await x.insert(t.suppressions).values({ kind, value: v, reason, note }).onConflictDoNothing();
 }

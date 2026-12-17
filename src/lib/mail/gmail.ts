@@ -11,6 +11,8 @@ const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 async function call<T>(mb: Mailbox, path: string, init?: RequestInit): Promise<T> {
   const token = await accessToken(mb);
   const res = await fetch(API + path, {
+    // reads give up after 15 s; a send never does, because giving up on one that went through would send it twice
+    ...(init?.method ? {} : { signal: AbortSignal.timeout(15_000) }),
     ...init,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers || {}) },
   });
@@ -81,29 +83,39 @@ function textOf(p?: GmailMessage["payload"]): string {
 const META_HEADERS = ["From", "Subject", "In-Reply-To", "References", "Auto-Submitted", "X-Autoreply", "X-Autorespond",
   "Precedence", "Content-Type", "X-Failed-Recipients", "Message-ID"];
 
-export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean): Promise<SyncResult> {
+/** Messages read at the same time: well under Gmail's limit per user. */
+const AT_ONCE = 5;
+
+export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
   const since = typeof state.since === "number" ? state.since : Math.floor(Date.now() / 1000) - 3 * 86400;
   const startedAt = Math.floor(Date.now() / 1000);
   const ids: string[] = [];
   let pageToken = "";
   do {
-    const q = new URLSearchParams({ q: `in:inbox after:${since - 300}`, maxResults: "100" });
+    const q = new URLSearchParams({ q: `in:inbox after:${since - 300}`, maxResults: "500" });
     if (pageToken) q.set("pageToken", pageToken);
     const page = await call<{ messages?: { id: string }[]; nextPageToken?: string }>(mb, `/messages?${q}`);
     ids.push(...(page.messages || []).map((x) => x.id));
     pageToken = page.nextPageToken || "";
-  } while (pageToken && ids.length < 1000);
+  } while (pageToken && ids.length < 5000);
+  // what the last sync had no time for comes first, then the new ones, oldest first (Gmail lists the newest first)
+  const left = Array.isArray(state.pending) ? state.pending.map(String) : [];
+  const todo = [...new Set([...left, ...ids.reverse()])];
 
   const items: InboundMail[] = [];
   const self = mb.email.toLowerCase();
-  for (const id of ids) {
+  const read = async (id: string): Promise<InboundMail | null> => {
     const q = new URLSearchParams({ format: "metadata" });
     for (const h of META_HEADERS) q.append("metadataHeaders", h);
-    const msg = await call<GmailMessage>(mb, `/messages/${id}?${q}`);
+    const msg = await call<GmailMessage>(mb, `/messages/${id}?${q}`).catch((e: Error) => {
+      if (/^Gmail API 404/.test(e.message)) return null; // deleted since it was listed
+      throw e;
+    });
+    if (!msg) return null;
     const h = headerMap(msg.payload?.headers);
     const fromRaw = h["from"] || "";
     const fromEmail = (fromRaw.match(/<([^>]+)>/)?.[1] || fromRaw).trim().toLowerCase();
-    if (fromEmail === self) continue;
+    if (fromEmail === self) return null;
     const item: InboundMail = {
       providerId: msg.id,
       fromEmail,
@@ -120,7 +132,18 @@ export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wan
       const full = await call<GmailMessage>(mb, `/messages/${id}?format=full`);
       item.bodyText = bodyTextOf(full.payload).slice(0, 40_000);
     }
-    items.push(item);
+    return item;
+  };
+  let done = 0;
+  while (done < todo.length && (!done || Date.now() < deadline)) {
+    try {
+      for (const item of await Promise.all(todo.slice(done, done + AT_ONCE).map(read))) if (item) items.push(item);
+    } catch (e) {
+      // keep what was read; the next sync starts with this batch and reports the error if it is still there
+      if (!done || e instanceof MailboxAuthError) throw e;
+      break;
+    }
+    done += AT_ONCE;
   }
-  return { items, state: { ...state, since: startedAt } };
+  return { items, state: { ...state, since: startedAt, pending: todo.slice(done) } };
 }

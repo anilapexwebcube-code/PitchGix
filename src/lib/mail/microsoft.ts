@@ -46,11 +46,14 @@ type GraphMsg = {
   internetMessageHeaders?: { name: string; value: string }[];
 };
 
-export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean): Promise<SyncResult> {
+/** Each sync goes back this far, for messages that arrived late. */
+const OVERLAP_MS = 300_000;
+
+export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
   const since = typeof state.since === "string" ? state.since : new Date(Date.now() - 3 * 86400_000).toISOString();
   const startedAt = new Date().toISOString();
   const q = new URLSearchParams({
-    $filter: `receivedDateTime ge ${new Date(new Date(since).getTime() - 300_000).toISOString()}`,
+    $filter: `receivedDateTime ge ${new Date(new Date(since).getTime() - OVERLAP_MS).toISOString()}`,
     $orderby: "receivedDateTime asc",
     $top: "50",
     $select: "id,subject,bodyPreview,receivedDateTime,conversationId,from,internetMessageHeaders",
@@ -58,9 +61,11 @@ export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>,
   let url = `${API}/me/mailFolders/inbox/messages?${q}`;
   const items: InboundMail[] = [];
   const self = mb.email.toLowerCase();
-  for (let pages = 0; url && pages < 20; pages++) {
+  let last = new Date(since).getTime() - OVERLAP_MS;
+  for (let pages = 0; url && pages < 20 && (!pages || Date.now() < deadline); pages++) {
     const page = (await (await call(mb, url)).json()) as { value: GraphMsg[]; "@odata.nextLink"?: string };
     for (const msg of page.value) {
+      last = Math.max(last, new Date(msg.receivedDateTime).getTime());
       const h = Object.fromEntries((msg.internetMessageHeaders || []).map((x) => [x.name.toLowerCase(), x.value]));
       const fromEmail = (msg.from?.emailAddress?.address || "").toLowerCase();
       if (fromEmail === self) continue;
@@ -86,5 +91,7 @@ export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>,
     }
     url = page["@odata.nextLink"] || "";
   }
-  return { items, state: { ...state, since: startedAt } };
+  // Pages left over are read next time: continue at the last message read (plus the overlap the next sync takes off again).
+  const next = url ? new Date(Math.min(Date.parse(startedAt), last + OVERLAP_MS)).toISOString() : startedAt;
+  return { items, state: { ...state, since: next } };
 }

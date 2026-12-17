@@ -45,7 +45,7 @@ async function Body() {
         </Card>
       </div>
 
-      <Card title="Your tokens" description="Each token works until you revoke it. Revoke a token when a computer is lost or no longer used." padded={false}>
+      <Card title="Your tokens" description="Each token works until you revoke it or your password changes. Revoke a token when a computer is lost or no longer used." padded={false}>
         {tokens.length ? (
           <Table>
             <thead><tr><Th>Name</Th><Th>Token</Th><Th>Last used</Th><Th>Created</Th><Th /></tr></thead>

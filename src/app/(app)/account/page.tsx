@@ -145,7 +145,7 @@ async function Body({ required }: { required: boolean }) {
             <Field label="New password"><Input name="next" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
             <Field label="Repeat new password"><Input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
           </div>
-          <p className="text-xs text-slate-500">12+ characters; a phrase of a few words works well. Your other devices are signed out when you change it.</p>
+          <p className="text-xs text-slate-500">12+ characters; a phrase of a few words works well. Your other devices and browser extensions are signed out when you change it.</p>
           <SubmitButton variant="secondary">Change password</SubmitButton>
         </ActionForm>
       </Card>

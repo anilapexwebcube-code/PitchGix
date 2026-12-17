@@ -8,7 +8,7 @@ import { effectiveDailyLimit, inWindow, nextWindowStart, randomBetween, startOfL
 import { htmlToText, render, variableValues } from "../template";
 import { appendPixel, clickUrl, isPublicBase, openPixelUrl, rewriteLinks, trackingBase, unsubscribeUrl } from "../tracking";
 import { newMessageId } from "../mail/compose";
-import { MailboxAuthError, RecipientRejectedError, sendMail, type Mailbox, type OutgoingMail } from "../mail";
+import { MailboxAuthError, MailboxLimitError, RecipientRejectedError, sendMail, type Mailbox, type OutgoingMail, type SendResult } from "../mail";
 import { domainOfEmail, isSuppressed, suppress } from "../suppression";
 import { domainAcceptsMail } from "../email-check";
 
@@ -82,6 +82,26 @@ async function sendForMailbox(mb: Mailbox, settings: WorkspaceSettings, log: Log
   return await sendStep(mb, enr, settings, log);
 }
 
+type Outbox = { id: string; enrollmentId: string; campaignId: string; contactId: string | null; mailboxId: string; position: number; sentAt: Date };
+
+/** Saves that an email went out and moves the contact to the next step, all in one go. */
+async function recordSent(o: Outbox, res?: SendResult) {
+  await db.transaction(async (tx) => {
+    await tx.update(t.messages).set({
+      status: "sent", error: null, sentAt: o.sentAt,
+      ...(res ? { messageIdHeader: res.messageIdHeader, providerMessageId: res.providerMessageId ?? null, threadId: res.threadId ?? null } : {}),
+    }).where(eq(t.messages.id, o.id));
+    await tx.insert(t.events).values({ type: "sent", messageId: o.id, contactId: o.contactId, campaignId: o.campaignId, mailboxId: o.mailboxId, detail: `Step ${o.position + 1}` });
+    const nextStep = await tx.query.campaignSteps.findFirst({ where: and(eq(t.campaignSteps.campaignId, o.campaignId), eq(t.campaignSteps.position, o.position + 1)) });
+    // a reply that arrived while sending already set the status - keep it
+    await tx.update(t.enrollments).set({
+      nextStep: o.position + 1, lastSentAt: o.sentAt, attempts: 0,
+      nextSendAt: nextStep ? new Date(o.sentAt.getTime() + nextStep.delayMinutes * 60_000) : null,
+      status: sql`CASE WHEN ${t.enrollments.status} = 'active' THEN ${nextStep ? "active" : "completed"} ELSE ${t.enrollments.status} END`,
+    }).where(eq(t.enrollments.id, o.enrollmentId));
+  });
+}
+
 async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSettings, log: Log): Promise<boolean> {
   const [campaign, contact, step] = await Promise.all([
     db.query.campaigns.findFirst({ where: eq(t.campaigns.id, enr.campaignId) }),
@@ -90,6 +110,18 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
   ]);
   if (!campaign || !contact) {
     await setEnrollment(enr.id, { status: "stopped", statusReason: "Campaign or contact was deleted", nextSendAt: null });
+    return false;
+  }
+  // This step was handed to the mail server earlier but the run ended before that was saved: save it now, never send it twice.
+  const unrecorded = await db.query.messages.findFirst({
+    where: and(eq(t.messages.enrollmentId, enr.id), eq(t.messages.stepPosition, enr.nextStep), eq(t.messages.status, "sending")),
+  });
+  if (unrecorded) {
+    await recordSent({
+      id: unrecorded.id, enrollmentId: enr.id, campaignId: campaign.id, contactId: contact.id,
+      mailboxId: unrecorded.mailboxId ?? mb.id, position: enr.nextStep, sentAt: unrecorded.sentAt,
+    });
+    log(`[send] ${mb.email} -> ${contact.email}: step ${enr.nextStep + 1} had already gone out, recorded now`);
     return false;
   }
   if (!step) {
@@ -198,32 +230,18 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
   // ---- send ----
   const now = new Date();
   const gapUntil = new Date(now.getTime() + randomBetween(mb.minGapSec, mb.maxGapSec) * 1000);
+  // Written before sending. If this fails nothing is sent; if the run stops after sending, the row shows it went out.
+  await db.insert(t.messages).values({
+    id: msgUuid, campaignId: campaign.id, enrollmentId: enr.id, stepPosition: step.position, contactId: contact.id,
+    mailboxId: mb.id, toEmail: contact.email, subject, bodyHtml: finalHtml, status: "sending", sentAt: now, messageIdHeader: messageId,
+  });
+  let res: SendResult;
   try {
-    const res = await sendMail(mb, mail);
-    await db.insert(t.messages).values({
-      id: msgUuid, campaignId: campaign.id, enrollmentId: enr.id, stepPosition: step.position, contactId: contact.id,
-      mailboxId: mb.id, toEmail: contact.email, subject, bodyHtml: finalHtml, status: "sent", sentAt: now,
-      messageIdHeader: res.messageIdHeader, providerMessageId: res.providerMessageId ?? null,
-      threadId: res.threadId ?? (threaded ? prev?.threadId ?? null : null),
-    });
-    await db.insert(t.events).values({ type: "sent", messageId: msgUuid, contactId: contact.id, campaignId: campaign.id, mailboxId: mb.id, detail: `Step ${step.position + 1}` });
-    const nextStep = await db.query.campaignSteps.findFirst({ where: and(eq(t.campaignSteps.campaignId, campaign.id), eq(t.campaignSteps.position, step.position + 1)) });
-    // a reply that arrived while sending already set the status - keep it
-    await db.update(t.enrollments).set({
-      nextStep: step.position + 1, lastSentAt: now, attempts: 0,
-      nextSendAt: nextStep ? new Date(now.getTime() + nextStep.delayMinutes * 60_000) : null,
-      status: sql`CASE WHEN ${t.enrollments.status} = 'active' THEN ${nextStep ? "active" : "completed"} ELSE ${t.enrollments.status} END`,
-    }).where(eq(t.enrollments.id, enr.id));
-    await setMailbox(mb.id, { nextSendAt: gapUntil, lastError: null, ...(mb.warmupEnabled && !mb.warmupStartedAt ? { warmupStartedAt: now } : {}) });
-    log(`[send] ${mb.email} -> ${contact.email} (${campaign.name}, step ${step.position + 1})`);
-    return true;
+    res = await sendMail(mb, mail);
   } catch (err) {
     const msg = (err as Error).message || String(err);
     if (err instanceof RecipientRejectedError) {
-      await db.insert(t.messages).values({
-        id: msgUuid, campaignId: campaign.id, enrollmentId: enr.id, stepPosition: step.position, contactId: contact.id,
-        mailboxId: mb.id, toEmail: contact.email, subject, bodyHtml: finalHtml, status: "bounced", error: msg, sentAt: now, bouncedAt: now,
-      });
+      await db.update(t.messages).set({ status: "bounced", error: msg, bouncedAt: now, messageIdHeader: null }).where(eq(t.messages.id, msgUuid));
       await db.insert(t.events).values({ type: "bounce", messageId: msgUuid, contactId: contact.id, campaignId: campaign.id, mailboxId: mb.id, detail: "Rejected at send time: " + msg.slice(0, 300) });
       await db.update(t.contacts).set({ status: "bounced", updatedAt: now }).where(eq(t.contacts.id, contact.id));
       await suppress("email", contact.email, "bounced", msg.slice(0, 200));
@@ -232,6 +250,7 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
       log(`[send] ${mb.email} -> ${contact.email}: rejected (${msg})`);
       return false;
     }
+    await db.delete(t.messages).where(eq(t.messages.id, msgUuid)); // it did not go out
     await db.insert(t.events).values({ type: "failed", contactId: contact.id, campaignId: campaign.id, mailboxId: mb.id, detail: msg.slice(0, 500) });
     // first emails may be retried from another mailbox; follow-ups stay on theirs to keep the thread
     const release = enr.nextStep === 0 ? { mailboxId: null } : {};
@@ -239,6 +258,13 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
       await setMailbox(mb.id, { status: "error", lastError: msg });
       await setEnrollment(enr.id, { nextSendAt: new Date(), ...release });
       log(`[send] ${mb.email}: mailbox paused - ${msg}`);
+      return false;
+    }
+    if (err instanceof MailboxLimitError) {
+      // not the contact's fault: no attempt counted, the mailbox rests for an hour
+      await setMailbox(mb.id, { nextSendAt: new Date(Date.now() + 3600_000), lastError: msg.slice(0, 500) });
+      await setEnrollment(enr.id, { nextSendAt: new Date(), ...release });
+      log(`[send] ${mb.email}: resting for an hour - ${msg}`);
       return false;
     }
     const attempts = enr.attempts + 1;
@@ -251,6 +277,25 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
     log(`[send] ${mb.email} -> ${contact.email}: failed (${msg})`);
     return false;
   }
+
+  // ---- it went out: from here on a problem must never lead to sending it again ----
+  const sent: Outbox = { id: msgUuid, enrollmentId: enr.id, campaignId: campaign.id, contactId: contact.id, mailboxId: mb.id, position: step.position, sentAt: now };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await recordSent(sent, { ...res, threadId: res.threadId ?? (threaded ? prev?.threadId ?? null : null) });
+      break;
+    } catch (e) {
+      if (attempt >= 3) {
+        // the "sending" row stays; the next run for this contact records it (see `unrecorded`)
+        log(`[send] ${mb.email} -> ${contact.email}: sent, but could not be recorded yet (${(e as Error).message})`);
+        break;
+      }
+      await new Promise((r) => setTimeout(r, attempt * 500));
+    }
+  }
+  await setMailbox(mb.id, { nextSendAt: gapUntil, lastError: null, ...(mb.warmupEnabled && !mb.warmupStartedAt ? { warmupStartedAt: now } : {}) });
+  log(`[send] ${mb.email} -> ${contact.email} (${campaign.name}, step ${step.position + 1})`);
+  return true;
 }
 
 /** Active campaigns with nothing left to send become "completed". */

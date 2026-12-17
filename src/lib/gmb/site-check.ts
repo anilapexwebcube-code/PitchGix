@@ -2,9 +2,64 @@ import "server-only";
 // The automatic checks of an audit: the client's website, AI crawler access, PageSpeed.
 // Everything here is measured live; nothing is estimated.
 import { safeGet, normalizeUrl, FetchError, BROWSER_UA } from "./safe-fetch";
+import { plainWords } from "./plain-words";
 import type { AiData, CrawlerResult, ProfileEntry, SpeedData, WebsiteData } from "./types";
 
-// ---------- HTML helpers (no DOM on the server: small, careful regexes) ----------
+// ---------- HTML helpers (no DOM on the server) ----------
+// The page comes from a stranger and can be 3 MB, so tags are found with indexOf in one pass. A regex such as
+// /<!--[\s\S]*?-->/g restarts from every "<!--" when the end is missing: 400 KB of those took 50 seconds.
+
+const lowerAscii = (s: string) => s.replace(/[A-Z]+/g, (x) => x.toLowerCase()); // keeps the length, unlike toLowerCase()
+const isTagAt = (lower: string, at: number, name: string) => !/\w/.test(lower[at + name.length + 1] ?? "");
+
+/** Replaces everything between `open` and the next `close` (both included) with a space. */
+function cut(s: string, open: string, close: string): string {
+  let out = "", pos = 0;
+  for (let a; (a = s.indexOf(open, pos)) >= 0;) {
+    const b = s.indexOf(close, a + open.length);
+    if (b < 0) break;
+    out += s.slice(pos, a) + " ";
+    pos = b + close.length;
+  }
+  return out + s.slice(pos);
+}
+
+/** Every opening tag `<name ...>`. */
+function openTags(html: string, name: string): string[] {
+  const lower = lowerAscii(html), out: string[] = [];
+  let pos = 0;
+  for (let a; (a = lower.indexOf("<" + name, pos)) >= 0;) {
+    pos = a + name.length + 1;
+    if (!isTagAt(lower, a, name)) continue;
+    const b = html.indexOf(">", pos);
+    if (b < 0) break;
+    out.push(html.slice(a, b + 1));
+    pos = b + 1;
+  }
+  return out;
+}
+
+/** Every `<name ...>inner</name>`, with where it starts and ends. */
+function elements(html: string, name: string): { tag: string; inner: string; start: number; end: number }[] {
+  const lower = lowerAscii(html), close = `</${name}>`, out: ReturnType<typeof elements> = [];
+  let pos = 0;
+  for (let a; (a = lower.indexOf("<" + name, pos)) >= 0;) {
+    pos = a + name.length + 1;
+    if (!isTagAt(lower, a, name)) continue;
+    const b = html.indexOf(">", pos);
+    const c = b < 0 ? -1 : lower.indexOf(close, b + 1);
+    if (c < 0) break;
+    pos = c + close.length;
+    out.push({ tag: html.slice(a, b + 1), inner: html.slice(b + 1, c), start: a, end: pos });
+  }
+  return out;
+}
+
+function withoutElements(html: string, name: string): string {
+  let out = "", pos = 0;
+  for (const e of elements(html, name)) { out += html.slice(pos, e.start) + " "; pos = e.end; }
+  return out + html.slice(pos);
+}
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
 export const decode = (s: string) => s
@@ -12,7 +67,7 @@ export const decode = (s: string) => s
   .replace(/&#(\d+);/g, (_, d) => safeChar(parseInt(d, 10)))
   .replace(/&([a-z]+|#39);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
 const safeChar = (n: number) => (Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : "");
-const clean = (s: string) => decode(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+const clean = (s: string) => decode(cut(s, "<", ">")).replace(/\s+/g, " ").trim();
 
 function attr(tag: string, name: string): string | null {
   const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
@@ -21,9 +76,7 @@ function attr(tag: string, name: string): string | null {
 
 /** Visible text: scripts, styles, templates and comments removed. */
 export function pageText(html: string): string {
-  return clean(html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " "));
+  return clean(["script", "style", "noscript", "template", "svg"].reduce(withoutElements, cut(html, "<!--", "-->")));
 }
 
 const LOCAL_TYPES = new Set([
@@ -43,16 +96,16 @@ const LOCAL_TYPES = new Set([
   "medicalclinic", "diagnosticlab", "physiotherapy", "school", "preschool",
 ]);
 
-const MAPS_LINK = /(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page\/|business\.google\.com|[?&]cid=\d)/i;
+const MAPS_LINK = /(google\.[a-z.]{1,20}\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page\/|business\.google\.com|[?&]cid=\d)/i;
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 
 function jsonLdNodes(html: string): Record<string, Json>[] {
   const out: Record<string, Json>[] = [];
-  const re = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
-  for (let m; (m = re.exec(html));) {
+  for (const el of elements(html, "script")) {
+    if (!/^\s*application\/ld\+json/i.test(attr(el.tag, "type") || "")) continue;
     let data: Json;
-    try { data = JSON.parse(m[1].trim()); } catch { continue; }
+    try { data = JSON.parse(el.inner.trim()); } catch { continue; }
     const walk = (x: Json) => {
       if (Array.isArray(x)) return x.forEach(walk);
       if (x && typeof x === "object") {
@@ -68,12 +121,11 @@ const asList = (v: Json | undefined): string[] => (Array.isArray(v) ? v : v == n
 
 const digits = (s: string) => s.replace(/\D/g, "");
 const lastTen = (s: string) => digits(s).slice(-10);
-const words = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Words of a search term that a page address would carry ("seo company near me" → seo, company). */
 export function keywordWords(k: string): string[] {
   const stop = new Set(["near", "me", "in", "the", "a", "an", "for", "of", "and", "best", "top", "my"]);
-  return words(k).split(" ").filter((w) => w && !stop.has(w));
+  return plainWords(k).split(" ").filter((w) => w && !stop.has(w));
 }
 
 // ---------- Sitemap ----------
@@ -109,10 +161,10 @@ export async function checkWebsite(website: string, keywords: string[], profile:
   const html = page.body;
   const final = new URL(page.url);
 
-  const title = clean(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || "");
-  const metaTag = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]).find((t) => (attr(t, "name") || "").toLowerCase() === "description");
+  const title = clean(elements(html, "title")[0]?.inner || "");
+  const metaTag = openTags(html, "meta").find((t) => (attr(t, "name") || "").toLowerCase() === "description");
   const metaDescription = metaTag ? (attr(metaTag, "content") || "").trim() : "";
-  const h1 = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) => clean(m[1])).filter(Boolean);
+  const h1 = elements(html, "h1").map((e) => clean(e.inner)).filter(Boolean);
   const text = pageText(html);
 
   const nodes = jsonLdNodes(html);
@@ -121,16 +173,16 @@ export async function checkWebsite(website: string, keywords: string[], profile:
   const sameAs = [...new Set(nodes.flatMap((n) => [...asList(n.sameAs), ...asList(n.hasMap)]))];
   const schemaPhone = local.map((n) => (typeof n.telephone === "string" ? n.telephone : "")).find(Boolean) || "";
 
-  const hrefs = [...html.matchAll(/<a\b[^>]*>/gi)].map((m) => attr(m[0], "href") || "").filter(Boolean);
+  const hrefs = openTags(html, "a").map((tag) => attr(tag, "href") || "").filter(Boolean);
   const telText = hrefs.filter((h) => /^tel:/i.test(h)).join(" ");
   const SOCIAL: [string, RegExp][] = [["Facebook", /facebook\.com\//i], ["Instagram", /instagram\.com\//i], ["LinkedIn", /linkedin\.com\//i],
-    ["YouTube", /youtube\.com\//i], ["X (Twitter)", /(twitter|x)\.com\//i], ["Pinterest", /pinterest\.[a-z.]+\//i]];
+    ["YouTube", /youtube\.com\//i], ["X (Twitter)", /(twitter|x)\.com\//i], ["Pinterest", /pinterest\.[a-z.]{1,20}\//i]];
   const linkBlob = [...hrefs, ...sameAs].join(" ");
   const socials = SOCIAL.filter(([, re]) => re.test(linkBlob)).map(([n]) => n);
 
   // Name, address, phone on the page, compared with what is on the profile.
-  const name = profile.businessName || clientName;
-  const napName = name ? words(text).includes(words(name)) : null;
+  const name = plainWords(profile.businessName || clientName);
+  const napName = name ? plainWords(text).includes(name) : null;
   const phone = lastTen(profile.phone);
   const napPhone = phone.length >= 8 ? digits(text + " " + telText).includes(phone) : null;
   const postcode = /\b(\d{6}|\d{5})\b/.exec(profile.address)?.[1];
@@ -146,7 +198,7 @@ export async function checkWebsite(website: string, keywords: string[], profile:
     const ws = keywordWords(keyword);
     const url = ws.length && sitemap ? sitemap.find((u) => {
       let path = "";
-      try { path = words(decodeURIComponent(new URL(u).pathname)); } catch { return false; }
+      try { path = plainWords(decodeURIComponent(new URL(u).pathname)); } catch { return false; }
       const parts = new Set(path.split(" "));
       return ws.every((w) => parts.has(w));
     }) ?? null : null;

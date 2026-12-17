@@ -1,4 +1,4 @@
-// One run of the sending engine: send what is due, check inboxes, close finished campaigns.
+// One run of the sending engine: check inboxes, send what is due, close finished campaigns.
 // Called by /api/cron (serverless hosting, triggered by a cron service) or by the long-running worker.
 // A lease row in the settings table makes sure only one run happens at a time, on any hosting.
 import { sql } from "drizzle-orm";
@@ -49,13 +49,17 @@ export async function runTick(opts: { source: string; budgetMs: number; log?: Lo
   const deadline = started + opts.budgetMs;
   let sent = 0, synced = 0, error: string | undefined;
   try {
+    // inboxes first: someone who replied or asked to stop must not get the follow-up that is due now.
+    // At most half the time, so many or slow inboxes cannot hold up sending.
+    synced = await syncTick(log, started + opts.budgetMs / 2);
     // send passes until nothing more is due or time runs short (mailbox gaps usually allow one per mailbox)
     while (Date.now() < deadline - 8_000) {
       const n = await sendTick(log);
       sent += n;
       if (!n) break;
     }
-    if (Date.now() < deadline - 10_000) synced = await syncTick(log, deadline - 5_000);
+    // the inboxes that did not fit in the first half
+    if (Date.now() < deadline - 10_000) synced += await syncTick(log, deadline - 5_000);
     await completeFinishedCampaigns();
     await pruneAuth();
   } catch (e) {

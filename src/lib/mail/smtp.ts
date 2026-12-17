@@ -6,10 +6,31 @@ import { simpleParser } from "mailparser";
 import { decrypt } from "../crypto";
 import { buildMime, parseIdList } from "./compose";
 import {
-  MailboxAuthError, RecipientRejectedError, type InboundMail, type Mailbox, type OutgoingMail, type SendResult, type SyncResult,
+  MailboxAuthError, MailboxLimitError, RecipientRejectedError, type InboundMail, type Mailbox, type OutgoingMail, type SendResult, type SyncResult,
 } from "./types";
 
-type SmtpError = Error & { code?: string; responseCode?: number; response?: string; rejected?: string[] };
+type SmtpError = Error & { code?: string; command?: string; responseCode?: number; response?: string; rejected?: string[] };
+
+// "5.4.5 Daily user sending limit exceeded" and the like: about the sender, at whatever point the server says it.
+const SENDING_LIMIT = /\b[45]\.4\.5\b|\b(sending|daily|hourly)\b[^.]{0,40}\b(limit|quota)\b/i;
+// refused because of who sends or what is in the email, not because the address is wrong
+const NOT_THE_RECIPIENT = /\b5\.(7|3)\.\d+\b|spamhaus|blacklist|block ?list|blocked using|relay(ing)? (access )?(denied|not permitted)/i;
+
+/**
+ * What a failed SMTP send means. Only a permanent refusal of the recipient (RCPT TO) is a bounce: that blocks the
+ * contact for good, so a refused sender (MAIL FROM), a sending limit or a policy block must never count as one.
+ */
+export function smtpFailure(e: SmtpError): Error {
+  const text = e.response || e.message;
+  const code = e.responseCode ?? 0;
+  if (e.code === "EAUTH") return new MailboxAuthError("SMTP login failed: " + text);
+  if (SENDING_LIMIT.test(text)) return new MailboxLimitError("Sending limit reached: " + text);
+  if (e.command === "MAIL FROM" && (code === 552 || /\b5\.3\.4\b/.test(text))) return new Error(text); // this email is too big
+  if (e.command === "MAIL FROM" && code >= 500) return new MailboxAuthError("The mail server refused this sender: " + text);
+  if (e.command === "MAIL FROM" && code >= 400) return new MailboxLimitError("The mail server does not take mail from this sender right now: " + text);
+  if (e.code === "EENVELOPE" && e.command === "RCPT TO" && code >= 500 && !NOT_THE_RECIPIENT.test(text)) return new RecipientRejectedError(text);
+  return new Error(text);
+}
 
 function password(mb: Mailbox) {
   if (!mb.secretEnc) throw new MailboxAuthError("No password saved for this mailbox");
@@ -54,11 +75,7 @@ export async function sendSmtp(mb: Mailbox, m: OutgoingMail): Promise<SendResult
   try {
     await transport(mb).sendMail({ envelope: { from: mb.email, to: [m.to.email] }, raw });
   } catch (err) {
-    const e = err as SmtpError;
-    const text = e.response || e.message;
-    if (e.code === "EAUTH") throw new MailboxAuthError("SMTP login failed: " + text);
-    if (e.code === "EENVELOPE" && e.responseCode && e.responseCode >= 500) throw new RecipientRejectedError(text);
-    throw new Error(text);
+    throw smtpFailure(err as SmtpError);
   }
   if (mb.saveSentCopy && mb.imapHost) await appendToSent(mb, raw).catch((e) => console.warn(`[smtp] could not save sent copy for ${mb.email}: ${e.message}`));
   return { messageIdHeader: m.messageId };
@@ -97,7 +114,7 @@ function parseHeaderBlock(buf?: Buffer): Record<string, string> {
  * New messages in INBOX since the last sync. `wantBody` decides (from headers) whether the text is needed,
  * e.g. for a bounce or a reply snippet, so ordinary mail is never downloaded in full.
  */
-export async function syncImap(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean): Promise<SyncResult> {
+export async function syncImap(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
   if (!mb.imapHost) return { items: [], state };
   const c = imap(mb);
   await c.connect();
@@ -117,7 +134,9 @@ export async function syncImap(mb: Mailbox, state: Record<string, unknown>, want
         uids = (await c.search({ since: new Date(Date.now() - 3 * 86400_000) }, { uid: true })) || [];
       }
       let maxUid = lastUid;
+      uids.sort((a, b) => a - b); // oldest first, so a sync that stops early continues from there
       for (const uid of uids.slice(0, 500)) {
+        if (maxUid > lastUid && Date.now() > deadline) break;
         const msg = await c.fetchOne(String(uid), { uid: true, envelope: true, internalDate: true, headers: HEADER_NAMES }, { uid: true });
         if (!msg) continue;
         maxUid = Math.max(maxUid, msg.uid);

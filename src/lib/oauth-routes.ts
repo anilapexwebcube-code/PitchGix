@@ -3,17 +3,14 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
-import { audit, getCurrentUser } from "./auth";
+import { audit, requireTool } from "./auth";
 import { encrypt, randomToken, sign, verify } from "./crypto";
 import { authUrl, exchangeCode, forgetToken, type OAuthProvider } from "./mail/oauth";
 import { getSettings } from "./settings";
-import { homeFor } from "./tools";
 
 export async function startOAuth(p: OAuthProvider, hint?: string | null) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  // connecting a mailbox is part of the outreach tools
-  if (!user.tools.includes("outreach")) redirect(homeFor(user.tools));
+  // connecting a mailbox is part of the outreach tools (and needs two-step sign-in when the workspace requires it)
+  const user = await requireTool("outreach");
   const payload = Buffer.from(JSON.stringify({ u: user.id, ts: Date.now(), n: randomToken(8) })).toString("base64url");
   let url: string;
   try {
@@ -25,10 +22,8 @@ export async function startOAuth(p: OAuthProvider, hint?: string | null) {
 }
 
 export async function finishOAuth(p: OAuthProvider, params: URLSearchParams) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  // connecting a mailbox is part of the outreach tools
-  if (!user.tools.includes("outreach")) redirect(homeFor(user.tools));
+  // connecting a mailbox is part of the outreach tools (and needs two-step sign-in when the workspace requires it)
+  const user = await requireTool("outreach");
   const fail = (msg: string): never => redirect(`/mailboxes/new?type=${p}&error=${encodeURIComponent(msg)}`);
   if (params.get("error")) fail(`${p === "gmail" ? "Google" : "Microsoft"} said: ${params.get("error_description") || params.get("error")}`);
   const [payload, sig] = (params.get("state") || "").split(".");

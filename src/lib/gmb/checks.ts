@@ -2,6 +2,7 @@
 // and the steps the team takes to fix it. Pure functions, safe on the client.
 // A check is "na" (not measured) when its data is missing: it then counts neither for nor against.
 import type { AuditResults, AuditSummary, CheckOutcome, CheckStatus, Pillar, PillarScore, ProfileEntry, Severity } from "./types";
+import { plainWords } from "./plain-words";
 import { benchmark, gridStats } from "./visibility";
 
 export const PILLARS: { key: Pillar; label: string; weight: number; code: string }[] = [
@@ -60,12 +61,11 @@ export function mergedProfile(p: ProfileEntry, r: AuditResults): ProfileEntry {
 const res = (ok: boolean, evidence: string): Eval => ({ status: ok ? "pass" : "fail", evidence });
 const noProfile = (c: Ctx) => c.profile.hasProfile !== "yes";
 const profileRead = (c: Ctx) => c.profile.hasProfile === "yes" && c.profile.source !== "none";
-const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
 const STOP = new Set(["near", "me", "in", "the", "a", "an", "for", "of", "and", "best", "top", "my"]);
-const kwWords = (k: string) => norm(k).split(" ").filter((w) => w && !STOP.has(w));
+const kwWords = (k: string) => plainWords(k).split(" ").filter((w) => w && !STOP.has(w));
 /** true when every meaningful word of the search term is in the text */
 export const hasKeyword = (text: string, k: string) => {
-  const t = new Set(norm(text).split(" "));
+  const t = new Set(plainWords(text).split(" "));
   const ws = kwWords(k);
   return ws.length > 0 && ws.every((w) => t.has(w));
 };
@@ -285,7 +285,7 @@ export const CHECKS: CheckDef[] = [
     key: "title_city", pillar: "website", severity: "minor", owner: "team", when: "week", label: "Home page title names the city",
     why: "Naming the city tells Google and customers where the business works.",
     steps: ["Add the city to the home page title, for example \"Web design in Jaipur | Business name\"."],
-    run: (c) => { const w = site(c); if (!w || !c.city.trim()) return na(); const ok = norm(w.title).includes(norm(c.city)); return res(ok, ok ? `Mentions ${c.city}` : `"${c.city}" not in the title`); },
+    run: (c) => { const w = site(c); const city = plainWords(c.city); if (!w || !city) return na(); const ok = plainWords(w.title).includes(city); return res(ok, ok ? `Mentions ${c.city}` : `"${c.city}" not in the title`); },
   },
   {
     key: "h1", pillar: "website", severity: "minor", owner: "team", when: "week", label: "Main heading (H1) on the home page",

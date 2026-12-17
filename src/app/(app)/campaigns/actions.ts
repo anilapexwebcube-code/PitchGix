@@ -74,6 +74,9 @@ export async function saveSequence(_p: ActionResult, f: FormData): Promise<Actio
     const steps = z.array(StepSchema).min(1, "Keep at least one email").max(20, "At most 20 steps").parse(JSON.parse(String(f.get("steps") || "[]")));
     if (steps.some((s) => !htmlToText(s.bodyHtml).trim())) throw new Error("Every step needs a body.");
     await db.transaction(async (tx) => {
+      const [c] = await tx.select({ status: t.campaigns.status }).from(t.campaigns).where(eq(t.campaigns.id, id));
+      if (!c) throw new Error("Campaign not found.");
+      if (c.status === "active" && !steps[0].subject.trim()) throw new Error("This campaign is running, so the first email needs a subject. Add one, or pause the campaign first.");
       await tx.delete(t.campaignSteps).where(eq(t.campaignSteps.campaignId, id));
       await tx.insert(t.campaignSteps).values(steps.map((s, i) => ({ campaignId: id, position: i, delayMinutes: i === 0 ? 0 : s.delayMinutes, subject: s.subject.trim(), bodyHtml: s.bodyHtml })));
       // contacts that finished the old sequence but now have a new step continue with it

@@ -112,6 +112,12 @@ export async function updateSmtpConnection(_p: ActionResult, f: FormData): Promi
     if (!mb || mb.provider !== "smtp") throw new Error("Mailbox not found.");
     const conn = smtpFields(f);
     const password = str(f, "password");
+    // the saved password may only go to the server and account it was saved for: anything new needs it typed again
+    const same = (a: string | null, b: string | null) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+    const moved = !same(conn.smtpHost, mb.smtpHost) || conn.smtpPort !== mb.smtpPort || conn.smtpSecure !== mb.smtpSecure
+      || !same(conn.username || conn.email, mb.username || mb.email)
+      || (!!conn.imapHost && (!same(conn.imapHost, mb.imapHost) || conn.imapPort !== mb.imapPort || conn.imapSecure !== mb.imapSecure));
+    if (!password && moved) throw new Error("Enter the password again: it is needed when the server, port, TLS setting or username changes.");
     const next = {
       ...conn, username: conn.username || conn.email, imapHost: conn.imapHost || null,
       secretEnc: password ? encrypt(password) : mb.secretEnc,

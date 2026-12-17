@@ -7,6 +7,7 @@ import https from "node:https";
 import dns from "node:dns";
 import net from "node:net";
 import zlib from "node:zlib";
+import { pipeline } from "node:stream";
 
 const blocked = new net.BlockList();
 for (const [a, p] of [
@@ -55,8 +56,11 @@ export function normalizeUrl(input: string): URL {
   return u;
 }
 
-function once(u: URL, ua: string, timeoutMs: number, maxBytes: number): Promise<Fetched> {
-  return new Promise((resolve, reject) => {
+/** `timeoutMs` = longest silence; `deadline` (ms epoch) = the end of the whole request, however slowly data drips in. */
+function once(u: URL, ua: string, timeoutMs: number, deadline: number, maxBytes: number): Promise<Fetched> {
+  return new Promise((done, reject) => {
+    const resolve = (f: Fetched) => { clearTimeout(timer); done(f); };
+    const fail = (e: Error) => { clearTimeout(timer); reject(e); req.destroy(); };
     const mod = u.protocol === "https:" ? https : http;
     const req = mod.request(u, {
       method: "GET",
@@ -70,20 +74,23 @@ function once(u: URL, ua: string, timeoutMs: number, maxBytes: number): Promise<
       timeout: timeoutMs,
     }, (res) => {
       const enc = String(res.headers["content-encoding"] || "").toLowerCase();
-      const stream = enc === "gzip" ? res.pipe(zlib.createGunzip()) : enc === "deflate" ? res.pipe(zlib.createInflate())
-        : enc === "br" ? res.pipe(zlib.createBrotliDecompress()) : res;
+      const unreadable = (e: Error) => fail(new FetchError(`The page could not be read (${e.message}).`));
+      const unzip = enc === "gzip" ? zlib.createGunzip() : enc === "deflate" ? zlib.createInflate() : enc === "br" ? zlib.createBrotliDecompress() : null;
+      // pipeline (not pipe) so a connection that breaks halfway ends the unzipping too
+      const stream = unzip ? pipeline(res, unzip, (e) => { if (e) unreadable(e); }) : res;
       const chunks: Buffer[] = [];
       let size = 0;
       stream.on("data", (c: Buffer) => {
         size += c.length;
-        if (size > maxBytes) { req.destroy(); stream.destroy(); resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }); return; }
+        if (size > maxBytes) { resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }); req.destroy(); stream.destroy(); return; }
         chunks.push(c);
       });
       stream.on("end", () => resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
-      stream.on("error", (e) => reject(new FetchError(`The page could not be read (${e.message}).`)));
+      stream.on("error", unreadable);
     });
     req.on("timeout", () => req.destroy(new FetchError(`No answer within ${Math.round(timeoutMs / 1000)} seconds.`)));
-    req.on("error", (e) => reject(e instanceof FetchError ? e : new FetchError(plainError(e))));
+    req.on("error", (e) => fail(e instanceof FetchError ? e : new FetchError(plainError(e))));
+    const timer = setTimeout(() => fail(new FetchError("The website took too long to answer.")), Math.max(0, deadline - Date.now()));
     req.end();
   });
 }
@@ -101,8 +108,10 @@ export const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit
 /** GET a public page, following redirects (each hop checked again). */
 export async function safeGet(input: string | URL, opts: { ua?: string; timeoutMs?: number; maxBytes?: number } = {}): Promise<Fetched> {
   let u = typeof input === "string" ? normalizeUrl(input) : input;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const deadline = Date.now() + timeoutMs * 2; // for all redirects together
   for (let hop = 0; hop <= 5; hop++) {
-    const r = await once(u, opts.ua || BROWSER_UA, opts.timeoutMs ?? 15_000, opts.maxBytes ?? 3_000_000);
+    const r = await once(u, opts.ua || BROWSER_UA, timeoutMs, deadline, opts.maxBytes ?? 3_000_000);
     if (r.status >= 300 && r.status < 400 && r.headers.location) {
       u = normalizeUrl(new URL(String(r.headers.location), u).toString());
       continue;
