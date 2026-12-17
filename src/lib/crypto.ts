@@ -18,9 +18,13 @@ export function encrypt(plain: string): string {
 export function decrypt(blob: string): string {
   const [v, iv, tag, data] = blob.split(".");
   if (v !== "v1" || !iv || !tag || data === undefined) throw new Error("Unreadable encrypted value");
-  const d = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"));
-  d.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
+  try {
+    const d = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"));
+    d.setAuthTag(Buffer.from(tag, "base64url"));
+    return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
+  } catch {
+    throw new Error("Saved encrypted settings could not be authenticated. The encryption key has changed; remove and re-save the credential.");
+  }
 }
 
 export function sign(value: string, purpose: string): string {

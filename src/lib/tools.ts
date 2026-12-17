@@ -21,8 +21,8 @@ export const TOOLS: Tool[] = [
     description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
   },
   {
-    key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "building",
-    description: "A short reply to a Google review, with reviews about injury, money or legal action flagged.",
+    key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "live",
+    description: "Fetch a business's Google reviews or paste one, see what went wrong and what they liked, and get a reply to edit. Reviews about injury, money or legal action are flagged.",
   },
   {
     key: "gmb_review_link", label: "Review link and QR code", group: "GMB", href: "/gmb/review-link", icon: "qr", status: "live",

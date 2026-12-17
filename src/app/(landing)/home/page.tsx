@@ -52,7 +52,7 @@ const STEPS = [
 ];
 
 const GMB_TOOLS: [IconName, string, "live" | "building" | "planned", string, string?][] = [
-  ["star", "AI review replies", "building", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund."],
+  ["star", "AI review replies", "live", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund.", "/ai-review-response-generator"],
   ["qr", "Review link and QR code", "live", "A link that opens the review form, plus a QR code and a card to print.", "/google-review-link"],
   ["tag", "Meta tag writer", "live", "Three title and description options from the page itself, within Google's length limits.", "/gmb/meta-tags"],
   ["audit", "Business Profile audit", "planned", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
