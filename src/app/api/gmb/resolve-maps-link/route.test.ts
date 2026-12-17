@@ -28,7 +28,7 @@ test("resolves a Google Maps short link through an allowed redirect", async (con
 
   const response = await POST(request(shortUrl));
   assert.equal(response.status, 200);
-  assert.equal(fetchCount, 2);
+  assert.equal(fetchCount, 1); // The redirect already names the listing, so the Maps page isn’t downloaded.
   assert.deepEqual(await response.json(), {
     placeId,
     reviewUrl: `https://search.google.com/local/writereview?placeid=${placeId}`,
@@ -196,5 +196,117 @@ test("rejects cross-origin link resolution without making an outbound request", 
 
   const response = await POST(request(shortUrl, "https://attacker.example"));
   assert.equal(response.status, 403);
+  assert.equal(fetchCount, 0);
+});
+
+const feature = "0x6b12ae37b47f5b37:0x8eaddfcd1b32ca52"; // The same listing as placeId.
+const cid = "10281119596374313554";
+const redirectTo = (location: string) => new Response(null, { status: 302, headers: { location } });
+
+test("reads the listing from each redirect format that Google short links use", async (context) => {
+  const listingUrl = `https://www.google.com/maps/place/Business/@-33.8,151.1,17z/data=!4m6!3m5!1s${feature}!8m2!3d-33.8!4d151.1?entry=tts`;
+  const destinations: [string, object][] = [
+    [listingUrl, { placeId }],
+    [`https://maps.google.com?ftid=${feature}&entry=gps&g_st=ic`, { placeId }],
+    [`https://maps.google.com/maps?q=Business,+Sydney&ftid=${feature.replace(":", "%3A")}&hl=en-GB`, { placeId }],
+    [`https://consent.google.com/m?continue=${encodeURIComponent(listingUrl)}&gl=DE&m=0`, { placeId }],
+    [`https://www.google.com/search?q=Business&ludocid=${cid}&source=sh`, { cid }],
+  ];
+  let destination = "";
+  let fetchCount = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    fetchCount++;
+    return redirectTo(destination);
+  });
+  for (const host of ["https://maps.app.goo.gl/kQVhXDfC6TqMsuBE9", "https://goo.gl/maps/AbCdEf123", "https://share.google/AbCdEf123"]) {
+    for (const [location, expected] of destinations) {
+      destination = location;
+      fetchCount = 0;
+      const response = await POST(request(host));
+      const result = await response.json() as Record<string, unknown>;
+      assert.equal(response.status, 200, location);
+      delete result.reviewUrl;
+      assert.deepEqual(result, expected, location);
+      assert.equal(fetchCount, 1);
+    }
+  }
+});
+
+test("reports expired short links instead of searching for the error page's title", async (context) => {
+  const responses = [
+    () => new Response("<title>Dynamic Link Not Found</title>", { status: 404 }),
+    () => redirectTo("https://share.google/error"),
+    () => redirectTo("https://www.google.com/"),
+  ];
+  let respond = responses[0];
+  context.mock.method(globalThis, "fetch", async () => respond());
+  for (respond of responses) {
+    const response = await POST(request(shortUrl));
+    assert.equal(response.status, 404);
+    assert.match((await response.json() as { message: string }).message, /expired or wasn’t copied completely/);
+  }
+
+  respond = () => new Response("<title>Invalid Dynamic Link</title>", { status: 200 });
+  assert.equal((await POST(request(shortUrl))).status, 422);
+});
+
+test("explains when Google blocks the server or the short-link host can't be reached", async (context) => {
+  let respond: () => Response = () => redirectTo("https://www.google.com/sorry/index?continue=https://www.google.com/maps");
+  context.mock.method(globalThis, "fetch", async () => respond());
+  let response = await POST(request(shortUrl));
+  assert.equal(response.status, 503);
+  assert.match((await response.json() as { message: string }).message, /temporarily limiting/);
+
+  respond = () => { throw new TypeError("fetch failed"); };
+  response = await POST(request(shortUrl));
+  assert.equal(response.status, 502);
+  assert.match((await response.json() as { message: string }).message, /maps\.app\.goo\.gl.*copy the full address/);
+});
+
+test("keeps the CID from a link when Google can't be reached", async (context) => {
+  context.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+  const response = await POST(request(`https://www.google.com/maps?cid=${cid}`));
+  assert.deepEqual(await response.json(), { cid });
+});
+
+const testRequest = (testUrl: string) => new Request("https://pitchgix.test/api/gmb/resolve-maps-link", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ testUrl }),
+});
+const reviewForm = `https://search.google.com/local/writereview?placeid=${placeId}`;
+
+test("tests where a review link leads", async (context) => {
+  const routes: Record<string, () => Response> = {
+    [reviewForm]: () => redirectTo(`https://accounts.google.com/ServiceLogin?continue=${reviewForm}`),
+    "https://g.page/r/CeBnk2FmbClsEBM/review": () => redirectTo(reviewForm),
+    "https://g.page/r/CAAAAAAAAAAAEBM/review": () => redirectTo("https://www.google.com/"),
+    "https://www.google.com/": () => new Response("Google", { status: 200 }),
+    "https://g.page/r/elsewhere/review": () => redirectTo("https://127.0.0.1/admin"),
+    "https://g.page/r/busy/review": () => new Response(null, { status: 429 }),
+  };
+  context.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const respond = routes[String(input)];
+    assert.ok(respond, `Unexpected request to ${input}`);
+    return respond();
+  });
+  const run = async (url: string) => (await POST(testRequest(url))).json();
+  const opens = { result: "opens", placeId, signInRequired: true };
+  assert.deepEqual(await run(reviewForm), opens);
+  assert.deepEqual(await run("https://g.page/r/CeBnk2FmbClsEBM/review"), opens);
+  assert.deepEqual(await run("https://g.page/r/CAAAAAAAAAAAEBM/review"), { result: "broken" });
+  assert.deepEqual(await run("https://g.page/r/elsewhere/review"), { result: "broken" });
+  assert.deepEqual(await run("https://g.page/r/busy/review"), { result: "unavailable" });
+});
+
+test("only tests Google review links", async (context) => {
+  let fetchCount = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    fetchCount++;
+    return new Response("unexpected");
+  });
+  for (const url of ["https://example.com/", "http://search.google.com/local/writereview?placeid=x", "https://www.google.com/maps", "not a url"]) {
+    assert.equal((await POST(testRequest(url))).status, 400);
+  }
   assert.equal(fetchCount, 0);
 });

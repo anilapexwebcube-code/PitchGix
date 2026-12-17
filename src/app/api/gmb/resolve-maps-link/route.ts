@@ -1,11 +1,16 @@
+import { isTestableReviewUrl, testReviewDestination } from "@/lib/gmb/listing-lookup";
 import {
+  cidFromGoogleUrl,
   generateGoogleReviewLink,
   isGoogleHost,
   isGooglePlaceId,
   isGoogleMapsUrl,
   isGoogleMapsShortUrl,
+  isGPageUrl,
+  parseFeatureId,
   placeIdFromGoogleUrl,
   searchQueryFromGoogleMapsUrl,
+  unwrapGoogleUrl,
 } from "@/lib/gmb/review-link";
 
 const MAX_BODY_BYTES = 2_048;
@@ -51,10 +56,11 @@ async function readLimitedBody(request: Request) {
   } catch {
     throw new ResolveError("The request body must be valid JSON.", 400);
   }
-  if (typeof body !== "object" || body === null || !("url" in body) || typeof body.url !== "string") {
-    throw new ResolveError("Provide the Google Maps URL in the url field.", 400);
+  if (typeof body === "object" && body !== null) {
+    if ("testUrl" in body && typeof body.testUrl === "string") return { testUrl: body.testUrl };
+    if ("url" in body && typeof body.url === "string") return { url: body.url };
   }
-  return body.url;
+  throw new ResolveError("Provide the Google Maps URL in the url field.", 400);
 }
 
 function isAllowedGoogleUrl(url: URL) {
@@ -115,7 +121,36 @@ function searchQueryFromHtml(html: string) {
     .replace(/&gt;/gi, ">")
     .replace(/\s*-\s*Google Maps\s*$/i, "")
     .trim();
-  return query.length >= 2 && !/^google maps$/i.test(query) ? query.slice(0, 200) : null;
+  const isErrorPage = /^(?:google maps|google|google search|error\b.*|sign in\b.*|before you continue\b.*|.*\bnot found\b.*|.*dynamic link.*)$/i.test(query);
+  return query.length >= 2 && !isErrorPage ? query.slice(0, 200) : null;
+}
+
+/** Feature IDs on a listing page all name that listing. Several different ones mean a results page. */
+function featureFromHtml(html: string) {
+  const values = new Set((html.match(/0x[0-9a-f]{1,16}:0x[0-9a-f]{1,16}(?![0-9a-f])/gi) ?? []).map((value) => value.toLowerCase()));
+  return values.size === 1 ? parseFeatureId([...values][0]) : null;
+}
+
+function searchQueryFromUrl(url: URL) {
+  const fromMaps = searchQueryFromGoogleMapsUrl(url);
+  if (fromMaps || !/^\/search\/?$/i.test(url.pathname)) return fromMaps;
+  const query = url.searchParams.get("q")?.trim() ?? "";
+  return query.length >= 2 ? query.slice(0, 200) : null;
+}
+
+const brokenShortLink = () => new ResolveError(
+  "That short link has expired or wasn’t copied completely. Open the business on Google Maps, choose Share, and copy a new link.",
+  404,
+);
+const blockedByGoogle = () => new ResolveError(
+  "Google is temporarily limiting requests from this server. Wait a few minutes, or type the business name and city instead.",
+  503,
+);
+
+/** g.page and share.google send dead links to a generic page instead of returning an error. */
+function isDeadEnd(url: URL) {
+  return (url.hostname === "share.google" && url.pathname === "/error")
+    || (/^(?:www\.)?google\.com$/.test(url.hostname) && url.pathname === "/");
 }
 
 function htmlAttribute(tag: string, name: string) {
@@ -137,7 +172,9 @@ function redirectUrlFromHtml(html: string) {
     ?? null;
 }
 
-async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | { searchQuery: string }> {
+type Resolved = { placeId: string } | { cid: string } | { searchQuery: string };
+
+async function resolvePlaceId(inputUrl: string): Promise<Resolved> {
   let currentUrl: URL;
   try {
     currentUrl = new URL(inputUrl.trim());
@@ -145,7 +182,7 @@ async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | {
     throw new ResolveError("Provide a valid Google Maps URL.", 400);
   }
 
-  const isShortUrl = isGoogleMapsShortUrl(inputUrl);
+  const isShortUrl = isGoogleMapsShortUrl(inputUrl) || isGPageUrl(currentUrl);
   if (!isShortUrl && !isGoogleMapsUrl(currentUrl)) {
     throw new ResolveError("Only supported Google Maps URLs can be resolved.", 400);
   }
@@ -157,6 +194,7 @@ async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | {
   if (directPlaceId) return { placeId: directPlaceId };
 
   const fallbackQuery = searchQueryFromGoogleMapsUrl(currentUrl);
+  const inputCid = cidFromGoogleUrl(currentUrl);
   if (!isShortUrl && /^\/maps\/@/i.test(currentUrl.pathname) && fallbackQuery) {
     return { searchQuery: fallbackQuery };
   }
@@ -183,11 +221,25 @@ async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | {
         if (!isAllowedGoogleUrl(currentUrl)) {
           throw new ResolveError("Google Maps redirected to an unsupported destination.", 422);
         }
+        if (/^\/sorry(?:\/|$)/.test(currentUrl.pathname)) throw blockedByGoogle();
+        currentUrl = unwrapGoogleUrl(currentUrl);
+        if (!isAllowedGoogleUrl(currentUrl)) {
+          throw new ResolveError("Google Maps redirected to an unsupported destination.", 422);
+        }
+        if (isShortUrl && isDeadEnd(currentUrl)) throw brokenShortLink();
+        // The redirect target usually names the listing, so the (large) Maps page isn't needed.
+        const redirectedId = placeIdFromGoogleUrl(currentUrl);
+        if (redirectedId) return { placeId: redirectedId };
+        const redirectedCid = cidFromGoogleUrl(currentUrl);
+        if (redirectedCid) return { cid: redirectedCid };
         continue;
       }
 
       if (!response.ok) {
         await response.body?.cancel();
+        if (inputCid) return { cid: inputCid };
+        if (response.status === 429) throw blockedByGoogle();
+        if (isShortUrl && (response.status === 404 || response.status === 410)) throw brokenShortLink();
         if (fallbackQuery) return { searchQuery: fallbackQuery };
         throw new ResolveError("Google Maps couldn’t open that link. Check that it still works and try again.", 422);
       }
@@ -198,6 +250,10 @@ async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | {
       const html = await readLimitedResponse(response);
       const match = html.match(/(?:!1s(?!0x)|placeid["']?\s*[:=]\s*["']?|place_id["']?\s*[:=]\s*["']?)([A-Za-z0-9_-]{10,})(?=!|[/?#"'&\s]|$)/i);
       if (match && isGooglePlaceId(match[1])) return { placeId: match[1] };
+      const cid = cidFromGoogleUrl(currentUrl) ?? inputCid;
+      const feature = featureFromHtml(html);
+      if (feature?.placeId && (!cid || feature.cid === cid)) return { placeId: feature.placeId };
+      if (cid) return { cid };
 
       const htmlRedirect = redirectUrlFromHtml(html);
       if (htmlRedirect) {
@@ -211,19 +267,22 @@ async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | {
         continue;
       }
 
-      const searchQuery = searchQueryFromGoogleMapsUrl(currentUrl) ?? fallbackQuery ?? searchQueryFromHtml(html);
+      const searchQuery = searchQueryFromUrl(currentUrl) ?? fallbackQuery ?? searchQueryFromHtml(html);
       if (searchQuery) return { searchQuery };
 
       throw new ResolveError("Google Maps opened the link, but no business name or Place ID could be identified. Paste the business name and city to search for it.", 422);
     }
   } catch (error) {
+    if (inputCid && !(error instanceof ResolveError && error.status === 404)) return { cid: inputCid };
     if (error instanceof ResolveError) throw error;
     if (fallbackQuery) return { searchQuery: fallbackQuery };
     if (controller.signal.aborted) {
       throw new ResolveError("Google Maps took too long to resolve that link. Please try again.", 504);
     }
     throw new ResolveError(
-      "The server couldn’t connect to Google Maps to resolve this link. Try again, or paste the business name or Place ID.",
+      isShortUrl
+        ? `The server couldn’t connect to ${currentUrl.hostname} to open this short link. Open it in your browser, then copy the full address from the address bar and paste that here.`
+        : "The server couldn’t connect to Google Maps to resolve this link. Try again, or paste the business name or Place ID.",
       502,
     );
   } finally {
@@ -231,6 +290,17 @@ async function resolvePlaceId(inputUrl: string): Promise<{ placeId: string } | {
   }
 
   throw new ResolveError("Google Maps couldn’t resolve that link. Please try again.", 502);
+}
+
+async function testDestination(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ResolveError("Provide a valid review link to test.", 400);
+  }
+  if (!isTestableReviewUrl(url)) throw new ResolveError("Only Google review links can be tested.", 400);
+  return testReviewDestination(url);
 }
 
 export async function POST(request: Request) {
@@ -242,8 +312,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const inputUrl = await readLimitedBody(request);
-    const result = await resolvePlaceId(inputUrl);
+    const body = await readLimitedBody(request);
+    if (body.testUrl !== undefined) {
+      return Response.json(await testDestination(body.testUrl), { headers: { "Cache-Control": "no-store" } });
+    }
+    const result = await resolvePlaceId(body.url);
     if ("placeId" in result) {
       return Response.json({
         placeId: result.placeId,
