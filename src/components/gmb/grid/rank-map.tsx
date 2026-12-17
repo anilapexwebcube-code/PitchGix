@@ -38,7 +38,8 @@ export function RankMap({ grid, ranks, changes, rivals, selected, onSelect, labe
       L.marker([b.lat, b.lng], { icon: pin(L, { size: 20, fill: "#dc2626", label: "★", square: true }), title: b.name, interactive: false, keyboard: false, zIndexOffset: -800 }).addTo(g);
     }
     for (const p of grid.skipped) L.marker([p.lat, p.lng], { icon: pin(L, { size: 14, fill: "rgb(255 255 255/.7)", border: "2px solid #64748b" }), title: "Skipped: on water or in a large park", interactive: false, keyboard: false }).addTo(g);
-    const size = pinSize(grid.points.length);
+    // smaller on a small map, so that the pins do not cover each other
+    const size = Math.max(18, Math.min(pinSize(grid.points.length), Math.round(m.map.getSize().y / 11)));
     grid.points.forEach((p, i) => {
       const r = ranks[i], c = r === undefined ? { fill: "#94a3b8", text: "#fff" } : bandColor(r);
       const d = changes?.[i];

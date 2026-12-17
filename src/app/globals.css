@@ -269,6 +269,16 @@ form:has(input[name="ids"]:checked) .pgx-bulk { background: var(--pgx-selected);
 html.pgx-resizing, html.pgx-resizing * { cursor: col-resize !important; user-select: none; }
 .pgx-colmenu:not(:popover-open) { display: none; }
 
+/* Map pages fill the screen on a wide display: the header keeps its height, the map takes the rest, and long
+   panels scroll inside. --fit-top is the height of the bar above the page. A tab with .pgx-flow is a normal page. */
+.pgx-fit { display: flex; flex-direction: column; gap: 1rem; }
+@media (min-width: 1024px) {
+  .pgx-fit { gap: .75rem; min-height: 34rem; }
+  .pgx-fit:not(:has(.pgx-flow)) { height: calc(100dvh - var(--fit-top, 65px)); }
+  .pgx-fill { flex: 1; min-height: 22rem; grid-template-rows: minmax(0, 1fr); }
+}
+.pgx-thin-scroll { scrollbar-width: thin; scrollbar-color: var(--color-slate-300) transparent; }
+
 /* grid scan map while a click adds, moves or draws */
 .pgx-map-aim .leaflet-container, .pgx-map-aim .leaflet-grab, .pgx-map-aim .leaflet-interactive { cursor: crosshair; }
 /* places won and lost since an earlier scan, under each pin */

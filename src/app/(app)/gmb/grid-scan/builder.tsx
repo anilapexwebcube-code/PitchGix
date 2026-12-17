@@ -1,9 +1,10 @@
 "use client";
 // The new scan form: pick the business and keywords, shape the grid on the map, run it now or on a schedule.
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LayerGroup } from "leaflet";
-import { Button, Field, Input, LinkButton, Select, cx } from "@/components/ui";
+import { Button, Field, Input, Select, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { EmailSwitch, MapButton, RuleFields, Segmented, Switch } from "@/components/gmb/grid/parts";
 import { pin, pinSize, toggleFullscreen, useLeaflet } from "@/components/gmb/grid/leaflet";
@@ -20,6 +21,9 @@ const BLUE = "#006cd9";
 const keyOf = (p: LatLng) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
 const r6 = (p: LatLng): LatLng => ({ lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 });
 const spacingOf = (b: Base) => (b.byRadius && b.shape !== "draw" ? (b.radius * METRES[b.unit]) / ((b.size - 1) / 2) : b.step * METRES[b.unit]);
+
+/** The form lies on the map from this width on (Tailwind lg). */
+const wide = () => matchMedia("(min-width: 1024px)").matches;
 
 let nextId = 1;
 const asDots = (points: LatLng[]): Dot[] => points.map((p) => ({ ...p, id: nextId++, on: true }));
@@ -111,14 +115,16 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
   }, [unknown]);
 
   // ---------- map ----------
-  const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null);
-  const m = useLeaflet(box, base.centre ? { ...base.centre, zoom: 12 } : { lat: 22.5, lng: 79, zoom: 4.5 });
+  const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
+  const m = useLeaflet(box, base.centre ? { ...base.centre, zoom: 12 } : { lat: 22.5, lng: 79, zoom: 4.5 }, "bottomright");
   const layer = useRef<LayerGroup | null>(null);
 
+  /** Width of the map that the form lies on. */
+  const covered = () => (wide() && panel.current ? panel.current.offsetLeft + panel.current.offsetWidth : 0);
   const fitMap = useCallback(() => {
     const pts: LatLng[] = [...dots, ...base.polygon, ...(!dots.length && !base.polygon.length && base.centre ? [base.centre] : [])];
     if (!m || !pts.length) return;
-    m.map.fitBounds(m.L.latLngBounds(pts.map((p) => [p.lat, p.lng] as [number, number])), { paddingTopLeft: [60, 36], paddingBottomRight: [72, 36], maxZoom: 15 });
+    m.map.fitBounds(m.L.latLngBounds(pts.map((p) => [p.lat, p.lng] as [number, number])), { paddingTopLeft: [covered() + 36, 36], paddingBottomRight: [72, 36], maxZoom: 15 });
   }, [m, dots, base.polygon, base.centre]);
 
   function clickMap(p: LatLng) {
@@ -154,6 +160,7 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
     const click = (e: { latlng: LatLng }) => on.current.clickMap(r6(e.latlng));
     m.map.on("click", click);
     layer.current = m.L.layerGroup().addTo(m.map);
+    if (fit.current && covered()) m.map.panBy([-covered() / 2, 0], { animate: false }); // the country, beside the form
     return () => { m.map.off("click", click); layer.current = null; };
   }, [m]);
 
@@ -252,8 +259,10 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
     : dots.length && !unknown.length ? "No point is on water or in a large park." : "Skipped points are hollow and cost nothing.";
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-      <div className="space-y-5 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]">
+    // on a wide screen the form is a card on top of the map, with its own scroll and the Run button always in view
+    <div ref={stage} className="relative flex flex-col gap-4 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-[var(--pgx-card-border)]">
+      <div ref={panel} className="flex flex-col rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] lg:absolute lg:inset-y-3 lg:left-3 lg:z-10 lg:w-[340px] lg:shadow-xl">
+      <div className="pgx-thin-scroll space-y-4 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
         <BusinessPicker business={business} onPick={pickBusiness} onClear={() => setBusiness(null)} />
         <Keywords keywords={keywords} typed={typed} setTyped={setTyped} add={addKeyword} remove={(k) => setKeywords(keywords.filter((x) => x !== k))} business={business} city={city} />
 
@@ -357,28 +366,29 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
           )}
         </div>
 
-        <div>
+      </div>
+        <div className="border-t border-line p-4 pt-3">
+          {error && <p role="alert" className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <Button type="button" className="h-11 w-full" disabled={starting || tooMany || noCredit || drawing} onClick={go}>
             {starting ? "Starting…" : `${runMode === "now" ? "Run scan" : firstNow ? "Save and run" : "Save schedule"} · ${list.length > 1 ? `${list.length} keywords × ` : ""}${active.length} points`}
           </Button>
-          <p className={cx("mt-2 text-center text-xs", tooMany || noCredit ? "text-red-700" : "text-slate-500")}>
-            {tooMany ? `That is more than ${MAX_POINTS} points. Use a smaller grid or more spacing.`
+          <p className={cx("mt-2 flex items-baseline justify-between gap-3 text-xs", tooMany || noCredit ? "text-red-700" : "text-slate-500")}>
+            <span>{tooMany ? `That is more than ${MAX_POINTS} points. Use a smaller grid or more spacing.`
               : noCredit ? `Needs ${cost} grid credits; ${creditsLeft} are left this month.`
-              : `${cost} grid credit${cost === 1 ? "" : "s"}${runMode === "scheduled" ? " each run" : ""}: 1 per point and keyword`}
+              : `${cost} grid credit${cost === 1 ? "" : "s"}${runMode === "scheduled" ? " each run" : ""}: 1 per point and keyword`}</span>
+            <Link href="/gmb/grid-scan" className="shrink-0 font-medium text-slate-600 hover:text-slate-900 hover:underline">Cancel</Link>
           </p>
-          {error && <p role="alert" className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <LinkButton href="/gmb/grid-scan" variant="ghost" className="mt-1 w-full">Cancel</LinkButton>
         </div>
       </div>
 
-      <div ref={frame} className={cx((drawing || mode) && "pgx-map-aim", "relative h-[48vh] min-h-[320px] overflow-hidden max-lg:order-first rounded-2xl border border-[var(--pgx-card-border)] bg-[#eef0f3] lg:sticky lg:top-20 lg:h-[calc(100vh-7rem)]")}>
+      <div ref={frame} className={cx((drawing || mode) && "pgx-map-aim", "relative h-[48vh] min-h-[320px] overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-[#eef0f3] max-lg:order-first lg:absolute lg:inset-0 lg:h-auto lg:min-h-0 lg:rounded-none lg:border-0")}>
         {/* Leaflet adds its own classes to this box, so its className must never change */}
         <div ref={box} className="absolute inset-0 z-0" role="application" aria-label="Map of the grid" />
         <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
           <MapButton icon="target" label="Fit the grid" onClick={fitMap} />
-          <MapButton icon="expand" label="Full screen" onClick={() => toggleFullscreen(frame.current)} />
+          <MapButton icon="expand" label="Full screen" onClick={() => toggleFullscreen(wide() ? stage.current : frame.current)} />
         </div>
-        {(drawing || mode) && <p className="pointer-events-none absolute left-1/2 top-3 z-10 w-max max-w-[60%] -translate-x-1/2 rounded-lg bg-[#0f172a] px-3 py-2 text-center text-xs text-white shadow">{hint}</p>}
+        {(drawing || mode) && <p className="pointer-events-none absolute left-1/2 top-3 z-10 w-max max-w-[60%] -translate-x-1/2 lg:left-[calc(50%+176px)] lg:max-w-[min(24rem,calc(100%-500px))] rounded-lg bg-[#0f172a] px-3 py-2 text-center text-xs text-white shadow">{hint}</p>}
       </div>
     </div>
   );

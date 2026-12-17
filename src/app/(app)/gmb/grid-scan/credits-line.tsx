@@ -15,3 +15,16 @@ export async function CreditsLine() {
     </p>
   );
 }
+
+/** The same in one short line, for the top of the map pages. */
+export async function CreditsText() {
+  const u = await requireTool("gmb_grid_scan"), c = await credits(); // in this order: the date may only be read during a request
+  const n = (x: number) => x.toLocaleString("en-IN");
+  return (
+    <p className="text-slate-500">
+      {c.left == null ? `${n(c.used)} grid credits used this month`
+        : <><b className="font-semibold tabular-nums text-slate-900">{n(c.left)}</b> of {n(c.limit)} grid credits left, back to {n(c.limit)} on {c.resets.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" })}</>}
+      {u.role === "admin" && <Link href="/settings#grid-credits" className="ml-3 font-medium text-brand-700 hover:underline">Change the limit</Link>}
+    </p>
+  );
+}

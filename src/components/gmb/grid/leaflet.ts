@@ -1,5 +1,5 @@
 "use client";
-// One Leaflet map in a box: OpenStreetMap streets, the wheel zooms only after a click so the page still scrolls.
+// One Leaflet map in a box: OpenStreetMap streets, on a page that scrolls the wheel zooms only after a click.
 import { useEffect, useState, type RefObject } from "react";
 import "leaflet/dist/leaflet.css";
 import type { DivIcon, Map as LMap } from "leaflet";
@@ -7,7 +7,7 @@ import type { DivIcon, Map as LMap } from "leaflet";
 export type Leaflet = typeof import("leaflet");
 export type MapState = { L: Leaflet; map: LMap };
 
-export function useLeaflet(box: RefObject<HTMLDivElement | null>, start: { lat: number; lng: number; zoom: number }): MapState | null {
+export function useLeaflet(box: RefObject<HTMLDivElement | null>, start: { lat: number; lng: number; zoom: number }, zoomAt: "topleft" | "bottomright" = "topleft"): MapState | null {
   const [state, setState] = useState<MapState | null>(null);
   const [first] = useState(start);
   useEffect(() => {
@@ -17,18 +17,21 @@ export function useLeaflet(box: RefObject<HTMLDivElement | null>, start: { lat: 
     void import("leaflet").then((m) => {
       if (gone) return;
       const L = (m.default ?? m) as Leaflet;
-      map = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.25, doubleClickZoom: false }).setView([first.lat, first.lng], first.zoom);
+      map = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.25, doubleClickZoom: false, zoomControl: false }).setView([first.lat, first.lng], first.zoom);
+      L.control.zoom({ position: zoomAt }).addTo(map);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
       }).addTo(map);
       map.on("click focus", () => map?.scrollWheelZoom.enable());
+      // nothing to scroll when the page fits the screen: the wheel can zoom at once
+      map.on("mouseover", () => { if (document.documentElement.scrollHeight <= innerHeight + 2) map?.scrollWheelZoom.enable(); });
       map.on("mouseout", () => map?.scrollWheelZoom.disable());
       watch = new ResizeObserver(() => map?.invalidateSize());
       watch.observe(el);
       setState({ L, map });
     });
     return () => { gone = true; watch?.disconnect(); map?.remove(); setState(null); };
-  }, [box, first]);
+  }, [box, first, zoomAt]);
   return state;
 }
 

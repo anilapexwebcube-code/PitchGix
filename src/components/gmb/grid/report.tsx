@@ -1,7 +1,7 @@
 "use client";
 // The report of a grid scan: rank map, head-to-head, insights and AI summary, one keyword at a time.
 // The team sees everything; a client opening the shared link sees the same without the buttons that change things.
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { Badge, Button, Card, Field, Select, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { gridLabel } from "@/lib/gmb/grid/geo";
@@ -24,6 +24,8 @@ export type ReportProps = {
   aiOn?: boolean;
   /** where "Plan outreach" leads; missing when the person may not use Sales Engagement */
   campaignHref?: string;
+  /** buttons under the numbers of the rank map (run again, delete) */
+  manage?: ReactNode;
 };
 
 const TABS = [["map", "Rank map"], ["versus", "Head-to-head"], ["insights", "Insights"], ["ai", "AI summary"]] as const;
@@ -40,25 +42,27 @@ export function GridReport(p: ReportProps) {
   const tabs = TABS.filter(([id]) => id !== "ai" || p.summarise || p.keywords.some((x) => x.ai));
 
   return (
-    <div className="space-y-4">
-      <div role="tablist" aria-label="Report" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
+    // pgx-flow: a text page, as long as it needs. The map tabs fill the screen instead.
+    <div className={cx("flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-3", (tab === "insights" || tab === "ai") && "pgx-flow")}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line">
+      <div role="tablist" aria-label="Report" className="-mb-px flex max-w-full gap-1 overflow-x-auto overflow-y-hidden">
         {tabs.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="grid-panel" onClick={() => setTab(id)}
-            className={cx("whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+            className={cx("whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
               tab === id ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:text-slate-900")}>{label}</button>
         ))}
       </div>
-
       {tab !== "map" && p.keywords.length > 1 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Keyword">
+        <div className="flex flex-wrap gap-1.5 pb-1.5" role="group" aria-label="Keyword">
           {p.keywords.map((x, i) => (
             <button key={x.id} type="button" aria-pressed={x === k} disabled={!x.done} onClick={() => setAt(i)}
-              className={cx("rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-50", x === k ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-700 hover:border-slate-400")}>{x.keyword}</button>
+              className={cx("rounded-full border px-3 py-1 text-xs font-medium disabled:opacity-50", x === k ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-700 hover:border-slate-400")}>{x.keyword}</button>
           ))}
         </div>
       )}
+      </div>
 
-      <div role="tabpanel" id="grid-panel" aria-labelledby={`tab-${tab}`}>
+      <div role="tabpanel" id="grid-panel" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" aria-labelledby={`tab-${tab}`}>
         {tab === "map" ? <MapTab key={k.id} {...p} k={k} at={at} setAt={setAt} />
           : !k.done ? <Card><p className="text-sm text-slate-600">“{k.keyword}” is still being scanned.</p></Card>
           : tab === "versus" ? <Versus key={k.id} grid={p.grid} k={k} />
@@ -71,7 +75,7 @@ export function GridReport(p: ReportProps) {
 
 // ---------- Rank map ----------
 
-function MapTab({ grid, date, keywords, earlier, k, at, setAt }: ReportProps & { k: ReportKeyword; at: number; setAt: (i: number) => void }) {
+function MapTab({ grid, date, keywords, earlier, manage, k, at, setAt }: ReportProps & { k: ReportKeyword; at: number; setAt: (i: number) => void }) {
   const [point, setPoint] = useState<number | null>(null);
   const history = earlier.filter((e) => e.byKeyword[k.keyword]);
   const [versus, setVersus] = useState("");
@@ -88,8 +92,8 @@ function MapTab({ grid, date, keywords, earlier, k, at, setAt }: ReportProps & {
   const marks = useMemo(() => (here?.s === OK ? here.list.map((b, i) => ({ biz: k.data.biz[b], rank: i + 1, b })).filter((x) => x.b !== mine) : undefined), [here, k.data, mine]);
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <RankMap grid={grid} ranks={ranks} changes={changes} rivals={marks} selected={point} onSelect={setPoint} label={`Map of ${grid.points.length} points around ${grid.business.name}, coloured by rank for ${k.keyword}`} className="h-[68vh] min-h-[440px]">
+    <div className="pgx-fill grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-3">
+      <RankMap grid={grid} ranks={ranks} changes={changes} rivals={marks} selected={point} onSelect={setPoint} label={`Map of ${grid.points.length} points around ${grid.business.name}, coloured by rank for ${k.keyword}`} className="h-[60vh] min-h-[360px] lg:h-auto lg:min-h-0">
         {here && (
           <div className="absolute inset-x-3 bottom-3 z-10 flex max-h-[60%] flex-col rounded-xl border border-line bg-surface shadow-xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-3 sm:max-h-none sm:w-80">
             <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
@@ -115,7 +119,7 @@ function MapTab({ grid, date, keywords, earlier, k, at, setAt }: ReportProps & {
         )}
       </RankMap>
 
-      <div className="space-y-4">
+      <div className="pgx-thin-scroll space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1.5">
         <Card padded={false}>
           <div className="border-b border-line px-4 py-3">
             <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-slate-900">{grid.business.name}{grid.business.rating != null && <span className="shrink-0 font-normal text-slate-600">★ {grid.business.rating} ({grid.business.reviews ?? 0})</span>}</p>
@@ -155,6 +159,7 @@ function MapTab({ grid, date, keywords, earlier, k, at, setAt }: ReportProps & {
             </table>
           </Card>
         )}
+        {manage && <div className="flex flex-wrap gap-2">{manage}</div>}
       </div>
     </div>
   );
@@ -171,7 +176,7 @@ function StatsCard({ stats: s, before: b }: { stats: RankStats; before?: RankSta
     <Card padded={false}>
       <div className="grid grid-cols-3 divide-x divide-line border-b border-line text-center">
         {cell("Local voice", <>{s.voice}%<Diff d={b ? s.voice - b.voice : null} /></>)}
-        {cell("Average rank", <span className={gradeText(s.avg)}>{avgText(s.avg)}<Diff d={b && s.avg != null && b.avg != null ? b.avg - s.avg : null} /></span>)}
+        {cell("Avg rank", <span className={gradeText(s.avg)}>{avgText(s.avg)}<Diff d={b && s.avg != null && b.avg != null ? b.avg - s.avg : null} /></span>)}
         {cell("Top 3", <>{s.top3Pct}%<Diff d={b ? s.top3Pct - b.top3Pct : null} /></>)}
       </div>
       <div className="flex items-center gap-4 border-b border-line px-4 py-3">
@@ -193,6 +198,9 @@ function StatsCard({ stats: s, before: b }: { stats: RankStats; before?: RankSta
 
 // ---------- Head-to-head ----------
 
+/** A card as tall as its place in the grid, its body filling what the title leaves. */
+const FILL = "lg:flex lg:min-h-0 lg:flex-col lg:[&>div]:flex lg:[&>div]:min-h-0 lg:[&>div]:flex-1 lg:[&>div]:flex-col lg:[&>header]:py-3";
+
 function Versus({ grid, k }: { grid: GridConfig; k: ReportKeyword }) {
   const all = useMemo(() => rivals(k.data, grid.business), [k.data, grid.business]);
   const me = all.find((r) => r.you)!;
@@ -204,19 +212,21 @@ function Versus({ grid, k }: { grid: GridConfig; k: ReportKeyword }) {
   const scored = mine.map((r, i) => change(theirs[i], r)), better = scored.filter((d) => d != null && d < 0).length, worse = scored.filter((d) => d != null && d > 0).length;
 
   const panel = (r: Rival, ranks: (number | null | undefined)[]) => (
-    <div className="min-w-0 space-y-2">
-      <p className="truncate text-sm font-semibold text-slate-900" title={r.name}>{r.name}{r.you && " (this business)"}</p>
-      <RankMap grid={grid} ranks={ranks} label={`Ranks of ${r.name}`} className="h-[46vh] min-h-[320px]" />
-      <div className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center">
-        {([["Average rank", avgText(r.avg)], ["Visible", `${r.visiblePct}%`], ["Best", r.best ? `#${r.best}` : "–"]] as const).map(([a, b]) => <div key={a} className="px-2 py-2"><p className="text-base font-semibold tabular-nums text-slate-900">{b}</p><p className="text-xs text-slate-500">{a}</p></div>)}
+    <div className="flex min-w-0 flex-col gap-2 lg:min-h-0 lg:flex-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <p className="min-w-0 flex-1 basis-40 truncate text-sm font-semibold text-slate-900" title={r.name}>{r.name}{r.you && " (this business)"}</p>
+        <p className="flex gap-x-3 text-xs text-slate-500">
+          {([["Average", avgText(r.avg)], ["Visible", `${r.visiblePct}%`], ["Best", r.best ? `#${r.best}` : "–"]] as const).map(([a, b]) => <span key={a}>{a} <b className="font-semibold tabular-nums text-slate-900">{b}</b></span>)}
+        </p>
       </div>
+      <RankMap grid={grid} ranks={ranks} label={`Ranks of ${r.name}`} className="h-[46vh] min-h-[300px] lg:h-auto lg:min-h-[180px] lg:flex-1" />
     </div>
   );
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
-      <Card padded={false} title={`Businesses in this scan (${all.length})`} description="Pick one to compare with.">
-        <ol className="max-h-[45vh] space-y-2 overflow-y-auto p-3 xl:max-h-[70vh]">
+    <div className="pgx-fill grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-3">
+      <Card padded={false} className={FILL} title={`Businesses in this scan (${all.length})`} description="Pick one to compare with.">
+        <ol className="pgx-thin-scroll max-h-[45vh] space-y-2 overflow-y-auto p-3 lg:max-h-none lg:flex-1 lg:overscroll-contain">
           {all.map((r, i) => (
             <li key={r.i} className="relative">
               <button type="button" disabled={r.you} aria-pressed={r === other} onClick={() => { setOther(r); setShown("other"); }}
@@ -232,10 +242,10 @@ function Versus({ grid, k }: { grid: GridConfig; k: ReportKeyword }) {
       </Card>
 
       {other ? (
-        <Card title={`${me.name} and ${other.name}`} description={`Better at ${better}, behind at ${worse} of ${me.measured} points.`}
+        <Card className={`${FILL} lg:[&>div]:p-3`} title={`${me.name} and ${other.name}`} description={`Better at ${better}, behind at ${worse} of ${me.measured} points.`}
           actions={<Segmented label="Maps" value={view} onChange={setView} options={[{ value: "single", label: "Single" }, { value: "both", label: "Side by side" }]} />}>
-          {view === "both" ? <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{panel(me, mine)}{panel(other, theirs)}</div> : (
-            <div className="space-y-3">
+          {view === "both" ? <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:min-h-0 lg:flex-1">{panel(me, mine)}{panel(other, theirs)}</div> : (
+            <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
               <Segmented label="Business on the map" value={shown} onChange={setShown} className="max-w-sm" options={[{ value: "me", label: "This business" }, { value: "other", label: "The other one" }]} />
               {shown === "me" ? panel(me, mine) : panel(other, theirs)}
             </div>

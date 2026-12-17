@@ -20,20 +20,22 @@ async function Body({ params }: { params: Promise<{ token: string }> }) {
   const [props, s] = await Promise.all([reportProps(row), getSettings()]);
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div><h1 className="text-2xl font-semibold text-slate-900">{props.grid.business.name}</h1>
-          <p className="mt-1 text-sm text-slate-600">{props.grid.business.address}</p></div>
+      <div className="pgx-fit [--fit-top:0px] lg:py-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div><h1 className="text-xl font-semibold text-slate-900">{props.grid.business.name}</h1>
+          <p className="text-sm text-slate-600">{props.grid.business.address}</p></div>
         <div className="flex gap-2"><Downloads query={`token=${encodeURIComponent(token)}`} /></div>
       </header>
       <GridReport {...props} />
-      <footer className="mt-8 border-t border-line pt-4 text-xs text-slate-500">Prepared by {s.companyName || s.appName}. Each number on the map is the place this business holds on Google Maps for someone searching from there.</footer>
+      </div>
+      <footer className="mt-6 border-t border-line py-4 lg:mt-0 text-xs text-slate-500">Prepared by {s.companyName || s.appName}. Each number on the map is the place this business holds on Google Maps for someone searching from there.</footer>
     </>
   );
 }
 
 export default function Page({ params }: PageProps<"/r/grid/[token]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:py-0">
       <Suspense fallback={<PanelSkeleton rows={12} />}><Body params={params} /></Suspense>
     </main>
   );
