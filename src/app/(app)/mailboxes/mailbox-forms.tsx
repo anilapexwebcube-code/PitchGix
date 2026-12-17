@@ -42,7 +42,7 @@ export function SmtpFields({ defaults, editing }: { defaults?: SmtpDefaults; edi
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Email address"><Input name="email" type="email" required defaultValue={defaults?.email} /></Field>
         <Field label="Login username" hint="Leave empty if it is the email address."><Input name="username" defaultValue={defaults?.username || ""} /></Field>
-        <Field label={editing ? "Password / App Password" : "Password / App Password"} hint={editing ? "Leave empty to keep the saved one. Stored encrypted." : "Stored encrypted (AES-256)."}>
+        <Field label={editing ? "Password / App Password" : "Password / App Password"} hint={editing ? "Leave empty to keep the saved one (needed again if you change the server, port, TLS setting or username). Stored encrypted." : "Stored encrypted (AES-256)."}>
           <Input name="password" type="password" autoComplete="new-password" required={!editing} />
         </Field>
       </div>

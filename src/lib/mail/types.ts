@@ -39,5 +39,7 @@ export type SyncResult = { items: InboundMail[]; state: Record<string, unknown> 
 
 /** Thrown when a recipient address is rejected outright (hard bounce at send time). */
 export class RecipientRejectedError extends Error {}
-/** Thrown when the mailbox itself cannot send (bad password, revoked token, quota hit). */
+/** Thrown when the mailbox itself cannot send until someone fixes it (bad password, revoked token, sender refused). */
 export class MailboxAuthError extends Error {}
+/** Thrown when the mailbox cannot send for now (sending limit reached): nothing is wrong with the recipient. */
+export class MailboxLimitError extends Error {}

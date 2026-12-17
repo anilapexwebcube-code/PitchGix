@@ -17,6 +17,13 @@ export async function createToken(userId: string, name: string): Promise<string>
   return token;
 }
 
+/** Stops every browser extension of this user: part of "signed out everywhere" and of a password change. */
+export async function revokeTokens(userId: string): Promise<number> {
+  const r = await db.update(t.apiTokens).set({ revokedAt: new Date() })
+    .where(and(eq(t.apiTokens.userId, userId), isNull(t.apiTokens.revokedAt))).returning({ id: t.apiTokens.id });
+  return r.length;
+}
+
 export type TokenUser = { id: string; name: string; email: string; role: "admin" | "member"; tools: ToolKey[] };
 
 /** Tools the extension serves: Reply Desk (outreach) and the Google Maps tools (Business Profile audit). */

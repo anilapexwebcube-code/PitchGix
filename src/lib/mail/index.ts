@@ -11,10 +11,14 @@ export function sendMail(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
   return sendSmtp(mb, m);
 }
 
-export function syncInbox(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean): Promise<SyncResult> {
-  if (mb.provider === "gmail") return syncGmail(mb, state, wantBody);
-  if (mb.provider === "microsoft") return syncMicrosoft(mb, state, wantBody);
-  return syncImap(mb, state, wantBody);
+/**
+ * New inbox messages since `state`. Stops reading after `deadline` (ms epoch) and returns what it has, oldest first,
+ * with a state that continues from there next time.
+ */
+export function syncInbox(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
+  if (mb.provider === "gmail") return syncGmail(mb, state, wantBody, deadline);
+  if (mb.provider === "microsoft") return syncMicrosoft(mb, state, wantBody, deadline);
+  return syncImap(mb, state, wantBody, deadline);
 }
 
 export function verifyMailbox(mb: Mailbox): Promise<void> {

@@ -12,6 +12,7 @@ import { LIMITS, clearFailures, lockedFor, recordFailure } from "@/lib/rate-limi
 import { getSettings } from "@/lib/settings";
 import { newRecoveryCodes, newTotpSecret, normalizeRecovery, verifyTotp } from "@/lib/totp";
 import { run } from "@/lib/action";
+import { revokeTokens } from "@/lib/api-tokens";
 import type { ActionResult } from "@/components/forms";
 
 export type CodesResult = (ActionResult & { codes?: string[] }) | null;
@@ -76,8 +77,9 @@ export async function changePassword(_p: ActionResult, f: FormData): Promise<Act
     if (next !== raw(f, "confirm")) throw new Error("The new passwords do not match.");
     await db.update(t.users).set({ passwordHash: await hashPassword(next), passwordChangedAt: new Date() }).where(eq(t.users.id, u.id));
     await revokeOtherSessions(u.id, u.sessionId);
-    await audit(u.id, "account.password");
-    return "Password changed. Your other devices were signed out.";
+    const tokens = await revokeTokens(u.id);
+    await audit(u.id, "account.password", { tokensRevoked: tokens });
+    return `Password changed. Your other devices were signed out.${tokens ? " The browser extension needs a new token (Browser extension page)." : ""}`;
   });
 }
 

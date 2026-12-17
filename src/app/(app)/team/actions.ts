@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, t } from "@/db";
 import { audit, hashPassword, passwordSchema, requireAdmin } from "@/lib/auth";
 import { run, str } from "@/lib/action";
+import { revokeTokens } from "@/lib/api-tokens";
 import type { ActionResult } from "@/components/forms";
 import { TOOL_KEYS } from "@/lib/tools";
 
@@ -102,6 +103,7 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
       const p = passwordSchema.parse(raw(f, "password"));
       await db.update(t.users).set({ passwordHash: await hashPassword(p), passwordChangedAt: new Date() }).where(eq(t.users.id, id));
       await db.delete(t.sessions).where(eq(t.sessions.userId, id));
+      await revokeTokens(id);
       await audit(admin.id, "team.reset-password", { email: target.email });
       return `New password set for ${target.name}. They were signed out everywhere.`;
     }
@@ -110,12 +112,16 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
       // for a lost phone: they sign in with the password only, then set it up again
       await db.update(t.users).set({ totpSecretEnc: null, totpPendingEnc: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] }).where(eq(t.users.id, id));
       await db.delete(t.sessions).where(eq(t.sessions.userId, id));
+      await revokeTokens(id);
       await audit(admin.id, "team.reset-2fa", { email: target.email });
       return `Two-step sign-in turned off for ${target.name}. They were signed out everywhere.`;
     }
     if (op === "toggle") {
       await db.update(t.users).set({ active: !target.active }).where(eq(t.users.id, id));
-      if (target.active) await db.delete(t.sessions).where(eq(t.sessions.userId, id));
+      if (target.active) {
+        await db.delete(t.sessions).where(eq(t.sessions.userId, id));
+        await revokeTokens(id);
+      }
       await audit(admin.id, target.active ? "team.deactivate" : "team.activate", { email: target.email });
       return;
     }

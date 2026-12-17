@@ -240,7 +240,8 @@ export const messages = pgTable("messages", {
   messageIdHeader: text("message_id_header"),
   providerMessageId: text("provider_message_id"),
   threadId: text("thread_id"),
-  status: text("status").$type<"sent" | "failed" | "bounced">().notNull(),
+  // sending = written just before a campaign email goes out; still there later = it went out but could not be recorded
+  status: text("status").$type<"sending" | "sent" | "failed" | "bounced">().notNull(),
   error: text("error"),
   sentAt: ts("sent_at").notNull().defaultNow(),
   openCount: integer("open_count").notNull().default(0),

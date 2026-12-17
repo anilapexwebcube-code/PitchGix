@@ -1,6 +1,6 @@
 // Records opens, clicks and unsubscribes coming from the public tracking URLs.
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, t } from "@/db";
+import { db, t, type Executor } from "@/db";
 import { getSettings } from "./settings";
 import { judgeClick, judgeOpen } from "./tracking";
 import { suppress } from "./suppression";
@@ -9,9 +9,9 @@ const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 
 export type ReqInfo = { ip: string | null; ua: string; method: string };
 
-export async function findMessage(id: string) {
+export async function findMessage(id: string, x: Executor = db) {
   if (!isUuid(id)) return null;
-  return (await db.query.messages.findFirst({ where: eq(t.messages.id, id) })) ?? null;
+  return (await x.query.messages.findFirst({ where: eq(t.messages.id, id) })) ?? null;
 }
 
 export async function recordOpen(id: string, req: ReqInfo) {
@@ -47,18 +47,18 @@ export async function recordClick(id: string, url: string, req: ReqInfo) {
 }
 
 /** Unsubscribes the contact behind a sent message. Returns the email address, or null if the link is unknown. */
-export async function unsubscribe(id: string, req: ReqInfo, how: string): Promise<string | null> {
-  const m = await findMessage(id);
+export async function unsubscribe(id: string, req: ReqInfo, how: string, x: Executor = db): Promise<string | null> {
+  const m = await findMessage(id, x);
   if (!m) return null;
-  const already = await db.query.events.findFirst({ where: and(eq(t.events.messageId, m.id), eq(t.events.type, "unsubscribe")) });
-  await suppress("email", m.toEmail, "unsubscribed", how);
+  const already = await x.query.events.findFirst({ where: and(eq(t.events.messageId, m.id), eq(t.events.type, "unsubscribe")) });
+  await suppress("email", m.toEmail, "unsubscribed", how, x);
   if (m.contactId) {
-    await db.update(t.contacts).set({ status: "unsubscribed", updatedAt: new Date() }).where(eq(t.contacts.id, m.contactId));
-    await db.update(t.enrollments).set({ status: "unsubscribed", statusReason: req.method === "REPLY" ? "Replied asking to stop" : "Clicked unsubscribe", nextSendAt: null })
+    await x.update(t.contacts).set({ status: "unsubscribed", updatedAt: new Date() }).where(eq(t.contacts.id, m.contactId));
+    await x.update(t.enrollments).set({ status: "unsubscribed", statusReason: req.method === "REPLY" ? "Replied asking to stop" : "Clicked unsubscribe", nextSendAt: null })
       .where(and(eq(t.enrollments.contactId, m.contactId), inArray(t.enrollments.status, ["active"])));
   }
   if (!already) {
-    await db.insert(t.events).values({
+    await x.insert(t.events).values({
       type: "unsubscribe", messageId: m.id, contactId: m.contactId, campaignId: m.campaignId, mailboxId: m.mailboxId,
       ip: req.ip, userAgent: req.ua.slice(0, 400), detail: how,
     });

@@ -1,30 +1,38 @@
 import { Pool, type PoolConfig } from "pg";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { env } from "@/lib/env";
 
 type DB = NodePgDatabase<typeof schema>;
+/** The database or an open transaction: lets a helper take part in its caller's transaction. */
+export type Executor = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 const g = globalThis as unknown as { __pgxPool?: Pool; __pgxDb?: DB };
 
 const isLocalHost = (host: string) => /^(localhost|127\.|\[?::1\]?$)/i.test(host);
 
+/** Is the database server's certificate checked? "unverified" = encrypted, but DATABASE_CA is not set. */
+export function databaseTls(url = env.databaseUrl): "local" | "verified" | "unverified" {
+  if (isLocalHost(new URL(url).hostname)) return "local";
+  return process.env.DATABASE_CA?.trim() ? "verified" : "unverified";
+}
+
 /**
  * Pool settings for both a long-running server and serverless functions (Vercel).
  * - Hosted databases (Supabase etc.) get TLS. DATABASE_CA (PEM) verifies the server certificate;
- *   without it the connection is still encrypted but the certificate is not checked.
+ *   without it the connection is still encrypted but the certificate is not checked (Settings shows a warning).
  * - sslmode in the URL is removed so these TLS settings are the ones used (pg lets the URL win otherwise).
  */
 export function poolConfig(url: string, max: number): PoolConfig {
   const u = new URL(url);
   u.searchParams.delete("sslmode");
-  const local = isLocalHost(u.hostname);
-  const ca = process.env.DATABASE_CA?.replace(/\\n/g, "\n");
+  const ca = process.env.DATABASE_CA?.trim().replace(/\\n/g, "\n");
   return {
     connectionString: u.toString(),
     max,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 15_000,
-    ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
+    ssl: isLocalHost(u.hostname) ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
   };
 }
 

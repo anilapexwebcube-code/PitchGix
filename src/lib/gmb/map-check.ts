@@ -2,6 +2,7 @@ import "server-only";
 // The audit's Google Maps steps: the client's listing, its rank at its own address for each
 // search term, and the main search term from a square of points around the address.
 import { MapsLimitError, placeDetails, positionOf, rankedNear, searchPlaces, type PlaceDetails } from "./places";
+import { plainWords } from "./plain-words";
 import { gridPoints } from "./visibility";
 import type { GridData, GridPoint, MapResult, RankData } from "./types";
 
@@ -11,13 +12,12 @@ export const GRID_SIZE = 5;
 export const GRID_SPACING_M = 1000;
 
 export type ClientRef = { name: string; placeId: string; address: string };
-const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** The client's listing as Google Maps shows it now. */
 export async function readListing(c: ClientRef): Promise<PlaceDetails> {
   if (c.placeId) return placeDetails(c.placeId, c.name, c.address);
   const found = await searchPlaces(`${c.name} ${c.address}`.trim());
-  const match = found.find((p) => norm(p.name) === norm(c.name)) ?? (found.length === 1 ? found[0] : undefined);
+  const match = found.find((p) => plainWords(p.name) === plainWords(c.name)) ?? (found.length === 1 ? found[0] : undefined);
   if (!match) throw new Error("Google Maps did not return a listing with this exact name. Pick the business from the Google search on the client's page, then try again.");
   return match;
 }

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { sql } from "drizzle-orm";
-import { db, t } from "@/db";
+import { databaseTls, db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { env } from "@/lib/env";
@@ -47,6 +47,12 @@ async function Body() {
       <ActionForm action={saveSecurity}>
         <Card title="Security" actions={<SubmitButton size="sm">Save</SubmitButton>}>
           <div className="space-y-3">
+            {databaseTls() === "unverified" && (
+              <Notice tone="amber">
+                <b>The database certificate is not checked.</b> The connection is encrypted, but the app cannot tell a fake database server from the real one.
+                In Supabase, download the certificate under Database settings → SSL Configuration. Put its text in the environment variable <code>DATABASE_CA</code> on the host, then redeploy.
+              </Notice>
+            )}
             <Check name="require2fa" defaultChecked={s.require2fa} label="Require two-step sign-in for everyone"
               description={`Each user must set up an authenticator app before they can use PitchGix. Active users without it now: ${without} of ${members}.`} />
             <p className="text-xs text-slate-500">

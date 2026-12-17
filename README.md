@@ -160,6 +160,7 @@ When the app's address (`APP_URL`, or the tracking domain in Settings) cannot be
    - `APP_SECRET`, `ENCRYPTION_KEY` - new random values (see `.env.example`)
    - `CRON_SECRET` - at least 16 random characters
    - `APP_URL` - optional; defaults to the project's production `*.vercel.app` address
+  - `DATABASE_CA` - recommended: the database's certificate, so the app can tell the real server from a fake one. In Supabase, download it under Database settings → SSL Configuration, and paste its text (one line, `\n` for the line breaks). A wrong certificate stops the app from reaching the database; remove the variable to go back.
 4. **Engine: cron-job.org.** Create a job that calls `https://<your-app>/api/cron?key=<CRON_SECRET>` every 3 minutes. `vercel.json` also has one daily Vercel cron as a backup (Hobby plans allow daily crons only).
 5. Open the app, create the admin account, then Settings → Sending engine should show a recent run.
 
