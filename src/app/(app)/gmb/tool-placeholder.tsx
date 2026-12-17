@@ -28,7 +28,7 @@ export function ToolPlaceholder({ tool }: { tool: ToolKey }) {
   const x = toolOf(tool);
   return (
     <>
-      <PageHeader eyebrow="GMB tools" title={x.label} description={x.description}
+      <PageHeader eyebrow="GMB Tools" title={x.label} description={x.description}
         actions={<Badge tone="amber">{x.status === "planned" ? "Planned" : "Being built"}</Badge>} />
       <Suspense fallback={<PanelSkeleton rows={3} />}><Body tool={tool} /></Suspense>
     </>

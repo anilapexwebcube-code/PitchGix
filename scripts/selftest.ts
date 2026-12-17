@@ -259,5 +259,61 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
   });
 }
 
+console.log("Map rank grid");
+{
+  const { areaKm2, distanceM, dotsIn, insidePolygon, makePoints } = await import("../src/lib/gmb/grid/geo");
+  const { change, insights, myRanks, rankStats, ranksBefore } = await import("../src/lib/gmb/grid/stats");
+  const { nextRun } = await import("../src/lib/gmb/grid/schedule");
+  type GridConfig = import("../src/lib/gmb/grid/types").GridConfig;
+  type KeywordData = import("../src/lib/gmb/grid/types").KeywordData;
+  const centre = { lat: 12.97, lng: 77.59 };
+  await check("square and round grids: number of points and equal spacing", () => {
+    for (const size of [3, 5, 13]) for (const shape of ["square", "round"] as const) {
+      const pts = makePoints({ shape, centre, size, spacingM: 1000, polygon: [] });
+      assert.equal(pts.length, dotsIn(shape, size), `${shape} ${size}`);
+      const near = Math.min(...pts.slice(1).map((p) => distanceM(pts[0], p)));
+      assert.ok(Math.abs(near - 1000) < 10, `${shape} ${size}: ${near}`);
+    }
+  });
+  await check("a drawn area is filled inside its edges only", () => {
+    const polygon = [{ lat: 12.95, lng: 77.57 }, { lat: 12.95, lng: 77.61 }, { lat: 12.99, lng: 77.61 }];
+    const pts = makePoints({ shape: "draw", centre, size: 5, spacingM: 500, polygon });
+    assert.ok(pts.length > 10 && pts.every((p) => insidePolygon(p, polygon)));
+    assert.ok(Math.abs(areaKm2({ shape: "draw", size: 5, spacingM: 500, polygon }) - 9.66) < 0.2);
+  });
+  const points = makePoints({ shape: "square", centre, size: 3, spacingM: 1000, polygon: [] });
+  const biz = (name: string, cid: string) => ({ name, cid, placeId: "", address: "", category: "Shop", rating: 4.5, reviews: 10, lat: null, lng: null });
+  const business = { ...biz("Mine", "1"), website: "", mapsUrl: "", country: "IN" };
+  const grid: GridConfig = { business, ...centre, unit: "km", shape: "square", size: 3, spacingM: 1000, polygon: [], points, skipped: [], keywords: ["shop"] };
+  // rank 1 at three points, 5 at three, missing at two, one not measured
+  const ranks = [1, 1, 1, 5, 5, 5, null, null];
+  const data: KeywordData = { biz: [biz("Mine", "1"), biz("Other", "2")], points: [...ranks.map((rank) => ({ s: 1 as const, rank, list: rank === 1 ? [0, 1] : [1] })), { s: 2 as const, rank: null, list: [] }] };
+  await check("average rank counts a missing point as 21 and skips unmeasured ones", () => {
+    const s = rankStats(myRanks(data));
+    assert.equal(s.measured, 8);
+    assert.equal(s.avg, 7.5); // (3*1 + 3*5 + 2*21) / 8
+    assert.deepEqual([s.top3Pct, s.visiblePct, s.best, s.worst, s.quickWins], [38, 75, 1, 5, 3]);
+  });
+  await check("insights name the business and its rival", () => {
+    const x = insights(grid, data);
+    assert.equal(x.others.length, 1);
+    assert.equal(x.leader?.name, "Other");
+    assert.ok(x.actions.length > 0);
+  });
+  await check("comparison matches points by place, not by order", () => {
+    const old = { ...grid, points: [...points].reverse() }, oldData = { ...data, points: [...data.points].reverse() };
+    assert.deepEqual(ranksBefore(grid, old, oldData), myRanks(data));
+    assert.deepEqual([change(3, 8), change(null, 5), change(undefined, 5)], [5, -16, null]);
+  });
+  await check("next run: weekly, every 2 weeks, monthly and the clock change", () => {
+    const r = { frequency: "weekly", weekday: 1, monthday: 1, time: "09:00", timezone: "Asia/Kolkata" } as const;
+    const thu = new Date("2026-12-17T06:00:00Z");
+    assert.equal(nextRun(r, thu).toISOString(), "2026-12-21T03:30:00.000Z");
+    assert.equal(nextRun({ ...r, frequency: "biweekly" }, new Date("2026-12-21T03:31:00Z"), new Date("2026-12-21T03:30:00Z")).toISOString(), "2027-01-04T03:30:00.000Z");
+    assert.equal(nextRun({ ...r, frequency: "monthly" }, thu).toISOString(), "2027-01-01T03:30:00.000Z");
+    assert.equal(nextRun({ ...r, frequency: "daily", timezone: "America/New_York" }, new Date("2026-03-07T15:00:00Z")).toISOString(), "2026-03-08T13:00:00.000Z");
+  });
+}
+
 console.log(process.exitCode ? "\nSome checks FAILED." : `\nAll ${passed} checks passed.`);
 await pool().end();

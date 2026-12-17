@@ -14,7 +14,7 @@ import { db, t } from "@/db";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { env } from "./env";
 import { getSettings } from "./settings";
-import { MFA_COOKIE, SESSION_COOKIE } from "./session-cookie";
+import { CLEAR_COOKIE, MFA_COOKIE, PATH_HEADER, SESSION_COOKIE } from "./session-cookie";
 import { ALL_TOOLS, homeFor, isToolKey, type ToolKey } from "./tools";
 
 export { SESSION_COOKIE };
@@ -79,7 +79,7 @@ export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) await db.delete(t.sessions).where(eq(t.sessions.id, sha256(token)));
-  jar.delete(SESSION_COOKIE);
+  jar.set(SESSION_COOKIE, "", CLEAR_COOKIE);
 }
 
 /** Signs out every other device of this user (keeps the given session). */
@@ -122,12 +122,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 });
 
 /**
- * The signed-in user, or a redirect to sign-in. When the workspace requires two-step sign-in,
+ * The signed-in user, or a redirect to /session-ended, which clears the old cookie and shows the
+ * landing page (from the dashboard) or sign-in (from any other page). When the workspace requires two-step sign-in,
  * a user without it is sent to set it up first (`allowNo2fa` for the setup page itself).
  */
 export async function requireUser(opts: { allowNo2fa?: boolean } = {}): Promise<CurrentUser> {
   const u = await getCurrentUser();
-  if (!u) redirect("/login");
+  if (!u) redirect(`/session-ended?next=${encodeURIComponent((await headers()).get(PATH_HEADER) || "/")}`);
   if (!opts.allowNo2fa && !u.totpEnabled && (await getSettings()).require2fa) redirect("/account?required=2fa");
   return u;
 }
@@ -177,7 +178,7 @@ export async function readMfaPending(): Promise<{ userId: string; next: string }
 }
 
 export async function clearMfaPending() {
-  (await cookies()).delete(MFA_COOKIE);
+  (await cookies()).set(MFA_COOKIE, "", CLEAR_COOKIE);
 }
 
 export async function userCount(): Promise<number> {

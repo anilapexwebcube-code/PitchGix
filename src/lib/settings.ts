@@ -29,6 +29,8 @@ export type WorkspaceSettings = {
   openaiKeyEnc: string;
   /** optional Google API key for PageSpeed Insights (encrypted); empty = Google's keyless limit */
   pagespeedKeyEnc: string;
+  /** map rank grid scan: searches allowed per month (1 credit = 1 point for 1 keyword); 0 = no limit */
+  gridMonthlyCredits: number;
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -54,6 +56,7 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   require2fa: false,
   openaiKeyEnc: "",
   pagespeedKeyEnc: "",
+  gridMonthlyCredits: 5000,
 };
 
 const KEY = "workspace";

@@ -4,6 +4,7 @@ import { loadEnv } from "../src/lib/env";
 loadEnv();
 
 const { runTick } = await import("../src/lib/engine/tick");
+const { gridTick } = await import("../src/lib/gmb/grid/run");
 const { pool } = await import("../src/db");
 
 const log = (msg: string) => console.log(new Date().toISOString(), msg);
@@ -27,6 +28,8 @@ async function loop() {
       const r = await runTick({ source: "worker", budgetMs: 50_000, log });
       if (r.error) log("[tick] " + r.error);
     } catch (e) { log("[tick] failed: " + ((e as Error).stack || e)); }
+    try { await gridTick(Date.now() + 20_000); }
+    catch (e) { log("[grid] failed: " + ((e as Error).stack || e)); }
     await sleep(EVERY_MS);
   }
 }

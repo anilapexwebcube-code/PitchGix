@@ -49,7 +49,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
         <Stat label="Last inbox sync" value={<span className="text-base">{fmtDate(mb.lastSyncAt)}</span>} sub={mb.provider === "smtp" && !mb.imapHost ? "IMAP not set - no reply detection" : "Replies & bounces"} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <ActionForm action={updateMailboxRules}>
             <input type="hidden" name="id" value={mb.id} />

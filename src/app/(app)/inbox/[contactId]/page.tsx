@@ -96,7 +96,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
             ? <InlineAction action={setConversationDone} fields={{ contactId, done: "0" }} label="Reopen" />
             : <InlineAction action={setConversationDone} fields={{ contactId, done: "1" }} label="Mark done" />}
         </>} />
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-4">
           {items.map((it) => it.kind === "out" ? (
             <div key={it.id} className="ml-8 rounded-xl border border-brand-100 bg-brand-50/60 p-4">

@@ -1,0 +1,77 @@
+// One grid scan: its progress while it runs, then the report.
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { requireTool } from "@/lib/auth";
+import { aiEnabled } from "@/lib/ai";
+import { env } from "@/lib/env";
+import { getSettings } from "@/lib/settings";
+import { UUID } from "@/lib/gmb/grid/access";
+import { reportProps } from "@/lib/gmb/grid/report-data";
+import { loadScan, ownMailbox } from "@/lib/gmb/grid/run";
+import { defaultRule, timeZones } from "@/lib/gmb/grid/zones";
+import { Downloads } from "@/components/gmb/grid/downloads";
+import { GridReport } from "@/components/gmb/grid/report";
+import { InlineAction } from "@/components/forms";
+import { Card, LinkButton, Notice, PageHeader, PanelSkeleton } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { deleteAction, rerunAction, summaryAction } from "../actions";
+import { CreditsLine } from "../credits-line";
+import { BoostMenu, ScheduleButton, ShareButton } from "./toolbar";
+import { ScanRunner } from "./runner";
+
+export const metadata = { title: "Grid scan" };
+// the report page searches a few points per request, and writes the AI summary
+export const maxDuration = 60;
+
+async function Body({ params }: { params: Promise<{ scanId: string }> }) {
+  const u = await requireTool("gmb_grid_scan");
+  const { scanId } = await params;
+  const row = UUID.test(scanId) ? await loadScan(scanId) : null;
+  if (!row) notFound();
+  const { scan, results } = row, total = scan.config.points.length, done = scan.status === "done";
+  const ready = results.some((r) => r.done === total);
+  const failed = done ? results.reduce((n, r) => n + r.data.points.filter((p) => p.s !== 1).length, 0) : 0;
+  const [aiOn, settings, mb, props] = await Promise.all([aiEnabled(), getSettings(), ownMailbox(u.id), ready ? reportProps(row) : null]);
+  const campaigns = u.tools.includes("outreach");
+
+  return (
+    <>
+      <PageHeader title={scan.config.business.name} back={{ href: "/gmb/grid-scan", label: "All scans" }} description={scan.config.business.address || "Address hidden on Google"}
+        actions={
+          <>
+            <LinkButton href={`/gmb/grid-scan/new?from=${scan.id}`} variant="secondary"><Icon name="plus" size={16} /> New scan</LinkButton>
+            {done && (
+              <>
+                <ShareButton id={scan.id} link={scan.shareToken ? `${env.appUrl}/r/grid/${scan.shareToken}` : null} />
+                <ScheduleButton id={scan.id} zones={timeZones(settings.timezone)} rule={defaultRule(settings.timezone)} mailbox={mb?.email ?? null} credits={total * results.length} />
+                <Downloads query={`scan=${scan.id}`} />
+                <BoostMenu items={[
+                  ...(u.tools.includes("gmb_audit") ? [{ href: "/gmb/audit", label: "Audit the Business Profile", note: "Find what holds the profile back" }] : []),
+                  ...(campaigns ? [{ href: "/campaigns/new", label: "Start an outreach campaign", note: "Ask local websites for links" }] : []),
+                ]} />
+              </>
+            )}
+          </>
+        } />
+      <div className="space-y-4">
+        <CreditsLine />
+        {!done && <ScanRunner id={scan.id} keywords={results.map((r) => r.keyword)} start={{ status: "running", keywords: results.map((r) => ({ done: r.done, total })), wait: 0 }} />}
+        {failed > 0 && <Notice tone="amber">{failed} of {total * results.length} searches have no result, because the scan was stopped or Google did not answer. The numbers below cover the measured points only.</Notice>}
+        {props && <GridReport {...props} summarise={summaryAction} aiOn={aiOn} campaignHref={campaigns ? "/campaigns/new" : undefined} />}
+        {done && !props && <Card><p className="text-sm text-slate-600">No keyword of this scan was finished.</p></Card>}
+        {done && (
+          <div className="flex justify-end gap-2">
+            <InlineAction action={rerunAction} fields={{ id: scan.id }} label="Run this grid again" pendingText="Starting…"
+              confirm={{ title: "Run the same grid again?", message: `A new scan with the same points and keywords. It uses ${total * results.length} grid credits. This one is kept, so you can compare them.`, confirmLabel: "Run again" }} />
+            <InlineAction action={deleteAction} fields={{ id: scan.id, back: "1" }} label="Delete scan" variant="danger"
+              confirm={{ title: "Delete this scan?", message: "The scan, its AI summaries and its client link are deleted. This cannot be undone.", confirmLabel: "Delete scan", tone: "danger" }} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export default function Page({ params }: PageProps<"/gmb/grid-scan/[scanId]">) {
+  return <Suspense fallback={<PanelSkeleton rows={12} />}><Body params={params} /></Suspense>;
+}

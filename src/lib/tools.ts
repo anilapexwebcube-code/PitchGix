@@ -17,7 +17,7 @@ export type Tool = {
 
 export const TOOLS: Tool[] = [
   {
-    key: "outreach", label: "Email outreach", group: "Outreach", href: "/", icon: "campaigns", status: "live",
+    key: "outreach", label: "Sales Engagement", group: "Outreach", href: "/", icon: "campaigns", status: "live",
     description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
   },
   {
@@ -37,8 +37,8 @@ export const TOOLS: Tool[] = [
     description: "Profile, reviews, website, speed and AI-access checks for a client, the fix steps for the team, and a before / after report to share.",
   },
   {
-    key: "gmb_grid_scan", label: "Map rank grid scan", group: "GMB", href: "/gmb/grid-scan", icon: "pin", status: "planned",
-    description: "A keyword searched from points around a business, with its Maps position at each.",
+    key: "gmb_grid_scan", label: "Map rank grid scan", group: "GMB", href: "/gmb/grid-scan", icon: "pin", status: "live",
+    description: "A business's Google Maps rank from every point around it, next to its competitors. Run it once or on a schedule, and share the report with the client.",
   },
 ];
 

@@ -2,6 +2,7 @@
 // Form helpers for Server Actions: pending state, result messages, confirmations.
 import { useActionState, useCallback, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { unstable_isUnrecognizedActionError as isOldVersion } from "next/navigation";
 import { buttonClass, cx } from "./ui";
 import { resolveConfirm, useConfirm, type ConfirmSpec } from "./confirm";
 import { toast } from "./toast";
@@ -32,7 +33,14 @@ function useToastAction(action: FormAction): FormAction {
   const ref = useRef(action);
   useEffect(() => { ref.current = action; });
   return useCallback<FormAction>(async (prev, data) => {
-    const r = await ref.current(prev, data);
+    let r: ActionResult;
+    try {
+      r = await ref.current(prev, data);
+    } catch (e) {
+      // this tab is older than the version now live: a clear message instead of an error page
+      if (!isOldVersion(e)) throw e;
+      r = { ok: false, error: "PitchGix was updated. Copy anything you typed, then reload the page and try again." };
+    }
     if (r?.ok && r.message) toast.success(r.message);
     else if (r && !r.ok && r.error) toast.error(r.error);
     return r;
@@ -55,7 +63,15 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
   action: FormAction; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: ConfirmSpec; onSuccess?: () => void;
 }) {
   const onSubmit = useConfirmSubmit(confirm);
-  const [state, formAction] = useActionState(useToastAction(action), null);
+  const toasted = useToastAction(action);
+  // React empties a form after every action, also a failed one: skip that, so nobody has to type it all again
+  const failed = useRef(false);
+  const run = useCallback<FormAction>(async (prev, data) => {
+    const r = await toasted(prev, data);
+    failed.current = !!r && !r.ok;
+    return r;
+  }, [toasted]);
+  const [state, formAction] = useActionState(run, null);
   const ref = useRef<HTMLFormElement>(null);
   const cb = useRef(onSuccess);
   useEffect(() => { cb.current = onSuccess; });
@@ -70,6 +86,7 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
       action={formAction}
       className={className}
       onSubmit={onSubmit}
+      onReset={(e) => { if (failed.current) e.preventDefault(); }}
     >
       {children}
       <ResultMessage state={state?.ok ? null : state} />
@@ -100,11 +117,12 @@ export function InlineAction({ action, label, variant = "secondary", confirm, fi
 }
 
 /** A plain form for a server action (e.g. sign out) that asks first. */
+/** A normal form post to `action` (a path) that asks first. */
 export function ConfirmForm({ action, confirm, children, className }: {
-  action: (data: FormData) => void | Promise<void>; confirm: ConfirmSpec; children: ReactNode; className?: string;
+  action: string; confirm: ConfirmSpec; children: ReactNode; className?: string;
 }) {
   const onSubmit = useConfirmSubmit(confirm);
-  return <form action={action} onSubmit={onSubmit} className={className}>{children}</form>;
+  return <form action={action} method="post" onSubmit={onSubmit} className={className}>{children}</form>;
 }
 
 /** "Select all" checkbox for the `ids` checkboxes of the surrounding form. */

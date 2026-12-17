@@ -88,7 +88,7 @@ export function AskBox({ replies, aiOn, senderName, past }: { replies: PickerRep
   const suggestions = (res?.suggestions ?? []).filter((s) => byId.has(s.replyId));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="min-w-0 space-y-6">
         <Card title="Client's message" description="Paste a question from WhatsApp, LinkedIn, a call note or any other tool.">
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!pending) ask(); }}>

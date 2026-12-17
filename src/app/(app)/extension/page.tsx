@@ -24,7 +24,7 @@ async function Body() {
     .where(and(eq(t.apiTokens.userId, user.id), isNull(t.apiTokens.revokedAt))).orderBy(desc(t.apiTokens.createdAt));
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card title="1. Install the extension" description={`Version ${manifest.version}. Free, for Chrome, Edge, Brave and other Chromium browsers.`}>
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
             <li><a href="/pitchgix-extension.zip" download className="font-medium text-brand-700 hover:underline">Download the extension (zip)</a> and unzip it to a folder you will keep.</li>
@@ -68,7 +68,7 @@ async function Body() {
       </Card>
 
       {gmb && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card title="On Google Maps" description="Open any business on google.com/maps: a PitchGix panel opens on the right. Turn it off from the extension icon.">
             <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
               <li><b>Profile</b>: score and checklist, primary and other categories, hours with the weekly total, attributes, description length, and the CID, Place ID, feature ID, Knowledge Graph ID and coordinates, each with a copy button. A <b>quick rank</b> for any search term at the business pin, and <b>Send to PitchGix</b> to add it as an audit client.</li>

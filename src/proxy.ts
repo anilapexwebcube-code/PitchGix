@@ -1,22 +1,28 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE } from "@/lib/session-cookie";
+import { PATH_HEADER, SESSION_COOKIE } from "@/lib/session-cookie";
 
 // Fast cookie-presence check. Real session validation happens on the server for every page and action.
 // /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx)$/, /^\/home$/, /^\/privacy$/, /^\/terms$/];
+const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/home$/, /^\/privacy$/, /^\/terms$/];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
-  if (!req.cookies.get(SESSION_COOKIE)?.value) {
+  // A button pressed in a tab that was signed out elsewhere: the server action checks the session itself and
+  // answers with a redirect. A redirect from here would break it: the browser shows "This page couldn't load".
+  const isAction = req.method === "POST" && req.headers.has("next-action");
+  if (!req.cookies.get(SESSION_COOKIE)?.value && !isAction) {
     // Visitors who are not signed in see the landing page first.
     if (pathname === "/") return NextResponse.redirect(new URL("/home", req.url));
     const url = new URL("/login", req.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  // requireUser() reads this to know which page an ended session was on
+  const headers = new Headers(req.headers);
+  headers.set(PATH_HEADER, pathname + search);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

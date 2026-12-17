@@ -158,12 +158,12 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
               <label className="flex items-center gap-2"><input type="radio" checked={mapping.emailMode === "all"} onChange={() => set("emailMode", "all")} /> Every email in those columns</label>
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {fieldSel("firstName", "First name")}{fieldSel("lastName", "Last name")}{fieldSel("fullName", "Full name (split into first / last)")}
             {fieldSel("domain", "Domain")}{fieldSel("website", "Website")}{fieldSel("company", "Company / site name")}
             {fieldSel("contactPage", "Contact page")}{fieldSel("phone", "Phone")}{fieldSel("notes", "Notes")}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={mapping.guessNames} onChange={(e) => set("guessNames", e.target.checked)} />
               <span><b className="font-medium text-slate-800">Guess first name from the email</b><span className="block text-xs text-slate-500">john.smith@site.com → John. Role addresses (info@, editor@ …) stay empty. Only used when no name column has a value.</span></span></label>
             <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={mapping.keepOthersAsCustom} onChange={(e) => set("keepOthersAsCustom", e.target.checked)} />
@@ -184,7 +184,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
       </Card>
 
       <Card title="Save to">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="List">
             <Select value={listChoice} onChange={(e) => setListChoice(e.target.value)}>
               <option value="__new">+ New list</option>

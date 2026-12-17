@@ -39,14 +39,14 @@ export function SmtpFields({ defaults, editing }: { defaults?: SmtpDefaults; edi
         </Field>
       )}
       {!editing && p.note && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{p.note}</p>}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Email address"><Input name="email" type="email" required defaultValue={defaults?.email} /></Field>
         <Field label="Login username" hint="Leave empty if it is the email address."><Input name="username" defaultValue={defaults?.username || ""} /></Field>
         <Field label={editing ? "Password / App Password" : "Password / App Password"} hint={editing ? "Leave empty to keep the saved one (needed again if you change the server, port, TLS setting or username). Stored encrypted." : "Stored encrypted (AES-256)."}>
           <Input name="password" type="password" autoComplete="new-password" required={!editing} />
         </Field>
       </div>
-      <div key={k} className="grid gap-4 sm:grid-cols-3">
+      <div key={k} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="SMTP host"><Input name="smtpHost" required defaultValue={defaults?.smtpHost ?? p.smtpHost} /></Field>
         <Field label="SMTP port"><Input name="smtpPort" type="number" required defaultValue={defaults?.smtpPort ?? p.smtpPort} /></Field>
         <div className="pt-7"><Check name="smtpSecure" label="SSL/TLS (port 465)" defaultChecked={defaults?.smtpSecure ?? p.smtpSecure} /></div>
@@ -71,16 +71,16 @@ export type RulesDefaults = {
 export function RulesFields({ d, timezones }: { d: RulesDefaults; timezones: string[] }) {
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Sender name" hint="Shown as the From name."><Input name="fromName" defaultValue={d.fromName} /></Field>
         <Field label="Reply-to (optional)" hint="Replies go here instead of the sending address."><Input name="replyTo" type="email" defaultValue={d.replyTo || ""} /></Field>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Daily limit" hint="Emails per day from this mailbox. Cold outreach: ~30-50 is common practice."><Input name="dailyLimit" type="number" min={1} max={2000} defaultValue={d.dailyLimit} /></Field>
         <Field label="Min gap (seconds)" hint="Random wait between two emails."><Input name="minGapSec" type="number" min={10} defaultValue={d.minGapSec} /></Field>
         <Field label="Max gap (seconds)"><Input name="maxGapSec" type="number" min={10} defaultValue={d.maxGapSec} /></Field>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Send from"><Input name="windowStart" type="time" defaultValue={d.windowStart} /></Field>
         <Field label="Send until"><Input name="windowEnd" type="time" defaultValue={d.windowEnd} /></Field>
         <Field label="Timezone">
@@ -100,7 +100,7 @@ export function RulesFields({ d, timezones }: { d: RulesDefaults; timezones: str
       <div className="rounded-lg border border-slate-200 p-4">
         <Check name="warmupEnabled" label="Warm-up ramp" defaultChecked={d.warmupEnabled}
           description="Start with a few emails a day and add more each day until the daily limit - safer for new mailboxes and domains." />
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Start at (emails/day)"><Input name="warmupStart" type="number" min={1} defaultValue={d.warmupStart} /></Field>
           <Field label="Add per day"><Input name="warmupIncrement" type="number" min={0} defaultValue={d.warmupIncrement} /></Field>
         </div>
@@ -119,7 +119,8 @@ export function DnsCheck({ defaultDomain }: { defaultDomain: string }) {
   useEffect(() => { if (state?.error) toast.error(state.error, "DNS check failed"); }, [state]);
   return (
     <div>
-      <form action={action} className="flex flex-wrap items-end gap-3">
+      {/* React empties a form after every action: keep the domain that was checked next to its result */}
+      <form action={action} onReset={(e) => e.preventDefault()} className="flex flex-wrap items-end gap-3">
         <Field label="Domain"><Input name="domain" defaultValue={defaultDomain} className="w-56" /></Field>
         <Field label="DKIM selector (optional)"><Input name="selector" placeholder="e.g. google" className="w-40" /></Field>
         <SubmitButton variant="secondary" pendingText="Checking…">Check DNS</SubmitButton>

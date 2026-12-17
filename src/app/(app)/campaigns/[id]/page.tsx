@@ -97,7 +97,7 @@ async function Overview({ c }: { c: Campaign }) {
         <Stat label="Bounced" value={pct(tt.bounced, tt.sent)} sub={`${tt.bounced} emails`} tone={tt.sent && tt.bounced / tt.sent > 0.03 ? "bad" : "default"} />
         <Stat label="Unsubscribed" value={tt.unsubscribed} />
       </div>
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card title="Per email" padded={false} className="xl:col-span-2">
           <Table>
             <thead><tr><Th>Step</Th><Th className="text-right">Sent</Th><Th className="text-right">Opened</Th><Th className="text-right">Clicked</Th><Th className="text-right">Replied</Th><Th className="text-right">Bounced</Th></tr></thead>

@@ -14,7 +14,7 @@ export function ClientForm({ client }: { client?: ClientValues }) {
     <ActionForm action={saveClient}>
       {client?.id && <input type="hidden" name="id" value={client.id} />}
       <div className="mb-5"><BusinessFinder placeId={client?.placeId ?? ""} /></div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Business name"><Input name="name" required maxLength={200} defaultValue={client?.name} /></Field>
         <Field label="City" hint="Used to check the website title names the city."><Input name="city" maxLength={80} defaultValue={client?.city} placeholder="Jaipur" /></Field>
         <Field label="Website" hint="Leave empty if the business has no website."><Input name="website" maxLength={500} defaultValue={client?.website} placeholder="example.com" /></Field>
@@ -54,7 +54,7 @@ const numVal = (v: number | null | undefined) => (v == null ? "" : String(v));
 function Group({ title, sub, children, className }: { title: string; sub?: string; children: ReactNode; className?: string }) {
   return (
     <Card title={title} description={sub} className={className}>
-      <div className="grid gap-4 md:grid-cols-2">{children}</div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{children}</div>
     </Card>
   );
 }

@@ -31,7 +31,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.reason ? { reason: sp.reason } : {}), ...sortParams(s), page: String(p) });
 
   return (
-    <div className="grid gap-6 xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
       <div className="xl:col-span-2">
         <form className="mb-4 flex flex-wrap items-end gap-2" action="/suppression">
           <Input name="q" defaultValue={sp.q} placeholder="Search email or domain…" className="w-72" />

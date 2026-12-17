@@ -10,7 +10,7 @@ export function IssueForm({ issue, people }: {
   return (
     <ActionForm action={updateIssue} className="mt-3 border-t border-line pt-3">
       <input type="hidden" name="id" value={issue.id} />
-      <div className="grid gap-2 sm:grid-cols-[9rem_12rem_1fr_auto] sm:items-end">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_12rem_1fr_auto] sm:items-end">
         <label className="block text-xs text-slate-500">Status
           <Select name="status" defaultValue={issue.status} className="mt-1 h-8 text-xs">
             <option value="open">To do</option><option value="done">Done</option><option value="skipped">Not doing</option>

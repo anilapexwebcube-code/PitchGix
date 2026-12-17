@@ -103,20 +103,44 @@ body { transition: background-color .25s, color .25s; }
 tr:hover .pgx-row-actions, tr:focus-within .pgx-row-actions { visibility: visible; }
 
 /* Sidebar: collapsed to an icon rail (html[data-side="rail"], set before paint) */
-.pgx-side { width: 15rem; transition: width .2s ease; }
-html[data-side="rail"] .pgx-side { width: 4.75rem; }
-html[data-side="rail"] .pgx-side-label { display: none; }
-html[data-side="rail"] .pgx-side-item { justify-content: center; padding-inline: 0; }
-.pgx-tip { display: none; }
-html[data-side="rail"] .pgx-tip {
-  display: block; position: absolute; left: calc(100% + 10px); top: 50%; translate: -4px -50%; z-index: 30;
-  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s, translate .15s;
-  background: #1c2230; color: #e2e8f0; font-size: 12px; padding: 5px 9px; border-radius: 7px;
+.pgx-side { width: 16rem; transition: width .2s ease; }
+.pgx-side-dot, .pgx-scrim { display: none; }
+@media (min-width: 768px) {
+  html[data-side="rail"] .pgx-side { width: 4.75rem; }
+  html[data-side="rail"] .pgx-side-label { display: none; }
+  html[data-side="rail"] .pgx-side-item { justify-content: center; padding-inline: 0; }
+  html[data-side="rail"] .pgx-side-dot { display: block; }
+  html[data-side="rail"] .pgx-chevron { rotate: 180deg; }
 }
-html[data-side="rail"] .pgx-side-item:hover .pgx-tip, html[data-side="rail"] .pgx-side-item:focus-visible .pgx-tip { opacity: 1; translate: 0 -50%; }
-html[data-side="rail"] .pgx-side-dot { display: block; }
-.pgx-side-dot { display: none; }
-html[data-side="rail"] .pgx-chevron { rotate: 180deg; }
+/* On a phone it is off screen, and slides over the page when opened (html[data-menu="open"], shell.tsx) */
+@media (max-width: 767.98px) {
+  .pgx-side {
+    position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(18rem, 85vw);
+    transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s .2s;
+  }
+  .pgx-scrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / .55); opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+  html[data-menu="open"] { overflow: hidden; }
+  html[data-menu="open"] .pgx-side { transform: none; visibility: visible; transition: transform .2s ease; }
+  html[data-menu="open"] .pgx-scrim { opacity: 1; pointer-events: auto; }
+}
+/* The menu scrolls without a scrollbar. Its edges fade, which shows that there is more;
+   the padding is as tall as the fade, so the first and last item are never faded at the ends. */
+.pgx-side-scroll {
+  overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding-block: 12px 28px;
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 28px), transparent);
+}
+.pgx-side-scroll::-webkit-scrollbar { display: none; }
+/* Opening a menu slides it in from the right, going back from the left */
+@keyframes pgx-nav { from { opacity: 0; transform: translateX(var(--pgx-nav-from)); } }
+.pgx-nav-in { --pgx-nav-from: 18px; animation: pgx-nav .2s ease both; }
+.pgx-nav-back { --pgx-nav-from: -18px; animation: pgx-nav .2s ease both; }
+/* Menu tooltip (SideTip): fixed and outside the menu, whose scroll area would cut it off */
+@keyframes pgx-tip { from { opacity: 0; translate: -4px -50%; } }
+.pgx-tip {
+  position: fixed; translate: 0 -50%; z-index: 40; white-space: nowrap; pointer-events: none; animation: pgx-tip .15s ease both;
+  background: #1c2230; color: #e2e8f0; font-size: 12px; font-weight: 500; line-height: 1.4; padding: 5px 10px; border-radius: 7px;
+  border: 1px solid #2c3547; box-shadow: 0 6px 18px rgb(0 0 0 / .25);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -244,3 +268,11 @@ form:has(input[name="ids"]:checked) .pgx-bulk { background: var(--pgx-selected);
 [data-cols] th.pgx-th:last-child .pgx-grip { right: 0; }
 html.pgx-resizing, html.pgx-resizing * { cursor: col-resize !important; user-select: none; }
 .pgx-colmenu:not(:popover-open) { display: none; }
+
+/* grid scan map while a click adds, moves or draws */
+.pgx-map-aim .leaflet-container, .pgx-map-aim .leaflet-grab, .pgx-map-aim .leaflet-interactive { cursor: crosshair; }
+/* places won and lost since an earlier scan, under each pin */
+.leaflet-tooltip.pgx-rank-up, .leaflet-tooltip.pgx-rank-down { padding: 1px 5px; border: 0; border-radius: 6px; font-size: 10px; font-weight: 700; color: #fff; }
+.leaflet-tooltip.pgx-rank-up { background: #15803d; }
+.leaflet-tooltip.pgx-rank-down { background: #b91c1c; }
+.leaflet-tooltip.pgx-rank-up::before, .leaflet-tooltip.pgx-rank-down::before { display: none; }

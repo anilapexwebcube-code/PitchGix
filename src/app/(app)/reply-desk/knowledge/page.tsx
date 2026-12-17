@@ -32,7 +32,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <>
       <DeskTabs userId={user.id} active="knowledge" />
-      <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_24rem]">
         <div className="min-w-0 space-y-4">
           <form className="flex flex-wrap items-end gap-2" action="/reply-desk/knowledge">
             <Input name="q" defaultValue={q} placeholder="Search facts…" className="w-72" />

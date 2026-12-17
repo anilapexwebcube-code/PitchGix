@@ -44,7 +44,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         )}
       </Card>
       <Card title="New list">
-        <ActionForm action={createList} resetOnSuccess className="grid gap-4 sm:grid-cols-3 sm:items-end">
+        <ActionForm action={createList} resetOnSuccess className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
           <Field label="Name"><Input name="name" required placeholder="e.g. Tech blogs - Dec" /></Field>
           <Field label="Description (optional)"><Input name="description" /></Field>
           <SubmitButton>Create list</SubmitButton>

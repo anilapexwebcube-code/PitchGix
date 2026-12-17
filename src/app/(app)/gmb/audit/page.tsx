@@ -55,7 +55,7 @@ async function Body() {
 export default function Page() {
   return (
     <>
-      <PageHeader eyebrow="GMB tools" title="Business Profile audit"
+      <PageHeader eyebrow="GMB Tools" title="Business Profile audit"
         description="Find what holds a client's Google Business Profile back, fix it, and show the client the before and after."
         actions={<><LinkButton href="/extension" variant="secondary">Browser extension</LinkButton><LinkButton href="/gmb/audit/new">Add a client</LinkButton></>} />
       <Suspense fallback={<PanelSkeleton rows={6} />}><Body /></Suspense>

@@ -164,7 +164,7 @@ When the app's address (`APP_URL`, or the tracking domain in Settings) cannot be
 4. **Engine: cron-job.org.** Create a job that calls `https://<your-app>/api/cron?key=<CRON_SECRET>` every 3 minutes. `vercel.json` also has one daily Vercel cron as a backup (Hobby plans allow daily crons only).
 5. Open the app, create the admin account, then Settings → Sending engine should show a recent run.
 
-Each `/api/cron` call works for at most 25 s, so it stays inside cron-job.org's request timeout and the function limit.
+Each `/api/cron` call works for at most 25 s, so it stays inside cron-job.org's request timeout and the function limit. After it has answered, the same call starts map rank grid scans that are due and goes on with unfinished ones.
 
 Run `npm run db:migrate` again whenever a new migration is added. Keep `ENCRYPTION_KEY` safe: if it is lost, every mailbox must be connected again.
 

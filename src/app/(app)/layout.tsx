@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Sidebar, SidebarNav } from "@/components/sidebar";
+import { Sidebar } from "@/components/sidebar";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { needsReplyCount } from "@/lib/inbox-queries";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { LogoMark, Wordmark } from "@/components/logo";
 import { Icon } from "@/components/icons";
-import { RefreshButton, SearchBox, SideToggle, ThemeToggle } from "@/components/shell";
+import { MenuButton, MenuClose, RefreshButton, SearchBox, SideTheme, SideTip, SideToggle, ThemeToggle } from "@/components/shell";
 import { buttonClass, cx } from "@/components/ui";
 import { AccountMenu, NotificationBell } from "@/components/top-menus";
 
@@ -70,29 +70,43 @@ async function EngineStatus() {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
-      <aside className="pgx-side sticky top-0 flex h-screen shrink-0 flex-col gap-1 overflow-y-auto overflow-x-hidden border-r border-[#161a22] bg-[#0b0b0f] py-5">
-        <Link href="/" className="pgx-side-item mb-5 flex items-center gap-2.5 px-5 text-[17px] font-bold text-white">
+      <aside id="pgx-menu" tabIndex={-1} className="pgx-side sticky top-0 flex h-dvh shrink-0 flex-col border-r border-[#161a22] bg-[#0b0b0f] py-5 outline-none">
+        <Link href="/" aria-label="Dashboard" data-tip="Dashboard" className="pgx-side-item mb-1 flex items-center gap-2.5 px-5 text-[17px] font-bold text-white">
           <LogoMark className="size-8 drop-shadow-[0_6px_12px_rgb(0_108_217/.55)]" />
           <span className="pgx-side-label"><Suspense fallback={<Wordmark name="PitchGix" dark />}><Brand /></Suspense></span>
         </Link>
-        <Suspense fallback={<SidebarNav path={null} />}><Nav /></Suspense>
-        <div className="mt-4 flex flex-col gap-2 px-3">
+        <MenuClose />
+        <div className="pgx-side-scroll flex min-h-0 flex-1 flex-col">
+          <Suspense fallback={null}><Nav /></Suspense>
+        </div>
+        <div className="flex flex-col gap-0.5 px-3 pt-2">
+          {/* a full page load: the landing page has its own security headers (its map needs them) */}
+          <a href="/home" aria-label="Home page" data-tip="Home page" className="pgx-side-item relative flex h-10 items-center gap-3 rounded-[10px] px-3 text-sm text-slate-400 transition-colors hover:bg-white/[.07] hover:text-white dark:text-[#94a3b8]">
+            <Icon name="home" />
+            <span className="pgx-side-label flex-1 truncate">Home page</span>
+          </a>
+          <SideTheme />
           <SideToggle />
         </div>
       </aside>
-      <div className="min-w-0 flex-1">
+      <div className="pgx-scrim" />
+      <SideTip />
+      <div id="pgx-page" className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-canvas/80 backdrop-blur-md">
-          <div className="flex items-center gap-2.5 px-8 py-3">
+          <div className="flex items-center gap-2.5 px-4 py-3 sm:px-8">
+            <MenuButton />
             <Suspense fallback={null}><HeaderSearch /></Suspense>
-            <div className="flex-1" />
-            <Suspense fallback={null}><EngineStatus /></Suspense>
-            <ThemeToggle />
-            <RefreshButton />
-            <Suspense fallback={null}><NewCampaign /></Suspense>
-            <Suspense fallback={<div className="size-10" />}><TopMenus /></Suspense>
+            <div className="flex-1 max-sm:hidden" />
+            <div className="ml-auto flex items-center gap-2.5">
+              <Suspense fallback={null}><EngineStatus /></Suspense>
+              <ThemeToggle />
+              <RefreshButton />
+              <Suspense fallback={null}><NewCampaign /></Suspense>
+              <Suspense fallback={<div className="size-10" />}><TopMenus /></Suspense>
+            </div>
           </div>
         </header>
-        <main className="mx-auto max-w-[1440px] px-8 pb-16 pt-7">
+        <main className="mx-auto max-w-[1440px] px-4 sm:px-8 pb-16 pt-7">
           {children}
         </main>
       </div>

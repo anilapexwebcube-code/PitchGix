@@ -23,7 +23,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ type?: string; e
   const timezones = Intl.supportedValuesOf("timeZone");
   return (
     <>
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {TABS.map((x) => (
           <Link key={x.key} href={`/mailboxes/new?type=${x.key}`}
             className={cx("rounded-xl border bg-surface p-4 shadow-sm transition", type === x.key ? "border-brand-500 ring-2 ring-brand-100" : "border-slate-200 hover:border-slate-300")}>

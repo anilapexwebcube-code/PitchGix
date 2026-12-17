@@ -39,7 +39,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
       <PageHeader back={{ href: "/contacts", label: "Contacts" }} title={c.email}
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={c.status} />{[c.firstName, c.lastName].filter(Boolean).join(" ")} {c.domain && `· ${c.domain}`}</span>} />
       {blocked && <div className="mb-4"><Notice tone="amber">On the do-not-contact list ({blocked}). This address is never emailed.</Notice></div>}
-      <div className="grid gap-6 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <div className="space-y-6 xl:col-span-3">
           <Card title="Timeline" description="Every email, open, click, reply and bounce for this contact." padded={false}>
             {items.length === 0 ? <p className="px-5 py-6 text-sm text-slate-500">Nothing sent yet.</p> : (

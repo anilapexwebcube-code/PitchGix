@@ -14,7 +14,7 @@ const STATUS = { live: null, building: "Being built", planned: "Planned" } as co
 function ToolChecks({ selected }: { selected: readonly string[] }) {
   const groups = [...new Set(TOOLS.map((x) => x.group))] as ToolGroup[];
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
       {groups.map((g) => (
         <fieldset key={g} className="space-y-3">
           <legend className="mb-2 text-xs font-semibold text-slate-500">{g}</legend>
@@ -100,7 +100,7 @@ async function Body() {
         </Table>
       </Card>
       <Card title="Add a team member">
-        <ActionForm action={addMember} resetOnSuccess className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6 sm:items-end">
+        <ActionForm action={addMember} resetOnSuccess className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6 sm:items-end">
           <Field label="Name"><Input name="name" required /></Field>
           <Field label="Email"><Input name="email" type="email" required /></Field>
           <Field label="Role"><Select name="role" defaultValue="member"><option value="member">Member</option><option value="admin">Admin</option></Select></Field>

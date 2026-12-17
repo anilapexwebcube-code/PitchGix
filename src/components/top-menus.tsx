@@ -10,7 +10,6 @@ import {
   clearReadNotifications, loadNotifications, markAllNotificationsRead, markNotificationRead,
   type NotificationFeed, type NotificationItem,
 } from "@/app/(app)/notifications-actions";
-import { logout } from "@/app/(auth)/actions";
 
 /** Open/close a dropdown: closes on outside click and on Escape. */
 function useDropdown() {
@@ -98,7 +97,7 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <Panel className="w-[min(380px,calc(100vw-2rem))]">
+        <Panel className="w-[min(380px,calc(100vw-2rem))] max-sm:-right-[50px]">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <p className="text-sm font-semibold text-slate-900">Notifications</p>
             {feed.unread > 0 && <button type="button" onClick={readAll} className="text-xs font-medium text-brand-700 hover:underline">Mark all as read</button>}
@@ -159,8 +158,10 @@ export function AccountMenu({ name, email, role, teamName, twoStep }: { name: st
           <Link href="/account" className={item} onClick={() => setOpen(false)}><Icon name="user" size={16} />Profile and security</Link>
           {role === "admin" && <Link href="/settings" className={item} onClick={() => setOpen(false)}><Icon name="settings" size={16} />Workspace settings</Link>}
           {role === "admin" && <Link href="/team" className={item} onClick={() => setOpen(false)}><Icon name="team" size={16} />Team</Link>}
+          {/* a full page load: the landing page has its own security headers (its map needs them) */}
+          <a href="/home" className={item}><Icon name="home" size={16} />PitchGix home page</a>
           <div className="my-1 border-t border-line" />
-          <ConfirmForm action={logout} confirm={{ title: "Sign out of PitchGix?", message: "You will need to sign in again on this browser.", confirmLabel: "Sign out", tone: "danger" }}>
+          <ConfirmForm action="/logout" confirm={{ title: "Sign out of PitchGix?", message: "You will need to sign in again on this browser.", confirmLabel: "Sign out", tone: "danger" }}>
             <button className={cx(item, "text-red-700 hover:bg-red-50 hover:text-red-800")}><Icon name="logout" size={16} />Sign out</button>
           </ConfirmForm>
         </Panel>

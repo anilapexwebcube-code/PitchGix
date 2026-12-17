@@ -99,7 +99,7 @@ export function ColumnTable({ id, children }: { id: string; children: ReactNode 
         </div>
         <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-slate-500">Tip: drag the edge of a heading to resize.</p>
       </div>
-      <div className="overflow-x-auto">{children}</div>
+      <div className="relative overflow-x-auto">{children}</div>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
+import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -503,8 +504,63 @@ export const gmbIssues = pgTable("gmb_issues", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("gmb_issues_audit_check_uq").on(t.auditId, t.checkKey)]);
 
+// ---------- GMB: map rank grid scan ----------
+
+/** A grid that is scanned again and again. */
+export const gridSchedules = pgTable("grid_schedules", {
+  id: id(),
+  config: jsonb("config").$type<GridConfig>().notNull(),
+  rule: jsonb("rule").$type<ScheduleRule>().notNull(),
+  active: boolean("active").notNull().default(true),
+  /** also email the person who made it when a run is finished */
+  emailMe: boolean("email_me").notNull().default(false),
+  nextRunAt: ts("next_run_at").notNull(),
+  lastRunAt: ts("last_run_at"),
+  lastError: text("last_error").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("grid_schedules_due_idx").on(t.nextRunAt)]);
+
+/** One scan: up to 5 keywords searched on Google Maps from every point of a grid. */
+export const gridScans = pgTable("grid_scans", {
+  id: id(),
+  config: jsonb("config").$type<GridConfig>().notNull(),
+  status: text("status").$type<"running" | "done">().notNull().default("running"),
+  /** one worker at a time: set while a request is searching for this scan */
+  leaseUntil: ts("lease_until"),
+  /** Google asked to slow down: no searches before this time */
+  waitUntil: ts("wait_until"),
+  limitHits: integer("limit_hits").notNull().default(0),
+  scheduleId: uuid("schedule_id").references(() => gridSchedules.id, { onDelete: "set null" }),
+  /** link for the client; null = not shared */
+  shareToken: text("share_token").unique(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+}, (t) => [index("grid_scans_created_idx").on(t.createdAt), index("grid_scans_status_idx").on(t.status)]);
+
+/** One keyword of a scan. */
+export const gridResults = pgTable("grid_results", {
+  id: id(),
+  scanId: uuid("scan_id").notNull().references(() => gridScans.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  keyword: text("keyword").notNull(),
+  data: jsonb("data").$type<KeywordData>().notNull(),
+  /** points finished (found or failed) */
+  done: integer("done").notNull().default(0),
+  /** average rank over the measured points, not shown = 21; null until the keyword is finished */
+  avgRank: numeric("avg_rank", { precision: 5, scale: 2, mode: "number" }),
+  ai: jsonb("ai").$type<AiSummary>(),
+}, (t) => [uniqueIndex("grid_results_scan_pos_uq").on(t.scanId, t.position)]);
+
+/** Grid credits used per calendar month (UTC), one per search; kept when scans are deleted. */
+export const gridUsage = pgTable("grid_usage", {
+  month: text("month").primaryKey(), // "2026-12"
+  used: integer("used").notNull().default(0),
+});
+
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

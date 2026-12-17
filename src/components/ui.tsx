@@ -39,7 +39,9 @@ const sized = (c: string | undefined, h: string) => cx(
 );
 export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cx(field, sized(className, "h-9"), className)} />;
 export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => <textarea {...p} className={cx(field, sized(className, ""), "py-2", className)} />;
-export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cx(field, sized(className, "h-9"), "pr-8", className)} />;
+// The key: after a save React resets the form, and a <select> goes back to the option it first had, not to the one
+// just saved (the next save would then undo it). A new saved value makes a new <select>, which starts on it.
+export const Select = ({ className, ...p }: ComponentProps<"select">) => <select key={String(p.defaultValue ?? "")} {...p} className={cx(field, sized(className, "h-9"), "pr-8", className)} />;
 
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -150,7 +152,7 @@ export const StatusBadge = ({ status, title }: { status: string; title?: string 
 /** Pass `id` to let people resize and hide columns (saved per browser under that id). */
 export function Table({ children, id }: { children: ReactNode; id?: string }) {
   const table = <table className="pgx-table w-full text-left text-sm">{children}</table>;
-  return id ? <ColumnTable id={id}>{table}</ColumnTable> : <div className="overflow-x-auto">{table}</div>;
+  return id ? <ColumnTable id={id}>{table}</ColumnTable> : <div className="relative overflow-x-auto">{table}</div>;
 }
 const thClass = "pgx-th whitespace-nowrap border-b border-[var(--pgx-card-border)] bg-[var(--pgx-thead)] text-xs font-semibold text-[var(--pgx-thead-fg)]";
 export const Th = ({ children, className }: { children?: ReactNode; className?: string }) =>

@@ -1,9 +1,10 @@
 // Runs the sending engine once. Called every few minutes by a cron service (cron-job.org, Vercel Cron, ...).
 // Auth: "Authorization: Bearer <CRON_SECRET>" (what Vercel Cron sends) or ?key=<CRON_SECRET>.
 import crypto from "node:crypto";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { env } from "@/lib/env";
 import { runTick } from "@/lib/engine/tick";
+import { gridTick } from "@/lib/gmb/grid/run";
 
 export const maxDuration = 60;
 
@@ -23,7 +24,10 @@ async function handle(req: Request) {
   }
   if (!authorized(req)) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   // stay well inside the 60 s function limit and cron-job.org's 30 s request timeout
+  const started = Date.now();
   const r = await runTick({ source: "cron", budgetMs: 25_000 });
+  // grid scans work in what is left of the minute, after the cron service has its answer
+  after(() => gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e)));
   return Response.json({ ok: !r.error, ...r }, { headers: { "Cache-Control": "no-store" } });
 }
 

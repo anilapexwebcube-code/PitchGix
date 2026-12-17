@@ -14,7 +14,7 @@ export function ContactForm({ c, lists }: { c?: C; lists?: { id: string; name: s
   return (
     <ActionForm action={saveContact} className="space-y-4">
       {c?.id && <input type="hidden" name="id" value={c.id} />}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Email"><Input name="email" type="email" required defaultValue={c?.email} /></Field>
         <Field label="Company / site name"><Input name="company" defaultValue={c?.company} /></Field>
         <Field label="First name"><Input name="firstName" defaultValue={c?.firstName} /></Field>

@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, pool, t } from "@/db";
 import {
-  audit, checkPasswordOrDummy, clearMfaPending, clientIp, createSession, destroySession, hashPassword,
+  audit, checkPasswordOrDummy, clearMfaPending, clientIp, createSession, hashPassword,
   passwordSchema, readMfaPending, setMfaPending,
 } from "@/lib/auth";
 import { decrypt, sha256 } from "@/lib/crypto";
@@ -117,9 +117,4 @@ export async function setupAdmin(_p: ActionResult, f: FormData): Promise<ActionR
   await createSession(id);
   await audit(id, "setup-admin", { ip: await clientIp() });
   redirect("/");
-}
-
-export async function logout() {
-  await destroySession();
-  redirect("/login");
 }

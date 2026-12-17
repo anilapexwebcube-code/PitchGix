@@ -13,7 +13,7 @@ export function TemplateEditor({ tpl, variables, samples }: {
   const [subject, setSubject] = useState(tpl?.subject ?? "");
   const [body, setBody] = useState(tpl?.bodyHtml ?? "");
   return (
-    <div className="grid gap-6 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <ActionForm action={saveTemplate} className="space-y-4">
         {tpl?.id && <input type="hidden" name="id" value={tpl.id} />}
         <Card>

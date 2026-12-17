@@ -47,7 +47,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // the PDF route starts headless Chromium; its compressed build is read from disk at run time
   outputFileTracingIncludes: { "/api/gmb/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
-    "/api/gmb/docx": ["./node_modules/@sparticuz/chromium/bin/**"] },
+    "/api/gmb/docx": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/gmb/grid-pdf": ["./node_modules/@sparticuz/chromium/bin/**"] },
   // Landing page photos (Unsplash License: free to use).
   images: { remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" }] },
   async headers() {

@@ -37,7 +37,7 @@ async function TwoStep({ userId, email }: { userId: string; email: string }) {
     return (
       <Card title="Two-step sign-in" actions={<Badge tone="green">On</Badge>}
         description={`Since ${fmtDate(row.totpEnabledAt)}. Sign-in asks for a code from your authenticator app after the password.`}>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div>
             <p className="text-sm font-medium text-slate-800">Recovery codes</p>
             <p className="mb-3 text-xs text-slate-500">{row.recoveryCodes.length} of 10 unused. Making new ones cancels the old ones.</p>
@@ -67,7 +67,7 @@ async function TwoStep({ userId, email }: { userId: string; email: string }) {
     const svg = await QRCode.toString(uri, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f172a", light: "#ffffff" } });
     return (
       <Card title="Set up two-step sign-in" actions={<InlineAction action={cancelTwoStep} label="Cancel" variant="ghost" />}>
-        <div className="grid gap-6 md:grid-cols-[200px_1fr]">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[200px_1fr]">
           {/* generated here from our own data (no user input in it) */}
           <div className="size-48 rounded-lg border border-slate-200 p-1" role="img" aria-label="QR code for the authenticator app" dangerouslySetInnerHTML={{ __html: svg }} />
           <div className="space-y-4 text-sm text-slate-700">
@@ -129,7 +129,7 @@ async function Body({ required }: { required: boolean }) {
       )}
       <Card title="Profile" description="Your name is shown to your team on issues, notes and the top bar.">
         <ActionForm action={updateProfile} className="space-y-3">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Name"><Input name="name" required maxLength={80} defaultValue={u.name} autoComplete="name" /></Field>
             <Field label="Email" hint="Ask an admin to change the sign-in email."><Input value={u.email} readOnly disabled /></Field>
             <Field label="Role"><Input value={u.role === "admin" ? "Admin" : u.teamName ? `${u.teamName} team` : "No team yet"} readOnly disabled /></Field>
@@ -140,7 +140,7 @@ async function Body({ required }: { required: boolean }) {
       <TwoStep userId={u.id} email={u.email} />
       <Card title="Password">
         <ActionForm action={changePassword} resetOnSuccess className="space-y-3">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Current password"><Input name="current" type="password" autoComplete="current-password" required /></Field>
             <Field label="New password"><Input name="next" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
             <Field label="Repeat new password"><Input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>

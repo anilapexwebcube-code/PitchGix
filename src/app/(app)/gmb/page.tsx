@@ -6,7 +6,7 @@ import { GMB_TOOLS, homeFor } from "@/lib/tools";
 import { Badge, PageHeader, PanelSkeleton } from "@/components/ui";
 import { Icon } from "@/components/icons";
 
-export const metadata = { title: "GMB tools" };
+export const metadata = { title: "GMB Tools" };
 
 const STATUS = { live: null, building: "Being built", planned: "Planned" } as const;
 
@@ -35,7 +35,7 @@ async function Body() {
 export default function GmbPage() {
   return (
     <>
-      <PageHeader title="GMB tools" description="Tools for looking after Google Business Profiles. You see the ones your team has access to." />
+      <PageHeader title="GMB Tools" description="Tools for looking after Google Business Profiles. You see the ones your team has access to." />
       <Suspense fallback={<PanelSkeleton rows={4} />}><Body /></Suspense>
     </>
   );

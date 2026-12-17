@@ -188,7 +188,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
             <span className="font-mono font-semibold uppercase tracking-[0.18em] text-cyan-200">Local SEO audit{a.kind === "followup" ? " · progress" : ""}</span>
             <span>{day(done)}{preparedBy ? ` · Prepared by ${preparedBy}` : ""}</span>
           </div>
-          <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-[1fr_auto] sm:items-center">
             <div className="min-w-0">
               <h1 className="text-[30px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]">{name}</h1>
               {(p.address || c.address) && <p className="mt-1.5 text-sm text-white/75">{p.address || c.address}</p>}
@@ -245,7 +245,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
 
       {/* ---------- At a glance ---------- */}
       <Section n={no("glance")} title="At a glance" sub="The basics every local business should have, and how each part of the audit scored.">
-        <div className="grid gap-5 sm:grid-cols-[1fr_1.15fr]">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_1.15fr]">
           <Block title={`Basics: ${GLANCE.filter((k) => status.get(k)?.status === "pass").length} of ${GLANCE.filter((k) => status.get(k) && status.get(k)!.status !== "na").length} done`}>
             <ul className="space-y-1.5">
               {GLANCE.map((k) => status.get(k)).filter((x): x is CheckOutcome => !!x).map((x) => (
@@ -275,7 +275,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
             })}
           </div>
         </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Block title="Working in your favour">
             {passed.length ? (
               <ul className="space-y-1.5 text-sm">{passed.slice(0, 6).map((x) => <li key={x.key} className="flex gap-2.5"><Icon kind="pass" /><span><span className="text-slate-800">{x.label}</span><span className="block text-xs text-slate-500">{x.evidence}</span></span></li>)}</ul>
@@ -347,7 +347,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
       <Section n={no("rank")} keep title="Where you rank at your own address"
         sub={rank ? "A search from the business address itself, one per search term. If you are not here, Google does not yet connect you with that search." : undefined}>
         {rank ? (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {rank.keywords.map((k) => (
               <div key={k.keyword} className="break-inside-avoid rounded-xl border border-line p-4">
                 <p className="truncate text-sm font-medium text-slate-700">&ldquo;{k.keyword}&rdquo;</p>
@@ -389,7 +389,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
       <Section n={no("speed")} keep title="Website speed"
         sub={mob || desk ? `Google PageSpeed Insights lab test${mob?.lighthouseVersion ? ` (Lighthouse ${mob.lighthouseVersion})` : ""}. Scores move a few points from run to run.` : undefined}>
         {a.results.speed_mobile || a.results.speed_desktop ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {([["Phone", mob, a.results.speed_mobile], ["Computer", desk, a.results.speed_desktop]] as const).map(([label, d, r]) => (
               <Block key={label}>
                 <div className="flex items-end justify-between gap-3">
@@ -418,7 +418,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
       <Section n={no("ai")} keep title="Can AI assistants find and read you?"
         sub="ChatGPT, Perplexity, Claude and Copilot answer “who is the best … near me” from websites they can read and from business details they can trust.">
         {ai ? (
-          <div className="grid gap-4 sm:grid-cols-[1.2fr_1fr]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.2fr_1fr]">
             <Block title={`Crawlers: ${ai.crawlers.filter((x) => x.canRead).length} of ${ai.crawlers.length} can read the site`}>
               <ul className="divide-y divide-line text-sm">
                 {ai.crawlers.map((x) => (
@@ -454,7 +454,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
               <Stat label="After week 1" value={afterWeek ?? "–"} note={afterWeek != null ? `Grade ${GRADE(afterWeek)} · ${plural(week.length, "fix", "fixes")}` : undefined} />
               <Stat label="After month 1" value={afterAll ?? "–"} note={afterAll != null ? `Grade ${GRADE(afterAll)} · all ${failed.length}` : undefined} />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {([["This week", week, 7], ["This month", month, 30]] as const).map(([title, items, d]) => (
                 <Block key={title} title={`${title} · by ${due(d)}`}>
                   {items.length ? (
@@ -483,7 +483,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
       {failed.length > 0 && (
         <section className="break-inside-avoid rounded-2xl p-6 text-white" style={{ background: "linear-gradient(150deg, #0a1730 0%, #0c2a52 100%)" }}>
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-300">Your next three moves</p>
-          <ol className="mt-3 grid gap-3 sm:grid-cols-3">
+          <ol className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {[...failed].sort((x, y) => gainIfFixed(s, y.key) - gainIfFixed(s, x.key)).slice(0, 3).map((x, i) => (
               <li key={x.key} className="rounded-xl bg-white/8 p-4 ring-1 ring-white/12">
                 <p className="font-mono text-2xl font-semibold text-cyan-300">{i + 1}</p>
@@ -497,7 +497,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
 
       {/* ---------- Method + glossary ---------- */}
       <Section n={no("method")} keep title="How this audit works">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600">
             <li>Profile details: {a.profile.source === "dashboard" ? "read by our team from the owner's Business Profile dashboard" : a.profile.source === "maps" ? "read from the public Google Maps listing" : "no profile found"} on {day(a.profile.readOn)}{listing ? "; gaps filled from the listing as Google Maps showed it during the audit" : ""}.</li>
             {a.profile.reviewInsights && <li>Reviews: read from the public Google reviews by our browser extension ({a.profile.reviewInsights.complete ? "every review" : `${a.profile.reviewInsights.read} of ${a.profile.reviewInsights.total}`}).</li>}
@@ -563,7 +563,7 @@ function ProfileSection({ p, l, status, keywords, website }: { p: ProfileEntry; 
   const off = l?.attributes.filter((x) => !x.on) ?? [];
   return (
     <div className="space-y-5">
-      <div className="grid gap-x-8 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         <dl>
           <Row k="Business name">{p.businessName || "Not read"}</Row>
           <Row k="Verified (claimed)" status={st("verified")}>{yn(p.verified)}</Row>
@@ -584,7 +584,7 @@ function ProfileSection({ p, l, status, keywords, website }: { p: ProfileEntry; 
         </dl>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.4fr_1fr]">
         <Block title="Description">
           {desc ? (
             <>
@@ -634,7 +634,7 @@ function ReviewsSection({ n, p, bench }: { n: string; p: ProfileEntry; bench: Be
   const total = stars ? stars.reduce((s, x) => s + x, 0) : 0;
   return (
     <Section n={n} keep title="Reviews" sub={i ? `${i.complete ? `All ${i.total}` : `${i.read} of ${i.total}`} public reviews read on ${new Date(i.readAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: TZ })}. Times are Google's own labels ("2 weeks ago").` : undefined}>
-      <div className="grid gap-4 sm:grid-cols-[0.8fr_1.2fr]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[0.8fr_1.2fr]">
         <Block>
           <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">{p.rating != null ? p.rating.toFixed(1) : "–"}</p>
           <p className="mt-1 flex items-center gap-0.5">{[1, 2, 3, 4, 5].map((k) => <Star key={k} className={cx("size-4", p.rating != null && k <= Math.round(p.rating) ? "" : "fill-slate-200")} />)}</p>
@@ -760,7 +760,7 @@ function GridSection({ g, st, name, live }: { g: GridData; st: GridStats; name: 
     ? `You do not show up in the top 20 anywhere on this map. Google needs more reasons to link ${name} with "${g.keyword}": the right category, the words on the profile and website, citations and reviews.`
     : `You are in the top 3 at ${st.top3} of ${st.measured} points and in the top 20 at ${st.top20}. ${st.top3 === 0 ? "Customers near you see other businesses first." : st.top3ReachKm != null && st.top3ReachKm > 0 ? `You stay in the top 3 up to ${st.top3ReachKm} km from your address.` : "Your top-3 spot holds only right at your address."}`;
   return (
-    <div className="grid gap-5 sm:grid-cols-[1.25fr_1fr]">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1.25fr_1fr]">
       <GridMap grid={g} name={name} live={live} />
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
@@ -781,7 +781,7 @@ function WebsiteSection({ site, status }: { site: WebsiteData; status: Map<strin
   const st = (k: string) => status.get(k)?.status;
   return (
     <div className="space-y-4">
-      <div className="grid gap-x-8 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         <dl>
           <Row k="Secure (https)" status={st("https")}>{site.https ? "Yes" : "No"}</Row>
           <Row k="Page title" status={st("title_keyword")}>{site.title || "None"}</Row>
@@ -840,7 +840,7 @@ function Compare({ n, before, after }: { n: string; before: ReportAudit; after: 
   ];
   return (
     <Section n={n} title="What changed since the last audit" sub={`${day(before.finishedAt ?? before.createdAt)} compared with ${day(after.finishedAt ?? after.createdAt)}`}>
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <table className="w-full text-sm">
           <thead><tr className="text-left text-xs text-slate-500"><th className="pb-2 font-medium">Measure</th><th className="pb-2 text-right font-medium">Before</th><th className="pb-2 text-right font-medium">Now</th></tr></thead>
           <tbody>

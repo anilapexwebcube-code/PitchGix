@@ -6,6 +6,8 @@ import { DM_Sans, Sora } from "next/font/google";
 import mark from "../../../../public/brand/logo-p.png";
 import { ADDRESS } from "../../(public)/company";
 import { GmbMap } from "./gmb-map";
+import { EnterLink } from "./enter-link";
+import { FullLoad } from "./full-load";
 import { Globe } from "./globe";
 import { ThemeButton } from "./theme-button";
 import "./landing.css";
@@ -51,12 +53,12 @@ const STEPS = [
   ["Close the deal", "Move it through Replied, Price received, Negotiating, Agreed, Published and Paid."],
 ];
 
-const GMB_TOOLS: [IconName, string, boolean, string][] = [
-  ["star", "AI review replies", true, "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund."],
-  ["qr", "Review link and QR code", true, "A link that opens the review form, plus a QR code and a card to print."],
-  ["tag", "Meta tag writer", true, "Three title and description options from the page itself, within Google's length limits."],
-  ["audit", "Business Profile audit", false, "Profile, website and mobile speed checks, a score, and the fixes to make first."],
-  ["pin", "Map rank grid scan", false, "A keyword searched from 25 points around the business, with its Maps position at each."],
+const GMB_TOOLS: [IconName, string, "ready" | "building", string][] = [
+  ["star", "AI review replies", "building", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund."],
+  ["qr", "Review link and QR code", "building", "A link that opens the review form, plus a QR code and a card to print."],
+  ["tag", "Meta tag writer", "building", "Three title and description options from the page itself, within Google's length limits."],
+  ["audit", "Business Profile audit", "ready", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
+  ["pin", "Map rank grid scan", "ready", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
 ];
 
 const FACTS: [IconName, string, string, boolean?][] = [
@@ -72,7 +74,7 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["When will the GMB tools be ready?", "They are being built now, starting with AI review replies, the review link and QR code, and the meta tag writer. This page marks each tool as it goes live."],
+  ["Are the GMB tools ready?", "The Business Profile audit and the map rank grid scan are ready. AI review replies, the review link and QR code, and the meta tag writer are being built, and this page marks each one as it goes live."],
 ];
 
 function Brand() {
@@ -88,6 +90,7 @@ export default function LandingPage() {
   return (
     <div className={`lp ${sora.variable} ${dm.variable}`}>
       <a className="skip" href="#main">Skip to content</a>
+      <FullLoad />
       <Sprites />
 
       <header className="top">
@@ -102,7 +105,7 @@ export default function LandingPage() {
           </nav>
           <div className="head-actions">
             <ThemeButton />
-            <Link className="btn btn-grad btn-sm" href="/login">Sign in</Link>
+            <EnterLink className="btn btn-grad btn-sm" />
           </div>
         </div>
       </header>
@@ -115,7 +118,7 @@ export default function LandingPage() {
               <h1 id="hero-title" className="display h1">Pitch editors anywhere. <span className="grad-text">Track every deal to paid.</span></h1>
               <p className="lead">PitchGix sends personal emails from your own mailbox, stops follow-ups the moment someone replies, shows which reply needs you first, and keeps every deal moving until the post is live and paid.</p>
               <div className="hero-cta">
-                <Link className="btn btn-grad" href="/login">Sign in to PitchGix <Ic n="arrow" s={18} /></Link>
+                <EnterLink className="btn btn-grad" signIn="Sign in to PitchGix" icon={<Ic n="arrow" s={18} />} />
                 <a className="btn btn-ghost" href="#how">See how it works</a>
               </div>
               <p className="small hero-note">For teams an admin invites. There is no public sign-up.</p>
@@ -265,11 +268,11 @@ export default function LandingPage() {
               <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
               <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map.</p>
               <div className="tools">
-                {GMB_TOOLS.map(([icon, h, first, p]) => (
+                {GMB_TOOLS.map(([icon, h, state, p]) => (
                   <div key={h} className="tool">
                     <span className="mini-ic"><Ic n={icon} /></span>
                     <h3 className="h3" style={{ fontSize: "1.05rem" }}>{h}</h3>
-                    <span className={`chip ${first ? "chip-warn" : "chip-muted"}`}>{first ? "Building first" : "Planned"}</span>
+                    <span className={`chip ${state === "ready" ? "chip-ok" : "chip-warn"}`}>{state === "ready" ? "Ready" : "Being built"}</span>
                     <p className="body">{p}</p>
                   </div>
                 ))}
@@ -340,7 +343,7 @@ export default function LandingPage() {
                 <h2 id="close-title" className="display h2">Your next pitch is waiting</h2>
                 <p className="body" style={{ marginTop: 14 }}>Sign in to see today&apos;s replies, follow-ups and deals.</p>
               </div>
-              <Link className="btn btn-grad" href="/login">Sign in to PitchGix <Ic n="arrow" s={18} /></Link>
+              <EnterLink className="btn btn-grad" signIn="Sign in to PitchGix" icon={<Ic n="arrow" s={18} />} />
             </div>
           </div>
         </section>
@@ -353,7 +356,7 @@ export default function LandingPage() {
             <nav className="foot-links" aria-label="Legal">
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms of Service</Link>
-              <Link href="/login">Sign in</Link>
+              <EnterLink />
             </nav>
           </div>
           <p className="small">© PitchGix. {ADDRESS}</p>

@@ -11,7 +11,7 @@ type DealValues = {
 /** Create / edit form. `compact` is the narrow version shown next to a conversation. */
 export function DealForm({ deal, compact, contactId, stay }: { deal?: DealValues; compact?: boolean; contactId?: string; stay?: boolean }) {
   const d = deal ?? {};
-  const grid = compact ? "grid gap-3" : "grid gap-4 sm:grid-cols-2";
+  const grid = compact ? "grid gap-3" : "grid grid-cols-1 gap-4 sm:grid-cols-2";
   const wide = compact ? "" : "sm:col-span-2"; // a span in the one-column layout would add a second column
   return (
     <ActionForm action={d.id ? updateDeal : createDeal} className="space-y-4">

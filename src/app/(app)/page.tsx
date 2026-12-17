@@ -92,7 +92,7 @@ async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }
   const bounce = rate(cur.bounced, cur.sent);
   const delay = (i: number) => ({ animationDelay: `${i * 0.06}s` });
   return (
-    <section aria-label="Key numbers" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Key numbers" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Stat style={delay(0)} label="Sent today" ring={cap ? sentToday / cap : 0} ringLabel={`${sentToday} of ${cap} sent today`}
         value={<>{sentToday}<span className="text-[15px] text-slate-500"> / {cap}</span></>}
         delta={sentDelta === null ? null : { text: `${sentDelta >= 0 ? "▲" : "▼"} ${Math.abs(sentDelta)}%`, good: sentDelta >= 0 }}
@@ -110,7 +110,7 @@ async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }
 
 function KpiSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-4 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]">
           <Skeleton className="size-14 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-7 w-24" /><Skeleton className="h-3 w-28" /></div>
@@ -304,7 +304,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
         actions={<Suspense fallback={<RangeTabs range={30} />}><Range searchParams={sp} /></Suspense>} />
       <Suspense fallback={<KpiSkeleton />}><Kpis searchParams={sp} /></Suspense>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="pgx-rise flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.2s]">
           <header className="px-5 pb-3.5 pt-5">
             <h2 className="text-[15px] font-semibold text-slate-900">Replies waiting for you</h2>
@@ -323,7 +323,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Suspense fallback={<PanelSkeleton rows={6} />}><SentChart searchParams={sp} /></Suspense>
         <Card title="Campaigns" padded={false} className="overflow-hidden"
           actions={<Link href="/campaigns" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-600 hover:text-brand-700">View all <Icon name="arrowRight" size={14} /></Link>}>

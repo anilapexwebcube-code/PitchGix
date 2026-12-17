@@ -36,7 +36,8 @@ export function CodesForm({ action, children, submitLabel }: {
     );
   }
   return (
-    <form action={formAction} className="space-y-3">
+    // React empties a form after every action: keep what was typed (on success the codes replace the form)
+    <form action={formAction} onReset={(e) => e.preventDefault()} className="space-y-3">
       {children}
       {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       <SubmitButton>{submitLabel}</SubmitButton>

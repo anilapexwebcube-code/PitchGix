@@ -9,7 +9,8 @@ import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
-import { saveAi, saveGeneral, saveOAuth, savePagespeed, saveSecurity, saveTracking } from "./actions";
+import { saveAi, saveGeneral, saveGridCredits, saveOAuth, savePagespeed, saveSecurity, saveTracking } from "./actions";
+import { ScrollToHash } from "./scroll-to-hash";
 import { AI_MODEL, AI_PRICE, aiCost } from "@/lib/ai";
 
 export const metadata = { title: "Settings" };
@@ -65,7 +66,7 @@ async function Body() {
       </ActionForm>
       <ActionForm action={saveGeneral}>
         <Card title="General" actions={<SubmitButton size="sm">Save</SubmitButton>}>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="App name" hint="Shown in the sidebar."><Input name="appName" defaultValue={s.appName} /></Field>
             <Field label="Default timezone" hint="Used for new mailboxes.">
               <Select name="timezone" defaultValue={s.timezone}>{Intl.supportedValuesOf("timeZone").map((z) => <option key={z}>{z}</option>)}</Select>
@@ -90,7 +91,7 @@ async function Body() {
             <Field label="Tracking domain" hint={`Public https address of this app, e.g. https://track.yourdomain.com (a CNAME to your server). Empty = APP_URL (${appUrl}).`}>
               <Input name="trackingBaseUrl" defaultValue={s.trackingBaseUrl} placeholder="https://track.yourdomain.com" />
             </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Check name="defaultTrackOpens" label="Track opens (new campaigns)" description="Adds a 1×1 image. Some apps block images (missed opens) or pre-load them (false opens)." defaultChecked={s.defaultTrackOpens} />
               <Check name="defaultTrackClicks" label="Track link clicks (new campaigns)" description="Links go through your tracking domain, then to the real page." defaultChecked={s.defaultTrackClicks} />
               <Check name="defaultIncludeUnsubscribe" label="Unsubscribe link (new campaigns)" description="Adds the footer below with your company address." defaultChecked={s.defaultIncludeUnsubscribe} />
@@ -103,7 +104,7 @@ async function Body() {
                 <option value="reply">Reply &quot;unsubscribe&quot;</option>
               </Select>
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Unsubscribe link text (HTML)" hint="Must contain {{unsubscribe_url}}.">
                 <Textarea name="unsubscribeHtml" rows={2} defaultValue={s.unsubscribeHtml} className="font-mono text-xs" />
               </Field>
@@ -111,7 +112,7 @@ async function Body() {
                 <Textarea name="replyUnsubscribeHtml" rows={2} defaultValue={s.replyUnsubscribeHtml} className="font-mono text-xs" />
               </Field>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Bot window (seconds)" hint="Opens/clicks this soon after sending are marked 'possible bot' and not counted.">
                 <Input name="botWindowSeconds" type="number" min={0} max={600} defaultValue={s.botWindowSeconds} />
               </Field>
@@ -123,7 +124,7 @@ async function Body() {
         </Card>
       </ActionForm>
 
-      <div id="oauth" className="grid gap-6 lg:grid-cols-2">
+      <div id="oauth" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ActionForm action={saveOAuth}>
           <input type="hidden" name="which" value="google" />
           <Card title="Google OAuth app" description="Needed only for 'Google (OAuth)' mailboxes." actions={<SubmitButton size="sm">Save</SubmitButton>}>
@@ -133,7 +134,7 @@ async function Body() {
               <li>Google Auth Platform (OAuth consent screen) → Get started: app name, support email, Audience <b>External</b> (a free @gmail.com account has no &quot;Internal&quot; option; that is only for Workspace).</li>
               <li>Data Access → Add or remove scopes → add <code>gmail.send</code> and <code>gmail.readonly</code> (sending, and finding replies and bounces).</li>
               <li>Audience → <b>Publish app</b> (status &quot;In production&quot;). Do not submit for verification. In &quot;Testing&quot; the login expires every 7 days; in production it does not. Google allows unverified apps for personal use by you and people you know.</li>
-              <li>Clients → Create client → <b>Web application</b> → Authorized redirect URI:<code className="mt-1 block rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("gmail")}</code></li>
+              <li>Clients → Create client → <b>Web application</b> → Authorized redirect URI:<code className="mt-1 block break-all rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("gmail")}</code></li>
               <li>Paste the Client ID and Client secret below and Save. Then Mailboxes → Add mailbox → Google (OAuth). Google will show &quot;Google hasn&apos;t verified this app&quot;: click <b>Advanced → Go to … (unsafe)</b> → Continue.</li>
             </ol>
             <p className="mb-4 text-xs text-slate-500">A free Gmail account can send at most 500 emails a day, and Gmail&apos;s policy forbids unsolicited bulk mail - keep volume low and every email personal. If the app address changes (e.g. after deploying), add the new redirect URI in Google Cloud too.</p>
@@ -148,7 +149,7 @@ async function Body() {
           <Card title="Microsoft OAuth app" description="Needed only for 'Microsoft (OAuth)' mailboxes." actions={<SubmitButton size="sm">Save</SubmitButton>}>
             <ol className="mb-4 list-decimal space-y-1 pl-5 text-xs text-slate-600">
               <li>Azure portal → Microsoft Entra ID → App registrations → New registration.</li>
-              <li>Redirect URI, platform <b>Web</b>:<code className="mt-1 block rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("microsoft")}</code></li>
+              <li>Redirect URI, platform <b>Web</b>:<code className="mt-1 block break-all rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("microsoft")}</code></li>
               <li>Certificates &amp; secrets → new client secret. API permissions → Microsoft Graph, delegated: Mail.Send, Mail.ReadWrite, User.Read, offline_access.</li>
             </ol>
             <div className="space-y-3">
@@ -163,7 +164,7 @@ async function Body() {
       <div id="ai" className="scroll-mt-20" />
       <Card title="AI replies" description="Powers the AI help in inbox conversations and the Ask box: what the client is asking, priority, suggested saved replies and drafts."
           actions={s.openaiKeyEnc ? <Badge tone="green" dot>AI on</Badge> : <Badge tone="gray" dot>AI off</Badge>}>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="space-y-3">
               <ActionForm action={saveAi} resetOnSuccess>
                 <Field label="OpenAI API key" hint={s.openaiKeyEnc ? "A key is saved (encrypted). Paste a new one to replace it." : "Not saved yet, so AI features are off."}>
@@ -194,10 +195,22 @@ async function Body() {
             </div>
           </div>
         </Card>
+      <ScrollToHash />
+      <div id="grid-credits" className="scroll-mt-20" />
+      <Card title="Map rank grid scan" description="One credit is one point searched for one keyword. A 5 × 5 grid with two keywords uses 50.">
+        <ActionForm action={saveGridCredits}>
+          <Field label="Credits for the whole team each month" hint="The count starts again on the 1st. Use 0 for no limit. Very large numbers can make Google slow the scans down.">
+            <div className="flex max-w-md gap-2">
+              <Input name="gridMonthlyCredits" type="number" min={0} max={1000000} step={1} required defaultValue={s.gridMonthlyCredits} className="flex-1" />
+              <SubmitButton>Save limit</SubmitButton>
+            </div>
+          </Field>
+        </ActionForm>
+      </Card>
       <div id="pagespeed" className="scroll-mt-20" />
       <Card title="Google PageSpeed (Business Profile audit)" description="The audit measures mobile and desktop speed with Google PageSpeed Insights, which is free. Without a key Google allows a small shared number of tests; a free key from your own Google Cloud project gives the audit its own limit."
           actions={s.pagespeedKeyEnc ? <Badge tone="green" dot>Key saved</Badge> : <Badge tone="gray" dot>No key</Badge>}>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <ActionForm action={savePagespeed} resetOnSuccess>
             <Field label="Google API key" hint={s.pagespeedKeyEnc ? "A key is saved (encrypted). Paste a new one to replace it." : "Optional."}>
               <div className="flex gap-2">

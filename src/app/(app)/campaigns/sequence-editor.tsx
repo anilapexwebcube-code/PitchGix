@@ -37,7 +37,7 @@ export function SequenceEditor({ campaignId, initial, variables, samples, templa
   const cur = steps[Math.min(active, steps.length - 1)];
 
   return (
-    <div className="grid gap-6 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
       <div className="space-y-4 xl:col-span-3">
         {steps.map((s, i) => (
           <div key={s.uid}>
@@ -111,7 +111,7 @@ export function SequenceEditor({ campaignId, initial, variables, samples, templa
                 <input type="hidden" name="id" value={campaignId} />
                 <input type="hidden" name="position" value={active} />
                 <Field label="Send to"><Input name="to" type="email" required defaultValue={defaultTo} /></Field>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="From"><Select name="mailboxId">{mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</Select></Field>
                   <Field label="Fill variables with">
                     <Select name="contactId"><option value="">Sample data</option>{testContacts.map((c) => <option key={c.id} value={c.id}>{c.email}</option>)}</Select>

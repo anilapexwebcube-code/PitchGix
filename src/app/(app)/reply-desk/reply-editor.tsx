@@ -29,11 +29,11 @@ export function ReplyEditor({ reply, categories, canChangeVisibility }: { reply?
   }
 
   return (
-    <ActionForm action={saveSavedReply} className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+    <ActionForm action={saveSavedReply} className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
       {reply?.id && <input type="hidden" name="id" value={reply.id} />}
       <div className="min-w-0 space-y-6">
         <Card>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Title" className="sm:col-span-2">
               <Input name="title" required maxLength={120} defaultValue={reply?.title} placeholder="e.g. Our guest post price" />
             </Field>

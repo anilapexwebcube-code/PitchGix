@@ -47,7 +47,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 
   return (
     <>
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Open deals" value={open.length} sub={`${deals.filter((d) => d.stage === "negotiating").length} negotiating`} />
         <Stat label="Pipeline value" value={sumByCurrency(open) || "-"} sub="final price, else quoted" />
         <Stat label="Agreed / published" value={sumByCurrency(owed) || "-"} sub={`${owed.length} deal${owed.length === 1 ? "" : "s"} not paid yet`} />

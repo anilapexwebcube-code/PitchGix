@@ -35,6 +35,8 @@ export type PlaceDetails = {
   highlights: string[];
   lat: number | null;
   lng: number | null;
+  /** two-letter country of the listing (missing on audits made before the grid scan existed) */
+  country?: string;
 };
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -134,14 +136,15 @@ function toPlace(info: unknown): PlaceDetails | null {
     highlights,
     lat: num(at(info, 9, 2)),
     lng: num(at(info, 9, 3)),
+    country: text(at(info, 243)),
   };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One Google Maps search. `near` centres the map on a point, as a phone standing there would. */
-async function mapsSearch(q: string, near?: { lat: number; lng: number; span: number }): Promise<unknown> {
-  let url = `https://www.google.com/search?tbm=map&hl=en&gl=in&q=${encodeURIComponent(q)}`;
+async function mapsSearch(q: string, near?: { lat: number; lng: number; span: number }, country = "in"): Promise<unknown> {
+  let url = `https://www.google.com/search?tbm=map&hl=en&gl=${/^[a-z]{2}$/i.test(country) ? country.toLowerCase() : "in"}&q=${encodeURIComponent(q)}`;
   if (near) url += `&pb=!4m8!1m3!1d${Math.round(near.span)}!2d${near.lng.toFixed(7)}!3d${near.lat.toFixed(7)}!3m2!1i1024!2i768!4f13.1!7i20!10b1`;
   for (let attempt = 0; ; attempt++) {
     let res: Response;
@@ -205,9 +208,10 @@ export async function placeDetails(placeId: string, name: string, address: strin
 /**
  * The Google Maps results for a search term as seen from one point (up to 20, in Google's order).
  * span = metres the map shows across; it changes the order a little, so audits always use the same one.
+ * country = whose Google is asked: the same search is ordered differently in India and in the US.
  */
-export async function rankedNear(keyword: string, lat: number, lng: number, span: number): Promise<PlaceDetails[]> {
-  const data = await mapsSearch(keyword.trim().slice(0, 120), { lat, lng, span });
+export async function rankedNear(keyword: string, lat: number, lng: number, span: number, country?: string): Promise<PlaceDetails[]> {
+  const data = await mapsSearch(keyword.trim().slice(0, 120), { lat, lng, span }, country || undefined);
   return rowsOf(data).slice(0, 20);
 }
 
