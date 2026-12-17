@@ -16,7 +16,7 @@ const btnVariant: Record<Variant, string> = {
   "danger-solid": "bg-[#dc2626] text-white hover:bg-[#b91c1c] hover:shadow-[0_6px_16px_-6px_rgb(220_38_38/.55)] focus-visible:outline-red-500",
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
 };
-const btnSize = { sm: "h-8 px-3 text-xs", md: "h-9 px-4 text-sm" };
+const btnSize = { sm: "h-8 px-3 text-xs", md: "h-9 px-2.5 text-sm" };
 
 export function buttonClass(variant: Variant = "primary", size: "sm" | "md" = "md") {
   return cx(btnBase, btnVariant[variant], btnSize[size]);
