@@ -3,6 +3,7 @@ import { BANDS, grade, myRanks, rankStats } from "@/lib/gmb/grid/stats";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { InsightsView } from "./insights-view";
 import type { ReportProps } from "./report";
+import { BizPhoto } from "./parts";
 import { StaticRankMap } from "./static-map";
 
 export function PrintReport({ grid, date, keywords, preparedBy }: Pick<ReportProps, "grid" | "date" | "keywords"> & { preparedBy: string }) {
@@ -10,9 +11,9 @@ export function PrintReport({ grid, date, keywords, preparedBy }: Pick<ReportPro
     <div className="space-y-8 text-slate-700">
       <header className="border-b border-line pb-4">
         <p className="text-xs text-slate-500">Map rank grid scan · {date} · Prepared by {preparedBy}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">{grid.business.name}</h1>
+        <h1 className="mt-2 flex items-center gap-3 text-2xl font-semibold text-slate-900"><BizPhoto name={grid.business.name} photo={grid.business.photo} size={44} />{grid.business.name}</h1>
         <p className="mt-1 text-sm">{grid.business.address || "Address hidden on Google"}</p>
-        <p className="mt-1 text-sm">{gridLabel(grid)}: each pin is the place this business holds on Google Maps for someone searching from there.</p>
+        <p className="mt-1 text-sm">{gridLabel(grid)}: each pin is the place you hold on Google Maps for someone searching from there.</p>
       </header>
       {keywords.map((k, i) => {
         const ranks = myRanks(k.data), s = rankStats(ranks);

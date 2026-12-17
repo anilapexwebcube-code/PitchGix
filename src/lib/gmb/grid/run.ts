@@ -7,7 +7,7 @@ import { notify } from "@/lib/notify";
 import { newMessageId } from "@/lib/mail/compose";
 import { sendMail } from "@/lib/mail";
 import { MAP_SPAN } from "../map-check";
-import { MapsLimitError, positionOf, rankedNear, type PlaceDetails } from "../places";
+import { MapsLimitError, positionOf, rankedNear, searchPlaces, type PlaceDetails } from "../places";
 import { credits, spend } from "./credits";
 import { nextRun } from "./schedule";
 import { findMe, myRanks, rankStats, rankText } from "./stats";
@@ -58,7 +58,7 @@ function record(d: KeywordData, i: number, list: PlaceDetails[], config: GridCon
     if (k < 0) {
       k = d.biz.length;
       // NFKC turns the "bold" letters some listings use into normal ones
-      d.biz.push({ name: p.name.normalize("NFKC").slice(0, 160), placeId: p.placeId, cid: p.cid, address: p.address.slice(0, 200), category: p.category.slice(0, 80), rating: p.rating, reviews: p.reviews, lat: p.lat, lng: p.lng });
+      d.biz.push({ name: p.name.normalize("NFKC").slice(0, 160), placeId: p.placeId, cid: p.cid, address: p.address.slice(0, 200), category: p.category.slice(0, 80), rating: p.rating, reviews: p.reviews, lat: p.lat, lng: p.lng, photo: p.photo ?? "" });
     }
     return k;
   });
@@ -201,6 +201,26 @@ export async function loadScan(id: string) {
   return { scan, results };
 }
 export type LoadedScan = NonNullable<Awaited<ReturnType<typeof loadScan>>>;
+
+/** The profile picture of the scanned business, from the scan itself; undefined = this scan never read it. */
+export function photoOf({ scan, results }: LoadedScan): string | undefined {
+  const b = scan.config.business;
+  if (b.photo) return b.photo;
+  for (const r of results) { const p = r.data.biz[findMe(r.data.biz, b)]?.photo; if (p !== undefined) return p; }
+  return b.photo;
+}
+
+/** Scans made before pictures were read: looks the picture up once and keeps it with the scan. */
+export async function fillPhoto(row: LoadedScan): Promise<void> {
+  const b = row.scan.config.business;
+  if (photoOf(row) !== undefined) return;
+  try {
+    const found = await searchPlaces(`${b.name} ${b.address}`);
+    const photo = found[findMe(found, b)]?.photo ?? "";
+    b.photo = photo;
+    await db.update(t.gridScans).set({ config: sql`jsonb_set(${t.gridScans.config}, '{business,photo}', ${JSON.stringify(photo)}::jsonb)` }).where(eq(t.gridScans.id, row.scan.id));
+  } catch { /* Google did not answer: the next visit tries again */ }
+}
 
 /** Finished scans of the same business with at least one of these keywords, newest first (for "compare" and the history). */
 export async function earlierScans(scan: Scan) {

@@ -1,5 +1,6 @@
 // The result map for the PDF: OpenStreetMap tiles and numbered pins as plain HTML and SVG, no script needed.
 import { distanceM, middleOf } from "@/lib/gmb/grid/geo";
+import { bizMark, metresPerPixel } from "@/lib/gmb/grid/marker";
 import { bandColor, rankText } from "@/lib/gmb/grid/stats";
 import type { GridConfig } from "@/lib/gmb/grid/types";
 
@@ -26,6 +27,7 @@ export function StaticRankMap({ grid, ranks }: { grid: GridConfig; ranks: (numbe
   const at = (p: { lat: number; lng: number }) => { const w = worldPx(p.lat, p.lng, zf); return { x: w.x - left, y: w.y - top }; };
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   const home = grid.business.lat != null && grid.business.lng != null ? at({ lat: grid.business.lat, lng: grid.business.lng }) : null;
+  const biz = home && bizMark({ lat: grid.business.lat!, lng: grid.business.lng! }, grid.points, grid.spacingM, r * 2, metresPerPixel(mid.lat, zf));
   return (
     <div className="relative w-full break-inside-avoid overflow-hidden rounded-xl border border-line bg-[#eef0f3]" style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label={`Map of ${grid.points.length} points around ${grid.business.name}, coloured by rank`}>
       {tiles.map((t) => (
@@ -35,7 +37,6 @@ export function StaticRankMap({ grid, ranks }: { grid: GridConfig; ranks: (numbe
       ))}
       <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full font-sans" aria-hidden>
         {grid.skipped.map((p, i) => { const d = at(p); return <circle key={i} cx={d.x} cy={d.y} r={r * 0.45} fill="#fff" fillOpacity={0.7} stroke="#64748b" strokeWidth={2} />; })}
-        {home && <rect x={home.x - 10} y={home.y - 10} width={20} height={20} rx={6} fill="#dc2626" stroke="#fff" strokeWidth={2} />}
         {grid.points.map((p, i) => {
           const d = at(p), rank = ranks[i], col = rank === undefined ? { fill: "#94a3b8", text: "#fff" } : bandColor(rank), label = rank === undefined ? "?" : rankText(rank);
           return (
@@ -45,6 +46,12 @@ export function StaticRankMap({ grid, ranks }: { grid: GridConfig; ranks: (numbe
             </g>
           );
         })}
+        {home && biz && (
+          <g transform={`translate(${home.x + biz.x} ${home.y + biz.y}) scale(${biz.size})`}>
+            <path d={biz.mark.shape} fill={biz.mark.fill} stroke="#fff" strokeWidth={2} />
+            <path d={biz.mark.shop} transform={biz.mark.shopAt} fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        )}
       </svg>
       <span className="absolute bottom-1 right-1.5 rounded bg-white/85 px-1 text-[9px] text-slate-600">© OpenStreetMap contributors</span>
     </div>

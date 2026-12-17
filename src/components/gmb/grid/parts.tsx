@@ -1,10 +1,46 @@
 "use client";
 // Small pieces shared by the grid scan form and report.
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { cx, Field, Input, Select } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { FREQUENCY_LABEL, WEEKDAYS, describe } from "@/lib/gmb/grid/schedule";
+import { grade } from "@/lib/gmb/grid/stats";
 import type { Frequency, ScheduleRule } from "@/lib/gmb/grid/types";
+
+const toneText = {
+  excellent: "text-emerald-700", good: "text-lime-700 dark:text-lime-400", medium: "text-amber-700", low: "text-orange-700 dark:text-orange-400",
+  poor: "text-rose-700 dark:text-rose-400", none: "text-slate-600",
+} as const;
+const tonePill = {
+  excellent: "bg-emerald-100", good: "bg-lime-100 dark:bg-lime-400/15", medium: "bg-amber-100", low: "bg-orange-100 dark:bg-orange-400/15",
+  poor: "bg-rose-100", none: "bg-slate-200",
+} as const;
+export const gradeText = (avg: number | null) => toneText[grade(avg).band];
+export const avgText = (avg: number | null) => (avg == null ? "–" : avg > 20.5 ? "20+" : String(avg));
+/** "Strong", "Medium"… for an average rank, in its colour. */
+export const GradePill = ({ avg }: { avg: number | null }) => <span className={cx("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", gradeText(avg), tonePill[grade(avg).band])}>{grade(avg).label}</span>;
+
+/** A row that can be picked: no hard outline, a soft tint when it is on. */
+export const pickRow = (on: "you" | "rival" | false) => cx("rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
+  on === "you" ? "border-brand-200 bg-brand-50" : on === "rival" ? "border-violet-200 bg-violet-50" : "border-transparent bg-surface-2 hover:bg-slate-100");
+
+const LETTER = ["#4f46e5", "#0e7490", "#c026d3", "#c2410c", "#0f766e", "#e11d48", "#7c3aed", "#2563eb"];
+
+/** The profile picture of a business on Google, or its first letter when it has none. */
+export function BizPhoto({ name, photo, size = 40 }: { name: string; photo?: string; size?: number }) {
+  const [bad, setBad] = useState(false);
+  const box = { width: size, height: size };
+  if (photo && !bad) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- a small picture from Google's own server
+      <img src={photo} alt="" width={size} height={size} referrerPolicy="no-referrer" style={box} className="shrink-0 rounded-xl bg-white object-cover ring-1 ring-black/10"
+        // it may have failed before this script ran
+        ref={(el) => { if (el?.complete && !el.naturalWidth) setBad(true); }} onError={() => setBad(true)} />
+    );
+  }
+  const letter = name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?", hue = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % LETTER.length;
+  return <span aria-hidden className="grid shrink-0 place-items-center rounded-xl font-semibold text-white" style={{ ...box, background: LETTER[hue], fontSize: size * 0.42 }}>{letter}</span>;
+}
 
 /** A row of choices where one is on. */
 export function Segmented<T extends string>({ label, value, options, onChange, className }: {
@@ -41,7 +77,7 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
 export function MapButton({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label={label} title={label}
-      className="grid size-9 place-items-center rounded-lg border border-slate-300 bg-surface text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-500"><Icon name={icon} size={17} /></button>
+      className="grid size-9 place-items-center rounded-lg bg-surface text-slate-700 shadow-[0_2px_8px_rgb(15_23_42/.22)] hover:bg-slate-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"><Icon name={icon} size={17} /></button>
   );
 }
 

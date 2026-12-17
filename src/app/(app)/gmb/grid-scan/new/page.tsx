@@ -22,7 +22,7 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
 
 export default function Page({ searchParams }: PageProps<"/gmb/grid-scan/new">) {
   return (
-    <div className="pgx-fit lg:-mb-16 lg:-mt-7 lg:py-4">
+    <div className="pgx-fit pgx-grid lg:-mb-16 lg:-mt-7 lg:py-4">
       <ScanHeader title="New grid scan" />
       <Suspense fallback={<PanelSkeleton rows={10} />}><Body searchParams={searchParams} /></Suspense>
     </div>

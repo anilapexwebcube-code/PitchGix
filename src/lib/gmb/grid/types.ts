@@ -10,6 +10,8 @@ export type GridBusiness = {
   rating: number | null; reviews: number | null; lat: number | null; lng: number | null;
   /** two-letter country of the listing: Google orders results differently per country */
   country: string;
+  /** profile picture on Google; "" = none, missing = never looked up */
+  photo?: string;
 };
 
 /** Everything needed to run the same grid again. */
@@ -32,7 +34,7 @@ export type GridConfig = {
 /** A business Google showed at one or more points. */
 export type ScanBiz = {
   name: string; placeId: string; cid: string; address: string; category: string;
-  rating: number | null; reviews: number | null; lat: number | null; lng: number | null;
+  rating: number | null; reviews: number | null; lat: number | null; lng: number | null; photo?: string;
 };
 
 /** What was found at one point: indexes into KeywordData.biz, in Google's order (up to 20). */

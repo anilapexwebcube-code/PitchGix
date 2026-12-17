@@ -37,6 +37,8 @@ export type PlaceDetails = {
   lng: number | null;
   /** two-letter country of the listing (missing on audits made before the grid scan existed) */
   country?: string;
+  /** profile picture on Google; "" when the business has none (missing on older data) */
+  photo?: string;
 };
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -101,6 +103,12 @@ function readAttributes(info: unknown): PlaceAttribute[] {
   return out;
 }
 
+/** The profile picture, asked for at 120 px instead of the 44 px Google puts in the results. */
+function readPhoto(info: unknown): string {
+  const url = text(at(info, 157));
+  return /^https:\/\/[a-z0-9]+\.googleusercontent\.com\/[^\s"'<>]+$/.test(url) ? url.replace(/([/=])s\d+(?=-)/, "$1s120").slice(0, 500) : "";
+}
+
 function toPlace(info: unknown): PlaceDetails | null {
   const name = text(at(info, 11));
   if (!name) return null;
@@ -137,6 +145,7 @@ function toPlace(info: unknown): PlaceDetails | null {
     lat: num(at(info, 9, 2)),
     lng: num(at(info, 9, 3)),
     country: text(at(info, 243)),
+    photo: readPhoto(info),
   };
 }
 

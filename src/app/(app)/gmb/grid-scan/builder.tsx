@@ -7,7 +7,7 @@ import type { LayerGroup } from "leaflet";
 import { Button, Field, Input, Select, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { EmailSwitch, MapButton, RuleFields, Segmented, Switch } from "@/components/gmb/grid/parts";
-import { pin, pinSize, toggleFullscreen, useLeaflet } from "@/components/gmb/grid/leaflet";
+import { markBusiness, pin, pinSize, toggleFullscreen, useLeaflet } from "@/components/gmb/grid/leaflet";
 import type { PlaceDetails } from "@/lib/gmb/places";
 import { METRES, dotsIn, inUnit, makePoints, middleOf, offset, toMetres } from "@/lib/gmb/grid/geo";
 import { MAX_KEYWORDS, MAX_POINTS, SIZES, SPACINGS, type GridBusiness, type GridConfig, type GridShape, type LatLng, type ScheduleRule, type Unit } from "@/lib/gmb/grid/types";
@@ -32,7 +32,7 @@ const dotsFor = (b: Base): Dot[] => (b.centre || b.shape === "draw"
 
 const toBusiness = (p: PlaceDetails): GridBusiness => ({
   name: p.name, placeId: p.placeId, cid: p.cid, address: p.address, category: p.category, website: p.website, mapsUrl: p.mapsUrl,
-  rating: p.rating, reviews: p.reviews, lat: p.lat, lng: p.lng, country: p.country ?? "",
+  rating: p.rating, reviews: p.reviews, lat: p.lat, lng: p.lng, country: p.country ?? "", photo: p.photo,
 });
 
 function startBase(initial: GridConfig | null): Base {
@@ -188,11 +188,11 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
         marker.addTo(g);
       }
     }
-    if (business?.lat != null && business.lng != null) {
-      L.marker([business.lat, business.lng], { icon: pin(L, { size: 18, fill: "#dc2626", label: "★", square: true }), interactive: false, keyboard: false, zIndexOffset: -500 }).addTo(g);
-    }
     if (fit.current && !drawing) { fit.current = false; fitMap(); }
-  }, [m, dots, avoid, land, base.polygon, base.shape, drawing, business, fitMap]);
+  }, [m, dots, avoid, land, base.polygon, base.shape, drawing, fitMap]);
+
+  const gap = spacingOf(base);
+  useEffect(() => (m ? markBusiness(m, business, drawing ? [] : dots, gap, Math.round(pinSize(dots.length) * 0.75)) : undefined), [m, business, drawing, dots, gap]);
 
   // ---------- form ----------
   function goTo(centre: LatLng) {

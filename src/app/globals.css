@@ -279,6 +279,13 @@ html.pgx-resizing, html.pgx-resizing * { cursor: col-resize !important; user-sel
 }
 .pgx-thin-scroll { scrollbar-width: thin; scrollbar-color: var(--color-slate-300) transparent; }
 
+/* Map rank grid: softer lines and a coloured shadow in place of grey outlines */
+.pgx-grid {
+  --pgx-line: #eaeefa; --pgx-card-border: #e6ebf9; --pgx-surface-2: #f5f7fe;
+  --pgx-card-shadow: 0 1px 2px rgb(49 46 129 / .05), 0 10px 28px -16px rgb(49 46 129 / .28);
+}
+html.dark .pgx-grid { --pgx-line: #1a2032; --pgx-card-border: #1b2135; --pgx-surface-2: #141927; --pgx-card-shadow: 0 1px 2px rgb(0 0 0 / .4); }
+
 /* grid scan map while a click adds, moves or draws */
 .pgx-map-aim .leaflet-container, .pgx-map-aim .leaflet-grab, .pgx-map-aim .leaflet-interactive { cursor: crosshair; }
 /* places won and lost since an earlier scan, under each pin */

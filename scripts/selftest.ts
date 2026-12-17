@@ -298,6 +298,7 @@ console.log("Map rank grid");
     const x = insights(grid, data);
     assert.equal(x.others.length, 1);
     assert.equal(x.leader?.name, "Other");
+    assert.deepEqual(x.categories.map((c) => [c.name, c.n, c.rating, c.top[0].name]), [["Shop", 1, 4.5, "Other"]]);
     assert.ok(x.actions.length > 0);
   });
   await check("comparison matches points by place, not by order", () => {

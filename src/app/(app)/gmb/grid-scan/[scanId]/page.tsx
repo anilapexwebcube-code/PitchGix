@@ -1,13 +1,14 @@
 // One grid scan: its progress while it runs, then the report.
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { requireTool } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import { env } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import { UUID } from "@/lib/gmb/grid/access";
 import { reportProps } from "@/lib/gmb/grid/report-data";
-import { loadScan, ownMailbox } from "@/lib/gmb/grid/run";
+import { fillPhoto, loadScan, ownMailbox } from "@/lib/gmb/grid/run";
 import { defaultRule, timeZones } from "@/lib/gmb/grid/zones";
 import { Downloads } from "@/components/gmb/grid/downloads";
 import { GridReport } from "@/components/gmb/grid/report";
@@ -31,6 +32,12 @@ async function Body({ params }: { params: Promise<{ scanId: string }> }) {
   const { scan, results } = row, total = scan.config.points.length, done = scan.status === "done";
   const ready = results.some((r) => r.done === total);
   const failed = done ? results.reduce((n, r) => n + r.data.points.filter((p) => p.s !== 1).length, 0) : 0;
+  // an older scan has no profile picture yet: look it up once, and do not hold the page for a slow answer
+  if (ready) {
+    const photo = fillPhoto(row);
+    after(() => photo);
+    await Promise.race([photo, new Promise((r) => setTimeout(r, 2500))]);
+  }
   const [aiOn, settings, mb, props] = await Promise.all([aiEnabled(), getSettings(), ownMailbox(u.id), ready ? reportProps(row) : null]);
   const campaigns = u.tools.includes("outreach");
 
@@ -44,7 +51,7 @@ async function Body({ params }: { params: Promise<{ scanId: string }> }) {
   );
 
   return (
-    <div className="pgx-fit lg:-mb-16 lg:-mt-7 lg:py-4">
+    <div className="pgx-fit pgx-grid lg:-mb-16 lg:-mt-7 lg:py-4">
       <ScanHeader title={scan.config.business.name} note={scan.config.business.address || "Address hidden on Google"}
         actions={
           <>

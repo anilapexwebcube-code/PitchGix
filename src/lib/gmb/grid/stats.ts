@@ -8,16 +8,17 @@ const ABSENT = 21;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
-export type Band = "excellent" | "good" | "medium" | "poor" | "none";
+export type Band = "excellent" | "good" | "medium" | "low" | "poor" | "none";
 export const BANDS: { key: Band; label: string; range: string; fill: string; text: string }[] = [
-  { key: "excellent", label: "Excellent", range: "1-3", fill: "#15803d", text: "#fff" },
-  { key: "good", label: "Good", range: "4-5", fill: "#65a30d", text: "#fff" },
-  { key: "medium", label: "Medium", range: "6-15", fill: "#ca8a04", text: "#fff" },
-  { key: "poor", label: "Poor", range: "16-20", fill: "#dc2626", text: "#fff" },
-  { key: "none", label: "Not in top 20", range: "20+", fill: "#334155", text: "#fff" },
+  { key: "excellent", label: "Excellent", range: "1-3", fill: "#10b981", text: "#022c22" },
+  { key: "good", label: "Good", range: "4-5", fill: "#a3e635", text: "#1a2e05" },
+  { key: "medium", label: "Medium", range: "6-10", fill: "#facc15", text: "#422006" },
+  { key: "low", label: "Low", range: "11-15", fill: "#fb923c", text: "#431407" },
+  { key: "poor", label: "Poor", range: "16-20", fill: "#e11d48", text: "#fff" },
+  { key: "none", label: "Not in top 20", range: "20+", fill: "#475569", text: "#fff" },
 ];
 export const bandOf = (rank: number | null): Band =>
-  rank == null || rank > 20 ? "none" : rank <= 3 ? "excellent" : rank <= 5 ? "good" : rank <= 15 ? "medium" : "poor";
+  rank == null || rank > 20 ? "none" : rank <= 3 ? "excellent" : rank <= 5 ? "good" : rank <= 10 ? "medium" : rank <= 15 ? "low" : "poor";
 export const bandColor = (rank: number | null) => BANDS.find((b) => b.key === bandOf(rank))!;
 export const rankText = (rank: number | null) => (rank == null || rank > 20 ? "20+" : String(rank));
 /** Word and colour for an average rank. */
@@ -26,7 +27,8 @@ export function grade(avg: number | null): { label: string; band: Band } {
   if (avg > 20.5) return { label: "Not ranking", band: "none" };
   if (avg <= 3) return { label: "Excellent", band: "excellent" };
   if (avg <= 7) return { label: "Strong", band: "good" };
-  return avg <= 13 ? { label: "Medium", band: "medium" } : { label: "Weak", band: "poor" };
+  if (avg <= 11) return { label: "Medium", band: "medium" };
+  return avg <= 15 ? { label: "Low", band: "low" } : { label: "Weak", band: "poor" };
 }
 
 /** The business's own place in a list of results, matched by Google's IDs (by name only when it has none). */
@@ -58,7 +60,7 @@ export function rankStats(all: (number | null | undefined)[]): RankStats {
   const m = all.filter((r): r is number | null => r !== undefined);
   const found = m.filter((r): r is number => r != null && r <= 20);
   const n = m.length || 1;
-  const bands: Record<Band, number> = { excellent: 0, good: 0, medium: 0, poor: 0, none: 0 };
+  const bands: Record<Band, number> = { excellent: 0, good: 0, medium: 0, low: 0, poor: 0, none: 0 };
   for (const r of m) bands[bandOf(r)]++;
   const top3 = bands.excellent;
   return {
@@ -77,7 +79,7 @@ export type Rival = ScanBiz & RankStats & { /** index in KeywordData.biz; -1 = t
 export function rivals(d: KeywordData, me: GridBusiness): Rival[] {
   const mine = findMe(d.biz, me);
   const rows: Rival[] = d.biz.map((b, i) => ({ ...b, ...rankStats(i === mine ? myRanks(d) : ranksOf(d, i)), i, you: i === mine }));
-  if (mine < 0) rows.push({ name: me.name, placeId: me.placeId, cid: me.cid, address: me.address, category: me.category, rating: me.rating, reviews: me.reviews, lat: me.lat, lng: me.lng, ...rankStats(myRanks(d)), i: -1, you: true });
+  if (mine < 0) rows.push({ name: me.name, placeId: me.placeId, cid: me.cid, address: me.address, category: me.category, rating: me.rating, reviews: me.reviews, lat: me.lat, lng: me.lng, photo: me.photo, ...rankStats(myRanks(d)), i: -1, you: true });
   return rows.sort((a, b) => (a.avg ?? 99) - (b.avg ?? 99) || b.pins - a.pins || (b.reviews ?? 0) - (a.reviews ?? 0));
 }
 
@@ -112,9 +114,20 @@ export type Action = { title: string; priority: Priority; topic: string; text: s
 export type Insights = {
   stats: RankStats; rivals: Rival[]; others: Rival[];
   areaKm2: number; avgRating: number | null; avgReviews: number | null;
-  position: string; leader: Rival | null; dominators: number; categories: { name: string; n: number }[];
+  position: string; leader: Rival | null; dominators: number; categories: Category[];
   weakest: Zone | null; rings: Ring[]; actions: Action[];
 };
+
+export type Category = { name: string; n: number; avg: number | null; rating: number | null; top: Rival[] };
+
+/** The other businesses by their main Google category: how many, how well they rank and the three best. `others` is best first. */
+function byCategory(others: Rival[]): Category[] {
+  const groups = new Map<string, Rival[]>();
+  for (const r of others) { const c = r.category || "No category"; groups.set(c, [...(groups.get(c) ?? []), r]); }
+  const part = (xs: (number | null)[], digits: number) => { const m = mean(xs.filter((x): x is number => x != null)); return m == null ? null : Math.round(m * digits) / digits; };
+  return [...groups].map(([name, rows]) => ({ name, n: rows.length, avg: part(rows.map((r) => r.avg), 10), rating: part(rows.map((r) => r.rating), 100), top: rows.slice(0, 3) }))
+    .sort((a, b) => b.n - a.n || (a.avg ?? 99) - (b.avg ?? 99));
+}
 
 const s = (n: number, word = "point") => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -124,8 +137,6 @@ export function insights(g: GridConfig, d: KeywordData): Insights {
   const z = zones(g, myRanks(d));
   const rated = others.filter((r) => r.rating != null);
   const avgRating = mean(rated.map((r) => r.rating!)), avgReviews = mean(others.map((r) => r.reviews ?? 0));
-  const cats = new Map<string, number>();
-  for (const r of others) if (r.category) cats.set(r.category, (cats.get(r.category) ?? 0) + 1);
   const byTop3 = [...others].sort((a, b) => b.top3 - a.top3 || (a.avg ?? 99) - (b.avg ?? 99));
   const leader = byTop3[0]?.top3 ? byTop3[0] : null;
   const ordered = [...z.sectors].sort((a, b) => b.avg - a.avg);
@@ -146,11 +157,11 @@ export function insights(g: GridConfig, d: KeywordData): Insights {
   }
   if (strongReviews != null && strongReviews > myReviews * 1.3 && strongReviews - myReviews >= 5) {
     actions.push({ title: "Close the review gap", priority: "high", topic: "Reviews",
-      text: `The businesses in the top 3 have ${Math.round(strongReviews)} reviews on average; this one has ${myReviews}. Ask every recent customer for a review and answer each one.` });
+      text: `The businesses in the top 3 have ${Math.round(strongReviews)} reviews on average; you have ${myReviews}. Ask every recent customer for a review and answer each one.` });
   }
   if (myRating != null && avgRating != null && avgRating - myRating >= 0.3) {
     actions.push({ title: "Raise the rating", priority: "medium", topic: "Reviews",
-      text: `The rating is ${myRating}; the others average ${r1(avgRating)}. Answer the 1 and 2 star reviews first and fix what they mention.` });
+      text: `Your rating is ${myRating}; the others average ${r1(avgRating)}. Answer the 1 and 2 star reviews first and fix what they mention.` });
   }
   if (st.quickWins) {
     actions.push({ title: "Push the near misses into the top 3", priority: "medium", topic: "Quick wins",
@@ -162,7 +173,7 @@ export function insights(g: GridConfig, d: KeywordData): Insights {
       text: `The rank drops from ${inner.avg} near the centre to ${outer.avg} at the edge. Service-area pages and local links from the outer neighbourhoods help most there.` });
   }
   if (!actions.length) {
-    actions.push({ title: "Keep the lead", priority: "low", topic: "Upkeep", text: "The business ranks well on this grid. Keep new reviews, photos and posts coming, and scan again every month to see a change early." });
+    actions.push({ title: "Keep the lead", priority: "low", topic: "Upkeep", text: "You rank well on this grid. Keep new reviews, photos and posts coming, and scan again every month to see a change early." });
   }
   const weight = { high: 0, medium: 1, low: 2 };
   actions.sort((a, b) => weight[a.priority] - weight[b.priority]);
@@ -171,7 +182,7 @@ export function insights(g: GridConfig, d: KeywordData): Insights {
     stats: st, rivals: all, others, areaKm2: areaKm2(g), avgRating: avgRating == null ? null : r1(avgRating), avgReviews: avgReviews == null ? null : Math.round(avgReviews),
     position: !st.pins ? "Not visible yet" : all[0]?.you ? "Leading" : st.voice >= 50 ? "Strong" : st.voice >= 20 ? "Growing" : "Building",
     leader, dominators: others.filter((r) => r.top3Pct > 50).length,
-    categories: [...cats].map(([name, k]) => ({ name, n: k })).sort((a, b) => b.n - a.n).slice(0, 3),
+    categories: byCategory(others),
     weakest, rings: z.rings, actions,
   };
 }

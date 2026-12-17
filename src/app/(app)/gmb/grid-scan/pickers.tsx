@@ -5,6 +5,7 @@ import { Button, Input, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import type { PlaceDetails } from "@/lib/gmb/places";
 import { MAX_KEYWORDS, type GridBusiness } from "@/lib/gmb/grid/types";
+import { BizPhoto } from "@/components/gmb/grid/parts";
 import { findPlaces, suggestKeywords } from "./actions";
 
 const stars = (p: { rating: number | null; reviews: number | null }) => (p.rating != null ? `★ ${p.rating}${p.reviews != null ? ` (${p.reviews})` : ""}` : "");
@@ -43,8 +44,9 @@ export function BusinessPicker({ business, onPick, onClear }: { business: GridBu
     return (
       <div>
         <p className="mb-1 text-sm font-medium text-slate-700">Business</p>
-        <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-surface-2 p-3">
-          <div className="min-w-0">
+        <div className="flex items-start justify-between gap-3 rounded-xl bg-brand-50 p-3">
+          <BizPhoto name={business.name} photo={business.photo} />
+          <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-slate-900">{business.name}</p>
             <p className="text-xs text-slate-500">{[business.category, business.address || "Address hidden"].filter(Boolean).join(" · ")}</p>
             {business.rating != null && <p className="mt-0.5 text-xs text-slate-600">{stars(business)}</p>}
@@ -72,12 +74,15 @@ export function BusinessPicker({ business, onPick, onClear }: { business: GridBu
         <ul id="grid-business-list" role="listbox" className="absolute z-20 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-line bg-surface py-1 shadow-lg">
           {items.map((p, i) => (
             <li key={p.placeId || p.cid || i} role="option" aria-selected={i === active}>
-              <button type="button" onClick={() => pick(p)} className={cx("block w-full px-3 py-2 text-left hover:bg-surface-2", i === active && "bg-surface-2")}>
+              <button type="button" onClick={() => pick(p)} className={cx("flex w-full items-start gap-3 px-3 py-2 text-left hover:bg-brand-50", i === active && "bg-brand-50")}>
+                <BizPhoto name={p.name} photo={p.photo} size={32} />
+                <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="text-sm font-medium text-slate-900">{p.name}</span>
                   <span className="shrink-0 text-xs text-slate-500">{stars(p)}</span>
                 </span>
                 <span className="block text-xs text-slate-500">{[p.category, p.address].filter(Boolean).join(" · ")}</span>
+                </span>
               </button>
             </li>
           ))}

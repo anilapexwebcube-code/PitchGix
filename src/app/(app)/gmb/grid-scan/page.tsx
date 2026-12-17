@@ -7,6 +7,7 @@ import { requireTool } from "@/lib/auth";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { describe } from "@/lib/gmb/grid/schedule";
 import { bandColor } from "@/lib/gmb/grid/stats";
+import { BizPhoto } from "@/components/gmb/grid/parts";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, EmptyState, Input, LinkButton, Notice, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, cx, fmtDate } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -75,7 +76,7 @@ async function Scans({ where, q }: { where: ReturnType<typeof sql> | undefined; 
             return (
               <tr key={r.id} className="hover:bg-surface-2">
                 <Td className="text-right"><span className="inline-flex items-center gap-2 font-semibold tabular-nums text-slate-900">{avg != null && <span className="size-2.5 rounded-full" style={{ background: bandColor(Math.round(avg)).fill }} aria-hidden />}{avg == null ? "–" : avg > 20.5 ? "20+" : avg}</span></Td>
-                <Td><Link href={`/gmb/grid-scan/${r.id}`} className="font-medium text-slate-900 hover:text-brand-700">{r.config.business.name}</Link></Td>
+                <Td><Link href={`/gmb/grid-scan/${r.id}`} className="flex items-center gap-3 font-medium text-slate-900 hover:text-brand-700"><BizPhoto name={r.config.business.name} photo={r.config.business.photo} size={32} />{r.config.business.name}</Link></Td>
                 <Td className="min-w-48"><Keywords list={r.config.keywords} /></Td>
                 <Td className="whitespace-nowrap text-xs">{gridLabel(r.config)}</Td>
                 <Td><span className="flex flex-wrap gap-1">{r.status === "done" ? <Badge tone="green" dot>Finished</Badge> : <Badge tone="amber" dot>{Math.floor((done / total) * 100)}%</Badge>}{r.scheduleId && <Badge>Scheduled</Badge>}{r.shared && <Badge tone="blue">Shared</Badge>}</span></Td>

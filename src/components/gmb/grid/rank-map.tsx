@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { GridConfig, ScanBiz } from "@/lib/gmb/grid/types";
 import { bandColor, rankText } from "@/lib/gmb/grid/stats";
 import { MapButton } from "./parts";
-import { pin, pinSize, toggleFullscreen, useLeaflet } from "./leaflet";
+import { markBusiness, pin, pinSize, toggleFullscreen, useLeaflet } from "./leaflet";
 
 export function RankMap({ grid, ranks, changes, rivals, selected, onSelect, label, className, children }: {
   grid: GridConfig;
@@ -26,27 +26,24 @@ export function RankMap({ grid, ranks, changes, rivals, selected, onSelect, labe
   useEffect(() => { select.current = onSelect; });
 
   const fit = useCallback(() => {
-    if (m) m.map.fitBounds(m.L.latLngBounds([...grid.points, ...grid.skipped].map((p) => [p.lat, p.lng] as [number, number])), { paddingTopLeft: [64, 44], paddingBottomRight: [44, 44], maxZoom: 15 });
+    if (m) m.map.fitBounds(m.L.latLngBounds([...grid.points, ...grid.skipped].map((p) => [p.lat, p.lng] as [number, number])), { paddingTopLeft: [64, 44], paddingBottomRight: [44, 44], maxZoom: 15, animate: false });
   }, [m, grid]);
   useEffect(() => { fit(); }, [fit]);
 
   useEffect(() => {
     if (!m) return;
     const { L } = m, g = L.layerGroup().addTo(m.map);
-    const b = grid.business;
-    if (b.lat != null && b.lng != null) {
-      L.marker([b.lat, b.lng], { icon: pin(L, { size: 20, fill: "#dc2626", label: "★", square: true }), title: b.name, interactive: false, keyboard: false, zIndexOffset: -800 }).addTo(g);
-    }
     for (const p of grid.skipped) L.marker([p.lat, p.lng], { icon: pin(L, { size: 14, fill: "rgb(255 255 255/.7)", border: "2px solid #64748b" }), title: "Skipped: on water or in a large park", interactive: false, keyboard: false }).addTo(g);
     // smaller on a small map, so that the pins do not cover each other
     const size = Math.max(18, Math.min(pinSize(grid.points.length), Math.round(m.map.getSize().y / 11)));
+    const unmark = markBusiness(m, grid.business, grid.points, grid.spacingM, size);
     grid.points.forEach((p, i) => {
       const r = ranks[i], c = r === undefined ? { fill: "#94a3b8", text: "#fff" } : bandColor(r);
       const d = changes?.[i];
       const text = r === undefined ? "?" : rankText(r);
       const note = d ? `${d > 0 ? "▲" : "▼"}${Math.abs(d)}` : "";
       const marker = L.marker([p.lat, p.lng], {
-        icon: pin(L, { size, fill: c.fill, color: c.text, label: text, ring: i === selected ? "#006cd9" : undefined }), zIndexOffset: i === selected ? 900 : 0,
+        icon: pin(L, { size, fill: c.fill, color: c.text, label: text, ring: i === selected ? "#4f46e5" : undefined }), zIndexOffset: i === selected ? 900 : 0,
         title: `Point ${i + 1}: ${r === undefined ? "not measured" : r == null ? "not in the top 20" : `#${r}`}${note ? ` (${note})` : ""}`,
       }).addTo(g);
       marker.on("click", () => select.current?.(i));
@@ -54,13 +51,22 @@ export function RankMap({ grid, ranks, changes, rivals, selected, onSelect, labe
     });
     for (const { biz, rank } of rivals ?? []) {
       if (biz.lat == null || biz.lng == null) continue;
-      L.marker([biz.lat, biz.lng], { icon: pin(L, { size: 20, fill: "#1d4ed8", label: String(rank) }), title: `#${rank} ${biz.name}`, interactive: false, keyboard: false, zIndexOffset: -400 }).addTo(g);
+      L.marker([biz.lat, biz.lng], { icon: pin(L, { size: 20, fill: "#0284c7", label: String(rank) }), title: `#${rank} ${biz.name}`, interactive: false, keyboard: false, zIndexOffset: -400 }).addTo(g);
     }
-    return () => { g.remove(); };
+    return () => { unmark(); g.remove(); };
   }, [m, grid, ranks, changes, rivals, selected]);
 
+  // the list of a point opens over the map: move the point out from under it
+  const open = !!children && selected != null ? selected : null;
+  useEffect(() => {
+    const p = open != null ? grid.points[open] : null;
+    if (!m || !p) return;
+    const { x, y } = m.map.getSize();
+    m.map.panInside([p.lat, p.lng], { paddingTopLeft: [70, 40], paddingBottomRight: x >= 448 ? [(x >= 768 ? 320 : 288) + 40, 30] : [30, Math.round(y * 0.6) + 30] });
+  }, [m, grid, open]);
+
   return (
-    <div ref={frame} className={`relative overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-[#eef0f3] ${className ?? ""}`}>
+    <div ref={frame} className={`@container relative overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-[#eef0f3] ${className ?? ""}`}>
       <div ref={box} className="absolute inset-0 z-0" role="application" aria-label={label} />
       <div className="absolute left-3 top-[84px] z-10 flex flex-col gap-2">
         <MapButton icon="target" label="Fit the grid" onClick={fit} />

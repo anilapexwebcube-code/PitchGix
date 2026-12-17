@@ -35,6 +35,7 @@ const Business = z.object({
   address: text(400), category: text(120), website: text(1000), mapsUrl: text(2000),
   rating: z.number().min(0).max(5).nullable(), reviews: z.number().int().min(0).nullable(),
   lat: point.shape.lat.nullable(), lng: point.shape.lng.nullable(), country: z.string().regex(/^([A-Za-z]{2})?$/),
+  photo: z.string().max(500).regex(/^(https:\/\/[a-z0-9]+\.googleusercontent\.com\/[^\s"'<>]+)?$/).optional(),
 });
 const Config = z.object({
   business: Business, lat: point.shape.lat, lng: point.shape.lng,
