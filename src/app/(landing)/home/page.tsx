@@ -54,7 +54,7 @@ const STEPS = [
 const GMB_TOOLS: [IconName, string, "live" | "building" | "planned", string, string?][] = [
   ["star", "AI review replies", "live", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund.", "/ai-review-response-generator"],
   ["qr", "Review link and QR code", "live", "A link that opens the review form, plus a QR code and a card to print.", "/google-review-link"],
-  ["tag", "Meta tag writer", "live", "Three title and description options from the page itself, within Google's length limits.", "/gmb/meta-tags"],
+  ["tag", "Meta tag writer", "live", "Three title and description options from the page itself, within Google's length limits.", "/meta-tag-generator"],
   ["audit", "Business Profile audit", "planned", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
   ["pin", "Map rank grid scan", "planned", "A keyword searched from 25 points around the business, with its Maps position at each."],
 ];
@@ -72,7 +72,7 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["Can I use the free tools without signing in?", "Yes. The Google review link and QR code generator is at /google-review-link, and the AI meta tag generator is at /gmb/meta-tags. Both are free to use without an account."],
+  ["Can I use the free tools without signing in?", "Yes. The Google review link and QR code generator is at /google-review-link, and the AI meta tag generator is at /meta-tag-generator. Both are free to use without an account."],
 ];
 
 function Brand() {

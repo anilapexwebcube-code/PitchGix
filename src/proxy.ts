@@ -3,7 +3,7 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 // Fast cookie-presence check. Real session validation happens on the server for every page and action.
 // /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
-const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(?:resolve-maps-link|search-places|meta-tags|place-reviews|review-response)$/, /^\/home$/, /^\/google-review-link$/, /^\/gmb\/meta-tags$/, /^\/ai-review-response-generator$/, /^\/privacy$/, /^\/terms$/];
+const PUBLIC = [/^\/login/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(?:resolve-maps-link|search-places|meta-tags|place-reviews|review-response)$/, /^\/home$/, /^\/google-review-link$/, /^\/gmb\/meta-tags$/, /^\/ai-review-response-generator$/, /^\/meta-tag-generator$/, /^\/privacy$/, /^\/terms$/];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
