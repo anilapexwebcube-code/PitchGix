@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function GoogleReviewLinkPage() {
-  return <ReviewLinkGenerator />;
+  return <ReviewLinkGenerator showInAppLink showPublicContent />;
 }

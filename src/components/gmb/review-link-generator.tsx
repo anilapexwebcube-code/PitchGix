@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dataUrlToBytes, QrCustomizer, renderQrPdf, renderQrPng } from "@/components/gmb/qr-designer";
 import { ConfirmListing, LinkChecks, type DestinationState, type ReviewTarget } from "@/components/gmb/review-listing";
 import { Icon } from "@/components/icons";
+import { LinkButton } from "@/components/ui";
 import { DEFAULT_QR_DESIGN, qrContrast, qrFileName, qrSvg, type QrDesign, type QrLogo } from "@/lib/gmb/qr-design";
 import {
   cidFromGoogleUrl,
@@ -394,7 +395,10 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
   );
 }
 
-export function ReviewLinkGenerator() {
+export function ReviewLinkGenerator({
+  showInAppLink = false,
+  showPublicContent = false,
+}: { showInAppLink?: boolean; showPublicContent?: boolean } = {}) {
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const [isResolving, setIsResolving] = useState(false);
@@ -580,18 +584,18 @@ export function ReviewLinkGenerator() {
 
   return (
     <div className="space-y-12">
-      <header className="relative overflow-hidden rounded-3xl bg-[#020617] px-6 py-9 text-white sm:px-10 sm:py-12">
-        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full bg-brand-600/25 blur-3xl" aria-hidden="true" />
-        <div className="relative max-w-3xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-blue-100">
-            <span className="size-1.5 rounded-full bg-emerald-400" />
+      <header className="flex flex-wrap items-start justify-between gap-5">
+        <div className="max-w-3xl">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="size-1.5 rounded-full bg-emerald-500" />
             Free tool · No sign-in required
           </span>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">Google Review Link &amp; QR Code Generator</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#cbd5e1] sm:text-base">
+          <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Google Review Link &amp; QR Code Generator</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
             Make it easy for every customer to leave a Google review. Find your business on Google Maps and create a direct review link and a ready-to-print QR code.
           </p>
         </div>
+        {showInAppLink && <LinkButton href="/gmb/review-link" variant="secondary" className="shrink-0">Open in app</LinkButton>}
       </header>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
@@ -617,33 +621,37 @@ export function ReviewLinkGenerator() {
         <PrintableReviewCard key={target.reviewUrl} qrDataUrl={qrDataUrl} defaultName={target.listing?.name ?? ""} />
       )}
 
-      <section aria-labelledby="how-to-title">
-        <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">Quick and simple</p>
-          <h2 id="how-to-title" className="mt-1 text-2xl font-bold tracking-tight text-slate-900">How to use the generator</h2>
-        </div>
-        <ol className="grid gap-3 md:grid-cols-3">
-          <StepCard number="1" title="Find your Google Maps listing" description="Enter your business name and city, or paste its Google Maps link. Short links from the Share button work too." />
-          <StepCard number="2" title="Confirm your business" description="Check the name and address we found, then create the link. We test that it leads to Google’s review form." />
-          <StepCard number="3" title="Share the link or QR code" description="Copy the link for messages and emails, or add your logo and colours and download the QR code as PNG, SVG, or PDF." />
-        </ol>
-      </section>
+      {showPublicContent && (
+        <>
+          <section aria-labelledby="how-to-title">
+            <div className="mb-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">Quick and simple</p>
+              <h2 id="how-to-title" className="mt-1 text-2xl font-bold tracking-tight text-slate-900">How to use the generator</h2>
+            </div>
+            <ol className="grid gap-3 md:grid-cols-3">
+              <StepCard number="1" title="Find your Google Maps listing" description="Enter your business name and city, or paste its Google Maps link. Short links from the Share button work too." />
+              <StepCard number="2" title="Confirm your business" description="Check the name and address we found, then create the link. We test that it leads to Google’s review form." />
+              <StepCard number="3" title="Share the link or QR code" description="Copy the link for messages and emails, or add your logo and colours and download the QR code as PNG, SVG, or PDF." />
+            </ol>
+          </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-surface px-5 py-2 sm:px-7" aria-labelledby="faq-title">
-        <div className="border-b border-slate-200 py-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">Good to know</p>
-          <h2 id="faq-title" className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Frequently asked questions</h2>
-        </div>
-        <div>
-          <FaqItem question="What kind of links can I use?" answer="Paste a Google Maps link (full, shortened, or copied with the Share button), map embed code, a g.page link, an existing review link, a Place ID, or a CID. You can also type a business name and city. You always confirm the business before we create its review link." />
-          <FaqItem question="How do I find my Google Place ID?" answer="Paste your business’s Google Maps link here and create the review link. Your Place ID and CID are then shown under Listing details." />
-          <FaqItem question="Can I enter a Place ID directly?" answer="Yes. We check the ID and show which business it belongs to. Place IDs are case-sensitive, so copy the whole ID. IDs for street addresses or map points can’t be used, because only businesses collect reviews." />
-          <FaqItem question="Do I need to sign in or provide an API key?" answer="No. Links, Place IDs, and exact business names work without an account or key. If this site has a Google Places API key set up, name searches can also list several matches and closed businesses are flagged. The key stays on the server. What you enter is sent to Google and isn’t saved by this tool." />
-          <FaqItem question="Why does the link ask customers to sign in?" answer="Google only accepts reviews from people signed in to a Google Account, so it asks for a sign-in first. This is normal, and it’s also why you should open the link once yourself to check the form." />
-          <FaqItem question="What are Google’s rules for asking for reviews?" answer="Ask all your customers, not only the happy ones. Don’t offer discounts, gifts, or payment for a review, don’t pressure people to write one while they’re with you, and don’t tell them what to write. Google can remove reviews that break these rules and restrict the Business Profile." />
-          <FaqItem question="Will the QR code expire?" answer="The QR code contains your Google review link and doesn’t expire on its own. If Google changes or removes the business listing, the link may stop working." />
-        </div>
-      </section>
+          <section className="rounded-2xl border border-slate-200 bg-surface px-5 py-2 sm:px-7" aria-labelledby="faq-title">
+            <div className="border-b border-slate-200 py-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">Good to know</p>
+              <h2 id="faq-title" className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Frequently asked questions</h2>
+            </div>
+            <div>
+              <FaqItem question="What kind of links can I use?" answer="Paste a Google Maps link (full, shortened, or copied with the Share button), map embed code, a g.page link, an existing review link, a Place ID, or a CID. You can also type a business name and city. You always confirm the business before we create its review link." />
+              <FaqItem question="How do I find my Google Place ID?" answer="Paste your business’s Google Maps link here and create the review link. Your Place ID and CID are then shown under Listing details." />
+              <FaqItem question="Can I enter a Place ID directly?" answer="Yes. We check the ID and show which business it belongs to. Place IDs are case-sensitive, so copy the whole ID. IDs for street addresses or map points can’t be used, because only businesses collect reviews." />
+              <FaqItem question="Do I need to sign in or provide an API key?" answer="No. Links, Place IDs, and exact business names work without an account or key. If this site has a Google Places API key set up, name searches can also list several matches and closed businesses are flagged. The key stays on the server. What you enter is sent to Google and isn’t saved by this tool." />
+              <FaqItem question="Why does the link ask customers to sign in?" answer="Google only accepts reviews from people signed in to a Google Account, so it asks for a sign-in first. This is normal, and it’s also why you should open the link once yourself to check the form." />
+              <FaqItem question="What are Google’s rules for asking for reviews?" answer="Ask all your customers, not only the happy ones. Don’t offer discounts, gifts, or payment for a review, don’t pressure people to write one while they’re with you, and don’t tell them what to write. Google can remove reviews that break these rules and restrict the Business Profile." />
+              <FaqItem question="Will the QR code expire?" answer="The QR code contains your Google review link and doesn’t expire on its own. If Google changes or removes the business listing, the link may stop working." />
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }
