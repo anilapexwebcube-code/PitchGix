@@ -267,7 +267,7 @@ export default function LandingPage() {
           <div className="wrap gmb-grid">
             <div>
               <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
-              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map.</p>
+              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map. <Link href="/free-tools" className="try-link">See the free tools</Link></p>
               <div className="tools">
                 {GMB_TOOLS.map(([icon, h, state, p, href]) => (
                   <div key={h} className="tool">
@@ -355,6 +355,7 @@ export default function LandingPage() {
           <div className="foot-row">
             <Brand />
             <nav className="foot-links" aria-label="Legal">
+              <Link href="/free-tools">Free tools</Link>
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms of Service</Link>
               <EnterLink />

@@ -4,6 +4,7 @@
 // They follow the app's light and dark theme, use the brand blue, and stay still
 // for people who ask their system for reduced motion (each component checks it).
 
+import Link from "next/link";
 import { useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import SpotlightCard from "./reactbits/SpotlightCard";
 import StarBorder from "./reactbits/StarBorder";
@@ -82,6 +83,30 @@ export function GlowButton({ children, className = "", ...rest }: Omit<Component
   );
 }
 
+/** GlowButton as a link, for a page's main call to action. */
+export function GlowLink({ children, className = "", href }: { children: ReactNode; className?: string; href: string }) {
+  return (
+    <StarBorder
+      as={Link}
+      href={href}
+      theme="dark"
+      color="#bfdbfe"
+      trailColor="#60a5fa"
+      backgroundColor="var(--pgx-btn)"
+      textColor="#ffffff"
+      borderColor="rgb(255 255 255 / 0.18)"
+      radius={12}
+      thickness={1.5}
+      duration={5}
+      glow={0.7}
+      hover="lap"
+      className={`font-semibold shadow-[0_10px_24px_-12px_rgb(0_108_217/0.7)] transition-[filter] hover:brightness-110 ${className}`}
+    >
+      {children}
+    </StarBorder>
+  );
+}
+
 /** Status text with a light sweeping across it, for "reading…" and "writing…" moments. */
 export function ShimmerText({ children, className = "" }: { children: ReactNode; className?: string }) {
   const dark = useDarkMode();
@@ -103,10 +128,10 @@ export function BrandGradient({ children }: { children: ReactNode }) {
 }
 
 /** A calm brand-blue aurora along the top of a page, behind its content (sign-in and other entry pages). */
-export function AuroraBackdrop({ className = "" }: { className?: string }) {
+export function AuroraBackdrop({ className = "", fill = false }: { className?: string; /** cover the whole parent instead of the top of the page */ fill?: boolean }) {
   const dark = useDarkMode();
   return (
-    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-[70vh] ${className}`}>
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 ${fill ? "h-full" : "h-[70vh]"} ${className}`}>
       <Aurora
         colorStops={dark ? ["#1d4ed8", "#5a9dff", "#7c3aed"] : ["#2f7bff", "#818cf8", "#38bdf8"]}
         amplitude={0.9}
