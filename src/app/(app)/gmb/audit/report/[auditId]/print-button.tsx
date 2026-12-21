@@ -8,8 +8,11 @@ const KINDS = {
   docx: { path: "/api/gmb/docx", label: "Download Word", busy: "Making the Word file…", type: "wordprocessingml", what: "The Word file" },
 } as const;
 
-/** PDF and Word buttons for one audit. `query` is "audit=<id>" (team) or "token=<share token>" (client link). */
-export function ReportDownloads({ query }: { query: string }) {
+/**
+ * PDF and Word buttons for one report. `query` is "audit=<id>" (team) or "token=<share token>" (client link);
+ * `paths` points them at another report's routes, such as the deep audit's.
+ */
+export function ReportDownloads({ query, paths, fallbackName = "Local SEO audit" }: { query: string; paths?: { pdf: string; docx: string }; fallbackName?: string }) {
   const [busy, setBusy] = useState<keyof typeof KINDS | null>(null);
   const [error, setError] = useState("");
 
@@ -18,13 +21,13 @@ export function ReportDownloads({ query }: { query: string }) {
     setBusy(kind);
     setError("");
     try {
-      const res = await fetch(`${k.path}?${query}`, { cache: "no-store" });
+      const res = await fetch(`${paths?.[kind] ?? k.path}?${query}`, { cache: "no-store" });
       if (!res.ok || !(res.headers.get("content-type") || "").includes(k.type)) {
         const body = await res.json().catch(() => null) as { error?: string } | null;
         throw new Error(body?.error || `${k.what} could not be made (HTTP ${res.status}).`);
       }
       const cd = res.headers.get("content-disposition") || "";
-      const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] || "") || /filename="([^"]+)"/i.exec(cd)?.[1] || `Local SEO audit.${kind}`;
+      const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] || "") || /filename="([^"]+)"/i.exec(cd)?.[1] || `${fallbackName}.${kind}`;
       const blob = await res.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);

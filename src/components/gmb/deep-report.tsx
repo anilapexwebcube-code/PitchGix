@@ -5,12 +5,13 @@ import { CountUp, GlowCard } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { StaticRankMap } from "@/components/gmb/grid/static-map";
+import { DeepKeywordMap } from "@/components/gmb/deep-map";
 import { Rating, RankValue } from "@/components/gmb/business-parts";
 import { toMetres } from "@/lib/gmb/grid/geo";
 import { pillarLabel } from "@/lib/gmb/checks";
 import type { DeepReport, FieldBiz, PlanItem, SoftSpot } from "@/lib/gmb/deep/analysis";
 import type { DeepRival } from "@/lib/gmb/deep/types";
-import type { GridConfig } from "@/lib/gmb/grid/types";
+import type { GridConfig, KeywordData } from "@/lib/gmb/grid/types";
 import type { AuditResults, CheckOutcome, PlaceDetails, Severity, WebsiteData } from "@/lib/gmb/types";
 
 const n0 = (n: number) => n.toLocaleString("en-IN");
@@ -37,9 +38,13 @@ function Section({ id, n, title, text, children }: { id: string; n: number; titl
 
 const card = "rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]";
 
-export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, notes }: {
+export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, notes, maps = null, print = false }: {
   r: DeepReport; config: GridConfig; rivals: DeepRival[]; audit: { results: AuditResults; checks: CheckOutcome[] } | null;
   auditHref: string | null; scanHref: string | null; notes: string;
+  /** every business at every point, by keyword: turns each map into a live one you can click */
+  maps?: Record<string, KeywordData> | null;
+  /** the copy the PDF and Word makers open: sharp still maps and no links into the app */
+  print?: boolean;
 }) {
   const speed = audit?.results.speed_mobile?.ok ? audit.results.speed_mobile.data.performance : null;
   const ai = r.pillars.find((p) => p.pillar === "ai")?.score ?? null;
@@ -118,20 +123,21 @@ export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, 
       {/* 03 the rank grid of every keyword */}
       <Section id="grids" n={++n} title="Google Maps rank, keyword by keyword" text={`Each dot is a real Google Maps search from that spot: ${n0(r.searches.measured)} of ${n0(r.searches.total)} searches measured.`}>
         <div className="grid gap-4 xl:grid-cols-2">
-          {r.keywords.map((k) => (
-            <div key={k.keyword} className={cx(card, "p-4")}>
+          {r.keywords.map((k, i) => (
+            <div key={k.keyword} className={cx(card, "break-inside-avoid p-4")}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-slate-900">“{k.keyword}”</p>
                 <p className="text-sm text-slate-600">Top 3 at <b className="text-slate-900">{k.stats.top3Pct}%</b> · average <RankValue avg={k.stats.avg} className="inline-flex" /></p>
               </div>
-              <StaticRankMap grid={config} ranks={k.ranks} />
+              {!print && maps?.[k.keyword] ? <DeepKeywordMap grid={config} data={maps[k.keyword]} keyword={k.keyword} />
+                : <div id={`deep-map-${i}`}><StaticRankMap grid={config} ranks={k.ranks} hd={print} /></div>}
               <p className="mt-2 text-xs text-slate-500">
                 Shown at {k.stats.visiblePct}% of points{k.stats.quickWins ? ` · ${k.stats.quickWins} points at #4–#7, close to the top 3` : ""}{k.leader && !k.leader.you ? ` · leader: ${k.leader.name}` : ""}
               </p>
             </div>
           ))}
         </div>
-        {scanHref && <p className="mt-3 text-sm"><Link href={scanHref} className="font-medium text-brand-700 hover:underline">Open the interactive map with every business at every point →</Link></p>}
+        {!print && scanHref && <p className="mt-3 text-sm"><Link href={scanHref} className="font-medium text-brand-700 hover:underline">Open the interactive map with every business at every point →</Link></p>}
       </Section>
 
       {/* 04 where a push wins */}

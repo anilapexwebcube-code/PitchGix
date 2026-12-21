@@ -11,7 +11,7 @@ import { BrandGradient } from "@/components/premium";
 import { dayText } from "@/components/gmb/business-parts";
 import { DeepReportView } from "@/components/gmb/deep-report";
 import { DeepRunner } from "./runner";
-import { PrintButton } from "./print-button";
+import { ReportDownloads } from "../../audit/report/[auditId]/print-button";
 import { deleteDeep, rerunDeep } from "../actions";
 
 export const metadata = { title: "Deep audit" };
@@ -33,7 +33,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
         description={[l.deep.name ? l.client.name : l.client.address, l.scan && gridLabel(l.scan.config), goal && `Goal: ${goal}`, dayText(l.deep.createdAt)].filter(Boolean).join(" · ")}
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
-            {p.done && <PrintButton />}
+            {p.done && <ReportDownloads query={`deep=${id}`} paths={{ pdf: "/api/gmb/deep-pdf", docx: "/api/gmb/deep-docx" }} fallbackName="Deep GBP audit" />}
             <InlineAction action={rerunDeep} fields={{ id }} label="Run again" variant="secondary"
               confirm={{ title: "Run this audit again?", message: "The same business, keywords, grid and competitors are measured again, and the grid credits are used again. This report stays as it is.", confirmLabel: "Run again" }} />
             <InlineAction action={deleteDeep} fields={{ id }} label="Delete" variant="danger"
@@ -46,7 +46,8 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
         <DeepReportView r={r} config={l.scan!.config} rivals={l.deep.rivals} notes={l.deep.notes}
           audit={l.audit && summary ? { results: l.audit.results, checks: summary.checks } : null}
           auditHref={l.audit && u.tools.includes("gmb_audit") ? `/gmb/audit/report/${l.audit.id}` : null}
-          scanHref={l.scan && u.tools.includes("gmb_grid_scan") ? `/gmb/grid-scan/${l.scan.id}` : null} />
+          scanHref={l.scan && u.tools.includes("gmb_grid_scan") ? `/gmb/grid-scan/${l.scan.id}` : null}
+          maps={Object.fromEntries(l.results.map((x) => [x.keyword, x.data]))} />
       )}
     </div>
   );

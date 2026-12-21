@@ -12,7 +12,7 @@ Pages import from `@/components/premium`, never from `./reactbits` directly.
 ## What is already in the app
 | Wrapper (`@/components/premium`) | React Bits component | Use it for |
 |---|---|---|
-| `GlowCard` | SpotlightCard | a main card or panel; soft brand light follows the pointer/focus |
+| `GlowCard` | (none) | a main card or panel: a plain card with a clear border. No pointer glow on cards (user rule, see CLAUDE.md); never add SpotlightCard back |
 | `GlowButton` | StarBorder | the ONE main action of a screen (submit, create, run) |
 | `ShimmerText` | ShinyText | "reading…", "writing…", "scanning…" status text |
 | `BrandGradient` | GradientText | one or two words of a page title, e.g. "AI" |
@@ -32,7 +32,7 @@ Check `src/components/reactbits/` and `premium.tsx` before adding anything: reus
    `dangerouslySetInnerHTML` with outside input. If it has any of these, remove it and tell the user.
 4. Fix lint the PitchGix way, and mark each change with a `// PitchGix:` comment:
    - `react-hooks/refs` ("Cannot update ref during render") on `settingsRef.current = …`: move it into
-     `useLayoutEffect(() => { settingsRef.current = settings; });` (see SpotlightCard.tsx).
+     `useLayoutEffect(() => { settingsRef.current = settings; });` (see CountUp.tsx).
    - Remove `overflow-hidden` from a card root if dropdowns can live inside it.
    - Remove hard-coded `rounded-*`/`p-*` from the root class so callers set them.
 5. Wrap it in `src/components/premium.tsx`:

@@ -33,8 +33,8 @@
   --pgx-surface: #fff;
   --pgx-surface-2: #f5f7fe;
   /* soft tinted lines and a coloured shadow in place of grey outlines */
-  --pgx-line: #eaeefa;
-  --pgx-card-border: #cdd5ea;
+  --pgx-line: #d5dce9;
+  --pgx-card-border: #c3cde1;
   --pgx-kpi-border: #8a9fd6;
   --pgx-card-shadow: 0 1px 2px rgb(49 46 129 / .05), 0 10px 28px -16px rgb(49 46 129 / .28);
   --pgx-thead: #e7eef9;
@@ -59,8 +59,8 @@ html.dark {
   --pgx-canvas: #07080c;
   --pgx-surface: #0f1218;
   --pgx-surface-2: #141927;
-  --pgx-line: #1a2032;
-  --pgx-card-border: #20273e;
+  --pgx-line: #2a3349;
+  --pgx-card-border: #323c58;
   --pgx-kpi-border: #293a69df;
   --pgx-card-shadow: 0 1px 2px rgb(0 0 0 / .4);
   --pgx-thead: #151d2c;

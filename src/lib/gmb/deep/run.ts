@@ -17,8 +17,9 @@ import type { DeepGoal, DeepRival, RivalSite } from "./types";
 export type Deep = typeof t.gmbDeepAudits.$inferSelect;
 
 /** The deep audit with its client, audit and scan. Only the owner's (an admin sees every one). */
-export async function loadDeep(id: string, viewer: Viewer) {
-  const [deep] = await db.select().from(t.gmbDeepAudits).where(and(eq(t.gmbDeepAudits.id, id), owned(viewer, t.gmbDeepAudits.createdBy)));
+/** `viewer` null only for the PDF maker, after its signed link was checked. */
+export async function loadDeep(id: string, viewer: Viewer | null) {
+  const [deep] = await db.select().from(t.gmbDeepAudits).where(and(eq(t.gmbDeepAudits.id, id), viewer ? owned(viewer, t.gmbDeepAudits.createdBy) : undefined));
   if (!deep) return null;
   const [[client], [audit], [scan], results] = await Promise.all([
     db.select().from(t.gmbClients).where(eq(t.gmbClients.id, deep.clientId)),

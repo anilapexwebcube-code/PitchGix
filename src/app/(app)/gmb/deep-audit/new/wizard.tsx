@@ -9,7 +9,8 @@ import { BizPhoto, Segmented } from "@/components/gmb/grid/parts";
 import type { GridBusiness, Unit } from "@/lib/gmb/grid/types";
 import type { PlaceDetails } from "@/lib/gmb/places";
 import { GOALS, MAX_KEYWORDS, MAX_RIVALS, SIZES, SPACINGS, type DeepGoal } from "@/lib/gmb/deep/types";
-import { BusinessPicker, Keywords } from "../../grid-scan/pickers";
+import { BusinessPicker } from "../../grid-scan/pickers";
+import { suggestKeywords } from "../../grid-scan/actions";
 import { findRivals, launchDeep, type FoundRival } from "../actions";
 
 const STEPS = [
@@ -25,7 +26,6 @@ const toBusiness = (p: PlaceDetails): GridBusiness => ({
   rating: p.rating, reviews: p.reviews, lat: p.lat, lng: p.lng, country: p.country ?? "", photo: p.photo,
 });
 const n0 = (n: number) => n.toLocaleString("en-IN");
-const stars = (p: { rating: number | null; reviews: number | null }) => (p.rating != null ? `★ ${p.rating}${p.reviews != null ? ` · ${n0(p.reviews)} reviews` : ""}` : "No rating");
 
 export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | null; initial: GridBusiness | null }) {
   const router = useRouter();
@@ -132,16 +132,6 @@ export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | nul
           <section aria-labelledby="s0" className="space-y-5">
             <Head id="s0" title="Which business is this audit for?" text="Search it on Google Maps by name, or paste its Maps link. The address, website and location fill in by themselves." />
             <BusinessPicker business={business} onPick={(p) => { setBusiness(toBusiness(p)); setFoundFor(""); }} onClear={() => setBusiness(null)} />
-            {business && (
-              <div className="flex items-center gap-3 rounded-xl border border-line bg-slate-50 p-3">
-                <BizPhoto name={business.name} photo={business.photo} size={48} />
-                <div className="min-w-0 text-sm">
-                  <p className="truncate font-semibold text-slate-900">{business.name}</p>
-                  <p className="truncate text-slate-600">{[business.category, stars(business)].filter(Boolean).join(" · ")}</p>
-                  <p className="truncate text-xs text-slate-500">{business.address}</p>
-                </div>
-              </div>
-            )}
             <Field label="Report name (optional)" hint="Shown on the report. Leave it empty to use the business name.">
               <Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder={business?.name ?? "e.g. Q1 local SEO audit"} />
             </Field>
@@ -151,8 +141,7 @@ export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | nul
         {step === 1 && (
           <section aria-labelledby="s1" className="space-y-5">
             <Head id="s1" title="Which searches matter to this business?" text="Each keyword gets its own full rank grid, so the report shows where the business wins and loses for every one of them." />
-            <Keywords keywords={keywords} typed={typed} setTyped={setTyped} add={add} remove={(k) => setKeywords(keywords.filter((x) => x !== k))} business={business} city="" />
-            <p className="text-xs text-slate-500">Use the words customers type, such as “emergency plumber” or “dentist near me”. The business name itself is not a useful keyword.</p>
+            <KeywordBox keywords={keywords} typed={typed} setTyped={setTyped} add={add} remove={(k) => setKeywords(keywords.filter((x) => x !== k))} business={business} />
           </section>
         )}
 
@@ -164,7 +153,7 @@ export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | nul
               <div className="grid grid-cols-4 gap-2">
                 {SIZES.map((s) => (
                   <button key={s} type="button" onClick={() => setSize(s)} aria-pressed={size === s}
-                    className={cx("rounded-xl border p-3 text-center transition-colors", size === s ? "border-brand-500 bg-brand-50 text-brand-700" : "border-line hover:border-slate-400")}>
+                    className={cx("rounded-xl border p-3 text-center transition-colors", size === s ? "border-brand-500 bg-brand-50 text-brand-700" : "border-[var(--pgx-card-border)] bg-surface hover:border-brand-400")}>
                     <span className="block text-base font-semibold">{s}×{s}</span>
                     <span className="block text-xs text-slate-500">{s * s} points</span>
                   </button>
@@ -172,14 +161,14 @@ export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | nul
               </div>
             </div>
             <div>
-              <div className="mb-2 flex items-center justify-between gap-3">
+              <div className="mb-2 flex items-center gap-3">
                 <p className="text-sm font-medium text-slate-700">Spacing between points</p>
                 <Segmented label="Unit" value={unit} onChange={setUnit} options={[{ value: "km", label: "km" }, { value: "mi", label: "miles" }]} />
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {SPACINGS.map((s) => (
                   <button key={s.key} type="button" onClick={() => setSpacing(s.key)} aria-pressed={spacing === s.key}
-                    className={cx("rounded-xl border p-3 text-left transition-colors", spacing === s.key ? "border-brand-500 bg-brand-50" : "border-line hover:border-slate-400")}>
+                    className={cx("rounded-xl border p-3 text-left transition-colors", spacing === s.key ? "border-brand-500 bg-brand-50" : "border-[var(--pgx-card-border)] bg-surface hover:border-brand-400")}>
                     <span className={cx("block text-sm font-semibold", spacing === s.key ? "text-brand-700" : "text-slate-800")}>{s.label}</span>
                     <span className="block text-xs text-slate-500">{s[unit]} {unit} apart</span>
                   </button>
@@ -194,25 +183,29 @@ export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | nul
         )}
 
         {step === 3 && (
-          <section aria-labelledby="s3" className="space-y-4">
+          <section aria-labelledby="s3" className="@container space-y-4">
             <Head id="s3" title="Which competitors should be compared in depth?" text={`Everyone on the map is measured anyway. The ones you tick (up to ${MAX_RIVALS}) also get their listing and website read for the head-to-head. Star the one to beat.`} />
             {busy && !found && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600" aria-live="polite">Searching Google Maps for {keywords.map((k) => `“${k}”`).join(", ")} at the business address…</p>}
             {found && !found.length && !error && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Google showed no other business for these keywords here. You can launch without competitors.</p>}
             {found && found.length > 0 && (
               <>
-                <p className="text-xs text-slate-500">{picked.length} of {MAX_RIVALS} ticked · the three Google shows first are ticked for you.</p>
-                <ul className="max-h-[440px] space-y-1.5 overflow-y-auto pr-1">
+                <p className="text-xs text-slate-500">{picked.length} of {MAX_RIVALS} ticked · the three Google shows first are ticked for you · “Best #” is the highest place it got for your keywords at the business address.</p>
+                <ul className="grid max-h-[460px] gap-2 overflow-y-auto pr-1 @3xl:grid-cols-2">
                   {found.map((r) => {
                     const k = keyOf(r), on = picked.includes(k), star = target === k;
                     return (
-                      <li key={k} className={cx("flex items-center gap-3 rounded-xl border p-2.5 transition-colors", on ? "border-brand-300 bg-brand-50/60" : "border-line")}>
-                        <input type="checkbox" checked={on} onChange={() => toggle(k)} disabled={!on && picked.length >= MAX_RIVALS} aria-label={`Compare ${r.name}`} className="size-4 accent-[#006cd9]" />
-                        <BizPhoto name={r.name} photo={r.photo} size={36} />
-                        <div className="min-w-0 flex-1 text-sm">
-                          <p className="truncate font-medium text-slate-900">{r.name}</p>
-                          <p className="truncate text-xs text-slate-500">{[r.category, stars(r)].filter(Boolean).join(" · ")}</p>
+                      <li key={k} className={cx("flex items-center gap-3 rounded-xl border p-2.5 transition-colors", on ? "border-brand-400 bg-brand-50/70" : "border-[var(--pgx-card-border)] bg-surface")}>
+                        <input type="checkbox" checked={on} onChange={() => toggle(k)} disabled={!on && picked.length >= MAX_RIVALS} aria-label={`Compare ${r.name}`} className="size-4 shrink-0 accent-[#006cd9]" />
+                        <BizPhoto name={r.name} photo={r.photo} size={38} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-900">{r.name}</p>
+                          <p className="truncate text-xs text-slate-500">{r.category}</p>
+                          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                            {r.rating != null && <span className="rounded-md bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">★ {r.rating}{r.reviews != null ? ` · ${n0(r.reviews)}` : ""}</span>}
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">Best #{r.best}</span>
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600">{r.keywords} of {keywords.length} {keywords.length === 1 ? "keyword" : "keywords"}</span>
+                          </p>
                         </div>
-                        <span className="hidden shrink-0 text-xs text-slate-500 sm:block">#{r.best}{r.keywords > 1 ? ` · ${r.keywords} keywords` : ""}</span>
                         <button type="button" disabled={!on} onClick={() => setTarget(star ? "" : k)} aria-pressed={star} aria-label={`Mark ${r.name} as the one to beat`} title={on ? "The one to beat" : "Tick it first"}
                           className={cx("grid size-8 shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-30", star ? "bg-amber-100 text-amber-600" : "text-slate-400 hover:bg-slate-100")}>
                           <Icon name="star" size={16} />
@@ -232,7 +225,7 @@ export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | nul
             <div className="grid gap-2 sm:grid-cols-2">
               {GOALS.map((g) => (
                 <button key={g.key} type="button" onClick={() => setGoal(g.key)} aria-pressed={goal === g.key}
-                  className={cx("rounded-xl border p-3 text-left transition-colors", goal === g.key ? "border-brand-500 bg-brand-50" : "border-line hover:border-slate-400")}>
+                  className={cx("rounded-xl border p-3 text-left transition-colors", goal === g.key ? "border-brand-500 bg-brand-50" : "border-[var(--pgx-card-border)] bg-surface hover:border-brand-400")}>
                   <span className={cx("block text-sm font-semibold", goal === g.key ? "text-brand-700" : "text-slate-800")}>{g.label}</span>
                   <span className="mt-0.5 block text-xs text-slate-500">{g.hint}</span>
                 </button>
@@ -287,3 +280,61 @@ function Summary({ short, creditsLeft, children }: { short: boolean; creditsLeft
 const Row = ({ k, v }: { k: string; v: string }) => (
   <div className="min-w-0"><dt className="text-xs text-slate-500">{k}</dt><dd className="truncate font-medium text-slate-900">{v}</dd></div>
 );
+
+/** Up to five keywords: typed, or picked from suggestions. Each one shows as its own numbered tag. */
+function KeywordBox({ keywords, typed, setTyped, add, remove, business }: {
+  keywords: string[]; typed: string; setTyped: (s: string) => void; add: (k: string) => boolean; remove: (k: string) => void; business: GridBusiness | null;
+}) {
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [busy, start] = useTransition();
+  const full = keywords.length >= MAX_KEYWORDS;
+  const left = ideas.filter((k) => !keywords.some((x) => x.toLowerCase() === k.toLowerCase()));
+  const enter = () => { if (add(typed)) setTyped(""); };
+  const suggest = () => {
+    if (!business) return;
+    start(async () => {
+      const r = await suggestKeywords(business, "").catch(() => ({ ok: false as const, error: "No suggestions right now. Try again." }));
+      setError(r.ok ? "" : r.error);
+      if (r.ok) setIdeas(r.keywords);
+    });
+  };
+  return (
+    <div className="@container space-y-4">
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between gap-3">
+          <label htmlFor="deep-keyword" className="text-sm font-medium text-slate-700">Add a keyword</label>
+          <span className="text-xs tabular-nums text-slate-500">{keywords.length} of {MAX_KEYWORDS}</span>
+        </div>
+        <div className="flex gap-2">
+          <Input id="deep-keyword" value={full ? "" : typed} maxLength={80} disabled={full} placeholder={full ? "All five keywords are added" : "e.g. pizza delivery, then press Enter"} className="w-auto min-w-0 flex-1"
+            onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); enter(); } }} />
+          <Button type="button" variant="secondary" disabled={full || !typed.trim()} onClick={enter}><Icon name="plus" size={16} /> Add</Button>
+          <Button type="button" variant="secondary" disabled={!business || busy || full} onClick={suggest} title="Suggest keywords from the business category"><Icon name="sparkle" size={16} /> Suggest</Button>
+        </div>
+        <p className="mt-1.5 text-xs text-slate-500">Use the words customers type, such as “emergency plumber” or “dentist near me”. The business name itself is not a useful keyword.</p>
+      </div>
+      {keywords.length > 0 ? (
+        <ol className="grid gap-2 @xl:grid-cols-2">
+          {keywords.map((k, i) => (
+            <li key={k} className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{i + 1}</span>
+              <span className="min-w-0 flex-1 break-words text-sm font-medium text-slate-900">{k}</span>
+              <button type="button" aria-label={`Remove ${k}`} onClick={() => remove(k)} className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Icon name="x" size={13} /></button>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-slate-500">No keywords yet. Add at least one.</p>}
+      {busy && <p className="text-xs text-slate-500">Looking for ideas…</p>}
+      {!full && left.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-slate-600">Suggestions</p>
+          <div className="flex flex-wrap gap-1.5">
+            {left.map((k) => <button key={k} type="button" onClick={() => add(k)} className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-slate-700 hover:border-brand-500 hover:text-brand-700">+ {k}</button>)}
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+    </div>
+  );
+}

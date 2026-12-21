@@ -6,7 +6,6 @@
 
 import Link from "next/link";
 import { useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
-import SpotlightCard from "./reactbits/SpotlightCard";
 import StarBorder from "./reactbits/StarBorder";
 import ShinyText from "./reactbits/ShinyText";
 import GradientText from "./reactbits/GradientText";
@@ -28,34 +27,21 @@ export function useDarkMode() {
   );
 }
 
-const CARD_STYLE = {
-  "--spotlight-card-surface": "var(--pgx-surface)",
-  "--spotlight-card-border": "var(--pgx-card-border)",
-  "--spotlight-card-shadow": "var(--pgx-card-shadow)",
-} as CSSProperties;
-
-/** A card with a soft brand-blue light that follows the pointer and the keyboard focus. */
-export function GlowCard({ children, className = "", style, near = true, ...rest }: {
+/**
+ * A plain card: border, surface and shadow. It used to carry a blue light that followed the pointer;
+ * that was taken out on request, so every card in the app looks calm and the same.
+ */
+export function GlowCard({ children, className = "", style, near, ...rest }: {
   children: ReactNode; className?: string; style?: CSSProperties;
-  /** light up a little before the pointer arrives; turn off where many cards share a page */
+  /** kept so older callers still compile; it does nothing now */
   near?: boolean;
 } & Omit<ComponentProps<"div">, "children" | "className" | "style">) {
-  const dark = useDarkMode();
+  void near;
   return (
-    <SpotlightCard
-      theme={dark ? "dark" : "light"}
-      spotlightColor={dark ? "#5a9dff" : "#006cd9"}
-      intensity={dark ? 0.12 : 0.22}
-      spotlightSize={320}
-      borderGlow={0.9}
-      proximity={near ? 60 : 0}
-      // overflow-x-clip keeps a glowing button's light inside the card, so the page never scrolls sideways.
-      className={`overflow-x-clip rounded-2xl ${className}`}
-      style={{ ...CARD_STYLE, ...style }}
-      {...rest}
-    >
+    // overflow-x-clip keeps a glowing button's light inside the card, so the page never scrolls sideways.
+    <div className={`relative isolate overflow-x-clip rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] ${className}`} style={style} {...rest}>
       {children}
-    </SpotlightCard>
+    </div>
   );
 }
 

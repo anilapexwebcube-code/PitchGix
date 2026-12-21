@@ -11,7 +11,8 @@ function worldPx(lat: number, lng: number, z: number) {
   return { x: ((lng + 180) / 360) * scale, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale };
 }
 
-export function StaticRankMap({ grid, ranks }: { grid: GridConfig; ranks: (number | null | undefined)[] }) {
+/** `hd` draws the map from the next zoom level of tiles, so it stays sharp in a PDF or a Word picture. */
+export function StaticRankMap({ grid, ranks, hd = false }: { grid: GridConfig; ranks: (number | null | undefined)[]; hd?: boolean }) {
   const all = [...grid.points, ...grid.skipped], mid = middleOf(all);
   const lats = all.map((p) => p.lat), lngs = all.map((p) => p.lng);
   const r = Math.max(9, Math.min(19, Math.round(120 / Math.sqrt(grid.points.length + 4))));
@@ -19,7 +20,7 @@ export function StaticRankMap({ grid, ranks }: { grid: GridConfig; ranks: (numbe
   // the exact zoom that fits every pin; tiles come from the whole level above and are drawn a little smaller
   const metresPerPx = 156543.03 * Math.cos((mid.lat * Math.PI) / 180), room = 2 * r + 24;
   const zf = Math.max(3, Math.min(17, Math.log2(metresPerPx * Math.min((W - room) / wide, (H - room) / tall))));
-  const z = Math.ceil(zf), T = TILE * 2 ** (zf - z), n = 2 ** z, c = worldPx(mid.lat, mid.lng, zf), left = c.x - W / 2, top = c.y - H / 2;
+  const z = Math.min(18, Math.ceil(zf) + (hd ? 1 : 0)), T = TILE * 2 ** (zf - z), n = 2 ** z, c = worldPx(mid.lat, mid.lng, zf), left = c.x - W / 2, top = c.y - H / 2;
   const tiles: { x: number; y: number; px: number; py: number }[] = [];
   for (let tx = Math.floor(left / T); tx <= Math.floor((left + W) / T); tx++) for (let ty = Math.max(0, Math.floor(top / T)); ty <= Math.min(n - 1, Math.floor((top + H) / T)); ty++) {
     tiles.push({ x: ((tx % n) + n) % n, y: ty, px: tx * T - left, py: ty * T - top });
