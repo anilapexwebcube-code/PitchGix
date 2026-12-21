@@ -4,6 +4,7 @@ import {
   cidFromGoogleUrl,
   cidFromPlaceId,
   generateGoogleReviewLink,
+  isGoogleHost,
   isGooglePlaceId,
   isGoogleMapsShortUrl,
   parseFeatureId,
@@ -201,5 +202,14 @@ test("explains unsupported links and invalid Place IDs", () => {
     const error = inputError(input);
     assert.equal(error.code, code, input);
     assert.match(error.message, message, input);
+  }
+});
+
+test("fetches only from Google's own hosts", () => {
+  for (const host of ["www.google.com", "maps.google.com", "google.co.uk", "www.google.com.au", "google.de", "maps.app.goo.gl", "g.page", "share.google"]) {
+    assert.ok(isGoogleHost(host), host);
+  }
+  for (const host of ["google.xyz", "maps.google.xyz", "google.com.evil.example", "evilgoogle.com", "goo.gl.evil.example"]) {
+    assert.equal(isGoogleHost(host), false, host);
   }
 });

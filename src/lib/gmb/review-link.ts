@@ -117,7 +117,9 @@ export function isGoogleHost(hostname: string) {
     || hostname === "share.google"
     || hostname === "maps.app.goo.gl"
     || hostname === "goo.gl"
-    || /(^|\.)google\.(?:com(?:\.[a-z]{2})?|[a-z]{2,3}|co\.[a-z]{2})$/i.test(hostname);
+    // google.com, google.com.au, google.co.uk, google.de…: two-letter country domains only, so a look-alike
+    // such as google.xyz (not Google's) is never fetched from the server.
+    || /(^|\.)google\.(?:com(?:\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2})$/i.test(hostname);
 }
 
 export function isGooglePlaceId(value: string) {

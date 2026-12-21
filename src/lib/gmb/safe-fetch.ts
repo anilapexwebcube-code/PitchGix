@@ -15,7 +15,9 @@ for (const [a, p] of [
   ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24],
   ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) blocked.addSubnet(a, p, "ipv4");
-for (const [a, p] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["64:ff9b::", 96], ["2001:db8::", 32]] as const) blocked.addSubnet(a, p, "ipv6");
+// Also the IPv4-compatible (::/96), translation (64:ff9b::/96, 64:ff9b:1::/48), discard (100::/64), Teredo and other
+// IETF (2001::/23) and 6to4 (2002::/16) ranges, which can carry a private IPv4 address inside.
+for (const [a, p] of [["::", 96], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001::", 23], ["2001:db8::", 32], ["2002::", 16]] as const) blocked.addSubnet(a, p, "ipv6");
 
 function isBlockedIp(ip: string): boolean {
   const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
