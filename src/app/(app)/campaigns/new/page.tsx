@@ -1,44 +1,20 @@
 import { Suspense } from "react";
-import { desc } from "drizzle-orm";
-import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
-import { mailboxOptions } from "@/lib/campaign-data";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Card, Field, PageHeader, PanelSkeleton, Select } from "@/components/ui";
-import { createCampaign } from "../actions";
-import { CampaignFields } from "../settings-fields";
+import { LinkButton, PageHeader, PanelSkeleton } from "@/components/ui";
+import { CampaignWizard } from "./wizard";
 
-export const metadata = { title: "New campaign" };
+export const metadata = { title: "Create new campaign" };
 
 async function Body() {
   await requireTool("outreach");
-  const [s, mailboxes, templates] = await Promise.all([
-    getSettings(), mailboxOptions(),
-    db.select({ id: t.templates.id, name: t.templates.name }).from(t.templates).orderBy(desc(t.templates.updatedAt)),
-  ]);
-  return (
-    <ActionForm action={createCampaign} className="space-y-6">
-      <Card>
-        <CampaignFields name="" mailboxes={mailboxes} mailboxIds={mailboxes.filter((m) => m.status === "active").map((m) => m.id)} settings={{
-          trackOpens: s.defaultTrackOpens, trackClicks: s.defaultTrackClicks, includeUnsubscribe: s.defaultIncludeUnsubscribe,
-          stopOnReply: true, stopDomainOnReply: false, stopOnAutoReply: false, skipIfInOtherCampaign: true,
-        }} />
-      </Card>
-      <Card title="First email">
-        <Field label="Start from a template (optional)" hint="You can edit everything on the next page.">
-          <Select name="templateId" defaultValue=""><option value="">Blank email</option>{templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
-        </Field>
-      </Card>
-      <SubmitButton>Create campaign & write the emails</SubmitButton>
-    </ActionForm>
-  );
+  return <CampaignWizard />;
 }
 
 export default function NewCampaignPage() {
   return (
     <>
-      <PageHeader title="New campaign" back={{ href: "/campaigns", label: "Campaigns" }} description="Nothing is sent until you press Start." />
+      <PageHeader title="Create New Campaign" back={{ href: "/campaigns", label: "Campaigns" }} description="Set up the business, plan the campaign, then review and launch it."
+        actions={<LinkButton variant="secondary" href="/campaigns/new/email">Create an email campaign</LinkButton>} />
       <Suspense fallback={<PanelSkeleton rows={10} />}><Body /></Suspense>
     </>
   );

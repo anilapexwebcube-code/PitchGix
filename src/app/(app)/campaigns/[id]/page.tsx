@@ -59,10 +59,10 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
       {c.status !== "completed" && trackingLocal && (c.settings.trackOpens || c.settings.trackClicks) && (
         <div className="mb-4"><Notice tone="blue">No-domain mode: this app has no public address yet, so emails go out without open/click tracking and people unsubscribe by replying. Replies and bounces are still tracked. <Link className="underline" href="/settings">Settings</Link></Notice></div>
       )}
-      <nav className="mb-6 flex gap-1 border-b border-slate-200">
+      <nav className="mb-6 flex gap-1 border-b border-slate-200 max-sm:gap-0">
         {TABS.map((x) => (
           <Link key={x} href={`/campaigns/${id}?tab=${x}`}
-            className={cx("-mb-px border-b-2 px-4 py-2 text-sm font-medium capitalize", tab === x ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800")}>{x}</Link>
+            className={cx("-mb-px border-b-2 px-4 py-2 text-sm font-medium capitalize max-sm:flex-1 max-sm:px-1 max-sm:text-center", tab === x ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800")}>{x}</Link>
         ))}
       </nav>
       {tab === "overview" && <Overview c={c} />}

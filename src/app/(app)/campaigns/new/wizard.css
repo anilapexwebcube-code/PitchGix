@@ -1,0 +1,175 @@
+/* Look of the campaign wizard: plum and marigold with its own type. Everything is under .cw, and the shared
+   components (Button, Input, Select...) follow because their colour variables are set again here. */
+.cw {
+  --cw-soft: #f8f3f8;
+  --cw-field: #fbf8fb;
+  --cw-field-line: #cdbccd;
+  --cw-rule: #e8dee8;
+  --cw-accent: #9a5a00;
+  --cw-accent-soft: #fff6e3;
+  --cw-accent-line: #ecc67f;
+  --pgx-btn: #76295f;
+  --pgx-btn-hover: #5c1e4a;
+  --pgx-card-border: #ddd0dd;
+  --pgx-surface-2: var(--cw-soft);
+  --color-brand-50: #f7ecf4;
+  --color-brand-100: #eed7e7;
+  --color-brand-500: #a4508a;
+  --color-brand-600: #8a3570;
+  --color-brand-700: #76295f;
+  max-width: 1120px;
+  margin-inline: auto;
+  font-family: var(--font-cw-text), ui-sans-serif, system-ui, sans-serif;
+}
+
+html.dark .cw {
+  --cw-soft: #1a141c;
+  --cw-field: #16111a;
+  --cw-field-line: #4a3a4d;
+  --cw-rule: #2c2230;
+  --cw-accent: #f2b956;
+  --cw-accent-soft: #241a0b;
+  --cw-accent-line: #6b4d18;
+  --pgx-btn: #a0437f;
+  --pgx-btn-hover: #b45293;
+  --pgx-card-border: #35293a;
+  --color-brand-50: #2b1728;
+  --color-brand-100: #43233c;
+  --color-brand-500: #c46aa9;
+  --color-brand-600: #dd8fc4;
+  --color-brand-700: #e8a6d3;
+}
+
+.cw-display {
+  font-family: var(--font-cw-display), var(--font-cw-text), sans-serif;
+  letter-spacing: -.02em;
+  color: var(--color-slate-900);
+}
+
+.cw-link {
+  font-weight: 600;
+  color: var(--color-brand-700);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.cw-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.cw-back {
+  color: var(--color-brand-700);
+  background: var(--color-brand-50);
+  transition: background-color .15s;
+}
+
+.cw-back:hover {
+  background: var(--color-brand-100);
+}
+
+.cw :is(a, button):focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* One panel holds every section, with a rule between them */
+.cw-panel {
+  background: var(--pgx-surface);
+  border: 1px solid var(--pgx-card-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(70 20 60 / .05), 0 18px 40px -28px rgb(70 20 60 / .35);
+}
+
+.cw-section+.cw-section {
+  border-top: 1px solid var(--cw-rule);
+}
+
+/* Fields: tinted, with squarer corners than the rest of the app */
+.cw :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+  background-color: var(--cw-field);
+  border-color: var(--cw-field-line);
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+.cw :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select) {
+  min-height: 2.625rem;
+}
+
+.cw :is(input, select, textarea):hover:not(:disabled) {
+  border-color: var(--color-brand-500);
+}
+
+.cw :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):focus {
+  background-color: var(--pgx-surface);
+  border-color: var(--color-brand-600);
+  box-shadow: 0 0 0 3px var(--color-brand-100);
+}
+
+.cw .pgx-press {
+  border-radius: 7px;
+}
+
+/* as tall as the fields */
+.cw .pgx-press.h-9 {
+  height: 2.625rem;
+  padding-inline: .9rem;
+}
+
+.cw .pgx-press.bg-btn {
+  box-shadow: none;
+}
+
+/* The first step's number has a ring; finished steps are filled */
+.cw-dot {
+  background: var(--pgx-surface);
+  border: 1.5px solid var(--cw-field-line);
+  color: var(--color-slate-600);
+}
+
+.cw-dot[data-state="on"],
+.cw-dot[data-state="done"] {
+  background: var(--pgx-btn);
+  border-color: var(--pgx-btn);
+  color: #fff;
+}
+
+.cw-dot[data-state="on"] {
+  box-shadow: 0 0 0 4px var(--color-brand-100);
+}
+
+.cw-callout {
+  background: var(--cw-accent-soft);
+  border: 1px solid var(--cw-accent-line);
+  border-radius: 10px;
+}
+
+.cw-accent {
+  color: var(--cw-accent);
+}
+
+.cw-tile {
+  background: var(--cw-soft);
+  border: 1.5px dashed var(--cw-field-line);
+  border-radius: 10px;
+  color: var(--color-slate-600);
+  transition: border-color .15s, color .15s;
+}
+
+label.cw-tile:hover,
+label.cw-tile:has(:focus-visible) {
+  border-color: var(--color-brand-600);
+  color: var(--color-brand-700);
+}
+
+.cw-choice {
+  border: 1px solid var(--cw-field-line);
+  border-radius: 10px;
+  transition: border-color .15s, background-color .15s;
+}
+
+.cw-choice:has(:checked) {
+  border-color: var(--color-brand-600);
+  background: var(--color-brand-50);
+}

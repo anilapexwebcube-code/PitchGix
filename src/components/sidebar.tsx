@@ -6,10 +6,10 @@ import { cx } from "./ui";
 import { Icon, type IconName } from "./icons";
 import { GMB_TOOLS, type ToolKey } from "@/lib/tools";
 
-type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean };
+type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; /** a page below `href` that has a row of its own */ except?: string };
 const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
-  { href: "/campaigns", label: "Campaigns", icon: "campaigns" },
+  { href: "/campaigns/new/email", label: "Campaign", icon: "plus" },
   { href: "/contacts", label: "Contacts", icon: "contacts" },
   { href: "/lists", label: "Lists", icon: "lists" },
   { href: "/templates", label: "Templates", icon: "templates" },
@@ -19,6 +19,8 @@ const NAV: Item[] = [
   { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes" },
   { href: "/suppression", label: "Do-not-contact", icon: "block" },
 ];
+/** A row of the main menu, below GMB Tools. */
+const LINK_BUILDING: Item = { href: "/campaigns", label: "Link Building", icon: "campaigns", except: "/campaigns/new/email" };
 const ADMIN: Item[] = [
   { href: "/team", label: "Team", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },
@@ -28,7 +30,7 @@ type Access = { tools: readonly ToolKey[]; admin: boolean };
 /** A menu of its own: one row in the main menu, which opens its pages with a back button above them. */
 type Group = { key: string; label: string; icon: IconName; items: Item[] };
 
-const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
+const isOn = (n: Item, path: string): boolean => path !== n.except && (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
 
 /** The menus this user may open. */
 function groupsFor(access: Access): Group[] {
@@ -121,6 +123,7 @@ export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access 
               </Link>
             );
           })}
+          {access.tools.includes("outreach") && item(LINK_BUILDING)}
           {groups.length === 0 && item({ href: "/welcome", label: "Getting started", icon: "dashboard" })}
           {(access.tools.includes("outreach") || access.tools.includes("gmb_audit")) && item({ href: "/extension", label: "Browser extension", icon: "puzzle" })}
           {access.admin && <>{divider}{ADMIN.map(item)}</>}
