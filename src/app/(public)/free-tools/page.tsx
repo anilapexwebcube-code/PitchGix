@@ -224,13 +224,10 @@ export default function FreeToolsPage() {
       <section aria-labelledby="free-tools-title"
         className="relative isolate overflow-hidden rounded-3xl border border-[var(--pgx-card-border)] bg-gradient-to-b from-brand-50/70 to-surface px-6 pb-10 pt-12 text-center shadow-[var(--pgx-card-shadow)] sm:px-10 sm:pb-12 sm:pt-16">
         <AuroraBackdrop fill />
-        <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface/80 px-3 py-1 text-xs font-medium text-slate-600 backdrop-blur">
-          <span className="size-1.5 rounded-full bg-emerald-500" />Free · No sign-in · No card
-        </p>
-        <h1 id="free-tools-title" className="mx-auto mt-5 max-w-2xl text-4xl font-bold tracking-[-0.03em] text-slate-900 sm:text-5xl">
+        <h1 id="free-tools-title" className="mx-auto max-w-2xl text-4xl font-bold tracking-[-0.03em] text-slate-900 sm:text-5xl">
           Free tools to win more <BrandGradient>reviews and clicks</BrandGradient>
         </h1>
-        <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">
+        <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-600">
           Four small tools for local businesses and the people who look after them. Answer reviews, ask for new ones, write the search snippet that gets the click, and check a profile for suspension risk.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
