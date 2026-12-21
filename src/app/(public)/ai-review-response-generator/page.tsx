@@ -45,7 +45,7 @@ const PROMISES = [
 const FAQ = [
   {
     question: "Which reviews can it fetch from Google?",
-    answer: "Google’s Places API shares up to five reviews per business, chosen by Google as the most relevant, so the newest review may not be among them. To answer any other review, copy it from Google and paste it in.",
+    answer: "Google’s Places API shares up to five reviews per business, chosen by Google as the most relevant, so the newest review may not be among them. With the PitchGix browser extension, the newest 30 are read from Google Maps in your own browser, and the ones you already answered are marked. To answer any other review, copy it from Google and paste it in.",
   },
   {
     question: "Does it post the reply for me?",

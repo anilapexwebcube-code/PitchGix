@@ -32,8 +32,12 @@ export function pingExtension(waitMs = 1_200): Promise<string | null> {
   });
 }
 
-/** Opens the listing in a small Google Maps window and reads its details and reviews (newest first). */
-export function readListingWithExtension(mapsUrl: string, maxReviews: number, onProgress: (text: string) => void, waitMs = 180_000): Promise<ExtResult> {
+/**
+ * Reads the listing's details and reviews (newest first) in a Google Maps window of its own.
+ * `hidden`: the window opens minimized (extension 2.0.1 and later; older ones show it).
+ */
+export function readListingWithExtension(mapsUrl: string, maxReviews: number, onProgress: (text: string) => void,
+  { hidden = false, waitMs = 240_000 }: { hidden?: boolean; waitMs?: number } = {}): Promise<ExtResult> {
   return new Promise((resolve) => {
     const id = newId();
     const timer = setTimeout(() => {
@@ -49,6 +53,6 @@ export function readListingWithExtension(mapsUrl: string, maxReviews: number, on
         ? (message as unknown as ExtResult)
         : { ok: false, error: typeof message.error === "string" ? message.error : "The extension couldn’t read Google Maps." });
     });
-    window.postMessage({ source: "pgx-page", type: "gmb-fetch", id, url: mapsUrl, maxReviews }, location.origin);
+    window.postMessage({ source: "pgx-page", type: "gmb-fetch", id, url: mapsUrl, maxReviews, hidden }, location.origin);
   });
 }

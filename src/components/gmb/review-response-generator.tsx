@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Card, Field, Input, Notice, Select, Textarea } from "@/components/ui";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Button, Field, Input, Notice, Textarea } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { ReviewFinder, Stars, type FoundReviews } from "@/components/gmb/review-finder";
+import { Avatar, ReviewFinder, Stars, type FoundReviews } from "@/components/gmb/review-finder";
 import { pingExtension } from "@/lib/gmb/extension-bridge";
 import { ReplyEditor, ReviewAnalysisCard } from "@/components/gmb/review-reply-result";
 import {
@@ -61,6 +61,55 @@ function StarPicker({ value, onChange }: { value: number | null; onChange: (valu
   );
 }
 
+/** A card with a numbered step in its header. */
+function Step({ n, title, description, children, className = "" }: { n: number; title: string; description: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={`@container rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] ${className}`}>
+      <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-btn text-[13px] font-semibold text-white shadow-sm">{n}</span>
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+          <p className="mt-0.5 text-[13px] leading-5 text-slate-500">{description}</p>
+        </div>
+      </header>
+      <div className="p-5">{children}</div>
+    </section>
+  );
+}
+
+/** The review the reply will answer, or a prompt to choose one. */
+function ReviewPreview({ review, ownerReply, relativeTime, source }: { review: Review | null; ownerReply?: string; relativeTime?: string; source: Source }) {
+  if (!review || !(review.text.trim() || review.rating)) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-dashed border-line bg-surface-2/60 px-4 py-4 text-sm text-slate-500">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-slate-400 ring-1 ring-line"><Icon name="reply" size={16} /></span>
+        {source === "google" ? "Choose a review from the list and it shows up here." : "Paste the review, or choose the stars they left."}
+      </div>
+    );
+  }
+  const author = review.author.trim() || "The customer";
+  return (
+    <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-400/30">
+      <div className="flex items-center gap-2.5">
+        <Avatar name={author} size={30} />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-slate-900">{author}</p>
+          <p className="flex items-center gap-2 text-xs text-slate-500"><Stars rating={review.rating} size={12} />{relativeTime}</p>
+        </div>
+      </div>
+      <p className="mt-2.5 max-h-40 overflow-y-auto whitespace-pre-line break-words text-sm leading-6 text-slate-700">
+        {review.text.trim() || <span className="italic text-slate-500">Rating only, with no written review.</span>}
+      </p>
+      {ownerReply !== undefined && (
+        <div className="mt-3 rounded-lg bg-surface/80 px-3 py-2 text-xs leading-5 text-slate-600 ring-1 ring-line">
+          <p className="mb-0.5 flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300"><Icon name="check" size={12} />Your reply on Google</p>
+          <p className="line-clamp-3">{ownerReply || "Answered on Google."}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ReviewResponseGenerator() {
   const [source, setSource] = useState<Source>("google");
   const [reviewsAvailable, setReviewsAvailable] = useState<boolean | null>(null);
@@ -76,6 +125,8 @@ export function ReviewResponseGenerator() {
   const [details, setDetails] = useState("");
   const [signOff, setSignOff] = useState("");
   const [tone, setTone] = useState<Tone>("professional");
+  /** Business details stay folded once Google filled them in. */
+  const [detailsOpen, setDetailsOpen] = useState(true);
 
   const [loading, setLoading] = useState<"write" | "regenerate" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +134,7 @@ export function ReviewResponseGenerator() {
   const [errorAtReply, setErrorAtReply] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const writerRef = useRef<HTMLDivElement>(null);
   const count = useRef(0);
 
   useEffect(() => {
@@ -113,7 +165,10 @@ export function ReviewResponseGenerator() {
     setPicked(null);
     setResult(null);
     setError(null);
-    if (next?.place.name) setBusinessName(next.place.name);
+    if (next?.place.name) {
+      setBusinessName(next.place.name);
+      setDetailsOpen(false);
+    }
     if (next?.place.category) setCategory(next.place.category);
   }
 
@@ -121,6 +176,11 @@ export function ReviewResponseGenerator() {
     setPicked(next);
     setResult(null);
     setError(null);
+    // When the writer sits below the list (phones, narrow pages), bring it into view.
+    requestAnimationFrame(() => {
+      const top = writerRef.current?.getBoundingClientRect().top ?? 0;
+      if (top > window.innerHeight * 0.6) writerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   function editPasted(patch: Partial<Review>) {
@@ -162,7 +222,7 @@ export function ReviewResponseGenerator() {
         googleUrl: source === "google" ? picked?.googleMapsUrl ?? "" : "",
         author: review.author,
       });
-      if (!previousReply) requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      if (!previousReply) requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
     } catch (caught) {
       setError(caught instanceof TypeError ? "We couldn’t reach the server. Check your connection and try again." : caught instanceof Error ? caught.message : "Something went wrong.");
     } finally {
@@ -176,100 +236,126 @@ export function ReviewResponseGenerator() {
   }
 
   const tabClass = (value: Source) =>
-    `flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:flex-none ${source === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`;
+    `flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors @md:flex-none ${source === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`;
+
+  const businessSummary = [businessName.trim(), category.trim()].filter(Boolean).join(" · ");
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
+    <div className="@container mx-auto max-w-6xl space-y-4 sm:space-y-5">
       {aiAvailable === false && (
         <Notice tone="amber">The AI reply writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings → AI replies.</Notice>
       )}
 
-      <Card title="1. The review" description="Find the business on Google and pick a review, or paste one from anywhere.">
-        <div className="mb-4 flex w-full rounded-xl border border-line bg-surface-2 p-1 sm:w-fit" role="tablist" aria-label="Where the review comes from">
-          <button type="button" role="tab" id="tab-google" aria-controls="panel-google" aria-selected={source === "google"} onClick={() => switchSource("google")} className={tabClass("google")}>
-            Find on Google
-          </button>
-          <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected={source === "paste"} onClick={() => switchSource("paste")} className={tabClass("paste")}>
-            Paste a review
-          </button>
-        </div>
-
-        <div id="panel-google" role="tabpanel" aria-labelledby="tab-google" hidden={source !== "google"}>
-          <ReviewFinder available={reviewsAvailable} extension={extension} found={found} selectedId={picked?.id ?? null} onFound={onFound} onSelect={onPick} />
-        </div>
-        <div id="panel-paste" role="tabpanel" aria-labelledby="tab-paste" hidden={source !== "paste"} className="space-y-3.5">
-          <Field label="What the customer wrote">
-            <Textarea value={pasted.text} onChange={(event) => editPasted({ text: event.target.value })} rows={5} maxLength={REVIEW_TEXT_LIMIT}
-              placeholder="Paste the review here…" className="w-full" />
-          </Field>
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {/* Not a Field: a <label> around buttons would pick 1 star when its text is clicked. */}
-            <div>
-              <span className="mb-1 block text-sm font-medium text-slate-700">Stars they left</span>
-              <StarPicker value={pasted.rating} onChange={(rating) => editPasted({ rating })} />
-            </div>
-            <Field label="Reviewer’s name (optional)">
-              <Input value={pasted.author} onChange={(event) => editPasted({ author: event.target.value })} maxLength={120} className="h-10" placeholder="e.g. Priya S." />
-            </Field>
+      <div className="grid items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] @6xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <Step n={1} title="Choose a review" description="Find the business and pick a review, or paste one from anywhere.">
+          <div className="mb-4 flex w-full rounded-xl border border-line bg-surface-2 p-1 @md:w-fit" role="tablist" aria-label="Where the review comes from">
+            <button type="button" role="tab" id="tab-google" aria-controls="panel-google" aria-selected={source === "google"} onClick={() => switchSource("google")} className={tabClass("google")}>
+              <Icon name="search" size={14} />Find on Google
+            </button>
+            <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected={source === "paste"} onClick={() => switchSource("paste")} className={tabClass("paste")}>
+              <Icon name="templates" size={14} />Paste a review
+            </button>
           </div>
-        </div>
-      </Card>
 
-      <form onSubmit={submit} className="space-y-4 sm:space-y-5">
-        <Card title="2. Your business and tone" description="Optional, but a business name and a way to get in touch make the reply sound like you.">
-          {source === "google" && picked && (
-            <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3">
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-brand-700">
-                Replying to {picked.author} <Stars rating={picked.rating} size={12} />
-              </p>
-              <p className="mt-1 line-clamp-2 text-sm text-slate-700">{picked.text || "Rating only, with no written review."}</p>
+          <div id="panel-google" role="tabpanel" aria-labelledby="tab-google" hidden={source !== "google"}>
+            <ReviewFinder available={reviewsAvailable} extension={extension} found={found} selectedId={picked?.id ?? null} onFound={onFound} onSelect={onPick} />
+          </div>
+          <div id="panel-paste" role="tabpanel" aria-labelledby="tab-paste" hidden={source !== "paste"} className="space-y-4">
+            <Field label="What the customer wrote">
+              <Textarea value={pasted.text} onChange={(event) => editPasted({ text: event.target.value })} rows={7} maxLength={REVIEW_TEXT_LIMIT}
+                placeholder="Paste the review here…" className="w-full" />
+            </Field>
+            <div className="grid gap-4 @md:grid-cols-2">
+              {/* Not a Field: a <label> around buttons would pick 1 star when its text is clicked. */}
+              <div>
+                <span className="mb-1 block text-sm font-medium text-slate-700">Stars they left</span>
+                <StarPicker value={pasted.rating} onChange={(rating) => editPasted({ rating })} />
+              </div>
+              <Field label="Reviewer’s name (optional)">
+                <Input value={pasted.author} onChange={(event) => editPasted({ author: event.target.value })} maxLength={120} className="h-10" placeholder="e.g. Priya S." />
+              </Field>
+            </div>
+          </div>
+        </Step>
+
+        <div ref={writerRef} className="scroll-mt-4 space-y-4 sm:space-y-5">
+          <form onSubmit={submit}>
+            <Step n={2} title="Write the reply" description="Pick a tone. The reply uses only what you tell it about the business.">
+              <div className="space-y-5">
+                <ReviewPreview review={review} source={source}
+                  ownerReply={source === "google" ? picked?.ownerReply : undefined}
+                  relativeTime={source === "google" ? picked?.relativeTime : undefined} />
+
+                <div role="radiogroup" aria-label="Tone">
+                  <p className="mb-2 text-sm font-medium text-slate-700">Tone</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TONE_KEYS.map((key) => (
+                      <button key={key} type="button" role="radio" aria-checked={tone === key} onClick={() => setTone(key)}
+                        className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${tone === key ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+                        {TONES[key].label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">{TONES[tone].hint}</p>
+                </div>
+
+                <details className="group rounded-xl border border-line" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+                  <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+                    <Icon name="store" size={16} className="shrink-0 text-slate-500" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-slate-800">Business details</span>
+                      <span className="block truncate text-xs text-slate-500">{businessSummary || "Name, type, sign-off and contact details"}</span>
+                    </span>
+                    <span className="text-xs font-medium text-brand-700 group-open:hidden">Edit</span>
+                    <span className="hidden text-xs font-medium text-slate-500 group-open:inline">Close</span>
+                  </summary>
+                  <div className="space-y-3.5 border-t border-line px-4 pb-4 pt-3.5">
+                    <div className="grid gap-3.5 @sm:grid-cols-2">
+                      <Field label="Business name">
+                        <Input value={businessName} onChange={(event) => setBusinessName(event.target.value)} maxLength={150} className="h-10" placeholder="e.g. Joe's Plumbing" />
+                      </Field>
+                      <Field label="Type of business">
+                        <Input value={category} onChange={(event) => setCategory(event.target.value)} maxLength={100} className="h-10" placeholder="e.g. Plumber" />
+                      </Field>
+                    </div>
+                    <Field label="Sign-off (optional)">
+                      <Input value={signOff} onChange={(event) => setSignOff(event.target.value)} maxLength={120} className="h-10" placeholder="e.g. Sam, Owner" />
+                    </Field>
+                    <Field label="Details the reply may use (optional)">
+                      <Textarea value={details} onChange={(event) => setDetails(event.target.value)} rows={3} maxLength={BUSINESS_DETAILS_LIMIT} className="w-full"
+                        placeholder="e.g. For any problem, email help@joesplumbing.com or call 0113 496 0000." />
+                    </Field>
+                    <p className="text-xs text-slate-500">The reply uses only what you write here. It never invents phone numbers, offers or policies.</p>
+                  </div>
+                </details>
+
+                <div>
+                  <Button type="submit" disabled={Boolean(loading) || !ready || aiAvailable === false} className="h-12 w-full gap-2 text-[15px] font-semibold">
+                    {loading === "write"
+                      ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading the review and writing…</>
+                      : <><Icon name="sparkle" size={16} />{result ? "Write it again" : "Write the reply"}</>}
+                  </Button>
+                  {!ready && !loading && (
+                    <p className="mt-2 text-center text-xs text-slate-500">
+                      {source === "google" ? "Choose a review first." : "Paste the review, or choose the stars they left."}
+                    </p>
+                  )}
+                  {error && !errorAtReply && <div className="mt-3"><Notice tone="red">{error}</Notice></div>}
+                </div>
+              </div>
+            </Step>
+          </form>
+
+          {result && (
+            <div ref={resultRef} className="scroll-mt-4 space-y-4 sm:space-y-5">
+              <ReplyEditor key={result.id} reply={result.reply} author={result.author} regenerating={loading === "regenerate"}
+                onRegenerate={(current) => void write(current || result.reply)} googleUrl={result.googleUrl} />
+              {error && errorAtReply && <Notice tone="red">{error}</Notice>}
+              <ReviewAnalysisCard analysis={result.analysis} />
             </div>
           )}
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field label="Business name">
-              <Input value={businessName} onChange={(event) => setBusinessName(event.target.value)} maxLength={150} className="h-10" placeholder="e.g. Joe's Plumbing" />
-            </Field>
-            <Field label="Type of business">
-              <Input value={category} onChange={(event) => setCategory(event.target.value)} maxLength={100} className="h-10" placeholder="e.g. Plumber" />
-            </Field>
-            <Field label="Tone">
-              <Select value={tone} onChange={(event) => setTone(event.target.value as Tone)} className="h-10 w-full">
-                {TONE_KEYS.map((key) => <option key={key} value={key}>{TONES[key].label} · {TONES[key].hint}</option>)}
-              </Select>
-            </Field>
-            <Field label="Sign-off (optional)">
-              <Input value={signOff} onChange={(event) => setSignOff(event.target.value)} maxLength={120} className="h-10" placeholder="e.g. Sam, Owner" />
-            </Field>
-          </div>
-          <div className="mt-3.5">
-            <Field label="Details the reply may use (optional)">
-              <Textarea value={details} onChange={(event) => setDetails(event.target.value)} rows={2} maxLength={BUSINESS_DETAILS_LIMIT} className="w-full"
-                placeholder="e.g. For any problem, email help@joesplumbing.com or call 0113 496 0000. We've just added Saturday appointments." />
-            </Field>
-            <p className="mt-1 text-xs text-slate-500">The reply uses only what you write here. It never invents phone numbers, offers or policies.</p>
-          </div>
-          <Button type="submit" disabled={Boolean(loading) || !ready || aiAvailable === false} className="mt-4 h-11 w-full gap-2 font-semibold">
-            {loading === "write"
-              ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading the review and writing…</>
-              : <><Icon name="sparkle" size={16} />Read it and write the reply</>}
-          </Button>
-          {!ready && !loading && (
-            <p className="mt-2 text-center text-xs text-slate-500">
-              {source === "google" ? "Find the business and choose a review first." : "Paste the review, or choose the stars they left."}
-            </p>
-          )}
-          {error && !errorAtReply && <div className="mt-4"><Notice tone="red">{error}</Notice></div>}
-        </Card>
-      </form>
-
-      {result && (
-        <div ref={resultRef} className="scroll-mt-6 space-y-4 sm:space-y-5">
-          <ReviewAnalysisCard analysis={result.analysis} />
-          <ReplyEditor key={result.id} reply={result.reply} author={result.author} regenerating={loading === "regenerate"}
-            onRegenerate={(current) => void write(current || result.reply)} googleUrl={result.googleUrl} />
-          {error && errorAtReply && <Notice tone="red">{error}</Notice>}
         </div>
-      )}
+      </div>
     </div>
   );
 }

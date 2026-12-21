@@ -54,10 +54,10 @@ export function ReviewAnalysisCard({ analysis }: { analysis: ReviewAnalysis }) {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="@container"><div className="grid gap-3 @md:grid-cols-2">
           <PointList title="Went wrong" items={analysis.complaints} empty="No complaints." tone="red" />
           <PointList title="They liked" items={analysis.positives} empty="Nothing specific was praised." tone="green" />
-        </div>
+        </div></div>
       </div>
     </Card>
   );

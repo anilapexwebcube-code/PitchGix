@@ -180,7 +180,9 @@ async function pgxReadListing(maxReviews) {
       || leaves.filter((e) => own(e) && e.tagName === "SPAN").sort((a, b) => b.textContent.length - a.textContent.length)[0];
     let ownerText = "";
     if (ownerBlock) {
-      ownerText = clean(ownerBlock.innerText.replace(/Response from the owner/i, "").replace(AGO, ""));
+      // "Response from the owner" and its age ("4 months ago") sit above the reply text.
+      ownerText = clean(ownerBlock.innerText.replace(/Response from the owner/i, ""))
+        .replace(/^(?:Edited\s+)?(?:a|an|\d+)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\s*/i, "");
     }
     result.list.push({
       id,

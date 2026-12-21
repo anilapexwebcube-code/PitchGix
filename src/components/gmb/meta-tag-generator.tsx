@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Badge, Button, Card, Field, Input, Notice } from "@/components/ui";
+import { Button, Card, Field, Input, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
 
 type Result = {
@@ -38,16 +38,22 @@ function lengthTone(value: number, limit: number) {
   return value > limit ? "text-red-700" : value >= limit * 0.8 ? "text-emerald-700" : "text-amber-700";
 }
 
-function CheckRow({ status, label, detail }: { status: "good" | "warn" | "bad"; label: string; detail: string }) {
-  const styles = {
-    good: "text-emerald-700",
-    warn: "text-amber-700",
-    bad: "text-red-700",
-  }[status];
-  const icon = status === "good" ? "check" : status === "warn" ? "alert" : "x";
+type Status = "good" | "warn" | "bad";
+type Check = { status: Status; label: string; detail: string };
+
+const STATUS_STYLE: Record<Status, { icon: "check" | "alert" | "x"; dot: string; text: string }> = {
+  good: { icon: "check", dot: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300", text: "Passed" },
+  warn: { icon: "alert", dot: "bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300", text: "Worth a look" },
+  bad: { icon: "x", dot: "bg-red-50 text-red-700 dark:bg-red-400/10 dark:text-red-300", text: "Fix this" },
+};
+
+function CheckRow({ status, label, detail }: Check) {
+  const style = STATUS_STYLE[status];
   return (
-    <li className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-2 px-3 py-2.5">
-      <Icon name={icon} size={15} className={`mt-0.5 ${styles}`} />
+    <li className="flex items-start gap-3 px-4 py-3">
+      <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${style.dot}`} aria-label={style.text}>
+        <Icon name={style.icon} size={13} />
+      </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium text-slate-800">{label}</span>
         <span className="mt-0.5 block text-xs leading-5 text-slate-500">{detail}</span>
@@ -56,6 +62,43 @@ function CheckRow({ status, label, detail }: { status: "good" | "warn" | "bad"; 
   );
 }
 
+/** Characters against Google's usual limit, as a bar: short is amber, the sweet spot green, too long red. */
+function LengthMeter({ value, limit }: { value: number; limit: number }) {
+  const over = value > limit;
+  const good = !over && value >= limit * 0.7;
+  return (
+    <div className="mt-2 flex items-center gap-2.5">
+      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+        <span className={`block h-full rounded-full transition-all ${over ? "bg-red-500" : good ? "bg-emerald-500" : "bg-amber-400"}`}
+          style={{ width: `${Math.min(100, (value / limit) * 100)}%` }} />
+      </span>
+      <span className={`shrink-0 text-xs font-medium tabular-nums ${lengthTone(value, limit)}`}>{value} / {limit}</span>
+    </div>
+  );
+}
+
+/** Score ring: how many checks passed (a warning counts half). */
+function ScoreRing({ checks }: { checks: Check[] }) {
+  const score = checks.length ? Math.round((checks.reduce((n, c) => n + (c.status === "good" ? 1 : c.status === "warn" ? 0.5 : 0), 0) / checks.length) * 100) : 0;
+  const tone = score >= 80 ? "text-emerald-500" : score >= 55 ? "text-amber-500" : "text-red-500";
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="relative grid size-16 shrink-0 place-items-center" role="img" aria-label={`Page score ${score} out of 100`}>
+      <svg viewBox="0 0 52 52" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="26" cy="26" r={r} fill="none" strokeWidth="5" className="stroke-slate-100" />
+        <circle cx="26" cy="26" r={r} fill="none" strokeWidth="5" strokeLinecap="round" stroke="currentColor"
+          strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} className={`${tone} transition-all duration-700`} />
+      </svg>
+      <span className="text-lg font-semibold tabular-nums text-slate-900">{score}</span>
+    </div>
+  );
+}
+
+const escapeAttr = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const asHtml = (title: string, description: string) =>
+  `<title>${escapeAttr(title)}</title>\n<meta name="description" content="${escapeAttr(description)}">`;
+
 type SerpDevice = "desktop" | "mobile";
 
 function SerpPreview({ url, title, description, device }: { url: string; title: string; description: string; device: SerpDevice }) {
@@ -63,6 +106,8 @@ function SerpPreview({ url, title, description, device }: { url: string; title: 
   const parsedUrl = new URL(url);
   const breadcrumb = `${parsedUrl.hostname}${parsedUrl.pathname === "/" ? "" : parsedUrl.pathname}`;
   const targetWidth = device === "desktop" ? 600 : 328;
+  // Google shows the description on about two lines on desktop and three on mobile.
+  const descriptionTarget = device === "desktop" ? 990 : 900;
   const titleFont = device === "desktop" ? "20px Arial" : "18px Arial";
   const descriptionFont = "14px Arial";
   const measurementKey = `${device}\u0000${title}\u0000${description}`;
@@ -85,9 +130,9 @@ function SerpPreview({ url, title, description, device }: { url: string; title: 
 
   const measuredWidths = widths?.key === measurementKey ? widths : null;
 
-  const widthLabel = (label: string, width: number | undefined) => (
-    <span className={width === undefined ? "text-slate-500" : width > targetWidth ? "text-amber-700" : "text-emerald-700"}>
-      {label}: {width === undefined ? "pixel-width check unavailable" : `${Math.round(width)} / ${targetWidth}px${width > targetWidth ? " · may wrap or truncate" : " · fits estimate"}`}
+  const widthLabel = (label: string, width: number | undefined, target: number) => (
+    <span className={width === undefined ? "text-slate-500" : width > target ? "text-amber-700" : "text-emerald-700"}>
+      {label}: {width === undefined ? "pixel-width check unavailable" : `${Math.round(width)} / ${target}px${width > target ? " · may be cut short" : " · fits"}`}
     </span>
   );
 
@@ -107,8 +152,8 @@ function SerpPreview({ url, title, description, device }: { url: string; title: 
         <span className="text-[#202124]">Today&nbsp;›&nbsp;</span>{description}
       </p>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium" aria-live="polite">
-        {widthLabel("Title", measuredWidths?.title)}
-        {widthLabel("Description", measuredWidths?.description)}
+        {widthLabel("Title", measuredWidths?.title, targetWidth)}
+        {widthLabel("Description", measuredWidths?.description, descriptionTarget)}
       </div>
     </div>
   );
@@ -135,7 +180,7 @@ export function MetaTagGenerator() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, keyword }),
       });
-      const data: unknown = await response.json();
+      const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         const message = typeof data === "object" && data !== null && "message" in data && typeof data.message === "string"
           ? data.message
@@ -146,7 +191,7 @@ export function MetaTagGenerator() {
       setResult(next);
       setSelected(0);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The page couldn't be analyzed. Please try again.");
+      setError(cause instanceof TypeError ? "We couldn’t reach the server. Check your connection and try again." : cause instanceof Error ? cause.message : "The page couldn't be analyzed. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -162,248 +207,237 @@ export function MetaTagGenerator() {
     }
   }
 
-  function renderCopyButton(value: string, label: string, accessibleLabel: string) {
-    const isCopied = copied === label;
+  function copyButton(value: string, label: string, children: string) {
+    const done = copied === label;
     return (
-      <button
-        type="button"
-        onClick={() => copy(value, label)}
-        aria-label={isCopied ? `${accessibleLabel} copied` : accessibleLabel}
-        title={isCopied ? "Copied" : accessibleLabel}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-      >
-        <Icon name={isCopied ? "check" : "copy"} size={15} />
+      <button type="button" onClick={() => copy(value, label)}
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+        <Icon name={done ? "check" : "copy"} size={13} />{done ? "Copied" : children}
       </button>
     );
   }
 
-  const normalizedKeyword = result?.primaryKeyword.trim().toLowerCase() ?? "";
   const titleMatchesH1 = !!result?.page.h1 && result.page.title.trim().toLowerCase() === result.page.h1.trim().toLowerCase();
   const option = result?.options[selected];
-  const metadataChecks = result ? [
-    { label: "Title tag", count: result.page.metadata.titleCount, missing: "No title tag found.", present: "One title tag found.", duplicate: "Multiple title tags found.", missingStatus: "bad" as const },
-    { label: "Meta description", count: result.page.metadata.descriptionCount, missing: "No meta description found.", present: "One meta description found.", duplicate: "Multiple meta descriptions found.", missingStatus: "warn" as const },
-    { label: "Canonical URL", count: result.page.metadata.canonicalCount, missing: "No canonical link found.", present: "One canonical link found.", duplicate: "Multiple canonical links found.", missingStatus: "warn" as const },
-    { label: "Open Graph title", count: result.page.metadata.openGraphTitleCount, missing: "No og:title tag found.", present: "One og:title tag found.", duplicate: "Multiple og:title tags found.", missingStatus: "warn" as const },
-    { label: "Open Graph description", count: result.page.metadata.openGraphDescriptionCount, missing: "No og:description tag found.", present: "One og:description tag found.", duplicate: "Multiple og:description tags found.", missingStatus: "warn" as const },
+
+  const snippetChecks: Check[] = result ? [
+    {
+      status: result.page.titleLength === 0 ? "bad" : result.page.titleLength <= 60 ? "good" : "bad",
+      label: "Title length",
+      detail: result.page.titleLength === 0 ? "No title tag found." : `${result.page.titleLength} characters; aim for 60 or fewer.`,
+    },
+    {
+      status: result.page.descriptionLength === 0 ? "warn" : result.page.descriptionLength <= 158 ? "good" : "bad",
+      label: "Description length",
+      detail: result.page.descriptionLength === 0 ? "No meta description found." : `${result.page.descriptionLength} characters; aim for 158 or fewer.`,
+    },
+    {
+      status: result.page.titleHasKeyword ? "good" : "warn",
+      label: "Keyword in title",
+      detail: result.page.titleHasKeyword ? `“${result.primaryKeyword}” appears in the title.` : "The keyword is not in the current title.",
+    },
+    {
+      status: result.page.descriptionHasKeyword ? "good" : "warn",
+      label: "Keyword in description",
+      detail: result.page.descriptionHasKeyword ? "The keyword appears in the current description." : "The keyword is not in the current description.",
+    },
+    {
+      status: result.page.bodyHasKeyword ? "good" : "warn",
+      label: "Keyword in page content",
+      detail: result.page.bodyHasKeyword ? "The keyword appears in the visible page text." : "The keyword was not found in the visible page text.",
+    },
+    {
+      status: !result.page.h1 ? "warn" : titleMatchesH1 ? "warn" : "good",
+      label: "Title vs. page heading",
+      detail: !result.page.h1 ? "No H1 heading was found to compare." : titleMatchesH1 ? "The title repeats the main heading; a distinct title can win more clicks." : "The title and H1 are distinct.",
+    },
+    {
+      status: result.page.wordCount < 100 ? "bad" : result.page.wordCount < 300 ? "warn" : "good",
+      label: "Content depth",
+      detail: result.page.wordCount < 100 ? `Only ${result.page.wordCount} readable words; the page may be thin.` : `${result.page.wordCount.toLocaleString()} readable words on the page.`,
+    },
   ] : [];
+  const tagChecks: Check[] = result ? ([
+    ["Title tag", result.page.metadata.titleCount, "bad"],
+    ["Meta description", result.page.metadata.descriptionCount, "warn"],
+    ["Canonical URL", result.page.metadata.canonicalCount, "warn"],
+    ["Open Graph title", result.page.metadata.openGraphTitleCount, "warn"],
+    ["Open Graph description", result.page.metadata.openGraphDescriptionCount, "warn"],
+  ] as const).map(([label, count, missing]) => ({
+    status: count === 0 ? missing : count > 1 ? "bad" : "good",
+    label,
+    detail: count === 0 ? "Missing on the page." : count > 1 ? `${count} found; keep exactly one.` : "Exactly one found.",
+  })) : [];
+  const allChecks = [...snippetChecks, ...tagChecks];
+  const toFix = allChecks.filter((c) => c.status !== "good").length;
+  const parsed = result ? new URL(result.url) : null;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
-      <Card title="The page" description="We read the live page and its current tags, then write suggestions based on what it actually says.">
-        <form onSubmit={generate} className="space-y-3.5">
-          <Field label="Webpage URL">
+    <div className="@container mx-auto max-w-6xl space-y-4 sm:space-y-5">
+      <section className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)] sm:p-6">
+        <form onSubmit={generate} className="grid items-end gap-3 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto]">
+          <Field label="Page to improve">
             <div className="relative">
-              <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <Input
-                type="url"
-                required
-                maxLength={2048}
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://example.com/your-page"
-                className="h-10 pl-9"
-              />
+              <Icon name="external" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+              <Input type="url" required maxLength={2048} value={url} onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://example.com/your-page" className="h-12 pl-10 text-[15px]" />
             </div>
           </Field>
-          <p className="-mt-1 text-xs leading-5 text-slate-500">Enter a public webpage. We’ll inspect its title, description, headings, and visible content.</p>
-          <Field label="What it should be found for (optional)">
-            <Input
-              maxLength={120}
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-              placeholder="e.g. emergency plumber Leeds"
-              className="h-10"
-            />
+          <Field label="Keyword (optional)">
+            <Input maxLength={120} value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="e.g. seo agency jaipur" className="h-12 text-[15px]" />
           </Field>
-          <Button type="submit" disabled={loading} className="h-10 w-full gap-2 font-semibold">
+          <Button type="submit" disabled={loading} className="h-12 gap-2 px-6 text-[15px] font-semibold">
             {loading
-              ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading your page…</>
-              : <><Icon name="sparkle" size={16} />Write My Meta Tags</>}
+              ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading…</>
+              : <><Icon name="sparkle" size={16} />Write meta tags</>}
           </Button>
         </form>
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+          <Icon name="shield" size={13} className="text-emerald-600" />
+          We read the live public page and its current tags, then write three title and description options from what it actually says.
+        </p>
         {error && <div className="mt-4"><Notice tone="red">{error}</Notice></div>}
-      </Card>
+      </section>
 
       {loading && (
-        <div className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status" aria-live="polite">
-          <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />
-          Fetching the page, checking its current tags, and writing three options…
+        <div className="space-y-4" role="status" aria-live="polite">
+          <div className="flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm font-medium text-brand-700 dark:border-brand-400/30">
+            <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />
+            Reading the page, checking its tags and writing three options…
+          </div>
+          <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden="true">
+            <div className="h-72 animate-pulse rounded-2xl bg-surface-2" />
+            <div className="h-72 animate-pulse rounded-2xl bg-surface-2" />
+          </div>
         </div>
       )}
 
-      {result && !loading && (
+      {!result && !loading && (
+        <div className="grid gap-3 @2xl:grid-cols-3">
+          {[
+            ["search", "Reads the real page", "Title, description, headings and visible text, straight from the live URL."],
+            ["sparkle", "Three ready options", "Each fits Google’s length limits and stays true to what the page says."],
+            ["eye", "See it on Google", "Desktop and mobile previews with a pixel-width check before you copy."],
+          ].map(([icon, title, text]) => (
+            <div key={title} className="flex gap-3 rounded-2xl border border-dashed border-line p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon name={icon as "search"} size={16} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">{title}</span>
+                <span className="mt-0.5 block text-xs leading-5 text-slate-500">{text}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {result && !loading && parsed && (
         <>
-          <Card title="What the page has now" description={`Extracted from ${result.url}`}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="min-w-0 rounded-xl border border-line bg-surface-2 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Title</p>
-                  <span className="shrink-0 text-xs tabular-nums text-slate-500">{result.page.titleLength} characters</span>
-                </div>
-                <p className="mt-2 break-words text-sm leading-6 text-slate-800">{result.page.title || "No title tag found."}</p>
-              </div>
-              <div className="min-w-0 rounded-xl border border-line bg-surface-2 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Meta description</p>
-                  <span className="shrink-0 text-xs tabular-nums text-slate-500">{result.page.descriptionLength} characters</span>
-                </div>
-                <p className="mt-2 break-words text-sm leading-6 text-slate-800">{result.page.description || "No meta description found."}</p>
-              </div>
+          <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--pgx-card-border)] bg-surface px-5 py-4 shadow-[var(--pgx-card-shadow)]">
+            <ScoreRing checks={allChecks} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Page score</p>
+              <a href={result.url} target="_blank" rel="noopener noreferrer" className="mt-0.5 flex min-w-0 items-center gap-1 font-semibold text-slate-900 hover:text-brand-700">
+                <span className="truncate">{parsed.hostname}{parsed.pathname === "/" ? "" : parsed.pathname}</span><Icon name="external" size={13} className="shrink-0" />
+              </a>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {toFix ? `${toFix} of ${allChecks.length} checks need attention` : `All ${allChecks.length} checks passed`} · keyword <span className="font-medium text-slate-700">“{result.primaryKeyword}”</span>
+              </p>
             </div>
-          </Card>
-
-          <Card title="Metadata validation" description="Checks for missing and duplicate page-level search and social tags.">
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {metadataChecks.map((check) => {
-                const status = check.count === 0 ? check.missingStatus : check.count > 1 ? "bad" : "good";
-                const detail = check.count === 0 ? check.missing : check.count > 1 ? check.duplicate : check.present;
-                return <CheckRow key={check.label} status={status} label={check.label} detail={detail} />;
-              })}
-            </ul>
-          </Card>
-
-          <Card title="What we checked" description={`SEO checks for “${result.primaryKeyword}”.`}>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              <CheckRow
-                status={result.page.titleLength === 0 ? "bad" : result.page.titleLength <= 60 ? "good" : "bad"}
-                label="Title length"
-                detail={result.page.titleLength === 0 ? "No title tag found." : `${result.page.titleLength} characters; aim for 60 or fewer.`}
-              />
-              <CheckRow
-                status={result.page.descriptionLength === 0 ? "warn" : result.page.descriptionLength <= 158 ? "good" : "bad"}
-                label="Description length"
-                detail={result.page.descriptionLength === 0 ? "No meta description found." : `${result.page.descriptionLength} characters; aim for 158 or fewer.`}
-              />
-              <CheckRow
-                status={result.page.titleHasKeyword ? "good" : "warn"}
-                label="Keyword in title"
-                detail={result.page.titleHasKeyword ? `“${result.primaryKeyword}” appears in the title.` : "The primary keyword is not in the existing title."}
-              />
-              <CheckRow
-                status={result.page.descriptionHasKeyword ? "good" : "warn"}
-                label="Keyword in description"
-                detail={result.page.descriptionHasKeyword ? "The primary keyword appears in the existing description." : "The primary keyword is not in the existing description."}
-              />
-              <CheckRow
-                status={result.page.bodyHasKeyword ? "good" : "warn"}
-                label="Keyword in page content"
-                detail={result.page.bodyHasKeyword ? "The primary keyword appears in the visible page text." : "The primary keyword was not found in the visible page text."}
-              />
-              <CheckRow
-                status={!result.page.h1 ? "warn" : titleMatchesH1 ? "warn" : "good"}
-                label="Title vs. page heading"
-                detail={!result.page.h1
-                  ? "No H1 heading was found to compare."
-                  : titleMatchesH1
-                    ? "The title repeats the page’s main heading; consider a more distinct title."
-                    : "The title and H1 are distinct."}
-              />
-              <CheckRow
-                status={result.page.wordCount < 100 ? "bad" : result.page.wordCount < 300 ? "warn" : "good"}
-                label="Page content depth"
-                detail={result.page.wordCount < 100
-                  ? `Only ${result.page.wordCount} readable words were found; the page may be thin.`
-                  : `${result.page.wordCount.toLocaleString()} readable words extracted from the page.`}
-              />
-            </ul>
-          </Card>
-
-          <section aria-labelledby="suggestions-heading" className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-2 px-1">
-              <div>
-                <h2 id="suggestions-heading" className="text-lg font-semibold text-slate-900">Three SEO suggestions</h2>
-                <p className="mt-0.5 text-sm text-slate-500">Select the option you prefer. Each preview updates to match its tags.</p>
-              </div>
-              <Badge tone="blue">{result.options.length} options</Badge>
-            </div>
-            <div className="flex w-fit rounded-xl border border-line bg-surface-2 p-1" role="group" aria-label="SERP preview device">
-              {(["desktop", "mobile"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={device === value}
-                  onClick={() => setDevice(value)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${device === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
-                >
-                  {value}
-                </button>
-              ))}
-            </div>
-
-            {result.options.map((item, index) => {
-              const active = selected === index;
-              const titleCopyKey = `option-${index}-title`;
-              const descriptionCopyKey = `option-${index}-description`;
-              const combinedCopyKey = `option-${index}-both`;
-              return (
-                <article
-                  key={`${item.title}-${index}`}
-                  className={`rounded-2xl border bg-surface p-3.5 shadow-[var(--pgx-card-shadow)] transition-colors sm:p-4 ${
-                    active ? "border-brand-500 ring-2 ring-brand-100" : "border-[var(--pgx-card-border)]"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <label className="flex min-w-0 cursor-pointer items-start gap-2.5">
-                      <input
-                        type="radio"
-                        name="preferred-option"
-                        checked={active}
-                        onChange={() => setSelected(index)}
-                        className="mt-0.5"
-                        aria-label={`Select option ${index + 1}`}
-                      />
-                      <span>
-                        <span className="block text-sm font-semibold text-slate-900">Option {index + 1}</span>
-                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">{OPTION_NOTES[index] ?? OPTION_NOTES[2]}</span>
-                      </span>
-                    </label>
-                    {active && <Badge tone="blue">Selected</Badge>}
-                  </div>
-
-                  <div className="mt-3.5">
-                    <SerpPreview url={result.url} title={item.title} description={item.description} device={device} />
-                  </div>
-
-                  <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
-                    <div className="min-w-0 rounded-xl border border-line px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-700">Title</p>
-                        {renderCopyButton(item.title, titleCopyKey, `Copy title for option ${index + 1}`)}
-                      </div>
-                      <p className="break-words text-sm leading-5 text-slate-800">{item.title}</p>
-                      <p className={`mt-1 text-xs font-medium tabular-nums ${lengthTone(item.title.length, 60)}`}>{item.title.length} / 60 characters</p>
-                    </div>
-                    <div className="min-w-0 rounded-xl border border-line px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-700">Description</p>
-                        {renderCopyButton(item.description, descriptionCopyKey, `Copy description for option ${index + 1}`)}
-                      </div>
-                      <p className="break-words text-sm leading-5 text-slate-800">{item.description}</p>
-                      <p className={`mt-1 text-xs font-medium tabular-nums ${lengthTone(item.description.length, 158)}`}>{item.description.length} / 158 characters</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                    <p className="text-xs text-slate-500">Keyword: <span className="font-medium text-slate-700">{normalizedKeyword}</span></p>
-                    <Button
-                      type="button"
-                      variant={active ? "primary" : "secondary"}
-                      size="sm"
-                      onClick={() => {
-                        setSelected(index);
-                        void copy(`${item.title}\n${item.description}`, combinedCopyKey);
-                      }}
-                    >
-                      <Icon name={copied === combinedCopyKey ? "check" : "copy"} size={14} />
-                      {copied === combinedCopyKey ? "Copied" : "Copy this option"}
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
           </section>
-          {option && <p className="px-1 text-xs leading-5 text-slate-500">Google may rewrite titles and descriptions in search results. These previews are an estimate of how the selected tags could appear.</p>}
+
+          <div className="grid items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_23rem]">
+            <section aria-labelledby="suggestions-heading" className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
+              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+                <div>
+                  <h2 id="suggestions-heading" className="text-[15px] font-semibold text-slate-900">Your new meta tags</h2>
+                  <p className="mt-0.5 text-[13px] text-slate-500">Three options. Pick one, check the preview, copy it.</p>
+                </div>
+                <div className="flex rounded-xl border border-line bg-surface-2 p-1" role="group" aria-label="Preview device">
+                  {(["desktop", "mobile"] as const).map((value) => (
+                    <button key={value} type="button" aria-pressed={device === value} onClick={() => setDevice(value)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${device === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </header>
+
+              <div className="p-5">
+                <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-surface-2 p-1" role="tablist" aria-label="Options">
+                  {result.options.map((item, index) => (
+                    <button key={`${item.title}-${index}`} type="button" role="tab" aria-selected={selected === index} onClick={() => setSelected(index)}
+                      className={`rounded-lg px-2 py-2 text-sm font-semibold transition-colors ${selected === index ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                      Option {index + 1}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-slate-500">{OPTION_NOTES[selected] ?? OPTION_NOTES[2]}</p>
+
+                {option && (
+                  <div className="mt-4 space-y-4" role="tabpanel">
+                    <div className="rounded-2xl bg-slate-50 p-3 sm:p-4 dark:bg-slate-900/40">
+                      <SerpPreview url={result.url} title={option.title} description={option.description} device={device} />
+                    </div>
+
+                    <div className="rounded-xl border border-line p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Title</p>
+                        {copyButton(option.title, `t${selected}`, "Copy")}
+                      </div>
+                      <p className="mt-1 break-words text-[15px] font-medium leading-6 text-slate-900">{option.title}</p>
+                      <LengthMeter value={option.title.length} limit={60} />
+                    </div>
+                    <div className="rounded-xl border border-line p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Meta description</p>
+                        {copyButton(option.description, `d${selected}`, "Copy")}
+                      </div>
+                      <p className="mt-1 break-words text-sm leading-6 text-slate-800">{option.description}</p>
+                      <LengthMeter value={option.description.length} limit={158} />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" className="gap-2" onClick={() => void copy(asHtml(option.title, option.description), `h${selected}`)}>
+                        <Icon name={copied === `h${selected}` ? "check" : "copy"} size={15} />{copied === `h${selected}` ? "HTML copied" : "Copy as HTML"}
+                      </Button>
+                      <Button type="button" variant="secondary" className="gap-2" onClick={() => void copy(`${option.title}\n${option.description}`, `b${selected}`)}>
+                        <Icon name={copied === `b${selected}` ? "check" : "copy"} size={15} />{copied === `b${selected}` ? "Copied" : "Copy both"}
+                      </Button>
+                    </div>
+
+                    <details className="group rounded-xl border border-line">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+                        Compare with the current tags
+                        <span className="text-xs font-medium text-brand-700 group-open:hidden">Show</span>
+                        <span className="hidden text-xs font-medium text-slate-500 group-open:inline">Hide</span>
+                      </summary>
+                      <div className="grid gap-3 border-t border-line p-4 @2xl:grid-cols-2">
+                        {[
+                          ["Current title", result.page.title || "No title tag found.", result.page.titleLength, option.title],
+                          ["Current description", result.page.description || "No meta description found.", result.page.descriptionLength, option.description],
+                        ].map(([label, now, length]) => (
+                          <div key={label as string} className="min-w-0 rounded-lg bg-surface-2 p-3">
+                            <p className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">{label}<span className="font-normal tabular-nums">{length} chars</span></p>
+                            <p className="mt-1 break-words text-sm leading-6 text-slate-700">{now}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <div className="space-y-4 sm:space-y-5">
+              <Card title="Search snippet checks" description="The current page, before your new tags." padded={false}>
+                <ul className="divide-y divide-line">{snippetChecks.map((check) => <CheckRow key={check.label} {...check} />)}</ul>
+              </Card>
+              <Card title="Tags on the page" description="Missing or duplicate search and social tags." padded={false}>
+                <ul className="divide-y divide-line">{tagChecks.map((check) => <CheckRow key={check.label} {...check} />)}</ul>
+              </Card>
+            </div>
+          </div>
+          <p className="px-1 text-xs leading-5 text-slate-500">Google may rewrite titles and descriptions in its results. The previews estimate how the selected tags could appear.</p>
         </>
       )}
     </div>

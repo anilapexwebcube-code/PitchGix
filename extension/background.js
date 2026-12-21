@@ -74,11 +74,25 @@ function waitForListing(tabId, ms) {
   });
 }
 
-async function readGoogleListing(raw, maxReviews, onProgress) {
+/**
+ * Reads a listing in its own Google Maps window. `hidden`: the window opens minimized, so the person
+ * keeps working on the PitchGix page; if Maps shows no reviews there (some pages wait until they are
+ * on screen), it reads once more in a small window that does not take the focus.
+ */
+async function readGoogleListing(raw, maxReviews, onProgress, hidden) {
   const url = mapsUrl(raw);
   if (!url) return { ok: false, error: "This is not a Google Maps link. Save the client's Google Maps link (google.com/maps…, maps.app.goo.gl/…) first." };
-  onProgress("Opening Google Maps in a small window…");
-  const win = await chrome.windows.create({ url, type: "popup", width: 560, height: 900, focused: true });
+  if (!hidden) return readInWindow(url, maxReviews, onProgress, { type: "popup", width: 560, height: 900, focused: true });
+  onProgress("Reading Google Maps in the background…");
+  const first = await readInWindow(url, maxReviews, onProgress, { type: "popup", state: "minimized", focused: false });
+  const unread = first && first.ok && first.place && first.place.reviews > 0 && !(first.reviews && first.reviews.list.length);
+  if (!unread) return first;
+  onProgress("Google Maps needs a visible window for the reviews. Opening a small one…");
+  return readInWindow(url, maxReviews, onProgress, { type: "popup", width: 480, height: 720, focused: false });
+}
+
+async function readInWindow(url, maxReviews, onProgress, options) {
+  const win = await chrome.windows.create({ url, ...options });
   const tabId = win.tabs && win.tabs[0] && win.tabs[0].id;
   if (tabId == null) return { ok: false, error: "Chrome did not open the Google Maps window." };
   progressPorts.set(tabId, onProgress);
@@ -112,7 +126,7 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!msg || msg.type !== "gmb-fetch") return;
     const send = (m) => { if (open) port.postMessage(m); };
     const max = Math.min(Math.max(Number(msg.maxReviews) || 300, 1), 1000);
-    const result = await readGoogleListing(String(msg.url || ""), max, (text) => send({ type: "progress", text }));
+    const result = await readGoogleListing(String(msg.url || ""), max, (text) => send({ type: "progress", text }), msg.hidden === true);
     send({ type: "result", result });
   });
 });

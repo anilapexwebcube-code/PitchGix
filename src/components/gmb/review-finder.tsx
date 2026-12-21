@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, Field, Input, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { usePlaceSuggest } from "@/components/gmb/place-suggest";
@@ -65,52 +65,150 @@ const STATUS_NOTE: Partial<Record<ReviewedPlace["status"], string>> = {
   permanently_closed: "Permanently closed",
 };
 
-function ReviewCard({ review, selected, onSelect }: { review: FetchedReview; selected: boolean; onSelect: () => void }) {
-  const [open, setOpen] = useState(false);
-  const long = review.text.length > 280;
+const AVATAR = ["bg-indigo-100 text-indigo-700", "bg-cyan-100 text-cyan-800", "bg-fuchsia-100 text-fuchsia-700", "bg-amber-100 text-amber-800",
+  "bg-emerald-100 text-emerald-800", "bg-rose-100 text-rose-700", "bg-violet-100 text-violet-700", "bg-sky-100 text-sky-800"];
+
+/** The first letter of a name on a colour picked from the name, so each reviewer looks distinct. */
+export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+  const letter = name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?";
+  const hue = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR.length;
   return (
-    <li className={`rounded-xl border p-4 transition-colors ${selected ? "border-brand-400 bg-brand-50/60 ring-2 ring-brand-100" : "border-line bg-surface hover:border-slate-300"}`}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold uppercase text-slate-600" aria-hidden="true">
-          {review.author.trim().charAt(0) || "?"}
-        </span>
+    <span aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.4 }}
+      className={`grid shrink-0 place-items-center rounded-full font-semibold dark:bg-slate-700 dark:text-slate-100 ${AVATAR[hue]}`}>{letter}</span>
+  );
+}
+
+type Filter = "open" | "all" | "answered" | "low";
+
+/** One review in the list: the whole row picks it. */
+function ReviewRow({ review, selected, onSelect }: { review: FetchedReview; selected: boolean; onSelect: () => void }) {
+  return (
+    <li>
+      <button type="button" onClick={onSelect} aria-pressed={selected}
+        className={`group relative flex w-full gap-3 px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${selected ? "bg-brand-50/80" : "hover:bg-surface-2"}`}>
+        {selected && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-brand-600" aria-hidden="true" />}
+        <Avatar name={review.author} />
         <span className="min-w-0 flex-1">
-          {review.authorUrl
-            ? <a href={review.authorUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-sm font-semibold text-slate-900 hover:underline">{review.author}</a>
-            : <span className="block truncate text-sm font-semibold text-slate-900">{review.author}</span>}
-          <span className="flex items-center gap-2 text-xs text-slate-500">
-            <Stars rating={review.rating} size={13} />
-            {review.relativeTime && <span>{review.relativeTime}</span>}
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold text-slate-900">{review.author}</span>
+            {review.ownerReply !== undefined && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+                <Icon name="check" size={11} />Answered
+              </span>
+            )}
+            <span className="ml-auto shrink-0 text-xs text-slate-500">{review.relativeTime}</span>
+          </span>
+          <span className="mt-0.5 block"><Stars rating={review.rating} size={12} /></span>
+          <span className={`mt-1.5 block text-[13px] leading-5 ${review.text ? "line-clamp-2 text-slate-600" : "italic text-slate-500"}`}>
+            {review.text || "Rating only, with no written review."}
           </span>
         </span>
-        {review.ownerReply !== undefined && <Badge tone="green">Already answered</Badge>}
-      </div>
-      {review.text
-        ? <p className={`mt-3 whitespace-pre-line break-words text-sm leading-6 text-slate-700 ${long && !open ? "line-clamp-4" : ""}`}>{review.text}</p>
-        : <p className="mt-3 text-sm italic text-slate-500">Rating only, with no written review.</p>}
-      {review.ownerReply && (
-        <p className="mt-2 line-clamp-2 border-l-2 border-line pl-3 text-xs leading-5 text-slate-500">
-          <span className="font-medium text-slate-600">Your reply: </span>{review.ownerReply}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant={selected ? "primary" : "secondary"} onClick={onSelect} aria-pressed={selected} className="gap-1.5">
-          <Icon name={selected ? "check" : "reply"} size={14} />{selected ? "Selected" : "Reply to this review"}
-        </Button>
-        {long && (
-          <button type="button" onClick={() => setOpen(!open)} className="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
-            {open ? "Show less" : "Read all"}
-          </button>
-        )}
-        {review.googleMapsUrl && (
-          <a href={review.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="ml-auto rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-            Open on Google
-          </a>
-        )}
-      </div>
+        <span className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full transition-colors ${selected ? "bg-btn text-white" : "text-transparent group-hover:text-slate-400"}`} aria-hidden="true">
+          <Icon name={selected ? "check" : "reply"} size={13} />
+        </span>
+      </button>
     </li>
   );
 }
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${active ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+      {children}
+    </button>
+  );
+}
+
+/** The business, filters and a scrolling list of its reviews. */
+function ReviewList({ found, selectedId, onSelect }: { found: FoundReviews; selectedId: string | null; onSelect: (review: FetchedReview) => void }) {
+  const { place, reviews } = found;
+  const knowsAnswered = found.via === "extension";
+  const open = reviews.filter((r) => r.ownerReply === undefined);
+  const low = reviews.filter((r) => r.rating != null && r.rating <= 3);
+  const [filter, setFilter] = useState<Filter>(knowsAnswered && open.length ? "open" : "all");
+  const shown = filter === "open" ? open : filter === "answered" ? reviews.filter((r) => r.ownerReply !== undefined) : filter === "low" ? low : reviews;
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-line">
+      <div className="flex items-start gap-3 bg-surface-2 px-4 py-3.5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon name="store" size={19} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+            <span className="truncate">{place.name || "This business"}</span>
+            {STATUS_NOTE[place.status] && <Badge tone="amber">{STATUS_NOTE[place.status]}</Badge>}
+          </p>
+          {place.address && <p className="truncate text-xs text-slate-500">{place.address}</p>}
+          {place.rating != null && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+              <span className="font-semibold text-slate-900">{place.rating.toFixed(1)}</span>
+              <Stars rating={Math.round(place.rating)} size={12} />
+              {place.reviewCount != null && <span>{place.reviewCount.toLocaleString()} reviews</span>}
+            </p>
+          )}
+        </div>
+        {place.mapsUrl && (
+          <a href={place.mapsUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
+            Maps<Icon name="external" size={12} />
+          </a>
+        )}
+      </div>
+
+      {reviews.length === 0
+        ? <p className="border-t border-line px-4 py-6 text-center text-sm text-slate-500">Google didn’t share any reviews for this business. Copy the one you want to answer and paste it in the other tab.</p>
+        : (
+          <>
+            <div className="flex gap-1.5 overflow-x-auto border-y border-line bg-surface px-4 py-2.5" role="group" aria-label="Show reviews">
+              {knowsAnswered && <Chip active={filter === "open"} onClick={() => setFilter("open")}>To answer · {open.length}</Chip>}
+              <Chip active={filter === "all"} onClick={() => setFilter("all")}>All · {reviews.length}</Chip>
+              {knowsAnswered && <Chip active={filter === "answered"} onClick={() => setFilter("answered")}>Answered · {reviews.length - open.length}</Chip>}
+              {low.length > 0 && <Chip active={filter === "low"} onClick={() => setFilter("low")}>3 stars or less · {low.length}</Chip>}
+            </div>
+            {shown.length === 0
+              ? <p className="px-4 py-8 text-center text-sm text-slate-500">{filter === "open" ? "Every review here already has your reply. Nice work." : "No reviews match this filter."}</p>
+              : (
+                <ul className="max-h-[min(34rem,60vh)] divide-y divide-line overflow-y-auto overscroll-contain">
+                  {shown.map((review) => (
+                    <ReviewRow key={review.id} review={review} selected={review.id === selectedId} onSelect={() => onSelect(review)} />
+                  ))}
+                </ul>
+              )}
+            <p className="border-t border-line bg-surface-2 px-4 py-2.5 text-[11px] leading-4 text-slate-500">
+              {found.via === "extension"
+                ? `Read from Google Maps by your PitchGix extension, newest first (up to ${EXTENSION_REVIEWS}). For an older review, paste it instead.`
+                : "Google shares up to five reviews per business, picked by relevance, so the newest may not be here. For another one, paste it instead."}
+            </p>
+          </>
+        )}
+    </div>
+  );
+}
+
+/** Loading placeholder while the reviews are read. */
+function ReadingReviews({ text }: { text: string }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line" role="status" aria-live="polite">
+      <p className="flex items-center gap-2.5 bg-surface-2 px-4 py-3 text-sm font-medium text-brand-700">
+        <span className="size-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />{text}
+      </p>
+      <ul className="divide-y divide-line" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="flex gap-3 px-4 py-3.5">
+            <span className="size-9 animate-pulse rounded-full bg-slate-100" />
+            <span className="flex-1 space-y-2 pt-1">
+              <span className="block h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+              <span className="block h-3 w-5/6 animate-pulse rounded bg-slate-100" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** "4 months ago Thank you…" from older extensions: the reply without its age. */
+const withoutAge = (text: string) => text.replace(/^(?:Edited\s+)?(?:a|an|\d+)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\s*/i, "");
 
 /** The listing's Google Maps link in English, as the extension expects it. */
 function listingUrl(placeId: string) {
@@ -149,9 +247,9 @@ export function ReviewFinder({ available, extension, found, selectedId, onFound,
 
   /** Reviews read by the extension, or an error message when it couldn't read them. */
   async function readWithExtension(placeId: string): Promise<FoundReviews | string> {
-    setLoading("Opening Google Maps in a small window…");
+    setLoading("Reading the reviews on Google Maps…");
     const url = listingUrl(placeId);
-    const result = await readListingWithExtension(url, EXTENSION_REVIEWS, (text) => setLoading(text));
+    const result = await readListingWithExtension(url, EXTENSION_REVIEWS, (text) => setLoading(text), { hidden: true });
     if (!result.ok) return result.error;
     const p = result.place;
     return {
@@ -176,7 +274,7 @@ export function ReviewFinder({ available, extension, found, selectedId, onFound,
         relativeTime: r.ago,
         publishTime: "",
         googleMapsUrl: "",
-        ...(r.replied ? { ownerReply: r.reply } : {}),
+        ...(r.replied ? { ownerReply: withoutAge(r.reply) } : {}),
       })),
     };
   }
@@ -273,35 +371,35 @@ export function ReviewFinder({ available, extension, found, selectedId, onFound,
           Teammates with the PitchGix browser extension can read reviews straight from Google Maps.
         </Notice>
       )}
-      <form onSubmit={find} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto] sm:items-end">
-        <Field label="Business name, Google Maps link or Place ID">
+      <form onSubmit={find} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 @3xl:grid-cols-[minmax(0,1fr)_10rem_auto]">
+        <Field label="Business" className="col-span-2 @3xl:col-span-1">
           <div className="relative">
             <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={2_048} className="h-10 pl-9"
-              placeholder="Start typing a business name, or paste a Maps link" autoComplete="off" disabled={usable === false} {...suggest.inputProps} />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={2_048} className="h-11 pl-9"
+              placeholder="Type a business name, or paste a Maps link" autoComplete="off" disabled={usable === false} {...suggest.inputProps} />
             {suggest.list}
           </div>
         </Field>
-        <Field label="City or area (optional)">
-          <Input value={area} onChange={(event) => setArea(event.target.value)} maxLength={80} className="h-10" placeholder="e.g. Leeds" disabled={usable === false} />
+        <Field label="City (optional)">
+          <Input value={area} onChange={(event) => setArea(event.target.value)} maxLength={80} className="h-11" placeholder="e.g. Jaipur" disabled={usable === false} />
         </Field>
-        <Button type="submit" className="h-10 gap-2" disabled={Boolean(loading) || usable === false}>
+        <Button type="submit" className="h-11 gap-2 px-5" disabled={Boolean(loading) || usable === false}>
           {loading ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Icon name="search" size={15} />}
           Find reviews
         </Button>
       </form>
 
-      {loading && <p className="text-sm text-brand-700" role="status" aria-live="polite">{loading}</p>}
       {error && <Notice tone="red">{error}</Notice>}
+      {loading && <ReadingReviews text={loading} />}
 
       {choices.length > 0 && !loading && (
         <div>
           <p className="mb-2 text-sm font-medium text-slate-800">Several businesses match. Which one is it?</p>
-          <ul className="grid gap-2">
+          <ul className="overflow-hidden rounded-xl border border-line divide-y divide-line">
             {choices.map((choice) => (
               <li key={choice.placeId}>
                 <button type="button" onClick={() => pick(choice)}
-                  className="flex w-full items-start gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/50">
+                  className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2">
                   <Icon name="pin" size={16} className="mt-0.5 shrink-0 text-brand-700" />
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-slate-900">{choice.name}</span>
@@ -314,46 +412,15 @@ export function ReviewFinder({ available, extension, found, selectedId, onFound,
         </div>
       )}
 
-      {found && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-                {found.place.name || "This business"}
-                {STATUS_NOTE[found.place.status] && <Badge tone="amber">{STATUS_NOTE[found.place.status]}</Badge>}
-              </p>
-              {found.place.address && <p className="text-xs text-slate-500">{found.place.address}</p>}
-              {found.place.rating != null && (
-                <p className="mt-1 flex items-center gap-2 text-sm text-slate-700">
-                  <span className="font-semibold">{found.place.rating.toFixed(1)}</span>
-                  <Stars rating={Math.round(found.place.rating)} size={13} />
-                  {found.place.reviewCount != null && <span className="text-slate-500">{found.place.reviewCount.toLocaleString()} reviews</span>}
-                </p>
-              )}
-            </div>
-            {found.place.mapsUrl && (
-              <a href={found.place.mapsUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
-                View on Google Maps
-              </a>
-            )}
-          </div>
+      {found && !loading && <ReviewList key={found.place.placeId + found.reviews.length} found={found} selectedId={selectedId} onSelect={onSelect} />}
 
-          {found.reviews.length === 0
-            ? <Notice tone="blue">Google didn’t share any reviews for this business. If it has reviews, copy the one you want to answer and paste it in the other tab.</Notice>
-            : (
-              <>
-                <ul className="grid gap-3">
-                  {found.reviews.map((review) => (
-                    <ReviewCard key={review.id} review={review} selected={review.id === selectedId} onSelect={() => onSelect(review)} />
-                  ))}
-                </ul>
-                <p className="text-xs leading-5 text-slate-500">
-                  {found.via === "extension"
-                    ? `Read from Google Maps in your browser by the PitchGix extension, newest first (up to ${EXTENSION_REVIEWS}). To answer an older one, paste it instead.`
-                    : "Reviews from Google. Google shares up to five reviews per business and picks them by relevance, so the newest may not be here. To answer another one, paste it instead."}
-                </p>
-              </>
-            )}
+      {!found && !loading && !choices.length && usable !== false && (
+        <div className="flex items-center gap-3 rounded-xl border border-dashed border-line px-4 py-5 text-sm text-slate-500">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-slate-400"><Icon name="star" size={18} /></span>
+          <span>
+            Start typing the business name and pick it from the list.
+            {extension ? " Your PitchGix extension reads its newest reviews in the background." : " Its Google reviews show up here."}
+          </span>
         </div>
       )}
     </div>

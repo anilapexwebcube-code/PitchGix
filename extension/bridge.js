@@ -36,6 +36,6 @@ window.addEventListener("message", (e) => {
     port.onDisconnect.addListener(() => {
       if (!finished) reply({ type: "gmb-result", id: m.id, ok: false, error: "The extension stopped before it finished. Try again." });
     });
-    port.postMessage({ type: "gmb-fetch", url: String(m.url || ""), maxReviews: Number(m.maxReviews) || 300 });
+    port.postMessage({ type: "gmb-fetch", url: String(m.url || ""), maxReviews: Number(m.maxReviews) || 300, hidden: m.hidden === true });
   }
 });
