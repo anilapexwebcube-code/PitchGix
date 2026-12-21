@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Card, Field, Input, Notice, Select, Textarea } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ReviewFinder, Stars, type FoundReviews } from "@/components/gmb/review-finder";
+import { pingExtension } from "@/lib/gmb/extension-bridge";
 import { ReplyEditor, ReviewAnalysisCard } from "@/components/gmb/review-reply-result";
 import {
   BUSINESS_DETAILS_LIMIT,
@@ -63,6 +64,7 @@ function StarPicker({ value, onChange }: { value: number | null; onChange: (valu
 export function ReviewResponseGenerator() {
   const [source, setSource] = useState<Source>("google");
   const [reviewsAvailable, setReviewsAvailable] = useState<boolean | null>(null);
+  const [extension, setExtension] = useState<boolean | null>(null);
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
 
   const [found, setFound] = useState<FoundReviews | null>(null);
@@ -85,11 +87,12 @@ export function ReviewResponseGenerator() {
 
   useEffect(() => {
     let live = true;
-    Promise.all([available("/api/gmb/place-reviews"), available("/api/gmb/review-response")]).then(([reviews, ai]) => {
+    Promise.all([available("/api/gmb/place-reviews"), available("/api/gmb/review-response"), pingExtension()]).then(([reviews, ai, ext]) => {
       if (!live) return;
       setReviewsAvailable(reviews);
       setAiAvailable(ai);
-      if (!reviews) setSource("paste");
+      setExtension(ext !== null);
+      if (!reviews && ext === null) setSource("paste");
     });
     return () => { live = false; };
   }, []);
@@ -192,7 +195,7 @@ export function ReviewResponseGenerator() {
         </div>
 
         <div id="panel-google" role="tabpanel" aria-labelledby="tab-google" hidden={source !== "google"}>
-          <ReviewFinder available={reviewsAvailable} found={found} selectedId={picked?.id ?? null} onFound={onFound} onSelect={onPick} />
+          <ReviewFinder available={reviewsAvailable} extension={extension} found={found} selectedId={picked?.id ?? null} onFound={onFound} onSelect={onPick} />
         </div>
         <div id="panel-paste" role="tabpanel" aria-labelledby="tab-paste" hidden={source !== "paste"} className="space-y-3.5">
           <Field label="What the customer wrote">

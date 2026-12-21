@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { fetchPlaceReviews, PLACE_REVIEWS_FIELDS, PlaceReviewsError } from "./place-reviews";
+import { fetchPlaceReviews, PLACE_REVIEWS_FIELDS, PlaceReviewsError, placesKeyUsable } from "./place-reviews";
 
 const PLACE_ID = "ChIJN1t_tDeuEmsRUsoyG83frY4";
 
@@ -92,4 +92,15 @@ test("turns Google's errors into clear messages", async (context) => {
   }
   context.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
   await assert.rejects(fetchPlaceReviews(PLACE_ID), (error: unknown) => error instanceof PlaceReviewsError && error.code === "unavailable");
+});
+
+test("a key Google refuses is paused for an hour, so pages stop offering the fetch", async (context) => {
+  withKey(context);
+  context.mock.method(globalThis, "fetch", async () => Response.json({ error: { status: "PERMISSION_DENIED" } }, { status: 403 }));
+  context.mock.method(console, "warn", () => {});
+  await assert.rejects(fetchPlaceReviews(PLACE_ID), (error: unknown) => error instanceof PlaceReviewsError && error.code === "key_rejected");
+  assert.equal(placesKeyUsable(), false);
+  const now = Date.now();
+  context.mock.method(Date, "now", () => now + 61 * 60_000);
+  assert.equal(placesKeyUsable(), true);
 });

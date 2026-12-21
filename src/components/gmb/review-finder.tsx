@@ -4,11 +4,16 @@ import { useState, type FormEvent } from "react";
 import { Badge, Button, Field, Input, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { usePlaceSuggest } from "@/components/gmb/place-suggest";
-import { parseReviewInput, ReviewLinkInputError } from "@/lib/gmb/review-link";
+import { readListingWithExtension } from "@/lib/gmb/extension-bridge";
+import { cidFromPlaceId, parseReviewInput, ReviewLinkInputError } from "@/lib/gmb/review-link";
 import { starsLabel, type FetchedReview, type ReviewedPlace } from "@/lib/gmb/review-response";
 
 type Choice = { placeId: string; name: string; address: string };
-export type FoundReviews = { place: ReviewedPlace; reviews: FetchedReview[] };
+/** `via`: read by the PitchGix extension in this browser (newest first), or by the server's Places key. */
+export type FoundReviews = { place: ReviewedPlace; reviews: FetchedReview[]; via?: "extension" | "api" };
+
+/** How many reviews the extension reads: enough to choose from, quick enough to wait for. */
+const EXTENSION_REVIEWS = 30;
 
 class FinderError extends Error {}
 
@@ -78,10 +83,16 @@ function ReviewCard({ review, selected, onSelect }: { review: FetchedReview; sel
             {review.relativeTime && <span>{review.relativeTime}</span>}
           </span>
         </span>
+        {review.ownerReply !== undefined && <Badge tone="green">Already answered</Badge>}
       </div>
       {review.text
         ? <p className={`mt-3 whitespace-pre-line break-words text-sm leading-6 text-slate-700 ${long && !open ? "line-clamp-4" : ""}`}>{review.text}</p>
         : <p className="mt-3 text-sm italic text-slate-500">Rating only, with no written review.</p>}
+      {review.ownerReply && (
+        <p className="mt-2 line-clamp-2 border-l-2 border-line pl-3 text-xs leading-5 text-slate-500">
+          <span className="font-medium text-slate-600">Your reply: </span>{review.ownerReply}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant={selected ? "primary" : "secondary"} onClick={onSelect} aria-pressed={selected} className="gap-1.5">
           <Icon name={selected ? "check" : "reply"} size={14} />{selected ? "Selected" : "Reply to this review"}
@@ -101,9 +112,19 @@ function ReviewCard({ review, selected, onSelect }: { review: FetchedReview; sel
   );
 }
 
-/** Finds a business from its name, a Maps link or a Place ID, and lists the reviews Google shares for it. */
-export function ReviewFinder({ available, found, selectedId, onFound, onSelect }: {
+/** The listing's Google Maps link in English, as the extension expects it. */
+function listingUrl(placeId: string) {
+  const cid = cidFromPlaceId(placeId);
+  return cid ? `https://www.google.com/maps?cid=${cid}&hl=en` : `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}&hl=en`;
+}
+
+/** Finds a business from its name, a Maps link or a Place ID, and lists its Google reviews: read by the
+ *  PitchGix extension in this browser when it is installed (free, newest first), else by the server's Places key. */
+export function ReviewFinder({ available, extension, found, selectedId, onFound, onSelect }: {
+  /** the server can fetch reviews with a Places key */
   available: boolean | null;
+  /** the PitchGix extension answered on this page */
+  extension: boolean | null;
   found: FoundReviews | null;
   selectedId: string | null;
   onFound: (found: FoundReviews | null) => void;
@@ -115,9 +136,10 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
+  const usable = available === true || extension === true ? true : available === false && extension === false ? false : null;
   const suggest = usePlaceSuggest({
     term: [query, area].map((part) => part.trim()).filter(Boolean).join(" "),
-    enabled: available !== false && !loading && picked !== query && looksLikeName(query),
+    enabled: usable !== false && !loading && picked !== query && looksLikeName(query),
     onPick: (place) => {
       setQuery(place.name);
       setPicked(place.name);
@@ -125,12 +147,56 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
     },
   });
 
+  /** Reviews read by the extension, or an error message when it couldn't read them. */
+  async function readWithExtension(placeId: string): Promise<FoundReviews | string> {
+    setLoading("Opening Google Maps in a small window…");
+    const url = listingUrl(placeId);
+    const result = await readListingWithExtension(url, EXTENSION_REVIEWS, (text) => setLoading(text));
+    if (!result.ok) return result.error;
+    const p = result.place;
+    return {
+      via: "extension",
+      place: {
+        placeId,
+        name: p.name,
+        address: p.address,
+        category: p.category,
+        rating: p.rating,
+        reviewCount: p.reviews,
+        mapsUrl: url.replace(/&hl=en$/, ""),
+        status: "unknown",
+      },
+      reviews: result.reviews.list.filter((r) => r.text || r.stars != null).map((r) => ({
+        id: r.id,
+        author: r.author || "A Google user",
+        authorUrl: "",
+        rating: r.stars,
+        text: r.text,
+        language: "",
+        relativeTime: r.ago,
+        publishTime: "",
+        googleMapsUrl: "",
+        ...(r.replied ? { ownerReply: r.reply } : {}),
+      })),
+    };
+  }
+
   async function load(placeId: string) {
+    if (extension) {
+      const read = await readWithExtension(placeId);
+      if (typeof read !== "string") {
+        setChoices([]);
+        onFound(read);
+        return;
+      }
+      if (!available) throw new FinderError(`${read} You can also paste the review text instead.`);
+    }
+    if (!available) throw new FinderError("Reading reviews from Google isn’t available here. Paste the review text instead.");
     setLoading("Fetching the reviews Google shares…");
     const data = await post("/api/gmb/place-reviews", { placeId });
     if (!isFound(data)) throw new FinderError("Google sent an unexpected answer. Please try again.");
     setChoices([]);
-    onFound({ place: data.place, reviews: data.reviews });
+    onFound({ place: data.place, reviews: data.reviews, via: "api" });
   }
 
   async function search(text: string) {
@@ -201,9 +267,10 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
 
   return (
     <div className="space-y-4">
-      {available === false && (
+      {usable === false && (
         <Notice tone="amber">
-          Fetching reviews from Google isn’t set up on this site yet (it needs a Google Places API key). You can still paste any review and get a reply.
+          Reading reviews from Google isn’t available here right now. Paste the review text instead and you get the same reply.
+          Teammates with the PitchGix browser extension can read reviews straight from Google Maps.
         </Notice>
       )}
       <form onSubmit={find} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto] sm:items-end">
@@ -211,14 +278,14 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
           <div className="relative">
             <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <Input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={2_048} className="h-10 pl-9"
-              placeholder="Start typing a business name, or paste a Maps link" autoComplete="off" disabled={available === false} {...suggest.inputProps} />
+              placeholder="Start typing a business name, or paste a Maps link" autoComplete="off" disabled={usable === false} {...suggest.inputProps} />
             {suggest.list}
           </div>
         </Field>
         <Field label="City or area (optional)">
-          <Input value={area} onChange={(event) => setArea(event.target.value)} maxLength={80} className="h-10" placeholder="e.g. Leeds" disabled={available === false} />
+          <Input value={area} onChange={(event) => setArea(event.target.value)} maxLength={80} className="h-10" placeholder="e.g. Leeds" disabled={usable === false} />
         </Field>
-        <Button type="submit" className="h-10 gap-2" disabled={Boolean(loading) || available === false}>
+        <Button type="submit" className="h-10 gap-2" disabled={Boolean(loading) || usable === false}>
           {loading ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Icon name="search" size={15} />}
           Find reviews
         </Button>
@@ -281,7 +348,9 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
                   ))}
                 </ul>
                 <p className="text-xs leading-5 text-slate-500">
-                  Reviews from Google. Google shares up to five reviews per business and picks them by relevance, so the newest may not be here. To answer another one, paste it instead.
+                  {found.via === "extension"
+                    ? `Read from Google Maps in your browser by the PitchGix extension, newest first (up to ${EXTENSION_REVIEWS}). To answer an older one, paste it instead.`
+                    : "Reviews from Google. Google shares up to five reviews per business and picks them by relevance, so the newest may not be here. To answer another one, paste it instead."}
                 </p>
               </>
             )}

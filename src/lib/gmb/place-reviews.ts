@@ -79,6 +79,16 @@ export function toReview(review: ApiReview, index: number): FetchedReview {
   };
 }
 
+const REJECTED_PAUSE_MS = 60 * 60_000;
+// When Google refuses the key (Places API (New) off, no billing, wrong restrictions), asking again
+// soon gets the same answer. Per server instance: the page then leads with the extension or pasting.
+let keyRejectedAt = 0;
+
+/** False for an hour after Google refused the key, so pages stop offering a fetch that can't work. */
+export function placesKeyUsable() {
+  return Date.now() - keyRejectedAt > REJECTED_PAUSE_MS;
+}
+
 export async function fetchPlaceReviews(placeId: string): Promise<{ place: ReviewedPlace; reviews: FetchedReview[] }> {
   if (!isGooglePlaceId(placeId)) {
     throw new PlaceReviewsError("That Place ID isn’t valid. Business Place IDs start with “ChIJ”.", 400, "invalid_place_id");
@@ -116,6 +126,8 @@ export async function fetchPlaceReviews(placeId: string): Promise<{ place: Revie
       throw new PlaceReviewsError("The Google Places quota for fetching reviews is used up for now. Try later, or paste the review text instead.", 503, "quota");
     }
     if (response.status === 401 || response.status === 403 || status === "PERMISSION_DENIED") {
+      keyRejectedAt = Date.now();
+      console.warn("[gmb/place-reviews] Google refused the Places key:", body?.error?.status ?? response.status);
       throw new PlaceReviewsError("Google rejected the server’s API key for fetching reviews. Check that Places API (New) is enabled for it and billing is set up. You can still paste the review text.", 502, "key_rejected");
     }
     throw new PlaceReviewsError("Google Places couldn’t return the reviews right now. Try again, or paste the review text instead.", 502, "unavailable");

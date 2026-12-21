@@ -66,6 +66,8 @@ export type FetchedReview = {
   relativeTime: string;
   publishTime: string;
   googleMapsUrl: string;
+  /** the owner's public reply, when the review was read with the extension and is already answered */
+  ownerReply?: string;
 };
 
 export type ReviewedPlace = {
