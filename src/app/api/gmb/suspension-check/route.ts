@@ -1,0 +1,41 @@
+// POST /api/gmb/suspension-check: checks one Google listing against Google's suspension rules.
+// Works with or without an account: a teammate with the tool gets the member allowance, a visitor the
+// free one (per network and per day, see tool-allowance.ts). Nothing is stored.
+import { z } from "zod";
+import { isGooglePlaceId } from "@/lib/gmb/review-link";
+import { assess } from "@/lib/gmb/suspension";
+import { gatherFacts, SuspensionCheckError } from "@/lib/gmb/suspension-facts";
+import { ALLOWANCES, spendAllowance, type Spender } from "@/lib/gmb/tool-allowance";
+import { errorFor, jsonError, jsonOk, readJson, ToolRequestError } from "@/lib/gmb/tool-request";
+
+// four Google Maps reads, a website and maybe Place Details: 5–25 seconds
+export const maxDuration = 60;
+
+const Body = z.object({
+  placeId: z.string().trim().min(10).max(300).refine(isGooglePlaceId, "Not a Place ID"),
+  /** reviews the PitchGix extension read in the person's own browser, newest first */
+  reviews: z.object({
+    sortedNewest: z.boolean(),
+    items: z.array(z.object({
+      stars: z.number().int().min(1).max(5).nullable(),
+      text: z.string().max(2_000),
+      ageDays: z.number().int().min(0).max(40_000).nullable(),
+    })).max(60),
+  }).optional(),
+}).strict();
+
+export async function POST(request: Request) {
+  let spender: Spender | null = null;
+  try {
+    const parsed = Body.safeParse(await readJson(request, 160_000));
+    if (!parsed.success) throw new ToolRequestError("Choose a business first. Business Place IDs start with “ChIJ”.", 400);
+    spender = await spendAllowance(ALLOWANCES.suspensionCheck);
+    const facts = await gatherFacts(parsed.data.placeId, parsed.data.reviews ?? null);
+    return jsonOk({ report: assess(facts) });
+  } catch (error) {
+    if (error instanceof SuspensionCheckError) return jsonError(error.message, error.status);
+    if (!(error instanceof ToolRequestError)) console.error("[gmb/suspension-check]", error);
+    const { message, status } = errorFor(error, spender?.member ?? false, "The check couldn’t finish right now. Please try again in a minute.");
+    return jsonError(message, status);
+  }
+}

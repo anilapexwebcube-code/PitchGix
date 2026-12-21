@@ -54,6 +54,7 @@ const GMB_TOOLS: [IconName, string, "ready" | "building", string, string?][] = [
   ["tag", "Meta tag writer", "ready", "Three title and description options from the page itself, within Google's length limits.", "/meta-tag-generator"],
   ["audit", "Business Profile audit", "ready", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
   ["pin", "Map rank grid scan", "ready", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
+  ["shield", "Suspension check", "ready", "A risk score against Google's suspension rules, a verdict for each rule with its source, and the steps to fix and appeal.", "/gbp-suspension-checker"],
 ];
 
 const FACTS: [IconName, string, string, boolean?][] = [
@@ -69,8 +70,8 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the map rank grid scan, AI review replies, the review link and QR code, and the meta tag writer are all ready for the team."],
-  ["Can I try the tools without an account?", "Yes. AI review replies, the Google review link and QR code, and the meta tag writer each have a free page that works without signing in, with a fair-use limit per network."],
+  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the map rank grid scan, the suspension check, AI review replies, the review link and QR code, and the meta tag writer are all ready for the team."],
+  ["Can I try the tools without an account?", "Yes. AI review replies, the Google review link and QR code, the meta tag writer and the suspension checker each have a free page that works without signing in, with a fair-use limit per network."],
 ];
 
 export default function LandingPage() {

@@ -4,15 +4,15 @@ import { Icon } from "@/components/icons";
 import { AuroraBackdrop, BrandGradient, GlowCard, GlowLink } from "@/components/premium";
 
 export const metadata: Metadata = {
-  title: "Free Local SEO Tools for Google Reviews and Meta Tags",
+  title: "Free Local SEO Tools for Google Reviews, Meta Tags and Profile Suspensions",
   description:
-    "Free tools from PitchGix: write replies to Google reviews with AI, make a Google review link and QR code, and write SEO title tags and meta descriptions. No sign-in, no card.",
+    "Free tools from PitchGix: write replies to Google reviews with AI, make a Google review link and QR code, write SEO title tags and meta descriptions, and check a Google Business Profile for suspension risk. No sign-in, no card.",
   alternates: { canonical: "/free-tools" },
 };
 
 type Tool = {
   href: string;
-  icon: "star" | "qr" | "tag";
+  icon: "star" | "qr" | "tag" | "shield";
   name: string;
   badge: string;
   lead: string;
@@ -21,7 +21,7 @@ type Tool = {
 };
 
 // The limits match src/lib/gmb/tool-allowance.ts (visitor limits, per network).
-const TOOLS: Record<"reply" | "link" | "meta", Tool> = {
+const TOOLS: Record<"reply" | "link" | "meta" | "check", Tool> = {
   reply: {
     href: "/ai-review-response-generator",
     icon: "star",
@@ -48,6 +48,15 @@ const TOOLS: Record<"reply" | "link" | "meta", Tool> = {
     lead: "Paste a page address. Get three title tags and descriptions written from what is on the page, with length checks and a Google preview.",
     points: ["Checks the tags the page has now", "Desktop and mobile search preview", "Copy one, both, or as HTML"],
     limit: "Up to 5 pages every 15 minutes",
+  },
+  check: {
+    href: "/gbp-suspension-checker",
+    icon: "shield",
+    name: "Suspension checker",
+    badge: "New",
+    lead: "Find out if a Google Business Profile is suspended or at risk. Get a risk score, a verdict for each of Google's rules, and the steps to fix and appeal.",
+    points: ["19 checks, each linked to Google's own rule", "Name, address, duplicates, reviews and more", "A fix and appeal plan you can share"],
+    limit: "Up to 5 checks every 15 minutes",
   },
 };
 
@@ -140,7 +149,32 @@ function MetaPreview() {
   );
 }
 
-const PREVIEW = { reply: ReplyPreview, link: QrPreview, meta: MetaPreview };
+function CheckPreview() {
+  const rows: [string, string, string][] = [
+    ["Business name", "Check", "border-amber-200 bg-amber-50 text-amber-800"],
+    ["Address and service area", "OK", "border-emerald-200 bg-emerald-50 text-emerald-700"],
+    ["Duplicate listings", "OK", "border-emerald-200 bg-emerald-50 text-emerald-700"],
+    ["Review gating on the website", "Risk", "border-red-200 bg-red-50 text-red-700"],
+  ];
+  return (
+    <div aria-hidden="true" className="flex items-center gap-4 text-[12px]">
+      <svg viewBox="0 0 64 64" className="size-20 shrink-0 -rotate-[225deg]">
+        <circle cx="32" cy="32" r="26" fill="none" strokeWidth="7" strokeLinecap="round" strokeDasharray="122.5 999" style={{ stroke: "var(--pgx-track)" }} />
+        <circle cx="32" cy="32" r="26" fill="none" strokeWidth="7" strokeLinecap="round" strokeDasharray="34 999" stroke="#facc15" />
+      </svg>
+      <ul className="min-w-0 flex-1 space-y-1.5">
+        {rows.map(([label, verdict, tone]) => (
+          <li key={label} className="flex items-center gap-2">
+            <span className={`w-12 shrink-0 rounded-full border px-1.5 py-px text-center text-[10px] font-semibold ${tone}`}>{verdict}</span>
+            <span className="truncate text-slate-600">{label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const PREVIEW = { reply: ReplyPreview, link: QrPreview, meta: MetaPreview, check: CheckPreview };
 
 function ToolCard({ id, featured = false }: { id: keyof typeof TOOLS; featured?: boolean }) {
   const t = TOOLS[id];
@@ -197,7 +231,7 @@ export default function FreeToolsPage() {
           Free tools to win more <BrandGradient>reviews and clicks</BrandGradient>
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">
-          Three small tools for local businesses and the people who look after them. Answer reviews, ask for new ones, and write the search snippet that gets the click.
+          Four small tools for local businesses and the people who look after them. Answer reviews, ask for new ones, write the search snippet that gets the click, and check a profile for suspension risk.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <GlowLink href="#tools" className="h-11 px-5 text-sm">See the tools</GlowLink>
@@ -232,6 +266,7 @@ export default function FreeToolsPage() {
           <div className="md:col-span-2"><ToolCard id="reply" featured /></div>
           <ToolCard id="link" />
           <ToolCard id="meta" />
+          <div className="md:col-span-2"><ToolCard id="check" featured /></div>
         </div>
       </section>
 

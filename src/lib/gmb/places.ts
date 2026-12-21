@@ -39,6 +39,12 @@ export type PlaceDetails = {
   country?: string;
   /** profile picture on Google; "" when the business has none (missing on older data) */
   photo?: string;
+  /** Google offers "Claim this business": no verified owner (read for the suspension check) */
+  claimable?: boolean;
+  /** Google marks the business closed */
+  closed?: "" | "permanently" | "temporarily";
+  /** a notice about fake or paused reviews shown on the listing, if any */
+  reviewNotice?: string;
 };
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -109,6 +115,27 @@ function readPhoto(info: unknown): string {
   return /^https:\/\/[a-z0-9]+\.googleusercontent\.com\/[^\s"'<>]+$/.test(url) ? url.replace(/([/=])s\d+(?=-)/, "$1s120").slice(0, 500) : "";
 }
 
+/** Every string anywhere in the listing (bounded), for notices whose position Google doesn't fix. */
+function allStrings(x: unknown, out: string[] = [], depth = 0): string[] {
+  if (out.length > 4000 || depth > 12) return out;
+  if (typeof x === "string") out.push(x);
+  else if (Array.isArray(x)) for (const v of x) allStrings(v, out, depth + 1);
+  return out;
+}
+
+const REVIEW_NOTICE = /(fake|suspicious|unusual) (reviews?|activity|engagement)|reviews? (are|have been|were) (paused|turned off|restricted|removed|limited)|(not|isn.t|aren.t) (accepting|taking) (new )?reviews|new reviews (are )?(paused|turned off)/i;
+
+function readStatus(info: unknown): Pick<PlaceDetails, "claimable" | "closed" | "reviewNotice"> {
+  const strings = allStrings(info);
+  const closed = strings.find((t) => /^(permanently|temporarily) closed$/i.test(t.trim()));
+  const notice = strings.find((t) => t.length < 400 && REVIEW_NOTICE.test(t)) ?? "";
+  return {
+    claimable: text(at(info, 49, 1)) === "Claim this business" || /business\.google\.com\/create/.test(text(at(info, 49, 0))),
+    closed: closed ? (/^perm/i.test(closed.trim()) ? "permanently" : "temporarily") : "",
+    reviewNotice: notice.trim().slice(0, 300),
+  };
+}
+
 function toPlace(info: unknown): PlaceDetails | null {
   const name = text(at(info, 11));
   if (!name) return null;
@@ -146,6 +173,7 @@ function toPlace(info: unknown): PlaceDetails | null {
     lng: num(at(info, 9, 3)),
     country: text(at(info, 243)),
     photo: readPhoto(info),
+    ...readStatus(info),
   };
 }
 
