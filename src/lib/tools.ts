@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan";
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -39,6 +39,10 @@ export const TOOLS: Tool[] = [
   {
     key: "gmb_grid_scan", label: "Map rank grid scan", group: "GMB", href: "/gmb/grid-scan", icon: "pin", status: "live",
     description: "A business's Google Maps rank from every point around it, next to its competitors. Run it once or on a schedule, and share the report with the client.",
+  },
+  {
+    key: "gmb_suspension_check", label: "Suspension check", group: "GMB", href: "/gmb/suspension-check", icon: "shield", status: "live",
+    description: "Check a Google Business Profile against Google's suspension rules: a risk score, a verdict for each rule, and the fix and appeal steps.",
   },
 ];
 

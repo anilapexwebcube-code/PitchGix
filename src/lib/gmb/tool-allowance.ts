@@ -44,19 +44,19 @@ export const ALLOWANCES = {
   },
   /** Google Places Text Search or Place Details, or the public Maps page when there is no key */
   placeSearch: {
-    tools: ["gmb_review_link", "gmb_review_reply"], name: "place-search", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
+    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check"], name: "place-search", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
     memberMessage: "You’ve searched for businesses 150 times in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool allows up to 30 business searches every 15 minutes from your network. Please try again later.",
   },
   /** Suggestions while a business name is typed (the public Maps search, no key; answers are cached for 10 minutes) */
   placeSuggest: {
-    tools: ["gmb_review_link", "gmb_review_reply"], name: "place-suggest", member: every15(300), visitor: every15(40), visitorsPerDay: 1500,
+    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check"], name: "place-suggest", member: every15(300), visitor: every15(40), visitorsPerDay: 1500,
     memberMessage: "Suggestions are paused for a few minutes. Press the search button instead.",
     visitorMessage: "Suggestions are paused for a few minutes. Press the search button instead.",
   },
   /** Opens a Google Maps link or a review link from this server to see where it leads */
   mapsLink: {
-    tools: ["gmb_review_link", "gmb_review_reply"], name: "maps-link", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
+    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check"], name: "maps-link", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
     memberMessage: "You’ve checked 150 Maps links in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool checks up to 30 Maps links every 15 minutes from your network. Please try again later.",
   },
@@ -65,6 +65,12 @@ export const ALLOWANCES = {
     tools: ["gmb_meta_tags"], name: "meta-tags", member: every15(60), visitor: every15(5), visitorsPerDay: 200,
     memberMessage: "You’ve generated meta tags 60 times in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool allows up to 5 generations every 15 minutes from your network. Please try again later.",
+  },
+  /** About four keyless Google Maps reads, one website read, and Place Details with reviews when a key is set */
+  suspensionCheck: {
+    tools: ["gmb_suspension_check"], name: "suspension-check", member: every15(40), visitor: every15(5), visitorsPerDay: 150,
+    memberMessage: "You’ve run 40 suspension checks in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "This free tool checks up to 5 listings every 15 minutes from your network. Please try again later.",
   },
 } satisfies Record<string, Allowance>;
 

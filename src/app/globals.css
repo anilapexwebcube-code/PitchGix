@@ -211,6 +211,17 @@ body {
   animation: pgx-ring 1.1s ease both;
 }
 
+/* The suspension check's gauge: the arc grows from empty to its value (--pgx-gauge-empty is the arc length). */
+@keyframes pgx-gauge {
+  from {
+    stroke-dashoffset: var(--pgx-gauge-empty);
+  }
+}
+
+.pgx-gauge {
+  animation: pgx-gauge 1.1s cubic-bezier(.2, .8, .2, 1) both;
+}
+
 .pgx-glow {
   animation: pgx-glow 2s ease-in-out infinite;
 }
