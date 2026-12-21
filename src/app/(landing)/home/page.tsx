@@ -7,6 +7,7 @@ import mark from "../../../../public/brand/logo-p.png";
 import { ADDRESS } from "../../(public)/company";
 import { GmbMap } from "./gmb-map";
 import { EnterLink } from "./enter-link";
+import { FeaturesNav, MobileMenu } from "./features-menu";
 import { FullLoad } from "./full-load";
 import { Globe } from "./globe";
 import { ThemeButton } from "./theme-button";
@@ -96,16 +97,11 @@ export default function LandingPage() {
       <header className="top">
         <div className="wrap">
           <Brand />
-          <nav className="links" aria-label="Page sections">
-            <a href="#features">Features</a>
-            <a href="#how">How it works</a>
-            <a href="#gmb">GMB tools</a>
-            <a href="#security">Security</a>
-            <a href="#faq">FAQ</a>
-          </nav>
+          <FeaturesNav />
           <div className="head-actions">
             <ThemeButton />
             <EnterLink className="btn btn-grad btn-sm" />
+            <MobileMenu />
           </div>
         </div>
       </header>
