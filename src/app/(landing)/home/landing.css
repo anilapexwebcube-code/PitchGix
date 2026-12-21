@@ -272,6 +272,7 @@ html.dark:has(.lp) body { background: #05070f; }
 /* Google note, FAQ */
 .lp .gnote { border-radius: 24px; padding: 28px 30px; background: var(--surface); border: 1px solid var(--line); display: flex; gap: 18px; align-items: flex-start; }
 .lp .gnote a { color: var(--cyan); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.lp .tool .try-link { color: var(--cyan); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .lp .faq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 56px; }
 .lp .faq details { border-bottom: 1px solid var(--line); }
 .lp .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 22px 0; font-weight: 600; font-size: 1.05rem; }

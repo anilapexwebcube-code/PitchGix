@@ -17,7 +17,7 @@ const dm = DM_Sans({ subsets: ["latin"], axes: ["opsz"], variable: "--font-dm" }
 
 export const metadata: Metadata = {
   title: { absolute: "PitchGix: outreach and local SEO workspace" },
-  description: "PitchGix sends personal outreach emails from your own mailbox, follows up, helps you answer replies and tracks every deal to paid. Google Business Profile tools are in development.",
+  description: "PitchGix sends personal outreach emails from your own mailbox, follows up, helps you answer replies and tracks every deal to paid. Try the free Google review link and AI meta tag generator.",
 };
 
 // Unsplash photos (free to use under the Unsplash License).
@@ -53,10 +53,10 @@ const STEPS = [
   ["Close the deal", "Move it through Replied, Price received, Negotiating, Agreed, Published and Paid."],
 ];
 
-const GMB_TOOLS: [IconName, string, "ready" | "building", string][] = [
-  ["star", "AI review replies", "building", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund."],
-  ["qr", "Review link and QR code", "building", "A link that opens the review form, plus a QR code and a card to print."],
-  ["tag", "Meta tag writer", "building", "Three title and description options from the page itself, within Google's length limits."],
+const GMB_TOOLS: [IconName, string, "ready" | "building", string, string?][] = [
+  ["star", "AI review replies", "ready", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund.", "/ai-review-response-generator"],
+  ["qr", "Review link and QR code", "ready", "A link that opens the review form, plus a QR code and a card to print.", "/google-review-link"],
+  ["tag", "Meta tag writer", "ready", "Three title and description options from the page itself, within Google's length limits.", "/meta-tag-generator"],
   ["audit", "Business Profile audit", "ready", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
   ["pin", "Map rank grid scan", "ready", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
 ];
@@ -74,7 +74,8 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["Are the GMB tools ready?", "The Business Profile audit and the map rank grid scan are ready. AI review replies, the review link and QR code, and the meta tag writer are being built, and this page marks each one as it goes live."],
+  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the map rank grid scan, AI review replies, the review link and QR code, and the meta tag writer are all ready for the team."],
+  ["Can I try the tools without an account?", "Yes. AI review replies, the Google review link and QR code, and the meta tag writer each have a free page that works without signing in, with a fair-use limit per network."],
 ];
 
 function Brand() {
@@ -268,12 +269,12 @@ export default function LandingPage() {
               <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
               <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map.</p>
               <div className="tools">
-                {GMB_TOOLS.map(([icon, h, state, p]) => (
+                {GMB_TOOLS.map(([icon, h, state, p, href]) => (
                   <div key={h} className="tool">
                     <span className="mini-ic"><Ic n={icon} /></span>
                     <h3 className="h3" style={{ fontSize: "1.05rem" }}>{h}</h3>
                     <span className={`chip ${state === "ready" ? "chip-ok" : "chip-warn"}`}>{state === "ready" ? "Ready" : "Being built"}</span>
-                    <p className="body">{p}</p>
+                    <p className="body">{p}{href && <> <Link href={href} className="try-link">Try it free</Link></>}</p>
                   </div>
                 ))}
               </div>

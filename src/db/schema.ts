@@ -48,7 +48,7 @@ export const sessions = pgTable("sessions", {
   createdAt: createdAt(),
 }, (t) => [index("sessions_user_idx").on(t.userId)]);
 
-/** Failed sign-in counters for brute-force protection (per email, per IP, per 2FA user). */
+/** Namespaced counters for sign-in protection and public-tool request limits. */
 export const authAttempts = pgTable("auth_attempts", {
   key: text("key").primaryKey(),
   fails: integer("fails").notNull().default(0),

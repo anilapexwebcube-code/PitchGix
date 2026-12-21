@@ -3,8 +3,10 @@ import { PATH_HEADER, SESSION_COOKIE } from "@/lib/session-cookie";
 
 // Fast cookie-presence check. Real session validation happens on the server for every page and action.
 // /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
+// The free GMB tools (pages and their /api/gmb/* routes) work without an account: each route limits itself
+// per person, per network and per day (src/lib/gmb/tool-allowance.ts).
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/home$/, /^\/privacy$/, /^\/terms$/];
+const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags)$/, /^\/home$/, /^\/(ai-review-response-generator|google-review-link|meta-tag-generator)$/, /^\/privacy$/, /^\/terms$/];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

@@ -13,7 +13,14 @@ export const AI_MODEL = "gpt-6-luna";
 export const AI_PRICE = { input: 0.1, output: 0.5 };
 
 export async function aiEnabled(): Promise<boolean> {
-  return !!(await getSettings()).openaiKeyEnc;
+  const enc = (await getSettings()).openaiKeyEnc;
+  if (!enc) return false;
+  try {
+    decrypt(enc);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function client(): Promise<OpenAI> {

@@ -21,16 +21,16 @@ export const TOOLS: Tool[] = [
     description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
   },
   {
-    key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "building",
-    description: "A short reply to a Google review, with reviews about injury, money or legal action flagged.",
+    key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "live",
+    description: "Fetch a business's Google reviews or paste one, see what went wrong and what they liked, and get a reply to edit. Reviews about injury, money or legal action are flagged.",
   },
   {
-    key: "gmb_review_link", label: "Review link and QR code", group: "GMB", href: "/gmb/review-link", icon: "qr", status: "building",
+    key: "gmb_review_link", label: "Review link and QR code", group: "GMB", href: "/gmb/review-link", icon: "qr", status: "live",
     description: "A link that opens a business's Google review form, plus a QR code to print.",
   },
   {
-    key: "gmb_meta_tags", label: "Meta tag writer", group: "GMB", href: "/gmb/meta-tags", icon: "tag", status: "building",
-    description: "Title and description options for a web page, within Google's length limits.",
+    key: "gmb_meta_tags", label: "AI meta tag generator", group: "GMB", href: "/gmb/meta-tags", icon: "tag", status: "live",
+    description: "Read a webpage and generate search-ready title and description options within Google's length limits.",
   },
   {
     key: "gmb_audit", label: "Business Profile audit", group: "GMB", href: "/gmb/audit", icon: "audit", status: "live",
