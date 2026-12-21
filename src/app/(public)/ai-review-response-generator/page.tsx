@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ReviewResponseGenerator } from "@/components/gmb/review-response-generator";
 import { PageHeader } from "@/components/ui";
+import { BrandGradient } from "@/components/premium";
 
 export const metadata: Metadata = {
   title: "AI Review Response Generator for Google Reviews",
@@ -74,7 +75,7 @@ export default function Page() {
     <>
       <PageHeader
         eyebrow="Free tool · No sign-in required"
-        title="AI review response generator"
+        title={<><BrandGradient>AI</BrandGradient> review response generator</>}
         description="Find a Google review or paste one. It reads it first, including what went wrong, what they praised and whether a casual reply could cost you, then writes a reply you can edit."
       />
       <ReviewResponseGenerator />

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Card, Field, Input, Notice } from "@/components/ui";
+import { CountUp, GlowButton, GlowCard, ShimmerText } from "@/components/premium";
 import { Icon } from "@/components/icons";
 
 type Result = {
@@ -90,7 +91,7 @@ function ScoreRing({ checks }: { checks: Check[] }) {
         <circle cx="26" cy="26" r={r} fill="none" strokeWidth="5" strokeLinecap="round" stroke="currentColor"
           strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} className={`${tone} transition-all duration-700`} />
       </svg>
-      <span className="text-lg font-semibold tabular-nums text-slate-900">{score}</span>
+      <CountUp to={score} duration={1.2} trigger="load" className="text-lg font-semibold text-slate-900" />
     </div>
   );
 }
@@ -274,7 +275,7 @@ export function MetaTagGenerator() {
 
   return (
     <div className="@container mx-auto max-w-6xl space-y-4 sm:space-y-5">
-      <section className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)] sm:p-6">
+      <GlowCard className="p-5 sm:p-6">
         <form onSubmit={generate} className="grid items-end gap-3 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto]">
           <Field label="Page to improve">
             <div className="relative">
@@ -286,24 +287,24 @@ export function MetaTagGenerator() {
           <Field label="Keyword (optional)">
             <Input maxLength={120} value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="e.g. seo agency jaipur" className="h-12 text-[15px]" />
           </Field>
-          <Button type="submit" disabled={loading} className="h-12 gap-2 px-6 text-[15px] font-semibold">
+          <GlowButton type="submit" disabled={loading} className="h-12 px-6 text-[15px]">
             {loading
               ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading…</>
               : <><Icon name="sparkle" size={16} />Write meta tags</>}
-          </Button>
+          </GlowButton>
         </form>
         <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
           <Icon name="shield" size={13} className="text-emerald-600" />
           We read the live public page and its current tags, then write three title and description options from what it actually says.
         </p>
         {error && <div className="mt-4"><Notice tone="red">{error}</Notice></div>}
-      </section>
+      </GlowCard>
 
       {loading && (
         <div className="space-y-4" role="status" aria-live="polite">
           <div className="flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm font-medium text-brand-700 dark:border-brand-400/30">
             <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />
-            Reading the page, checking its tags and writing three options…
+            <ShimmerText>Reading the page, checking its tags and writing three options…</ShimmerText>
           </div>
           <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden="true">
             <div className="h-72 animate-pulse rounded-2xl bg-surface-2" />
@@ -332,7 +333,7 @@ export function MetaTagGenerator() {
 
       {result && !loading && parsed && (
         <>
-          <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--pgx-card-border)] bg-surface px-5 py-4 shadow-[var(--pgx-card-shadow)]">
+          <GlowCard className="flex flex-wrap items-center gap-4 px-5 py-4">
             <ScoreRing checks={allChecks} />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Page score</p>
@@ -343,10 +344,10 @@ export function MetaTagGenerator() {
                 {toFix ? `${toFix} of ${allChecks.length} checks need attention` : `All ${allChecks.length} checks passed`} · keyword <span className="font-medium text-slate-700">“{result.primaryKeyword}”</span>
               </p>
             </div>
-          </section>
+          </GlowCard>
 
           <div className="grid items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_23rem]">
-            <section aria-labelledby="suggestions-heading" className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
+            <GlowCard role="region" aria-labelledby="suggestions-heading">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
                 <div>
                   <h2 id="suggestions-heading" className="text-[15px] font-semibold text-slate-900">Your new meta tags</h2>
@@ -426,7 +427,7 @@ export function MetaTagGenerator() {
                   </div>
                 )}
               </div>
-            </section>
+            </GlowCard>
 
             <div className="space-y-4 sm:space-y-5">
               <Card title="Search snippet checks" description="The current page, before your new tags." padded={false}>

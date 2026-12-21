@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Button, Field, Input, Notice, Textarea } from "@/components/ui";
+import { Field, Input, Notice, Textarea } from "@/components/ui";
+import { GlowButton, GlowCard } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { Avatar, ReviewFinder, Stars, type FoundReviews } from "@/components/gmb/review-finder";
 import { pingExtension } from "@/lib/gmb/extension-bridge";
@@ -64,7 +65,7 @@ function StarPicker({ value, onChange }: { value: number | null; onChange: (valu
 /** A card with a numbered step in its header. */
 function Step({ n, title, description, children, className = "" }: { n: number; title: string; description: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`@container rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] ${className}`}>
+    <GlowCard className={`@container ${className}`} role="region" aria-label={title}>
       <header className="flex items-start gap-3 border-b border-line px-5 py-4">
         <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-btn text-[13px] font-semibold text-white shadow-sm">{n}</span>
         <div className="min-w-0">
@@ -73,7 +74,7 @@ function Step({ n, title, description, children, className = "" }: { n: number; 
         </div>
       </header>
       <div className="p-5">{children}</div>
-    </section>
+    </GlowCard>
   );
 }
 
@@ -330,11 +331,11 @@ export function ReviewResponseGenerator() {
                 </details>
 
                 <div>
-                  <Button type="submit" disabled={Boolean(loading) || !ready || aiAvailable === false} className="h-12 w-full gap-2 text-[15px] font-semibold">
+                  <GlowButton type="submit" disabled={Boolean(loading) || !ready || aiAvailable === false} className="h-12 w-full text-[15px]">
                     {loading === "write"
                       ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading the review and writing…</>
                       : <><Icon name="sparkle" size={16} />{result ? "Write it again" : "Write the reply"}</>}
-                  </Button>
+                  </GlowButton>
                   {!ready && !loading && (
                     <p className="mt-2 text-center text-xs text-slate-500">
                       {source === "google" ? "Choose a review first." : "Paste the review, or choose the stars they left."}

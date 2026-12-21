@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { MetaTagGenerator } from "@/components/gmb/meta-tag-generator";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
+import { BrandGradient } from "@/components/premium";
 import { requireTool } from "@/lib/auth";
 
 export const metadata = { title: "AI meta tag generator" };
@@ -15,7 +16,7 @@ export default function Page() {
     <>
       <PageHeader
         eyebrow="GMB tools"
-        title="AI meta tag generator"
+        title={<><BrandGradient>AI</BrandGradient> meta tag generator</>}
         description="Analyze a public webpage, check its existing SEO metadata, and generate three title tag and meta description options."
       />
       <Suspense fallback={<PanelSkeleton rows={5} />}><ToolPage /></Suspense>

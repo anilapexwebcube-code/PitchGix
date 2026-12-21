@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LinkButton, PageHeader, PanelSkeleton } from "@/components/ui";
+import { BrandGradient } from "@/components/premium";
 import { MetaTagGenerator } from "@/components/gmb/meta-tag-generator";
 
 export const metadata = {
@@ -73,7 +74,7 @@ function Body() {
     <>
       <PageHeader
         eyebrow="Free tool · No sign-in required"
-        title="AI meta tag generator"
+        title={<><BrandGradient>AI</BrandGradient> meta tag generator</>}
         description="Analyze a public page, check its existing SEO tags, and create three title and meta description options. Up to 5 generations every 15 minutes per network."
         actions={<LinkButton href="/gmb/meta-tags" variant="secondary">Open in app</LinkButton>}
       />

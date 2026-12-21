@@ -1,0 +1,100 @@
+"use client";
+
+// PitchGix's brand wrappers around the React Bits components in ./reactbits.
+// They follow the app's light and dark theme, use the brand blue, and stay still
+// for people who ask their system for reduced motion (each component checks it).
+
+import { useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import SpotlightCard from "./reactbits/SpotlightCard";
+import StarBorder from "./reactbits/StarBorder";
+import ShinyText from "./reactbits/ShinyText";
+import GradientText from "./reactbits/GradientText";
+import CountUp from "./reactbits/CountUp";
+
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
+/** True while the app is in dark mode (the `dark` class on <html>). */
+export function useDarkMode() {
+  return useSyncExternalStore(
+    subscribe,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );
+}
+
+const CARD_STYLE = {
+  "--spotlight-card-surface": "var(--pgx-surface)",
+  "--spotlight-card-border": "var(--pgx-card-border)",
+  "--spotlight-card-shadow": "var(--pgx-card-shadow)",
+} as CSSProperties;
+
+/** A card with a soft brand-blue light that follows the pointer and the keyboard focus. */
+export function GlowCard({ children, className = "", ...rest }: { children: ReactNode; className?: string } & Omit<ComponentProps<"div">, "children" | "className" | "style">) {
+  const dark = useDarkMode();
+  return (
+    <SpotlightCard
+      theme={dark ? "dark" : "light"}
+      spotlightColor={dark ? "#5a9dff" : "#006cd9"}
+      intensity={dark ? 0.12 : 0.22}
+      spotlightSize={320}
+      borderGlow={0.9}
+      proximity={60}
+      // overflow-x-clip keeps a glowing button's light inside the card, so the page never scrolls sideways.
+      className={`overflow-x-clip rounded-2xl ${className}`}
+      style={CARD_STYLE}
+      {...rest}
+    >
+      {children}
+    </SpotlightCard>
+  );
+}
+
+/** The main action of a tool: the brand button with a light that runs along its edge. */
+export function GlowButton({ children, className = "", ...rest }: Omit<ComponentProps<"button">, "color"> & { children: ReactNode }) {
+  return (
+    <StarBorder
+      as="button"
+      theme="dark"
+      color="#bfdbfe"
+      trailColor="#60a5fa"
+      backgroundColor="var(--pgx-btn)"
+      textColor="#ffffff"
+      borderColor="rgb(255 255 255 / 0.18)"
+      radius={12}
+      thickness={1.5}
+      duration={5}
+      glow={0.7}
+      hover="lap"
+      className={`font-semibold shadow-[0_10px_24px_-12px_rgb(0_108_217/0.7)] transition-[filter] hover:brightness-110 disabled:shadow-none ${className}`}
+      {...rest}
+    >
+      {children}
+    </StarBorder>
+  );
+}
+
+/** Status text with a light sweeping across it, for "reading…" and "writing…" moments. */
+export function ShimmerText({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const dark = useDarkMode();
+  return (
+    <ShinyText color={dark ? "#7fb2ff" : "#0057b0"} shineColor={dark ? "#ffffff" : "#8cc4ff"} speed={2.4} delay={0.4} className={className}>
+      {children}
+    </ShinyText>
+  );
+}
+
+/** Brand gradient for a word or two in a heading. */
+export function BrandGradient({ children }: { children: ReactNode }) {
+  const dark = useDarkMode();
+  return (
+    <GradientText colors={dark ? ["#5a9dff", "#a78bfa", "#38bdf8"] : ["#006cd9", "#6d28d9", "#0284c7"]} animationSpeed={10} className="align-baseline">
+      {children}
+    </GradientText>
+  );
+}
+
+export { CountUp };

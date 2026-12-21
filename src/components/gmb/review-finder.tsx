@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, Field, Input, Notice } from "@/components/ui";
+import { ShimmerText } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { usePlaceSuggest } from "@/components/gmb/place-suggest";
 import { readListingWithExtension } from "@/lib/gmb/extension-bridge";
@@ -190,7 +191,7 @@ function ReadingReviews({ text }: { text: string }) {
   return (
     <div className="overflow-hidden rounded-xl border border-line" role="status" aria-live="polite">
       <p className="flex items-center gap-2.5 bg-surface-2 px-4 py-3 text-sm font-medium text-brand-700">
-        <span className="size-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />{text}
+        <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" /><ShimmerText>{text}</ShimmerText>
       </p>
       <ul className="divide-y divide-line" aria-hidden="true">
         {[0, 1, 2].map((i) => (
