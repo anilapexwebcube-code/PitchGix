@@ -154,7 +154,7 @@ export function Table({ children, id }: { children: ReactNode; id?: string }) {
   const table = <table className="pgx-table w-full text-left text-sm">{children}</table>;
   return id ? <ColumnTable id={id}>{table}</ColumnTable> : <div className="relative overflow-x-auto">{table}</div>;
 }
-const thClass = "pgx-th whitespace-nowrap border-b border-[var(--pgx-card-border)] bg-[var(--pgx-thead)] text-xs font-semibold text-[var(--pgx-thead-fg)]";
+const thClass = "pgx-th whitespace-nowrap border-b border-[var(--pgx-card-border)] bg-[var(--pgx-thead)] text-xs font-semibold uppercase text-[var(--pgx-thead-fg)]";
 export const Th = ({ children, className }: { children?: ReactNode; className?: string }) =>
   <th scope="col" className={cx(thClass, "px-4 py-2.5", className)}>{children}<span className="pgx-grip" aria-hidden /></th>;
 
@@ -209,7 +209,7 @@ export function Stat({ label, value, sub, tone, ring, ringColor, ringLabel, delt
   ring?: number; ringColor?: RingColor; ringLabel?: string; delta?: { text: string; good: boolean } | null; className?: string; style?: CSSProperties;
 }) {
   return (
-    <div style={style} className={cx("pgx-lift pgx-rise flex items-center gap-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-[0_1px_2px_rgb(15_23_42/.04)]", className)}>
+    <div style={style} className={cx("pgx-lift pgx-rise flex items-center gap-4 rounded-2xl border border-[var(--pgx-kpi-border)] bg-surface p-5 shadow-[0_1px_2px_rgb(15_23_42/.04)]", className)}>
       {ring !== undefined && <Ring value={ring} color={ringColor} label={ringLabel} />}
       <div className="min-w-0">
         <p className="text-xs font-medium uppercase tracking-[.06em] text-slate-500">{label}</p>
