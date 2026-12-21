@@ -4,6 +4,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
 import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
+import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -494,6 +495,26 @@ export const gmbAudits = pgTable("gmb_audits", {
   createdAt: createdAt(),
   finishedAt: ts("finished_at"),
 }, (t) => [index("gmb_audits_client_idx").on(t.clientId, t.createdAt)]);
+
+/**
+ * A deep audit: one Business Profile audit and one multi-keyword grid scan of the same business, read together
+ * with the competitors picked for it. The audit and the scan are ordinary rows; this ties them and keeps the rivals.
+ */
+export const gmbDeepAudits = pgTable("gmb_deep_audits", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  auditId: uuid("audit_id").references(() => gmbAudits.id, { onDelete: "set null" }),
+  scanId: uuid("scan_id").references(() => gridScans.id, { onDelete: "set null" }),
+  /** the report's name; "" = the business name */
+  name: text("name").notNull().default(""),
+  /** the rivals picked for the head-to-head, with what was read from their listing and website */
+  rivals: jsonb("rivals").$type<DeepRival[]>().notNull().default([]),
+  goal: text("goal").$type<DeepGoal>().notNull().default("visibility"),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+}, (t) => [index("gmb_deep_audits_owner_idx").on(t.createdBy, t.createdAt), index("gmb_deep_audits_client_idx").on(t.clientId, t.createdAt)]);
 
 /** A problem found by an audit, and the team's work on it. */
 export const gmbIssues = pgTable("gmb_issues", {

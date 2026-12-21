@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check";
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -41,6 +41,10 @@ export const TOOLS: Tool[] = [
     description: "A business's Google Maps rank from every point around it, next to its competitors. Run it once or on a schedule, and share the report with the client.",
   },
   {
+    key: "gmb_deep_audit", label: "Deep GBP audit", group: "GMB", href: "/gmb/deep-audit", icon: "target", status: "live",
+    description: "A full audit against nearby competitors: a rank grid for up to five keywords, share of the map pack, a head-to-head with the rivals you pick, review and category gaps, and a fix plan with the points each fix adds.",
+  },
+  {
     key: "gmb_suspension_check", label: "Suspension check", group: "GMB", href: "/gmb/suspension-check", icon: "shield", status: "live",
     description: "Check a Google Business Profile against Google's suspension rules: a risk score, a verdict for each rule, and the fix and appeal steps.",
   },
@@ -53,7 +57,7 @@ export const toolOf = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
 export const GMB_TOOLS = TOOLS.filter((x) => x.group === "GMB");
 
 /** The Businesses hub (/gmb/businesses) opens for anyone with one of these: it brings their work together. */
-export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan"];
+export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit"];
 export const hasBusinesses = (tools: readonly ToolKey[]) => BUSINESS_TOOLS.some((k) => tools.includes(k));
 
 /** Where a user lands: the outreach dashboard, else the GMB tools page, else the "no tools yet" page. */
