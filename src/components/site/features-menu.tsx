@@ -87,6 +87,7 @@ const columns = (at: At): Group[][] => [
         { label: "Business Profile audit", text: "Profile, website and speed checks, with a report to share.", icon: "clipList", href: at("gmb") },
         { label: "Map rank grid scan", text: "Where a business shows on Google Maps, point by point.", icon: "grid", href: at("gmb") },
         { label: "AI review replies", text: "A short reply to a Google review, with risky ones flagged.", icon: "star", href: "/ai-review-response-generator" },
+        { label: "Suspension check", text: "A risk score against Google's rules, with the fix and appeal steps.", icon: "shield", href: "/gbp-suspension-checker" },
       ],
     },
   ],
@@ -96,6 +97,7 @@ const FREE_TOOLS: Item[] = [
   { label: "AI review replies", text: "Reply to a Google review in seconds", icon: "reply", href: "/ai-review-response-generator" },
   { label: "Review link and QR code", text: "A link and QR code that open your review box", icon: "star", href: "/google-review-link" },
   { label: "AI meta tag writer", text: "Titles and descriptions from your page", icon: "tag", href: "/meta-tag-generator" },
+  { label: "Suspension checker", text: "Check a profile against Google's rules", icon: "shield", href: "/gbp-suspension-checker" },
 ];
 
 const sections = (at: At) => [
