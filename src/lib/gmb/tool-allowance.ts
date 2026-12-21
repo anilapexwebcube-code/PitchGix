@@ -72,6 +72,12 @@ export const ALLOWANCES = {
     memberMessage: "You’ve run 40 suspension checks in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool checks up to 5 listings every 15 minutes from your network. Please try again later.",
   },
+  /** One PDF (headless Chrome) or Word file of a suspension check already made */
+  suspensionDownload: {
+    tools: ["gmb_suspension_check"], name: "suspension-download", member: every15(60), visitor: every15(10), visitorsPerDay: 300,
+    memberMessage: "You’ve downloaded 60 reports in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "This free tool makes up to 10 downloads every 15 minutes from your network. Please try again later.",
+  },
 } satisfies Record<string, Allowance>;
 
 export const DAILY_LIMIT_MESSAGE =

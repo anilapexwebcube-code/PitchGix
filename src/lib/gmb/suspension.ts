@@ -693,7 +693,7 @@ const TOPIC: Record<string, string> = {
 };
 const listOf = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
-const ORDER: Area[] = ["status", "name", "address", "category", "contact", "duplicates", "reviews", "hours", "content"];
+export const AREA_ORDER: Area[] = ["status", "name", "address", "category", "contact", "duplicates", "reviews", "hours", "content"];
 export const AREA_LABEL: Record<Area, string> = {
   status: "Listing status", name: "Business name", address: "Address", category: "Categories", contact: "Website and phone",
   duplicates: "Duplicates", reviews: "Reviews", hours: "Hours", content: "Profile content",
@@ -757,7 +757,7 @@ export function assess(f: Facts): SuspensionReport {
     ...statusChecks(f), nameCheck(f), ...addressChecks(f), ...categoryChecks(f), ...contactChecks(f),
     duplicateCheck(f), ...reviewChecks(f), hoursCheck(f), contentCheck(f),
   ];
-  const checks = drafts.map(finish).sort((a, b) => ORDER.indexOf(a.area) - ORDER.indexOf(b.area));
+  const checks = drafts.map(finish).sort((a, b) => AREA_ORDER.indexOf(a.area) - AREA_ORDER.indexOf(b.area));
   const state = stateOf(f, checks);
   const raw = checks.reduce((s, c) => s + c.points, 0);
   const score = state === "missing" ? 100 : Math.min(99, raw);
@@ -786,7 +786,35 @@ export function assess(f: Facts): SuspensionReport {
   };
 }
 
-const MARK: Record<Verdict, string> = { pass: "OK", warn: "Check", risk: "Risk", info: "Note", unknown: "Not checked" };
+export const VERDICT_LABEL: Record<Verdict, string> = { pass: "OK", warn: "Check", risk: "Risk", info: "Note", unknown: "Not checked" };
+export const COUNT_LABEL: Record<Verdict, string> = { risk: "at risk", warn: "to check", pass: "OK", info: "notes", unknown: "not checked" };
+
+/** A warning above the checks when the listing is not plainly live. */
+export const STATE_NOTE: Partial<Record<State, { tone: "red" | "amber"; text: string }>> = {
+  missing: { tone: "red", text: "Google Maps can’t open this listing. That is how a hard suspension (removal) looks from outside, but a merge, a closure or a deleted profile look the same. Sign in to Business Profile to see the reason, then follow the fix and appeal plan below." },
+  restricted: { tone: "red", text: "Google shows a notice about reviews on this profile. This is a penalty for fake engagement: new reviews may be paused and old ones removed." },
+  closed: { tone: "red", text: "The listing is marked permanently closed. If the business is open, reopen it in Business Profile and look for edits you didn’t make." },
+  hidden: { tone: "amber", text: "The listing opens by its link but didn’t come up when its own name was searched. It may be filtered or limited. Check again from a phone near the business before you act." },
+  unclaimed: { tone: "amber", text: "Google offers “Claim this business”. If you verified this profile before, it may have been disabled (a soft suspension) or lost its verification." },
+  unknown: { tone: "amber", text: "Google Maps couldn’t be reached, so the listing’s status wasn’t checked. Try again in a few minutes." },
+};
+
+export const SOFT_HARD = "These are industry words; Google only says “suspended or disabled”. A hard suspension removes the listing from Search and Maps. A soft one (disabled) keeps it visible but locks the owner out, so it can’t be seen from outside: only Business Profile shows it.";
+
+/** Where the facts came from, and what this report is not. */
+export function sourceNote(r: SuspensionReport): string {
+  const s = r.sources;
+  const reviews = s.reviewsRead ? `, ${s.reviewsRead} reviews (${s.reviews === "extension" ? "newest first, read by your PitchGix extension" : "shared by Google’s Places API"})` : "";
+  return `Read from public data: Google Maps${s.website ? ", the website’s home page" : ""}${reviews}${s.neighbours ? ` and ${s.neighbours} listings nearby` : ""}. `
+    + "Only the owner can see the profile’s real status in Business Profile. This is guidance based on Google’s published rules, not a decision by Google.";
+}
+
+/** "Suspension check - Name - 2026-12-22.pdf" */
+export function reportFileName(r: SuspensionReport, ext: "pdf" | "docx" | "txt"): string {
+  const name = r.business.name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Business";
+  const date = new Date(r.checkedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return `Suspension check - ${name} - ${date}.${ext}`;
+}
 
 /** The report as plain text, for copying into an email or a ticket. */
 export function reportText(r: SuspensionReport, link = ""): string {
@@ -799,11 +827,11 @@ export function reportText(r: SuspensionReport, link = ""): string {
     r.summary,
     "",
   ];
-  for (const area of ORDER) {
+  for (const area of AREA_ORDER) {
     const list = r.checks.filter((c) => c.area === area);
     if (!list.length) continue;
     lines.push(`${AREA_LABEL[area]}`);
-    for (const c of list) lines.push(`- [${MARK[c.verdict]}] ${c.title}: ${c.found}${c.fix.length && (c.verdict === "risk" || c.verdict === "warn") ? ` Fix: ${c.fix[0]}` : ""}`);
+    for (const c of list) lines.push(`- [${VERDICT_LABEL[c.verdict]}] ${c.title}: ${c.found}${c.fix.length && (c.verdict === "risk" || c.verdict === "warn") ? ` Fix: ${c.fix[0]}` : ""}`);
     lines.push("");
   }
   if (r.recovery.fixFirst.length || r.recovery.urgent) {

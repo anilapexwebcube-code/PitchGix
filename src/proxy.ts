@@ -6,7 +6,7 @@ import { PATH_HEADER, SESSION_COOKIE } from "@/lib/session-cookie";
 // The free GMB tools (pages and their /api/gmb/* routes) work without an account: each route limits itself
 // per person, per network and per day (src/lib/gmb/tool-allowance.ts).
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/];
+const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

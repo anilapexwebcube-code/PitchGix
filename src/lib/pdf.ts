@@ -31,14 +31,23 @@ async function launch(): Promise<Browser> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Opens `url` in headless Chrome, waits for fonts and pictures, and hands the page to `work`. */
-async function withPage<T>(url: string, work: (page: import("puppeteer-core").Page) => Promise<T>): Promise<T> {
+/**
+ * Opens `target` in headless Chrome, waits for fonts and pictures, and hands the page to `work`.
+ * `target` is one of our page addresses, or { html } for a finished document with JavaScript off.
+ */
+async function withPage<T>(target: string | { html: string }, work: (page: import("puppeteer-core").Page) => Promise<T>): Promise<T> {
   const browser = await launch();
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 900, height: 1270, deviceScaleFactor: 1 });
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
-    const res = await page.goto(url, { waitUntil: "networkidle0", timeout: 40_000 });
+    if (typeof target !== "string") {
+      // our own HTML with system fonts and no pictures: nothing to wait for once it is in
+      await page.setJavaScriptEnabled(false);
+      await page.setContent(target.html, { waitUntil: "load", timeout: 40_000 });
+      return await work(page);
+    }
+    const res = await page.goto(target, { waitUntil: "networkidle0", timeout: 40_000 });
     if (!res || !res.ok()) throw new Error(`The report page answered HTTP ${res?.status() ?? "–"}.`);
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -53,7 +62,16 @@ async function withPage<T>(url: string, work: (page: import("puppeteer-core").Pa
 
 /** A4 PDF of the page at `url`, with the title and page numbers in the footer. */
 export async function pdfFromUrl(url: string, footerTitle: string): Promise<Uint8Array> {
-  return withPage(url, (page) => page.pdf({
+  return withPage(url, (page) => page.pdf(a4(footerTitle)));
+}
+
+/** A4 PDF of a finished HTML document (made on the server, every value escaped), like pdfFromUrl. */
+export async function pdfFromHtml(html: string, footerTitle: string): Promise<Uint8Array> {
+  return withPage({ html }, (page) => page.pdf(a4(footerTitle)));
+}
+
+function a4(footerTitle: string): import("puppeteer-core").PDFOptions {
+  return {
     format: "A4",
     printBackground: true,
     scale: 0.9,
@@ -61,7 +79,7 @@ export async function pdfFromUrl(url: string, footerTitle: string): Promise<Uint
     displayHeaderFooter: true,
     headerTemplate: "<div></div>",
     footerTemplate: `<div style="width:100%;padding:0 11mm;font-family:Arial,Helvetica,sans-serif;font-size:7.5px;color:#64748b;display:flex;justify-content:space-between"><span>${esc(footerTitle)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
-  }));
+  };
 }
 
 /** PNG pictures of the elements matching each selector on the page at `url` (null when one is missing). */

@@ -11,10 +11,16 @@ import { BizPhoto } from "@/components/gmb/grid/parts";
 import { agoDays } from "@/lib/gmb/extension";
 import { pingExtension, readListingWithExtension } from "@/lib/gmb/extension-bridge";
 import { parseReviewInput, ReviewLinkInputError } from "@/lib/gmb/review-link";
-import { AREA_LABEL, LEVEL_LABEL, reportText, type Area, type CheckResult, type Level, type SuspensionReport, type Verdict } from "@/lib/gmb/suspension";
+import {
+  AREA_LABEL, COUNT_LABEL, LEVEL_LABEL, STATE_NOTE, reportFileName, reportText, sourceNote,
+  type Area, type CheckResult, type Level, type SuspensionReport, type Verdict,
+} from "@/lib/gmb/suspension";
 import { RANK_TONES } from "@/lib/gmb/visibility";
 
 type Choice = { placeId: string; name: string; address: string };
+type Seal = { exp: number; sig: string };
+/** which page the tool is on: the signed-in app or the free public page */
+type Page = "app" | "public";
 type ClientReviews = { sortedNewest: boolean; items: { stars: number | null; text: string; ageDays: number | null }[] };
 
 class CheckError extends Error {}
@@ -22,6 +28,7 @@ class CheckError extends Error {}
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isChoice = (v: unknown): v is Choice => record(v) && typeof v.placeId === "string" && typeof v.name === "string" && typeof v.address === "string";
 const isReport = (v: unknown): v is SuspensionReport => record(v) && v.version === 1 && Array.isArray(v.checks) && typeof v.score === "number";
+const isSeal = (v: unknown): v is Seal => record(v) && typeof v.exp === "number" && typeof v.sig === "string";
 
 async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
   let response: Response;
@@ -57,8 +64,6 @@ const VERDICT: Record<Verdict, { label: string; icon: IconName; chip: string; do
   unknown: { label: "Not checked", icon: "eye", chip: "border-slate-200 bg-slate-50 text-slate-600", dot: "bg-slate-400" },
   pass: { label: "OK", icon: "check", chip: "border-emerald-200 bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
 };
-
-const COUNT_LABEL: Record<Verdict, string> = { risk: "at risk", warn: "to check", pass: "OK", info: "notes", unknown: "not checked" };
 
 const AREA_ICON: Record<Area, IconName> = {
   status: "pin", name: "tag", address: "home", category: "lists", contact: "external", duplicates: "copy", reviews: "star", hours: "clock", content: "templates",
@@ -287,75 +292,132 @@ function Recovery({ report }: { report: SuspensionReport }) {
   );
 }
 
-function ShareBar({ report, link, onAgain }: { report: SuspensionReport; link: string; onAgain: () => void }) {
+/** Copies text, with the same fallback as the review link tool for browsers that refuse the Clipboard API. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.append(field);
+    field.select();
+    try { return document.execCommand("copy"); } catch { return false; } finally { field.remove(); }
+  }
+}
+
+/** The app's own share window (like the grid scan's), not the system share sheet. */
+function ShareDialog({ report, link, open, onClose }: { report: SuspensionReport; link: string; open: boolean; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (open) ref.current?.showModal(); else ref.current?.close();
+  }, [open]);
+  const message = `Google Business Profile suspension check for ${report.business.name || "this business"}: ${report.headline}. Risk ${report.score}/100. ${link}`;
+  const copy = async (text: string, what: string) => setCopied(await copyText(text) ? `${what} copied.` : "Couldn’t copy. Select the link and copy it.");
+  return (
+    <dialog ref={ref} aria-label="Share this check" onClose={() => { setCopied(""); onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="pgx-dialog m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-surface p-0 text-slate-900 shadow-2xl">
+      {open && (
+        <div className="p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold">Share this check</h2>
+            <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Icon name="x" size={18} /></button>
+          </div>
+          <p className="text-sm text-slate-600">The link runs the same check again, so whoever opens it sees the listing as it is then. Nothing is saved.</p>
+          <Input readOnly value={link} aria-label="Link to this check" className="mt-3 w-full font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" onClick={() => copy(link, "Link")}><Icon name="copy" size={14} />Copy link</Button>
+            <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer"
+              className="pgx-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-slate-300 bg-surface px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
+              <Icon name="send" size={13} />WhatsApp
+            </a>
+            <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 px-2 text-xs font-medium text-brand-700 hover:underline">Open<Icon name="external" size={12} /></a>
+          </div>
+          <p role="status" aria-live="polite" className="mt-2 min-h-4 text-xs font-medium text-emerald-700">{copied}</p>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+const FORMATS = {
+  pdf: { label: "PDF", busy: "Making the PDF…", type: "pdf" },
+  docx: { label: "Word", busy: "Making the Word file…", type: "wordprocessingml" },
+} as const;
+
+function ShareBar({ report, seal, page, link, onAgain }: { report: SuspensionReport; seal: Seal; page: Page; link: string; onAgain: () => void }) {
   const [done, setDone] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<keyof typeof FORMATS | null>(null);
+  const [sharing, setSharing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flash = (text: string) => {
     setDone(text);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setDone(""), 2200);
   };
-  async function copy(text: string, what: string) {
-    let copied = false;
+
+  // One click: the server makes the file and the browser saves it, like the audit's PDF and Word buttons.
+  async function download(format: keyof typeof FORMATS) {
+    setBusy(format);
+    setError("");
     try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-    } catch {
-      // Same fallback as the review link tool, for browsers that refuse the Clipboard API here.
-      const field = document.createElement("textarea");
-      field.value = text;
-      field.setAttribute("readonly", "");
-      field.style.position = "fixed";
-      field.style.opacity = "0";
-      document.body.append(field);
-      field.select();
-      try { copied = document.execCommand("copy"); } catch { copied = false; } finally { field.remove(); }
+      let res: Response;
+      try {
+        res = await fetch("/api/gmb/suspension-check/download", {
+          method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+          body: JSON.stringify({ format, report: JSON.stringify(report), seal, page }),
+        });
+      } catch {
+        throw new CheckError("We couldn’t reach the server. Check your connection and try again.");
+      }
+      if (!res.ok || !(res.headers.get("content-type") || "").includes(FORMATS[format].type)) {
+        const body = await res.json().catch(() => null) as { message?: string } | null;
+        throw new CheckError(body?.message || "The file couldn’t be made. Please try again.");
+      }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = reportFileName(report, format);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      flash(`${FORMATS[format].label} downloaded`);
+    } catch (e) {
+      setError(e instanceof CheckError ? e.message : "The file couldn’t be made. Please try again.");
+    } finally {
+      setBusy(null);
     }
-    flash(copied ? `${what} copied` : "Couldn’t copy. Use the text file instead.");
   }
-  async function share() {
-    const data = { title: `Suspension check: ${report.business.name}`, text: `${report.headline}. Risk ${report.score}/100.`, url: link };
-    if (typeof navigator.share === "function") {
-      try { await navigator.share(data); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
-    }
-    await copy(link, "Link");
-  }
-  function download() {
-    const blob = new Blob([reportText(report, link)], { type: "text/plain;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `Suspension check - ${report.business.name.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80)}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  }
-  function print() {
-    document.querySelectorAll<HTMLDetailsElement>("[data-suspension-report] details").forEach((d) => { d.open = true; });
-    window.print();
-  }
+
+  const spin = <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />;
   return (
-    <div className="flex flex-wrap items-center gap-2 print:hidden">
-      <Button variant="secondary" size="sm" onClick={share}><Icon name="share" size={14} />Share</Button>
-      <Button variant="secondary" size="sm" onClick={() => copy(reportText(report, link), "Report")}><Icon name="copy" size={14} />Copy report</Button>
-      <Button variant="secondary" size="sm" onClick={print}><Icon name="download" size={14} />PDF</Button>
-      <Button variant="secondary" size="sm" onClick={download}><Icon name="templates" size={14} />Text file</Button>
-      <Button variant="ghost" size="sm" onClick={onAgain}><Icon name="refresh" size={14} />Check another</Button>
-      <span role="status" aria-live="polite" className="text-xs font-medium text-emerald-700">{done}</span>
+    <div className="flex flex-col gap-1.5 print:hidden xl:items-end">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" onClick={() => setSharing(true)}><Icon name="share" size={14} />Share</Button>
+        <Button variant="secondary" size="sm" onClick={async () => flash(await copyText(reportText(report, link)) ? "Report copied" : "Couldn’t copy. Download the PDF instead.")}>
+          <Icon name="copy" size={14} />Copy report
+        </Button>
+        {(["pdf", "docx"] as const).map((format) => (
+          <Button key={format} variant="secondary" size="sm" onClick={() => download(format)} disabled={busy != null}>
+            {busy === format ? <>{spin}{FORMATS[format].busy}</> : <><Icon name="download" size={14} />{FORMATS[format].label}</>}
+          </Button>
+        ))}
+        <Button variant="ghost" size="sm" onClick={onAgain}><Icon name="refresh" size={14} />Check another</Button>
+        <span role="status" aria-live="polite" className="text-xs font-medium text-emerald-700">{done}</span>
+      </div>
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      <ShareDialog report={report} link={link} open={sharing} onClose={() => setSharing(false)} />
     </div>
   );
 }
 
-const STATE_NOTE: Partial<Record<SuspensionReport["state"], { tone: "red" | "amber"; text: string }>> = {
-  missing: { tone: "red", text: "Google Maps can’t open this listing. That is how a hard suspension (removal) looks from outside, but a merge, a closure or a deleted profile look the same. Sign in to Business Profile to see the reason, then follow the fix and appeal plan below." },
-  restricted: { tone: "red", text: "Google shows a notice about reviews on this profile. This is a penalty for fake engagement: new reviews may be paused and old ones removed." },
-  closed: { tone: "red", text: "The listing is marked permanently closed. If the business is open, reopen it in Business Profile and look for edits you didn’t make." },
-  hidden: { tone: "amber", text: "The listing opens by its link but didn’t come up when its own name was searched. It may be filtered or limited. Check again from a phone near the business before you act." },
-  unclaimed: { tone: "amber", text: "Google offers “Claim this business”. If you verified this profile before, it may have been disabled (a soft suspension) or lost its verification." },
-  unknown: { tone: "amber", text: "Google Maps couldn’t be reached, so the listing’s status wasn’t checked. Try again in a few minutes." },
-};
-
-function Result({ report, link, onAgain }: { report: SuspensionReport; link: string; onAgain: () => void }) {
+function Result({ report, seal, page, link, onAgain }: { report: SuspensionReport; seal: Seal; page: Page; link: string; onAgain: () => void }) {
   const note = STATE_NOTE[report.state];
   const b = report.business;
   const checked = new Date(report.checkedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -394,7 +456,7 @@ function Result({ report, link, onAgain }: { report: SuspensionReport; link: str
               </a>
             )}
           </div>
-          <ShareBar report={report} link={link} onAgain={onAgain} />
+          <ShareBar report={report} seal={seal} page={page} link={link} onAgain={onAgain} />
         </div>
       </GlowCard>
 
@@ -408,19 +470,18 @@ function Result({ report, link, onAgain }: { report: SuspensionReport; link: str
       <Checks report={report} />
       {!report.recovery.urgent && <Recovery report={report} />}
 
-      <p className="text-xs leading-5 text-slate-500">
-        Read from public data: Google Maps{report.sources.website ? ", the website’s home page" : ""}{report.sources.reviewsRead ? `, ${report.sources.reviewsRead} reviews (${report.sources.reviews === "extension" ? "newest first, read by your PitchGix extension" : "shared by Google’s Places API"})` : ""}{report.sources.neighbours ? ` and ${report.sources.neighbours} listings nearby` : ""}.
-        Only the owner can see the profile’s real status in Business Profile. This is guidance based on Google’s published rules, not a decision by Google.
-      </p>
+      <p className="text-xs leading-5 text-slate-500">{sourceNote(report)}</p>
     </div>
   );
 }
 
 // ---------- The tool ----------
 
-type Phase = { kind: "idle" } | { kind: "choose"; choices: Choice[] } | { kind: "running"; name: string } | { kind: "done"; report: SuspensionReport };
+type Phase = { kind: "idle" } | { kind: "choose"; choices: Choice[] } | { kind: "running"; name: string } | { kind: "done"; report: SuspensionReport; seal: Seal };
 
-export function SuspensionChecker({ useExtension = false, idle }: {
+export function SuspensionChecker({ page = "public", useExtension = false, idle }: {
+  /** where the tool is: "app" makes shared and downloaded links open the app page */
+  page?: Page;
   /** offer reading the newest reviews with the PitchGix extension (signed-in app) */
   useExtension?: boolean;
   /** shown under the form until a check runs */
@@ -479,12 +540,12 @@ export function SuspensionChecker({ useExtension = false, idle }: {
     try {
       const reviews = await readReviews(choice.placeId);
       const data = await post("/api/gmb/suspension-check", { placeId: choice.placeId, ...(reviews ? { reviews } : {}) });
-      if (!isReport(data.report)) throw new CheckError("The server sent an unexpected answer. Please try again.");
+      if (!isReport(data.report) || !isSeal(data.seal)) throw new CheckError("The server sent an unexpected answer. Please try again.");
       const url = new URL(window.location.href);
       url.search = `?place=${encodeURIComponent(data.report.placeId)}`;
       window.history.replaceState(null, "", url);
       setLink(url.toString());
-      setPhase({ kind: "done", report: data.report });
+      setPhase({ kind: "done", report: data.report, seal: data.seal });
       requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (e) {
       setPhase({ kind: "idle" });
@@ -595,7 +656,7 @@ export function SuspensionChecker({ useExtension = false, idle }: {
       {phase.kind !== "done" && form}
       {(phase.kind === "idle" || phase.kind === "choose") && idle}
       {phase.kind === "running" && <Progress step={step} name={phase.name} />}
-      {phase.kind === "done" && <Result report={phase.report} link={link} onAgain={again} />}
+      {phase.kind === "done" && <Result report={phase.report} seal={phase.seal} page={page} link={link} onAgain={again} />}
     </div>
   );
 }

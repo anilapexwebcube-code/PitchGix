@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assess, brandPart, numberKind, reportText, websiteBrand, type Facts, type ListingFacts } from "./suspension";
+import { assess, brandPart, numberKind, reportFileName, reportText, websiteBrand, type Facts, type ListingFacts } from "./suspension";
+import { suspensionHtml } from "./suspension-html";
 
 const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -128,4 +129,14 @@ test("the text report has the verdicts and the business", () => {
   assert.match(text, /Sharma Sweets/);
   assert.match(text, /\[Check\] Phone is a local number/);
   assert.match(text, /https:\/\/example\.com\/r$/);
+});
+
+test("the PDF document escapes listing text and the file name is safe", () => {
+  const r = assess(facts({}, { name: "<script>alert(1)</script> | Sweets/Shop", website: "javascript:alert(1)" }));
+  const html = suspensionHtml(r, "https://pitchgix.example/gbp-suspension-checker?place=ChIJ_test");
+  assert.ok(!html.includes("<script>"), "no raw script tag");
+  assert.ok(html.includes("&#60;script&#62;"), "the name is shown, escaped");
+  assert.ok(!/href="javascript:/i.test(html), "no javascript: links");
+  assert.equal(html.match(/<h2>/g)?.length, 2, "checks and the recovery plan");
+  assert.match(reportFileName(r, "pdf"), /^Suspension check - script alert\(1\) script Sweets Shop - \d{4}-\d{2}-\d{2}\.pdf$/);
 });
