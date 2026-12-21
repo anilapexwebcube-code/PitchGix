@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { MetaTagGenerator } from "@/app/(public)/gmb/meta-tags/meta-tag-generator";
+import { MetaTagGenerator } from "@/components/gmb/meta-tag-generator";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
 import { requireTool } from "@/lib/auth";
 

@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <article className="max-w-3xl space-y-4 leading-relaxed">
       <h1 className="text-3xl font-semibold text-slate-900">Privacy Policy</h1>
-      <p className="text-sm text-slate-500">Last updated: 12 December 2026</p>
+      <p className="text-sm text-slate-500">Last updated: 21 December 2026</p>
       <p>
         This policy explains what data PitchGix (&quot;we&quot;) handles when a workspace uses the PitchGix outreach application at pitchgix.vercel.app,
         and in particular how it accesses, uses, stores and shares Google user data.
@@ -60,6 +60,18 @@ export default function PrivacyPage() {
         When enabled, outreach emails may contain an open pixel and tracked links, and every email contains an unsubscribe option. Unsubscribed addresses are kept
         on a do-not-contact list so they are never emailed again.
       </p>
+
+      <H>Free GMB tools</H>
+      <p>
+        The AI review reply writer, the Google review link and QR code generator and the meta tag writer can be used without an account. What you type there
+        is used to answer that one request and is not stored:
+      </p>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>Review text, business details and web page text are sent to OpenAI to write the reply or the tags. OpenAI is asked not to store them (<code>store: false</code>), and they are not used to train models.</li>
+        <li>Business names, Google Maps links and Place IDs are sent to Google (Places API and Google Maps) to find the business, its reviews and its review link. Reviews from Google are shown, not stored.</li>
+        <li>The web page you enter is fetched from our server to read its title, description and text.</li>
+        <li>To keep the tools fair to everyone, we count requests per network address. The address is stored only as a keyed hash and deleted within a day.</li>
+      </ul>
 
       <H>Retention and deletion</H>
       <ul className="list-disc space-y-2 pl-6">

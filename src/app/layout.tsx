@@ -18,6 +18,8 @@ export const metadata: Metadata = {
 const PREFS = `try{var d=document.documentElement,t=localStorage.getItem("pgx-theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");if(localStorage.getItem("pgx-side")==="rail")d.dataset.side="rail"}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // suppressHydrationWarning on <body>: browser extensions (Grammarly, password managers) add attributes to it.
+  // It covers the body's own attributes only, not the page inside it.
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head><script dangerouslySetInnerHTML={{ __html: PREFS }} /></head>

@@ -189,7 +189,7 @@ export function MetaTagGenerator() {
   ] : [];
 
   return (
-    <div data-meta-tag-page className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
+    <div className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
       <Card title="The page" description="We read the live page and its current tags, then write suggestions based on what it actually says.">
         <form onSubmit={generate} className="space-y-3.5">
           <Field label="Webpage URL">
@@ -324,7 +324,7 @@ export function MetaTagGenerator() {
                   type="button"
                   aria-pressed={device === value}
                   onClick={() => setDevice(value)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${device === value ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${device === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
                 >
                   {value}
                 </button>

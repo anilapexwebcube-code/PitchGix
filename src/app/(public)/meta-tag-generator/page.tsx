@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { LinkButton, PageHeader, PanelSkeleton } from "@/components/ui";
-import { MetaTagGenerator } from "../gmb/meta-tags/meta-tag-generator";
+import { MetaTagGenerator } from "@/components/gmb/meta-tag-generator";
 
 export const metadata = {
   title: "Free Meta Tag Generator for SEO",

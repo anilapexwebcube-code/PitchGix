@@ -17,6 +17,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "selftest": "tsx --conditions=react-server scripts/selftest.ts",
+    "test": "tsx --conditions=react-server --test \"src/**/*.test.ts\"",
     "e2e:local": "tsx --conditions=react-server scripts/e2e-local.ts",
     "ext:zip": "node scripts/zip-extension.mjs"
   },
