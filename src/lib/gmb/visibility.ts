@@ -94,14 +94,22 @@ export function benchmark(k: RankData["keywords"][number], you: MapResult | null
   };
 }
 
-/** Colour of a grid dot: green top 3, yellow 4–10, orange 11–20, red not in the top 20, grey not measured. */
-export function rankColor(pos: number | null, failed?: boolean) {
-  if (failed) return { fill: "#94a3b8", text: "#fff" };
-  if (pos == null || pos > 20) return { fill: "#dc2626", text: "#fff" };
-  if (pos <= 3) return { fill: "#059669", text: "#fff" };
-  if (pos <= 10) return { fill: "#ca8a04", text: "#fff" };
-  return { fill: "#ea580c", text: "#fff" };
-}
+/** PitchGix's six rank colours: `fill` behind a number in `text`, `ink` for the number alone on the page. */
+export const RANK_TONES = {
+  excellent: { fill: "#10b981", text: "#022c22", ink: "#059669", label: "Top 3" },
+  good: { fill: "#a3e635", text: "#1a2e05", ink: "#65a30d", label: "4–5" },
+  medium: { fill: "#facc15", text: "#422006", ink: "#ca8a04", label: "6–10" },
+  low: { fill: "#fb923c", text: "#431407", ink: "#ea580c", label: "11–15" },
+  poor: { fill: "#e11d48", text: "#fff", ink: "#e11d48", label: "16–20" },
+  none: { fill: "#475569", text: "#fff", ink: "#64748b", label: "Not in top 20" },
+} as const;
+export const NOT_MEASURED = { fill: "#cbd5e1", text: "#334155", ink: "#94a3b8", label: "Not measured" } as const;
+export type RankTone = keyof typeof RANK_TONES;
+export const rankTone = (pos: number | null): RankTone =>
+  pos == null || pos > 20 ? "none" : pos <= 3 ? "excellent" : pos <= 5 ? "good" : pos <= 10 ? "medium" : pos <= 15 ? "low" : "poor";
+
+/** Colour of a grid dot, in the six rank colours; light grey when the point was not measured. */
+export const rankColor = (pos: number | null, failed?: boolean) => (failed ? NOT_MEASURED : RANK_TONES[rankTone(pos)]);
 
 /** Label on a grid dot. */
 export const rankLabel = (pos: number | null, failed?: boolean) => (failed ? "?" : pos == null || pos > 20 ? "20+" : String(pos));

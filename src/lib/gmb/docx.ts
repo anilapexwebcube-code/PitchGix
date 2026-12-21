@@ -283,7 +283,7 @@ export async function auditDocx(a: DocxAudit, c: DocxClient, previous: DocxAudit
     out.push(muted(`"${grid.keyword}" searched from ${grid.points.length} points, ${fmt(grid.spacingM / 1000, 1)} km apart, around your address (${time(a.results.grid!.at)}).`));
     if (mapPng) {
       out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new ImageRun({ type: "png", data: mapPng, transformation: { width: 440, height: 440 }, altText: { name: "Rank grid map", description: `Map of ${grid.points.length} search points coloured by rank`, title: "Rank grid" } })] }));
-      out.push(muted("Green = top 3 · yellow = 4–10 · orange = 11–20 · red = not in the top 20 · grey = not measured. Dashed ring = the business address. Map © OpenStreetMap contributors."));
+      out.push(muted("Green = top 3 · lime = 4–5 · yellow = 6–10 · orange = 11–15 · red = 16–20 · dark grey = not in the top 20 · light grey = not measured. Dashed ring = the business address. Map © OpenStreetMap contributors."));
     }
     out.push(table([
       ["Map share", `${fmt(gs.solv, 1)}%`, "0 = invisible, 100 = #1 everywhere"],

@@ -20,9 +20,18 @@ export const avgText = (avg: number | null) => (avg == null ? "–" : avg > 20.5
 /** "Strong", "Medium"… for an average rank, in its colour. */
 export const GradePill = ({ avg }: { avg: number | null }) => <span className={cx("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", gradeText(avg), tonePill[grade(avg).band])}>{grade(avg).label}</span>;
 
-/** A row that can be picked: no hard outline, a soft tint when it is on. */
-export const pickRow = (on: "you" | "rival" | false) => cx("rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-  on === "you" ? "border-brand-200 bg-brand-50" : on === "rival" ? "border-violet-200 bg-violet-50" : "border-transparent bg-surface-2 hover:bg-slate-100");
+/**
+ * A row that can be picked: no hard outline, a soft tint when it is on. "you" is the scanned business,
+ * always in warm amber with a bar on its left (stronger while its map is shown alone); "rival" is the
+ * business picked to compare, in violet; "on" is any other picked row.
+ */
+export const pickRow = (on: "on" | "you" | "you-on" | "rival" | false) => cx("rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
+  on === "on" ? "border-brand-200 bg-brand-50"
+  : on === "you" || on === "you-on" ? cx("shadow-[inset_4px_0_0_#f59e0b]", on === "you-on"
+    ? "border-amber-400 bg-amber-100 dark:border-amber-400/60 dark:bg-amber-400/20"
+    : "border-amber-200 bg-amber-50 hover:bg-amber-100 dark:border-amber-400/25 dark:bg-amber-400/10 dark:hover:bg-amber-400/15")
+  : on === "rival" ? "border-violet-400 bg-violet-100 shadow-[0_6px_16px_-8px_rgb(124_58_237/.5)] dark:border-violet-400/60 dark:bg-violet-500/20"
+  : "border-transparent bg-surface-2 hover:bg-slate-100");
 
 const LETTER = ["#4f46e5", "#0e7490", "#c026d3", "#c2410c", "#0f766e", "#e11d48", "#7c3aed", "#2563eb"];
 

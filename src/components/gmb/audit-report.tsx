@@ -351,7 +351,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
             {rank.keywords.map((k) => (
               <div key={k.keyword} className="break-inside-avoid rounded-xl border border-line p-4">
                 <p className="truncate text-sm font-medium text-slate-700">&ldquo;{k.keyword}&rdquo;</p>
-                <p className="mt-1 font-mono text-4xl font-semibold tabular-nums" style={{ color: rankColor(k.position).fill }}>{posLabel(k.position)}</p>
+                <p className="mt-1 font-mono text-4xl font-semibold tabular-nums" style={{ color: rankColor(k.position).ink }}>{posLabel(k.position)}</p>
                 <p className="text-xs text-slate-500">{k.position == null ? "Not in the top 20" : k.position <= 3 ? "In the top 3" : `${k.position - 3} below the top 3`}</p>
                 <ol className="mt-3 space-y-1.5 border-t border-line pt-3 text-xs">
                   {k.results.slice(0, 3).map((r, i) => (

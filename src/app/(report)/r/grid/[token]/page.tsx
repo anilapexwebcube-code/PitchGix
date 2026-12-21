@@ -20,7 +20,7 @@ async function Body({ params }: { params: Promise<{ token: string }> }) {
   const [props, s] = await Promise.all([reportProps(row), getSettings()]);
   return (
     <>
-      <div className="pgx-fit pgx-grid [--fit-top:0px] lg:py-4">
+      <div className="pgx-fit [--fit-top:0px] lg:py-4">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div><h1 className="text-xl font-semibold text-slate-900">{props.grid.business.name}</h1>
           <p className="text-sm text-slate-600">{props.grid.business.address}</p></div>

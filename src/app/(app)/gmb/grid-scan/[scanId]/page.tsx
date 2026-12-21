@@ -51,7 +51,7 @@ async function Body({ params }: { params: Promise<{ scanId: string }> }) {
   );
 
   return (
-    <div className="pgx-fit pgx-grid lg:-mb-16 lg:-mt-7 lg:py-4">
+    <div className="pgx-fit lg:-mb-16 lg:-mt-7 lg:py-4">
       <ScanHeader title={scan.config.business.name} note={scan.config.business.address || "Address hidden on Google"}
         actions={
           <>

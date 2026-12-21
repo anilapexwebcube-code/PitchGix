@@ -106,7 +106,7 @@ function MapTab({ grid, date, keywords, earlier, manage, k, at, setAt }: ReportP
               const s = x === k ? stats : rankStats(myRanks(x.data));
               return (
                 <button key={x.id} type="button" aria-pressed={i === at} onClick={() => setAt(i)}
-                  className={cx("flex w-full items-center justify-between gap-3 px-3 py-2 text-left", pickRow(i === at && "you"))}>
+                  className={cx("flex w-full items-center justify-between gap-3 px-3 py-2 text-left", pickRow(i === at && "on"))}>
                   <span className="min-w-0"><span className="block truncate text-xs font-medium text-slate-700">{x.keyword}</span>
                     {x.done ? <span className={cx("text-lg font-semibold tabular-nums", gradeText(s.avg))}>{avgText(s.avg)} <span className="text-xs font-normal text-slate-500">average rank</span></span> : <span className="text-xs text-slate-500">Scanning…</span>}</span>
                   {x.done && <GradePill avg={s.avg} />}
@@ -218,7 +218,7 @@ function Versus({ grid, k }: { grid: GridConfig; k: ReportKeyword }) {
           {all.map((r, i) => (
             <li key={r.i} className="relative">
               <button type="button" aria-pressed={r.you ? alone : r === other && !alone} onClick={() => pick(r)}
-                className={cx("flex w-full gap-3 px-3 py-2.5 pr-10 text-left", pickRow(r.you ? "you" : r === other && !alone && "rival"))}>
+                className={cx("flex w-full gap-3 px-3 py-2.5 pr-10 text-left", pickRow(r.you ? (alone ? "you-on" : "you") : r === other && !alone && "rival"))}>
                 <BizPhoto name={r.name} photo={r.you ? grid.business.photo : r.photo} size={36} />
                 <span className="min-w-0 flex-1">
                   <span className="flex gap-1.5 text-sm font-medium text-slate-900"><span className="text-slate-500 tabular-nums">{i + 1}.</span><span className="line-clamp-2 min-w-0" title={r.name}>{r.name}{r.you && " (You)"}</span></span>

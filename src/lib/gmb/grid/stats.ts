@@ -1,5 +1,5 @@
 // Numbers, comparisons and advice from a finished grid scan. Pure, client-safe.
-import { pointValue } from "../visibility";
+import { RANK_TONES, pointValue, rankTone } from "../visibility";
 import { areaKm2, distanceM, middleOf, toMetres } from "./geo";
 import { OK, type GridBusiness, type GridConfig, type KeywordData, type LatLng, type Priority, type ScanBiz } from "./types";
 
@@ -9,16 +9,12 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 export type Band = "excellent" | "good" | "medium" | "low" | "poor" | "none";
+const band = (key: Band, label: string, range: string) => ({ key, label, range, fill: RANK_TONES[key].fill, text: RANK_TONES[key].text });
 export const BANDS: { key: Band; label: string; range: string; fill: string; text: string }[] = [
-  { key: "excellent", label: "Excellent", range: "1-3", fill: "#10b981", text: "#022c22" },
-  { key: "good", label: "Good", range: "4-5", fill: "#a3e635", text: "#1a2e05" },
-  { key: "medium", label: "Medium", range: "6-10", fill: "#facc15", text: "#422006" },
-  { key: "low", label: "Low", range: "11-15", fill: "#fb923c", text: "#431407" },
-  { key: "poor", label: "Poor", range: "16-20", fill: "#e11d48", text: "#fff" },
-  { key: "none", label: "Not in top 20", range: "20+", fill: "#475569", text: "#fff" },
+  band("excellent", "Excellent", "1-3"), band("good", "Good", "4-5"), band("medium", "Medium", "6-10"),
+  band("low", "Low", "11-15"), band("poor", "Poor", "16-20"), band("none", "Not in top 20", "20+"),
 ];
-export const bandOf = (rank: number | null): Band =>
-  rank == null || rank > 20 ? "none" : rank <= 3 ? "excellent" : rank <= 5 ? "good" : rank <= 10 ? "medium" : rank <= 15 ? "low" : "poor";
+export const bandOf: (rank: number | null) => Band = rankTone;
 export const bandColor = (rank: number | null) => BANDS.find((b) => b.key === bandOf(rank))!;
 export const rankText = (rank: number | null) => (rank == null || rank > 20 ? "20+" : String(rank));
 /** Word and colour for an average rank. */

@@ -2,7 +2,7 @@
 // On screen it is a live map (zoom, drag, click a point for the top 3 there); for print, PDF and
 // Word it is plain server-rendered HTML + SVG, so it needs no script.
 import type { GridData } from "@/lib/gmb/types";
-import { centreIndex, dotRadius, rankColor } from "@/lib/gmb/visibility";
+import { NOT_MEASURED, RANK_TONES, centreIndex, dotRadius, rankColor } from "@/lib/gmb/visibility";
 import { LiveGridMap } from "./report-map-live";
 
 const TILE = 256;
@@ -24,8 +24,8 @@ export function GridMap({ grid, name, live = true }: { grid: GridData; name: str
         </>
       ) : <StaticGridMap grid={grid} name={name} />}
       <figcaption className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-        {([["#059669", "Top 3"], ["#ca8a04", "4–10"], ["#ea580c", "11–20"], ["#dc2626", "Not in top 20"], ["#94a3b8", "Not measured"]] as const).map(([c, l]) => (
-          <span key={l} className="inline-flex items-center gap-1.5"><span className="inline-block size-3 rounded-full" style={{ background: c }} />{l}</span>
+        {[...Object.values(RANK_TONES), NOT_MEASURED].map(({ fill, label }) => (
+          <span key={label} className="inline-flex items-center gap-1.5"><span className="inline-block size-3 rounded-full" style={{ background: fill }} />{label}</span>
         ))}
         <span className="inline-flex items-center gap-1.5"><span className="inline-block size-3 rounded-full border-2 border-dashed border-slate-900" />The business address</span>
         {live && <span className="print:hidden">Click a point to see who ranks there.</span>}
