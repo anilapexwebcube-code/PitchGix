@@ -2,18 +2,13 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { DM_Sans, Sora } from "next/font/google";
-import mark from "../../../../public/brand/logo-p.png";
-import { ADDRESS } from "../../(public)/company";
 import { GmbMap } from "./gmb-map";
-import { EnterLink } from "./enter-link";
+import { EnterLink } from "@/components/site/enter-link";
+import { dm, sora } from "@/components/site/fonts";
+import { SiteFooter, SiteHeader } from "@/components/site/site-chrome";
 import { FullLoad } from "./full-load";
 import { Globe } from "./globe";
-import { ThemeButton } from "./theme-button";
 import "./landing.css";
-
-const sora = Sora({ subsets: ["latin"], variable: "--font-sora" });
-const dm = DM_Sans({ subsets: ["latin"], axes: ["opsz"], variable: "--font-dm" });
 
 export const metadata: Metadata = {
   title: { absolute: "PitchGix: outreach and local SEO workspace" },
@@ -78,15 +73,6 @@ const FAQ = [
   ["Can I try the tools without an account?", "Yes. AI review replies, the Google review link and QR code, and the meta tag writer each have a free page that works without signing in, with a fair-use limit per network."],
 ];
 
-function Brand() {
-  return (
-    <a className="brand" href="#main" aria-label="PitchGix home">
-      <span className="logo-tile"><Image src={mark} alt="" sizes="34px" /></span>
-      <span>Pitch<span className="gix">Gix</span></span>
-    </a>
-  );
-}
-
 export default function LandingPage() {
   return (
     <div className={`lp ${sora.variable} ${dm.variable}`}>
@@ -94,22 +80,7 @@ export default function LandingPage() {
       <FullLoad />
       <Sprites />
 
-      <header className="top">
-        <div className="wrap">
-          <Brand />
-          <nav className="links" aria-label="Page sections">
-            <a href="#features">Features</a>
-            <a href="#how">How it works</a>
-            <a href="#gmb">GMB tools</a>
-            <a href="#security">Security</a>
-            <a href="#faq">FAQ</a>
-          </nav>
-          <div className="head-actions">
-            <ThemeButton />
-            <EnterLink className="btn btn-grad btn-sm" />
-          </div>
-        </div>
-      </header>
+      <SiteHeader onHome />
 
       <main id="main">
         <section className="hero" aria-labelledby="hero-title">
@@ -350,20 +321,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer>
-        <div className="wrap">
-          <div className="foot-row">
-            <Brand />
-            <nav className="foot-links" aria-label="Legal">
-              <Link href="/free-tools">Free tools</Link>
-              <Link href="/privacy">Privacy Policy</Link>
-              <Link href="/terms">Terms of Service</Link>
-              <EnterLink />
-            </nav>
-          </div>
-          <p className="small">© PitchGix. {ADDRESS}</p>
-        </div>
-      </footer>
+      <SiteFooter onHome />
     </div>
   );
 }

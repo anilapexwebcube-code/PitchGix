@@ -1,0 +1,57 @@
+/* The public website's header and footer (site-chrome.tsx), taken from the home page design.
+   Scoped to .pgx-site so the app's own styles are untouched. Theme follows html.dark. */
+.pgx-site {
+  --bg: #f7f8fc; --glass: rgba(255, 255, 255, .74);
+  --line: rgba(11, 16, 32, .08); --line-2: rgba(11, 16, 32, .15);
+  --ink: #0b1020; --muted: #475073; --faint: #5f6789;
+  --violet: #5b3ff0; --cyan: #0891b2; --grad: linear-gradient(100deg, #5b3ff0 0%, #0891b2 100%);
+  --on-grad: #ffffff;
+  --glow: 0 0 0 1px rgba(91, 63, 240, .25), 0 20px 50px -24px rgba(91, 63, 240, .45);
+  color: var(--ink); font: 400 16px/1.6 var(--font-dm), system-ui, sans-serif;
+}
+:root.dark .pgx-site {
+  --bg: #05070f; --glass: rgba(12, 17, 34, .62);
+  --line: rgba(233, 236, 248, .08); --line-2: rgba(233, 236, 248, .15);
+  --ink: #e9ecf8; --muted: #a7aecb; --faint: #858daa;
+  --violet: #7b61ff; --cyan: #22d3ee; --grad: linear-gradient(100deg, #8b73ff 0%, #22d3ee 100%);
+  --on-grad: #05070f;
+  --glow: 0 0 0 1px rgba(123, 97, 255, .35), 0 20px 60px -20px rgba(123, 97, 255, .55);
+}
+.pgx-site a { color: inherit; text-decoration: none; }
+.pgx-site button { font: inherit; color: inherit; }
+.pgx-site :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 8px; }
+.pgx-site .wrap { width: 100%; max-width: 1200px; margin-inline: auto; padding-inline: 24px; }
+.pgx-site .small { font-size: .875rem; color: var(--faint); margin: 0; }
+
+.pgx-site .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding-inline: 22px; border-radius: 14px; font-weight: 600; font-size: .95rem; border: 0; cursor: pointer; transition: transform .12s, box-shadow .2s; white-space: nowrap; }
+.pgx-site .btn:active { transform: scale(.97); }
+.pgx-site .btn-grad { background: var(--grad); color: var(--on-grad); box-shadow: var(--glow); }
+.pgx-site .btn-grad:hover { box-shadow: 0 0 0 1px rgba(123, 97, 255, .55), 0 24px 70px -18px rgba(34, 211, 238, .6); }
+.pgx-site .btn-sm { height: 40px; padding-inline: 16px; border-radius: 12px; font-size: .9rem; }
+.pgx-site .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border-radius: 12px; border: 1px solid var(--line-2); background: var(--glass); cursor: pointer; color: var(--muted); }
+.pgx-site .icon-btn:hover { color: var(--ink); border-color: var(--violet); }
+.pgx-site .icon-btn .sun { display: none; }
+:root.dark .pgx-site .icon-btn .sun { display: block; }
+:root.dark .pgx-site .icon-btn .moon { display: none; }
+
+.pgx-site.top { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: saturate(1.4) blur(16px); -webkit-backdrop-filter: saturate(1.4) blur(16px); border-bottom: 1px solid var(--line); }
+.pgx-site.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 68px; }
+.pgx-site .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-sora), system-ui, sans-serif; font-weight: 700; font-size: 1.15rem; letter-spacing: -.02em; }
+.pgx-site .logo-tile { width: 34px; height: 34px; border-radius: 10px; background: #006cd9; display: grid; place-items: center; box-shadow: 0 6px 18px -6px rgba(0, 108, 217, .8); }
+.pgx-site .logo-tile img { width: 70%; height: auto; }
+.pgx-site .brand .gix { color: #3b8cff; }
+:root:not(.dark) .pgx-site .brand .gix { color: #006cd9; }
+.pgx-site nav.links { display: flex; gap: 24px; font-size: .95rem; color: var(--muted); }
+.pgx-site nav.links a:hover { color: var(--ink); }
+.pgx-site .head-actions { display: flex; gap: 10px; align-items: center; }
+@media (max-width: 960px) { .pgx-site nav.links { display: none; } }
+
+.pgx-site.foot { border-top: 1px solid var(--line); }
+.pgx-site.foot .wrap { display: grid; gap: 18px; padding-block: 36px; }
+.pgx-site .foot-row { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; justify-content: space-between; }
+.pgx-site .foot-links { display: flex; flex-wrap: wrap; gap: 12px 24px; color: var(--muted); font-size: .925rem; }
+.pgx-site .foot-links a:hover { color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pgx-site *, .pgx-site *::before, .pgx-site *::after { transition: none !important; }
+}
