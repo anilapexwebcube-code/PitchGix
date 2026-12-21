@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { POST } from "./route";
+import { handleResolveMapsLink } from "../../../../lib/gmb/handlers/resolve-maps-link";
+import { ToolRequestError } from "../../../../lib/gmb/tool-request";
+
+// The rate limit behind the allowance is checked in scripts/selftest.ts (it needs the database); here every request may spend.
+const POST = (request: Request) => handleResolveMapsLink(request, async () => {});
 
 const shortUrl = "https://maps.app.goo.gl/kQVhXDfC6TqMsuBE9";
 const placeId = "ChIJN1t_tDeuEmsRUsoyG83frY4";
@@ -308,5 +312,18 @@ test("only tests Google review links", async (context) => {
   for (const url of ["https://example.com/", "http://search.google.com/local/writereview?placeid=x", "https://www.google.com/maps", "not a url"]) {
     assert.equal((await POST(testRequest(url))).status, 400);
   }
+  assert.equal(fetchCount, 0);
+});
+
+test("opens no link once the caller's allowance is used up", async (context) => {
+  let fetchCount = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    fetchCount++;
+    return new Response("Google Maps page", { status: 200 });
+  });
+  const response = await handleResolveMapsLink(request(shortUrl), async () => {
+    throw new ToolRequestError("This free tool checks up to 30 Maps links every 15 minutes from your network.", 429);
+  });
+  assert.equal(response.status, 429);
   assert.equal(fetchCount, 0);
 });

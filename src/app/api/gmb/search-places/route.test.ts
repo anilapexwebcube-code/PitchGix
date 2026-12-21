@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { POST } from "./route";
+import { handleSearchPlaces } from "../../../../lib/gmb/handlers/search-places";
+import { ToolRequestError } from "../../../../lib/gmb/tool-request";
+
+// The rate limit behind the allowance is checked in scripts/selftest.ts (it needs the database); here every request may spend.
+const POST = (request: Request) => handleSearchPlaces(request, async () => {});
 
 const request = (body: unknown, origin?: string) => new Request("https://pitchgix.test/api/gmb/search-places", {
   method: "POST",
@@ -205,4 +209,26 @@ test("finds one clear name match without the API", async (context) => {
   entry = null;
   response = await POST(request({ query: "Cafe" }));
   assert.equal(response.status, 502);
+});
+
+test("spends the caller's allowance only for a well-formed search, and stops when it is used up", async (context) => {
+  let fetchCount = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    fetchCount++;
+    return Response.json({ places: [] });
+  });
+  let spent = 0;
+  const limited = (body: unknown) => handleSearchPlaces(request(body), async () => {
+    spent++;
+    throw new ToolRequestError("This free tool allows up to 30 business searches every 15 minutes from your network.", 429);
+  });
+
+  assert.equal((await limited({ nothing: "here" })).status, 400);
+  assert.equal(spent, 0, "a bad request costs nothing");
+
+  const response = await limited({ query: "Harbor Books Seattle" });
+  assert.equal(response.status, 429);
+  assert.match((await response.json() as { message: string }).message, /30 business searches/);
+  assert.equal(spent, 1);
+  assert.equal(fetchCount, 0, "no Google request once the allowance is used up");
 });

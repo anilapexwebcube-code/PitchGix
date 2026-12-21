@@ -245,6 +245,19 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       await clearFailures([key]);
     }
   });
+  await check("free tool allowance: allows max uses, then locks; other keys are separate", async () => {
+    const { consumeRateLimit, clearFailures } = await import("../src/lib/rate-limit");
+    const key = "selftest:free-tool:x", other = "selftest:free-tool:y";
+    const limit = { max: 3, windowMin: 15, lockMin: 15 };
+    try {
+      for (let i = 1; i <= limit.max; i++) assert.equal(await consumeRateLimit(key, limit), true, `use ${i}`);
+      assert.equal(await consumeRateLimit(key, limit), false, "one more is refused");
+      assert.equal(await consumeRateLimit(key, limit), false, "and stays refused while locked");
+      assert.equal(await consumeRateLimit(other, limit), true, "another network is not affected");
+    } finally {
+      await clearFailures([key, other]);
+    }
+  });
   await check("engine lease: only one run at a time, free again after it finishes", async () => {
     const { takeLease, finish } = await import("../src/lib/engine/tick");
     const key = "selftest-engine";

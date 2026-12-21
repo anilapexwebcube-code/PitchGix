@@ -1,11 +1,11 @@
+import { z } from "zod";
 import { placesKey } from "@/lib/gmb/listing-lookup";
 import { fetchPlaceReviews, PlaceReviewsError } from "@/lib/gmb/place-reviews";
-import { spendAllowance } from "@/lib/gmb/tool-allowance";
+import { isGooglePlaceId } from "@/lib/gmb/review-link";
+import { ALLOWANCES, spendAllowance } from "@/lib/gmb/tool-allowance";
 import { isCrossOrigin, jsonError, jsonOk, readJson, ToolRequestError } from "@/lib/gmb/tool-request";
 
-// Each fetch is a billed Places call (Enterprise + Atmosphere), so visitors get a small allowance.
-const MEMBER_LIMIT = { max: 60, windowMin: 15, lockMin: 15 };
-const VISITOR_LIMIT = { max: 10, windowMin: 15, lockMin: 15 };
+const Body = z.object({ placeId: z.string().trim().min(1).max(300) });
 
 /** Tells the page whether reviews can be fetched at all, so it can lead with pasting when they can't. */
 export async function GET(request: Request) {
@@ -15,18 +15,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await readJson(request, 1_024);
-    const placeId = typeof body === "object" && body !== null && "placeId" in body && typeof body.placeId === "string" ? body.placeId.trim() : "";
-    if (!placeId) throw new ToolRequestError("Choose a business first.", 400);
-    await spendAllowance({
-      tool: "gmb_review_reply",
-      name: "review-fetch",
-      member: MEMBER_LIMIT,
-      visitor: VISITOR_LIMIT,
-      memberMessage: "You’ve fetched reviews 60 times in 15 minutes. Wait a few minutes, or paste the review text instead.",
-      visitorMessage: "This free tool fetches reviews up to 10 times every 15 minutes from your network. Paste the review text instead, or try again later.",
-    });
-    return jsonOk(await fetchPlaceReviews(placeId));
+    const parsed = Body.safeParse(await readJson(request, 1_024));
+    if (!parsed.success) throw new ToolRequestError("Choose a business first.", 400);
+    if (!isGooglePlaceId(parsed.data.placeId)) {
+      throw new ToolRequestError("That Place ID isn’t valid. Business Place IDs start with “ChIJ”.", 400);
+    }
+    // No key: nothing to spend the allowance on (fetchPlaceReviews says so with code no_key).
+    if (await placesKey()) await spendAllowance(ALLOWANCES.reviewFetch);
+    return jsonOk(await fetchPlaceReviews(parsed.data.placeId));
   } catch (error) {
     if (error instanceof ToolRequestError) return jsonError(error.message, error.status);
     if (error instanceof PlaceReviewsError) return jsonError(error.message, error.status, { code: error.code });

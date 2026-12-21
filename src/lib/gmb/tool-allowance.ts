@@ -1,4 +1,7 @@
-// Per-person and per-network allowances for the AI review response generator's API routes.
+// Allowances for the free GMB tools' API routes, which also work without an account.
+// Every call there costs money (OpenAI, Google Places) or Google's patience with this server's address
+// (the keyless Maps reads the audit and the grid scan depend on), so each route limits itself three ways:
+// per teammate, per visitor network, and per day for all visitors together.
 import "server-only";
 import { clientIp, getCurrentUser } from "@/lib/auth";
 import { sign } from "@/lib/crypto";
@@ -6,20 +9,75 @@ import { consumeRateLimit, type Limit } from "@/lib/rate-limit";
 import type { ToolKey } from "@/lib/tools";
 import { ToolRequestError } from "@/lib/gmb/tool-request";
 
-/**
- * Team members with the tool get a per-person allowance; everyone else shares a smaller one per network.
- * Returns the signed-in user's id (for AI usage records) or null.
- */
-export async function spendAllowance(o: {
-  tool: ToolKey; name: string; member: Limit; visitor: Limit; visitorMessage: string; memberMessage: string;
-}): Promise<string | null> {
+export type Spender = { userId: string | null; member: boolean };
+
+export type Allowance = {
+  /** a signed-in teammate who has any of these tools gets the member allowance */
+  tools: ToolKey[];
+  /** key prefix in auth_attempts */
+  name: string;
+  member: Limit;
+  /** per visitor network (IP address) */
+  visitor: Limit;
+  /** all visitors together, per day; teammates are not counted */
+  visitorsPerDay: number;
+  memberMessage: string;
+  visitorMessage: string;
+};
+
+const DAY = 24 * 60;
+const every15 = (max: number): Limit => ({ max, windowMin: 15, lockMin: 15 });
+
+/** Every free tool's allowance in one place. One review link takes about 3 calls (find, confirm, test). */
+export const ALLOWANCES = {
+  /** OpenAI: analyse a review and draft the reply */
+  reviewReply: {
+    tools: ["gmb_review_reply"], name: "review-reply", member: every15(120), visitor: every15(10), visitorsPerDay: 300,
+    memberMessage: "You’ve written 120 replies in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "This free tool writes up to 10 replies every 15 minutes from your network. Please try again later.",
+  },
+  /** Google Place Details with reviews (billed as Enterprise + Atmosphere) */
+  reviewFetch: {
+    tools: ["gmb_review_reply"], name: "review-fetch", member: every15(60), visitor: every15(10), visitorsPerDay: 200,
+    memberMessage: "You’ve fetched reviews 60 times in 15 minutes. Wait a few minutes, or paste the review text instead.",
+    visitorMessage: "This free tool fetches reviews up to 10 times every 15 minutes from your network. Paste the review text instead, or try again later.",
+  },
+  /** Google Places Text Search or Place Details, or the public Maps page when there is no key */
+  placeSearch: {
+    tools: ["gmb_review_link", "gmb_review_reply"], name: "place-search", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
+    memberMessage: "You’ve searched for businesses 150 times in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "This free tool allows up to 30 business searches every 15 minutes from your network. Please try again later.",
+  },
+  /** Opens a Google Maps link or a review link from this server to see where it leads */
+  mapsLink: {
+    tools: ["gmb_review_link", "gmb_review_reply"], name: "maps-link", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
+    memberMessage: "You’ve checked 150 Maps links in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "This free tool checks up to 30 Maps links every 15 minutes from your network. Please try again later.",
+  },
+  /** Reads a web page and asks OpenAI for title and description options */
+  metaTags: {
+    tools: ["gmb_meta_tags"], name: "meta-tags", member: every15(60), visitor: every15(5), visitorsPerDay: 200,
+    memberMessage: "You’ve generated meta tags 60 times in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "This free tool allows up to 5 generations every 15 minutes from your network. Please try again later.",
+  },
+} satisfies Record<string, Allowance>;
+
+export const DAILY_LIMIT_MESSAGE =
+  "This free tool has reached its limit for today. Please try again tomorrow, or sign in to PitchGix if you have an account.";
+
+/** Spends one use of the allowance, or throws a ToolRequestError (429) when it is used up. */
+export async function spendAllowance(o: Allowance): Promise<Spender> {
   const user = await getCurrentUser().catch(() => null);
-  if (user && user.tools.includes(o.tool)) {
+  if (user && o.tools.some((tool) => user.tools.includes(tool))) {
     if (!(await consumeRateLimit(`${o.name}:user:${user.id}`, o.member))) throw new ToolRequestError(o.memberMessage, 429);
-    return user.id;
+    return { userId: user.id, member: true };
   }
   const ip = await clientIp();
   if (!ip) throw new ToolRequestError("We couldn’t identify your network address. Please try again later.", 503);
+  // The network address is stored only as a keyed hash.
   if (!(await consumeRateLimit(`${o.name}:${sign(ip, `${o.name}-limit`)}`, o.visitor))) throw new ToolRequestError(o.visitorMessage, 429);
-  return user?.id ?? null;
+  if (!(await consumeRateLimit(`${o.name}:all-visitors`, { max: o.visitorsPerDay, windowMin: DAY, lockMin: DAY }))) {
+    throw new ToolRequestError(DAILY_LIMIT_MESSAGE, 429);
+  }
+  return { userId: user?.id ?? null, member: false };
 }

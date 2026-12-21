@@ -56,3 +56,16 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
     throw new ToolRequestError("The request body must be valid JSON.", 400);
   }
 }
+
+/**
+ * What a failed request may tell its caller. Teammates see the real reason (an OpenAI key or billing problem
+ * they can fix); visitors see a plain one, and database or connection details reach nobody.
+ */
+export function errorFor(error: unknown, member: boolean, fallback: string): { message: string; status: number } {
+  if (error instanceof ToolRequestError) return { message: error.message, status: error.status };
+  const message = error instanceof Error ? error.message : "";
+  if (member && message && !/failed query|relation|column|syntax|ECONN|ETIMEDOUT|password|database/i.test(message)) {
+    return { message, status: 502 };
+  }
+  return { message: fallback, status: 502 };
+}

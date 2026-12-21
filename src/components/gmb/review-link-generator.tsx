@@ -144,7 +144,7 @@ async function postGeneratorApi(path: string, body: Record<string, string>) {
   if (!response.ok) {
     throw new ReviewLinkInputError(
       typeof data.message === "string" ? data.message : "Google Maps couldn’t process this request. Please try again.",
-      response.status >= 500 ? "unavailable" : response.status === 404 ? "not_found" : "invalid_input",
+      response.status >= 500 || response.status === 429 ? "unavailable" : response.status === 404 ? "not_found" : "invalid_input",
     );
   }
   return data;
@@ -272,7 +272,7 @@ function ResultPanel({ target, destination, qrDataUrl, qrScannable, qrError, dow
       ) : (
         <div className="grid min-h-72 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
           <div className="max-w-xs">
-            <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
+            <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface text-slate-400 shadow-sm">
               <Icon name="qr" size={24} />
             </span>
             <p className="font-medium text-slate-700">Your link and QR code will show up here</p>
