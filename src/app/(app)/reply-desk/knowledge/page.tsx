@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, asc, eq, ilike, or } from "drizzle-orm";
@@ -38,11 +39,11 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       <DeskTabs viewer={user} active="knowledge" />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_24rem]">
         <div className="min-w-0 space-y-4">
-          <form className="flex flex-wrap items-end gap-2" action="/reply-desk/knowledge">
+          <Form className="flex flex-wrap items-end gap-2" action="/reply-desk/knowledge">
             <Input name="q" defaultValue={q} placeholder="Search facts…" className="w-72" />
             <button className={buttonClass("secondary")}>Search</button>
             {q && <Link href="/reply-desk/knowledge" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
-          </form>
+          </Form>
           {!rows.length ? (
             <Card>
               {q ? <EmptyState title="Nothing matches" description="Try other words." />

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { sql } from "drizzle-orm";
@@ -89,12 +90,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
             </Link>
           ))}
         </nav>
-        <form className="flex gap-2" role="search">
+        <Form action="/inbox" className="flex gap-2" role="search">
           <input type="hidden" name="tab" value={tab} />
           {pri && <input type="hidden" name="pri" value={pri} />}
           {byPriority && <input type="hidden" name="sort" value="priority" />}
           <Input name="q" defaultValue={q} aria-label="Search the inbox" placeholder="Search email or website" className="w-64" />
-        </form>
+        </Form>
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
         <span className="flex flex-wrap items-center gap-1.5">

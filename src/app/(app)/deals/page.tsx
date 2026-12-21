@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, ilike, or, sql, type SQL } from "drizzle-orm";
@@ -62,10 +63,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               className={cx("rounded-md px-3 py-1 font-medium capitalize", view === v ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{v}</Link>
           ))}
         </div>
-        <form className="flex gap-2">
+        <Form action="/deals" className="flex gap-2">
           <input type="hidden" name="view" value={view} />
           <Input name="q" defaultValue={q} placeholder="Search website, client, email" className="w-64" />
-        </form>
+        </Form>
       </div>
       {!deals.length ? (
         <Card><EmptyState title={q ? "No deals match" : "No deals yet"}

@@ -5,20 +5,28 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, type IconName } from "./icons";
 import { GMB_TOOLS, hasBusinesses, type ToolKey } from "@/lib/tools";
+import BranchedMenu from "./reactbits/BranchedMenu";
 
-type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean };
+/** `section`: the category it is listed under inside its menu. */
+type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string };
 const NAV: Item[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard" },
-  { href: "/campaigns", label: "Campaigns", icon: "campaigns" },
-  { href: "/contacts", label: "Contacts", icon: "contacts" },
-  { href: "/lists", label: "Lists", icon: "lists" },
-  { href: "/templates", label: "Templates", icon: "templates" },
-  { href: "/inbox", label: "Inbox", icon: "inbox", count: "inbox" },
-  { href: "/reply-desk", label: "Reply Desk", icon: "replyDesk" },
-  { href: "/deals", label: "Deals", icon: "deals" },
-  { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes" },
-  { href: "/suppression", label: "Do-not-contact", icon: "block" },
+  { href: "/", label: "Dashboard", icon: "dashboard", section: "Overview" },
+  { href: "/campaigns", label: "Campaigns", icon: "campaigns", section: "Outreach" },
+  { href: "/contacts", label: "Contacts", icon: "contacts", section: "Outreach" },
+  { href: "/lists", label: "Lists", icon: "lists", section: "Outreach" },
+  { href: "/templates", label: "Templates", icon: "templates", section: "Outreach" },
+  { href: "/inbox", label: "Inbox", icon: "inbox", count: "inbox", section: "Replies" },
+  { href: "/reply-desk", label: "Reply Desk", icon: "replyDesk", section: "Replies" },
+  { href: "/deals", label: "Deals", icon: "deals", section: "Pipeline" },
+  { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes", section: "Sending" },
+  { href: "/suppression", label: "Do-not-contact", icon: "block", section: "Sending" },
 ];
+/** The category of each GMB tool in its menu. */
+const GMB_SECTION: Record<string, string> = {
+  gmb_grid_scan: "Rankings", gmb_audit: "Audits", gmb_suspension_check: "Audits",
+  gmb_review_reply: "Reviews", gmb_review_link: "Reviews", gmb_meta_tags: "Website",
+};
+const GMB_ORDER = ["Overview", "Rankings", "Audits", "Reviews", "Website"];
 const ADMIN: Item[] = [
   { href: "/team", label: "Team", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },
@@ -28,16 +36,29 @@ type Access = { tools: readonly ToolKey[]; admin: boolean };
 /** A menu of its own: one row in the main menu, which opens its pages with a back button above them. */
 type Group = { key: string; label: string; icon: IconName; items: Item[] };
 
+/** The items of a menu by category, in the order they first appear. */
+function sections(items: Item[]) {
+  const out: { key: string; label: string; items: Item[] }[] = [];
+  for (const n of items) {
+    const label = n.section ?? "Pages";
+    const s = out.find((x) => x.label === label) ?? out[out.push({ key: label.toLowerCase(), label, items: [] }) - 1];
+    s.items.push(n);
+  }
+  return out;
+}
+
 const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
 
 /** The menus this user may open. */
 function groupsFor(access: Access): Group[] {
-  const gmb = GMB_TOOLS.filter((x) => access.tools.includes(x.key)).map((x): Item => ({ href: x.href, label: x.label, icon: x.icon }));
+  const gmb = GMB_TOOLS.filter((x) => access.tools.includes(x.key))
+    .map((x): Item => ({ href: x.href, label: x.label, icon: x.icon, section: GMB_SECTION[x.key] ?? "Tools" }))
+    .sort((a, b) => GMB_ORDER.indexOf(a.section!) - GMB_ORDER.indexOf(b.section!));
   return [
     ...(access.tools.includes("outreach") ? [{ key: "sales", label: "Sales Engagement", icon: "megaphone" as const, items: NAV }] : []),
     ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [
-      { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true },
-      ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "home" as const }] : []),
+      { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true, section: "Overview" },
+      ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "home" as const, section: "Overview" }] : []),
       ...gmb,
     ] }] : []),
   ];
@@ -101,7 +122,22 @@ export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access 
             <Icon name="chevronLeft" size={16} />
             <span className="pgx-side-label flex-1 truncate pr-7 text-center">{open.label}</span>
           </button>
-          {open.items.map(item)}
+          {/* the full menu: categories branching from a line (React Bits BranchedMenu) */}
+          <div className="pgx-side-tree">
+            <BranchedMenu items={sections(open.items).map((sec) => ({
+              key: `${open.key}-${sec.key}`, label: sec.label,
+              children: sec.items.map((n) => {
+                const count = n.count === "inbox" ? inbox : 0;
+                return {
+                  href: n.href, label: n.label, active: isOn(n, path), icon: <Icon name={n.icon} size={17} />,
+                  ariaLabel: count ? `${n.label}, ${count} need a reply` : undefined,
+                  badge: count > 0 ? <span className="rounded-full bg-[#006cd9] px-1.5 text-[11px] font-semibold leading-[18px] text-white tabular-nums">{count > 99 ? "99+" : count}</span> : undefined,
+                };
+              }),
+            }))} />
+          </div>
+          {/* the icon rail: one icon per page */}
+          <div className="pgx-side-rail flex-col gap-0.5">{open.items.map(item)}</div>
         </div>
       ) : (
         <div key="main" className={cx("flex flex-col gap-0.5", presses > 0 && "pgx-nav-back")}>

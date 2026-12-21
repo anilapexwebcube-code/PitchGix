@@ -1,4 +1,5 @@
 // Businesses: one card per business the user looks after, with its map rank and audit score.
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAnyTool } from "@/lib/auth";
@@ -109,11 +110,11 @@ async function Body({ searchParams }: { searchParams: Search }) {
 
       {businesses.length > 0 && (
         <section aria-label="Your businesses" className="space-y-3">
-          <form action="/gmb/businesses" role="search" className="flex flex-wrap items-center gap-2">
+          <Form action="/gmb/businesses" role="search" className="flex flex-wrap items-center gap-2">
             <Input name="q" type="search" defaultValue={q} key={q} placeholder="Name, city or category" aria-label="Search businesses" className="w-64 min-w-0" />
             <button className={buttonClass("secondary")}>Search</button>
             {q && <Link href="/gmb/businesses" className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
-          </form>
+          </Form>
           {shown.length ? (
             <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} /></li>)}

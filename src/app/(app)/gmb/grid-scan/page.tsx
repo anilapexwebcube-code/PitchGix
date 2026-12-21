@@ -1,4 +1,5 @@
 // Map rank grid scans: the user's own scans (an admin: everyone's), and the ones that run on a schedule.
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -45,12 +46,12 @@ async function Body({ searchParams }: { searchParams: Search }) {
       <CreditsLine />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line">
         <nav aria-label="Scans" className="flex">{tab("/gmb/grid-scan", !scheduled, "Scans", scans.n)}{tab("/gmb/grid-scan?tab=scheduled", scheduled, "Scheduled", plans.n)}</nav>
-        <form action="/gmb/grid-scan" className="flex flex-wrap items-center gap-2 pb-2" role="search">
+        <Form action="/gmb/grid-scan" className="flex flex-wrap items-center gap-2 pb-2" role="search">
           {scheduled && <input type="hidden" name="tab" value="scheduled" />}
           <Input name="q" type="search" defaultValue={q} key={q} placeholder="Business or keyword" aria-label="Search by business or keyword" className="w-56 min-w-0" />
           <button className={buttonClass("secondary")}>Search</button>
           {!scheduled && <span className="whitespace-nowrap text-xs text-slate-500">{scans.done} finished</span>}
-        </form>
+        </Form>
       </div>
       {scheduled ? <Schedules where={match(t.gridSchedules.config)} q={q} viewer={u} /> : <Scans where={match(t.gridScans.config)} q={q} viewer={u} />}
     </div>

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -189,14 +190,14 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
       </Card>
       <Card padded={false} title="Contacts in this campaign" description={`${n}${sp.status ? ` ${sp.status}` : ""}`}
         actions={
-          <form action={`/campaigns/${c.id}`} className="flex items-center gap-2">
+          <Form action={`/campaigns/${c.id}`} className="flex items-center gap-2">
             <input type="hidden" name="tab" value="contacts" />
             <Select name="status" defaultValue={sp.status || ""} className="h-8 w-36 text-xs">
               <option value="">All statuses</option>
               {["active", "completed", "replied", "bounced", "unsubscribed", "stopped", "failed", "skipped"].map((s) => <option key={s} value={s}>{s}</option>)}
             </Select>
             <button className={buttonClass("secondary", "sm")}>Filter</button>
-          </form>
+          </Form>
         }>
         {rows.length === 0 ? <EmptyState title="No contacts here" description="Add a list above." /> : (
           <ActionForm action={enrollmentBulk} confirm={{ title: "Apply to {count} selected contacts?", message: "\"{op}\" will be applied to the {count} selected contacts in this campaign.", confirmLabel: "Apply", dangerOps: ["stop", "remove"] }}>

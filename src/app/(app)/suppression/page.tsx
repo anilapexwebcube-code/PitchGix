@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
@@ -37,7 +38,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
       <div className="xl:col-span-2">
-        <form className="mb-4 flex flex-wrap items-end gap-2" action="/suppression">
+        <Form className="mb-4 flex flex-wrap items-end gap-2" action="/suppression">
           <Input name="q" defaultValue={sp.q} placeholder="Search email or domain…" className="w-72" />
           <Select name="reason" defaultValue={sp.reason || ""} className="w-44">
             <option value="">Any reason</option>
@@ -45,7 +46,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           </Select>
           <button className={buttonClass("secondary")}>Filter</button>
           {(sp.q || sp.reason) && <Link href="/suppression" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
-        </form>
+        </Form>
         <Card padded={false} description={`${n} entr${n === 1 ? "y" : "ies"}`}>
           {rows.length === 0 ? (
             <EmptyState title="Nothing here" description="Unsubscribes and hard bounces are added automatically. You can also block emails or whole domains yourself." />

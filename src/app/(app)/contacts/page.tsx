@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
@@ -41,14 +42,14 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 
   return (
     <>
-      <form className="mb-4 flex flex-wrap items-end gap-2" action="/contacts">
+      <Form className="mb-4 flex flex-wrap items-end gap-2" action="/contacts">
         <Input name="q" defaultValue={sp.q} placeholder="Search email, domain, name…" className="w-72" />
         <Select name="list" defaultValue={sp.list || ""} className="w-48"><option value="">All lists</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select>
         <Select name="status" defaultValue={sp.status || ""} className="w-40"><option value="">Any status</option><option value="active">Active</option><option value="unsubscribed">Unsubscribed</option><option value="bounced">Bounced</option><option value="invalid">Invalid</option></Select>
         <Input name="tag" defaultValue={sp.tag} placeholder="Tag" className="w-32" />
         <button className={buttonClass("secondary")}>Filter</button>
         {(sp.q || sp.list || sp.status || sp.tag) && <Link href="/contacts" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
-      </form>
+      </Form>
       <Card padded={false} title={listName ? `List: ${listName}` : undefined} description={`${n} contact${n === 1 ? "" : "s"}`}>
         {rows.length === 0 ? (
           <EmptyState title="No contacts found" description="Import the export from Contact Details Finder, or add contacts one by one."

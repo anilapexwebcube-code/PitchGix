@@ -1,5 +1,6 @@
 "use client";
 // Controls in the app frame: theme switch, menu collapse, refresh, search.
+import Form from "next/form";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./icons";
@@ -167,11 +168,11 @@ export function SearchBox() {
     return () => window.removeEventListener("keydown", on);
   }, []);
   return (
-    <form action="/contacts" role="search" className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-300 bg-surface px-3 text-slate-500 shadow-[0_1px_2px_rgb(15_23_42/.05)] transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100 sm:max-w-md">
+    <Form action="/contacts" role="search" className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-300 bg-surface px-3 text-slate-500 shadow-[0_1px_2px_rgb(15_23_42/.05)] transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100 sm:max-w-md">
       <Icon name="search" size={16} />
       <input ref={ref} name="q" type="search" aria-label="Search contacts" placeholder="Search contacts by email, name or website…"
         className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500" />
       <kbd className="hidden shrink-0 whitespace-nowrap rounded-md border border-slate-300 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 xl:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
-    </form>
+    </Form>
   );
 }

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, ilike, or } from "drizzle-orm";
@@ -42,7 +43,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <>
       <DeskTabs viewer={user} active="replies" />
-      <form className="mb-4 flex flex-wrap items-end gap-2" action="/reply-desk">
+      <Form className="mb-4 flex flex-wrap items-end gap-2" action="/reply-desk">
         <Input name="q" defaultValue={q} placeholder="Search title, text, shortcut…" className="w-72" />
         <Select name="cat" defaultValue={sp.cat || ""} className="w-48">
           <option value="">All categories</option>
@@ -50,7 +51,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         </Select>
         <button className={buttonClass("secondary")}>Filter</button>
         {filtered && <Link href="/reply-desk" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
-      </form>
+      </Form>
       <Card padded={false}>
         {!rows.length ? (
           filtered

@@ -289,6 +289,7 @@ tr:focus-within .pgx-row-actions {
 }
 
 .pgx-side-dot,
+.pgx-side-rail,
 .pgx-scrim {
   display: none;
 }
@@ -309,6 +310,15 @@ tr:focus-within .pgx-row-actions {
 
   html[data-side="rail"] .pgx-side-dot {
     display: block;
+  }
+
+  /* the rail shows each page's icon instead of the categories */
+  html[data-side="rail"] .pgx-side-tree {
+    display: none;
+  }
+
+  html[data-side="rail"] .pgx-side-rail {
+    display: flex;
   }
 
   html[data-side="rail"] .pgx-chevron {
