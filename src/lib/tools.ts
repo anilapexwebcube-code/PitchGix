@@ -52,6 +52,10 @@ export const isToolKey = (k: string): k is ToolKey => (TOOL_KEYS as string[]).in
 export const toolOf = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
 export const GMB_TOOLS = TOOLS.filter((x) => x.group === "GMB");
 
+/** The Businesses hub (/gmb/businesses) opens for anyone with one of these: it brings their work together. */
+export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan"];
+export const hasBusinesses = (tools: readonly ToolKey[]) => BUSINESS_TOOLS.some((k) => tools.includes(k));
+
 /** Where a user lands: the outreach dashboard, else the GMB tools page, else the "no tools yet" page. */
 export function homeFor(tools: readonly ToolKey[]): string {
   if (tools.includes("outreach")) return "/";

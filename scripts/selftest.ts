@@ -255,9 +255,46 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       const maps = await buildMaps(mb);
       assert.equal(maps.byMsgId.get(rm.messageIdHeader!.toLowerCase()), undefined, "the rival's message is not matched in the owner's mailbox");
     });
+
+    await check("businesses: scans join their business by Google ID, and only for its owner", async () => {
+      const { listBusinesses, loadBusiness } = await import("../src/lib/gmb/businesses");
+      const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
+      // the owner saved the listing by Place ID; the scans know it only by the CID inside that ID
+      const [biz] = await db.insert(t.gmbClients).values({ name: "Selftest Cafe", placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4", createdBy: owner.id }).returning();
+      const business = { name: "Selftest Cafe", placeId: "", cid: "10281119596374313554", address: "1 Test Road, Testville, India", category: "Cafe", website: "", mapsUrl: "", rating: 4.5, reviews: 10, lat: 1, lng: 1, country: "IN" };
+      const config = { business, lat: 1, lng: 1, unit: "km" as const, shape: "square" as const, size: 3, spacingM: 1000, polygon: [], points: Array.from({ length: 4 }, () => ({ lat: 1, lng: 1 })), skipped: [], keywords: ["cafe"] };
+      const scans = await db.insert(t.gridScans).values([
+        { config, status: "done" as const, createdBy: owner.id, finishedAt: new Date() },
+        { config, status: "done" as const, createdBy: rival.id, finishedAt: new Date() },
+      ]).returning();
+      // owner: top 3 at 2 of 4 points; rival: everywhere
+      const point = (rank: number | null) => ({ s: 1 as const, list: [], rank });
+      await db.insert(t.gridResults).values([
+        { scanId: scans[0].id, position: 0, keyword: "cafe", data: { biz: [], points: [point(1), point(3), point(8), point(null)] }, done: 4, avgRank: 8.3 },
+        { scanId: scans[1].id, position: 0, keyword: "cafe", data: { biz: [], points: [point(1), point(1), point(1), point(1)] }, done: 4, avgRank: 1 },
+      ]);
+      const mine = await listBusinesses(m);
+      const card = mine.businesses.find((b) => b.id === biz.id);
+      assert.ok(card, "the owner sees the business");
+      assert.equal(card.scans, 1, "only the owner's own scan is joined");
+      assert.equal(card.map?.score, 25, "top 3 at 2 of 4 points = 25 of 50");
+      assert.equal(mine.found.length, 0, "the owner's scan is not listed as a new business");
+      const theirs = await listBusinesses(r);
+      assert.equal(theirs.businesses.some((b) => b.id === biz.id), false, "the rival does not see the owner's business");
+      assert.deepEqual(theirs.found.map((f) => f.scanId), [scans[1].id], "the rival's own scan is offered to add");
+      assert.equal(await loadBusiness(r, biz.id), null, "the rival cannot open it by id");
+      const all = await listBusinesses(admin);
+      assert.equal(all.businesses.find((b) => b.id === biz.id)?.scans, 1, "an admin sees it, still with only its owner's scans");
+      const one = await loadBusiness(m, biz.id);
+      assert.equal(one?.scans.length, 1);
+      assert.equal(one?.map.score, 25);
+    });
   } finally {
     await cleanup();
     await dropMailbox();
+    // businesses and scans keep their rows when a user is deleted: remove the test ones first
+    await db.delete(t.gridScans).where(inArray(t.gridScans.createdBy, [owner.id, rival.id]));
+    await db.delete(t.gmbClients).where(inArray(t.gmbClients.createdBy, [owner.id, rival.id]));
     await db.delete(t.users).where(like(t.users.email, `%@${D}`));
   }
   await check("five wrong passwords lock the account key; clearing unlocks it", async () => {

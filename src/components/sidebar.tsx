@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, type IconName } from "./icons";
-import { GMB_TOOLS, type ToolKey } from "@/lib/tools";
+import { GMB_TOOLS, hasBusinesses, type ToolKey } from "@/lib/tools";
 
 type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean };
 const NAV: Item[] = [
@@ -35,7 +35,11 @@ function groupsFor(access: Access): Group[] {
   const gmb = GMB_TOOLS.filter((x) => access.tools.includes(x.key)).map((x): Item => ({ href: x.href, label: x.label, icon: x.icon }));
   return [
     ...(access.tools.includes("outreach") ? [{ key: "sales", label: "Sales Engagement", icon: "megaphone" as const, items: NAV }] : []),
-    ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [{ href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true }, ...gmb] }] : []),
+    ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [
+      { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true },
+      ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "home" as const }] : []),
+      ...gmb,
+    ] }] : []),
   ];
 }
 
