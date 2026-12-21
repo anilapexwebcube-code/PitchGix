@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { ReviewLinkGenerator } from "@/components/gmb/review-link-generator";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
+import { BrandGradient } from "@/components/premium";
 import { requireTool } from "@/lib/auth";
 
 export const metadata = { title: "Review link and QR code Generator" };
@@ -15,7 +16,7 @@ export default function Page() {
     <>
       <PageHeader
         eyebrow="GMB tools"
-        title="Review link and QR code Generator"
+        title={<>Review link and <BrandGradient>QR code</BrandGradient> generator</>}
         description="Find your business on Google Maps and create a direct review link and a ready-to-print QR code."
       />
       <Suspense fallback={<PanelSkeleton rows={5} />}><ToolPage /></Suspense>

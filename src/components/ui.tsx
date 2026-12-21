@@ -1,6 +1,7 @@
-// Shared UI primitives (server-safe: no hooks here).
+// Shared UI primitives (server-safe: no hooks here; Stat renders the client GlowCard from premium.tsx).
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { GlowCard } from "./premium";
 import { Icon } from "./icons";
 import { ColumnTable } from "./column-table";
 import { sortHref, type Dir, type SortState } from "@/lib/sort";
@@ -209,7 +210,8 @@ export function Stat({ label, value, sub, tone, ring, ringColor, ringLabel, delt
   ring?: number; ringColor?: RingColor; ringLabel?: string; delta?: { text: string; good: boolean } | null; className?: string; style?: CSSProperties;
 }) {
   return (
-    <div style={style} className={cx("pgx-lift pgx-rise flex items-center gap-4 rounded-2xl border border-[var(--pgx-kpi-border)] bg-surface p-5 shadow-[0_1px_2px_rgb(15_23_42/.04)]", className)}>
+    <GlowCard near={false} style={{ "--spotlight-card-border": "var(--pgx-kpi-border)", "--spotlight-card-shadow": "0 1px 2px rgb(15 23 42 / .04)", ...style } as CSSProperties}
+      className={cx("pgx-lift pgx-rise flex items-center gap-4 p-5", className)}>
       {ring !== undefined && <Ring value={ring} color={ringColor} label={ringLabel} />}
       <div className="min-w-0">
         <p className="text-xs font-medium uppercase tracking-[.06em] text-slate-500">{label}</p>
@@ -220,7 +222,7 @@ export function Stat({ label, value, sub, tone, ring, ringColor, ringLabel, delt
           </p>
         )}
       </div>
-    </div>
+    </GlowCard>
   );
 }
 

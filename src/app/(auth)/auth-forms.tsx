@@ -11,7 +11,7 @@ export function LoginForm() {
       <input type="hidden" name="next" value={next} />
       <Field label="Email"><Input name="email" type="email" autoComplete="username" required autoFocus /></Field>
       <Field label="Password"><Input name="password" type="password" autoComplete="current-password" required /></Field>
-      <SubmitButton className="w-full" pendingText="Signing in…">Sign in</SubmitButton>
+      <SubmitButton glow className="w-full" pendingText="Signing in…">Sign in</SubmitButton>
     </ActionForm>
   );
 }
@@ -23,7 +23,7 @@ export function SetupForm() {
       <Field label="Email"><Input name="email" type="email" autoComplete="username" required /></Field>
       <Field label="Password" hint="At least 12 characters. A phrase of a few words works well."><Input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
       <Field label="Confirm password"><Input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
-      <SubmitButton className="w-full" pendingText="Creating…">Create admin account</SubmitButton>
+      <SubmitButton glow className="w-full" pendingText="Creating…">Create admin account</SubmitButton>
     </ActionForm>
   );
 }
@@ -35,7 +35,7 @@ export function VerifyForm() {
         <Field label="Code" hint="Lost your phone? Enter one of your recovery codes instead (like abcd-efgh-jkmn).">
           <Input name="code" autoComplete="one-time-code" inputMode="text" required autoFocus maxLength={20} className="font-mono tracking-widest" />
         </Field>
-        <SubmitButton className="w-full" pendingText="Checking…">Verify</SubmitButton>
+        <SubmitButton glow className="w-full" pendingText="Checking…">Verify</SubmitButton>
       </ActionForm>
       <form action={cancelLoginCode}><button className="w-full text-center text-xs text-slate-500 hover:text-slate-700">Use a different account</button></form>
     </div>

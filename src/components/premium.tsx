@@ -10,6 +10,7 @@ import StarBorder from "./reactbits/StarBorder";
 import ShinyText from "./reactbits/ShinyText";
 import GradientText from "./reactbits/GradientText";
 import CountUp from "./reactbits/CountUp";
+import Aurora from "./reactbits/Aurora";
 
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -33,7 +34,11 @@ const CARD_STYLE = {
 } as CSSProperties;
 
 /** A card with a soft brand-blue light that follows the pointer and the keyboard focus. */
-export function GlowCard({ children, className = "", ...rest }: { children: ReactNode; className?: string } & Omit<ComponentProps<"div">, "children" | "className" | "style">) {
+export function GlowCard({ children, className = "", style, near = true, ...rest }: {
+  children: ReactNode; className?: string; style?: CSSProperties;
+  /** light up a little before the pointer arrives; turn off where many cards share a page */
+  near?: boolean;
+} & Omit<ComponentProps<"div">, "children" | "className" | "style">) {
   const dark = useDarkMode();
   return (
     <SpotlightCard
@@ -42,10 +47,10 @@ export function GlowCard({ children, className = "", ...rest }: { children: Reac
       intensity={dark ? 0.12 : 0.22}
       spotlightSize={320}
       borderGlow={0.9}
-      proximity={60}
+      proximity={near ? 60 : 0}
       // overflow-x-clip keeps a glowing button's light inside the card, so the page never scrolls sideways.
       className={`overflow-x-clip rounded-2xl ${className}`}
-      style={CARD_STYLE}
+      style={{ ...CARD_STYLE, ...style }}
       {...rest}
     >
       {children}
@@ -94,6 +99,23 @@ export function BrandGradient({ children }: { children: ReactNode }) {
     <GradientText colors={dark ? ["#5a9dff", "#a78bfa", "#38bdf8"] : ["#006cd9", "#6d28d9", "#0284c7"]} animationSpeed={10} className="align-baseline">
       {children}
     </GradientText>
+  );
+}
+
+/** A calm brand-blue aurora along the top of a page, behind its content (sign-in and other entry pages). */
+export function AuroraBackdrop({ className = "" }: { className?: string }) {
+  const dark = useDarkMode();
+  return (
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-[70vh] ${className}`}>
+      <Aurora
+        colorStops={dark ? ["#1d4ed8", "#5a9dff", "#7c3aed"] : ["#2f7bff", "#818cf8", "#38bdf8"]}
+        amplitude={0.9}
+        blend={0.6}
+        speed={0.6}
+        opacity={dark ? 0.9 : 0.8}
+        height={dark ? 0.45 : 0.6}
+      />
+    </div>
   );
 }
 

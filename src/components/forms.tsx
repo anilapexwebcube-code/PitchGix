@@ -6,6 +6,7 @@ import { unstable_isUnrecognizedActionError as isOldVersion } from "next/navigat
 import { buttonClass, cx } from "./ui";
 import { resolveConfirm, useConfirm, type ConfirmSpec } from "./confirm";
 import { toast } from "./toast";
+import { GlowButton } from "./premium";
 
 /** onSubmit handler that asks first (custom popup) and then re-submits with the same button. */
 function useConfirmSubmit(spec: ConfirmSpec | undefined) {
@@ -47,10 +48,19 @@ function useToastAction(action: FormAction): FormAction {
   }, []);
 }
 
-export function SubmitButton({ children, variant = "primary", size = "md", pendingText, className, name, value }: {
+export function SubmitButton({ children, variant = "primary", size = "md", pendingText, className, name, value, glow }: {
   children: ReactNode; variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md"; pendingText?: string; className?: string; name?: string; value?: string;
+  /** the one main action of a screen: the brand button with a light along its edge */
+  glow?: boolean;
 }) {
   const { pending } = useFormStatus();
+  if (glow) {
+    return (
+      <GlowButton type="submit" name={name} value={value} disabled={pending} className={cx("h-10 text-sm", className)}>
+        {pending ? (pendingText || "Saving…") : children}
+      </GlowButton>
+    );
+  }
   return (
     <button type="submit" name={name} value={value} disabled={pending} className={cx(buttonClass(variant, size), className)}>
       {pending ? (pendingText || "Saving…") : children}

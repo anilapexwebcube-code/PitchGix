@@ -7,6 +7,7 @@ import { usePlaceSuggest } from "@/components/gmb/place-suggest";
 import { ConfirmListing, LinkChecks, type DestinationState, type ReviewTarget } from "@/components/gmb/review-listing";
 import { Icon } from "@/components/icons";
 import { LinkButton } from "@/components/ui";
+import { BrandGradient, GlowButton, GlowCard } from "@/components/premium";
 import { DEFAULT_QR_DESIGN, qrContrast, qrFileName, qrSvg, type QrDesign, type QrLogo } from "@/lib/gmb/qr-design";
 import {
   cidFromGoogleUrl,
@@ -56,7 +57,7 @@ function InputForm({ value, error, isResolving, placeChoices, target, onConfirmT
     },
   });
   return (
-    <section className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6" aria-labelledby="input-title">
+    <GlowCard className="p-5 sm:p-6" role="region" aria-labelledby="input-title">
       <div className="mb-5 flex items-center gap-3">
         <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-700">
           <Icon name="pin" size={19} />
@@ -117,21 +118,17 @@ function InputForm({ value, error, isResolving, placeChoices, target, onConfirmT
         {target ? (
           <ConfirmListing target={target} onConfirm={onConfirmTarget} onReject={onRejectTarget} />
         ) : (
-          <button
-            type="submit"
-            disabled={isResolving}
-            className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-btn px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-wait disabled:opacity-60 sm:w-auto"
-          >
+          <GlowButton type="submit" disabled={isResolving} className="mt-5 h-11 w-full px-5 text-sm disabled:cursor-wait sm:w-auto">
             <Icon name="qr" size={17} />
             {isResolving ? "Finding your business…" : "Generate review link"}
-          </button>
+          </GlowButton>
         )}
       </form>
       <p className="mt-4 flex items-center gap-2 text-xs text-slate-500">
         <Icon name="shield" size={15} className="text-emerald-600" />
         Lookups run on our server, so no Google API key is exposed in your browser.
       </p>
-    </section>
+    </GlowCard>
   );
 }
 
@@ -228,7 +225,7 @@ function ResultPanel({ target, destination, qrDataUrl, qrScannable, qrError, dow
   }, [reviewUrl]);
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6" aria-labelledby="result-title" aria-live="polite">
+    <GlowCard className="p-5 sm:p-6" role="region" aria-labelledby="result-title" aria-live="polite">
       <div className="mb-5 flex items-center gap-3">
         <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
           <Icon name="check" size={19} />
@@ -306,7 +303,7 @@ function ResultPanel({ target, destination, qrDataUrl, qrScannable, qrError, dow
           </div>
         </div>
       )}
-    </section>
+    </GlowCard>
   );
 }
 
@@ -325,7 +322,7 @@ function PrintableReviewCard({ qrDataUrl, defaultName }: { qrDataUrl: string; de
   const dimensions = CARD_SIZES[size];
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6" aria-labelledby="print-card-title">
+    <GlowCard className="p-5 sm:p-6" role="region" aria-labelledby="print-card-title">
       <div className="mb-5">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">Print-ready</p>
         <h2 id="print-card-title" className="mt-1 text-xl font-bold text-slate-900">Make a review card</h2>
@@ -393,7 +390,7 @@ function PrintableReviewCard({ qrDataUrl, defaultName }: { qrDataUrl: string; de
           <p className="text-[0.65rem] font-medium text-slate-500">Scan with your phone camera</p>
         </article>
       </div>
-    </section>
+    </GlowCard>
   );
 }
 
@@ -618,7 +615,7 @@ export function ReviewLinkGenerator({
               <span className="size-1.5 rounded-full bg-emerald-500" />
               Free tool · No sign-in required
             </span>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Google Review Link &amp; QR Code Generator</h1>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Google Review Link &amp; <BrandGradient>QR Code</BrandGradient> Generator</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
               Make it easy for every customer to leave a Google review. Find your business on Google Maps and create a direct review link and a ready-to-print QR code.
             </p>
