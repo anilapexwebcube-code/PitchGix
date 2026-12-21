@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, t } from "@/db";
+import { isAdmin, isUuid, myMailboxIds, owned, ownerOf, type Viewer } from "./scope";
 import { sendMail, RecipientRejectedError } from "./mail";
 import { newMessageId } from "./mail/compose";
 import { isSuppressed } from "./suppression";
@@ -13,23 +14,30 @@ const paragraphs = (text: string) =>
 /**
  * Sends a reply written in the inbox, in the same thread as the contact's latest reply:
  * Re: subject, In-Reply-To / References, and the Gmail thread id.
+ * Only to the user's own contact, answering mail in their own mailboxes, from one of their own
+ * mailboxes (an admin: any).
  */
-export async function sendInboxReply(o: { contactId: string; mailboxId?: string; text: string; userId: string }) {
+export async function sendInboxReply(o: { contactId: string; mailboxId?: string; text: string; user: Viewer }) {
   const text = o.text.trim();
   if (!text) throw new Error("Write a reply first.");
   if (text.length > 20_000) throw new Error("The reply is too long.");
-  const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, o.contactId) });
+  if (!isUuid(o.contactId)) throw new Error("Contact not found.");
+  const contact = await db.query.contacts.findFirst({ where: and(eq(t.contacts.id, o.contactId), owned(o.user, ownerOf.contacts)) });
   if (!contact) throw new Error("Contact not found.");
   const why = await isSuppressed(contact.email);
   if (why) throw new Error(`${contact.email} is on the do-not-contact list (${why}).`);
 
   const last = await db.query.inboundMessages.findFirst({
-    where: and(eq(t.inboundMessages.contactId, contact.id), eq(t.inboundMessages.kind, "reply")),
+    where: and(
+      eq(t.inboundMessages.contactId, contact.id), eq(t.inboundMessages.kind, "reply"),
+      isAdmin(o.user) ? undefined : inArray(t.inboundMessages.mailboxId, myMailboxIds(o.user)),
+    ),
     orderBy: desc(t.inboundMessages.receivedAt),
   });
   if (!last) throw new Error("There is no reply from this contact to answer.");
   const mailboxId = o.mailboxId || last.mailboxId;
-  const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, mailboxId) });
+  if (!isUuid(mailboxId)) throw new Error("Mailbox not found.");
+  const mb = await db.query.mailboxes.findFirst({ where: and(eq(t.mailboxes.id, mailboxId), owned(o.user, ownerOf.mailboxes)) });
   if (!mb) throw new Error("Mailbox not found.");
   if (mb.status !== "active") throw new Error(`${mb.email} is ${mb.status}. Resume it on the Mailboxes page first.`);
 
@@ -65,11 +73,11 @@ export async function sendInboxReply(o: { contactId: string; mailboxId?: string;
   await db.insert(t.messages).values({
     id, contactId: contact.id, mailboxId: mb.id, toEmail: contact.email, subject, bodyHtml: html, status: "sent", sentAt: now,
     messageIdHeader: res.messageIdHeader, providerMessageId: res.providerMessageId ?? null, threadId: res.threadId ?? sameThread ?? null,
-    sentByUserId: o.userId,
+    sentByUserId: o.user.id,
   });
   await db.update(t.inboundMessages).set({ readAt: now })
     .where(and(eq(t.inboundMessages.contactId, contact.id), eq(t.inboundMessages.kind, "reply")));
-  const deal = await openDealFor(contact.id);
-  if (deal) await logDeal(deal.id, o.userId, "reply", `Replied from ${mb.email}: "${text.replace(/\s+/g, " ").slice(0, 140)}"`);
+  const deal = await openDealFor(contact.id, contact.createdBy);
+  if (deal) await logDeal(deal.id, o.user.id, "reply", `Replied from ${mb.email}: "${text.replace(/\s+/g, " ").slice(0, 140)}"`);
   return { to: contact.email, from: mb.email };
 }

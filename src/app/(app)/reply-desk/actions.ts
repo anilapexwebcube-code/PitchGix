@@ -5,17 +5,25 @@ import { z } from "zod";
 import { db, t } from "@/db";
 import { audit, requireTool, type CurrentUser } from "@/lib/auth";
 import { run, str } from "@/lib/action";
-import { visibleTo } from "@/lib/reply-desk";
+import { canEditReply, listedFor, visibleTo } from "@/lib/reply-desk";
+import { owned } from "@/lib/scope";
 import { normShortcut } from "@/lib/saved-replies";
 import type { ActionResult } from "@/components/forms";
 
 const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
-/** The saved reply if this user may change it (team replies: anyone; personal: only the creator). */
-async function editable(user: CurrentUser, id: string) {
+/** The saved reply if this user may see it (team replies and their own personal ones; an admin: any). */
+async function visible(user: CurrentUser, id: string) {
   if (!isId(id)) throw new Error("Saved reply not found.");
-  const row = await db.query.savedReplies.findFirst({ where: and(eq(t.savedReplies.id, id), visibleTo(user.id)) });
+  const row = await db.query.savedReplies.findFirst({ where: and(eq(t.savedReplies.id, id), listedFor(user)) });
   if (!row) throw new Error("Saved reply not found.");
+  return row;
+}
+
+/** The saved reply if this user may change or delete it: only its creator or an admin, team replies included. */
+async function editable(user: CurrentUser, id: string) {
+  const row = await visible(user, id);
+  if (!canEditReply(user, row)) throw new Error("Only the person who created this reply, or an admin, can change it. Duplicate it to make your own copy.");
   return row;
 }
 
@@ -42,7 +50,7 @@ export async function saveSavedReply(_p: ActionResult, f: FormData): Promise<Act
     }
     if (id) {
       const row = await editable(user, id);
-      // a teammate's team reply stays a team reply: only its creator can make it personal
+      // an admin editing someone's reply keeps its visibility: only its creator can change who sees it
       const visibility = row.createdBy === user.id ? v.visibility : row.visibility;
       await db.update(t.savedReplies).set({ ...v, visibility, updatedBy: user.id, updatedAt: new Date() }).where(eq(t.savedReplies.id, id));
       return "Saved reply updated.";
@@ -70,7 +78,8 @@ export async function duplicateSavedReply(_p: ActionResult, f: FormData): Promis
   const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
-    const src = await editable(user, str(f, "id"));
+    // anyone who may use a reply may copy it; the copy is theirs
+    const src = await visible(user, str(f, "id"));
     const [row] = await db.insert(t.savedReplies).values({
       title: `${src.title} (copy)`, category: src.category, body: src.body, visibility: src.visibility, createdBy: user.id, updatedBy: user.id,
     }).returning({ id: t.savedReplies.id });
@@ -91,7 +100,7 @@ export async function saveFact(_p: ActionResult, f: FormData): Promise<ActionRes
     if (id) {
       if (!isId(id)) throw new Error("Fact not found.");
       const done = await db.update(t.knowledgeFacts).set({ ...v, updatedBy: user.id, updatedAt: new Date() })
-        .where(eq(t.knowledgeFacts.id, id)).returning({ id: t.knowledgeFacts.id });
+        .where(and(eq(t.knowledgeFacts.id, id), owned(user, t.knowledgeFacts.createdBy))).returning({ id: t.knowledgeFacts.id });
       if (!done.length) throw new Error("Fact not found.");
       await audit(user.id, "knowledge.update", { topic: v.topic });
       return "Fact updated.";
@@ -107,7 +116,8 @@ export async function deleteFact(_p: ActionResult, f: FormData): Promise<ActionR
   return run(async () => {
     const id = str(f, "id");
     if (!isId(id)) throw new Error("Fact not found.");
-    const [row] = await db.delete(t.knowledgeFacts).where(eq(t.knowledgeFacts.id, id)).returning({ topic: t.knowledgeFacts.topic });
+    const [row] = await db.delete(t.knowledgeFacts)
+      .where(and(eq(t.knowledgeFacts.id, id), owned(user, t.knowledgeFacts.createdBy))).returning({ topic: t.knowledgeFacts.topic });
     if (!row) throw new Error("Fact not found.");
     await audit(user.id, "knowledge.delete", { topic: row.topic });
     return "Fact deleted.";

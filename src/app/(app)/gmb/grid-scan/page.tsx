@@ -1,9 +1,10 @@
-// Map rank grid scans: every scan of the workspace, and the ones that run on a schedule.
+// Map rank grid scans: the user's own scans (an admin: everyone's), and the ones that run on a schedule.
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { owned, type Viewer } from "@/lib/scope";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { describe } from "@/lib/gmb/grid/schedule";
 import { bandColor } from "@/lib/gmb/grid/stats";
@@ -24,7 +25,7 @@ const Keywords = ({ list }: { list: string[] }) => (
 );
 
 async function Body({ searchParams }: { searchParams: Search }) {
-  await requireTool("gmb_grid_scan");
+  const u = await requireTool("gmb_grid_scan");
   const sp = await searchParams;
   const q = String(sp.q ?? "").trim().slice(0, 100), scheduled = sp.tab === "scheduled";
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
@@ -32,8 +33,8 @@ async function Body({ searchParams }: { searchParams: Search }) {
     q ? sql`(${config}->'business'->>'name' ILIKE ${like} OR (${config}->'keywords')::text ILIKE ${like})` : undefined;
 
   const [[scans], [plans]] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int`, done: sql<number>`(count(*) filter (where ${t.gridScans.status} = 'done'))::int` }).from(t.gridScans),
-    db.select({ n: sql<number>`count(*)::int` }).from(t.gridSchedules),
+    db.select({ n: sql<number>`count(*)::int`, done: sql<number>`(count(*) filter (where ${t.gridScans.status} = 'done'))::int` }).from(t.gridScans).where(owned(u, t.gridScans.createdBy)),
+    db.select({ n: sql<number>`count(*)::int` }).from(t.gridSchedules).where(owned(u, t.gridSchedules.createdBy)),
   ]);
   const tab = (href: string, on: boolean, label: string, n: number) => (
     <Link href={href} aria-current={on ? "page" : undefined} className={cx("-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium", on ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:text-slate-900")}>{label} <span className="tabular-nums text-slate-500">{n}</span></Link>
@@ -51,14 +52,14 @@ async function Body({ searchParams }: { searchParams: Search }) {
           {!scheduled && <span className="whitespace-nowrap text-xs text-slate-500">{scans.done} finished</span>}
         </form>
       </div>
-      {scheduled ? <Schedules where={match(t.gridSchedules.config)} q={q} /> : <Scans where={match(t.gridScans.config)} q={q} />}
+      {scheduled ? <Schedules where={match(t.gridSchedules.config)} q={q} viewer={u} /> : <Scans where={match(t.gridScans.config)} q={q} viewer={u} />}
     </div>
   );
 }
 
-async function Scans({ where, q }: { where: ReturnType<typeof sql> | undefined; q: string }) {
+async function Scans({ where, q, viewer }: { where: ReturnType<typeof sql> | undefined; q: string; viewer: Viewer }) {
   const rows = await db.select({ id: t.gridScans.id, config: t.gridScans.config, status: t.gridScans.status, at: t.gridScans.createdAt, shared: sql<boolean>`${t.gridScans.shareToken} is not null`, scheduleId: t.gridScans.scheduleId })
-    .from(t.gridScans).where(where).orderBy(desc(t.gridScans.createdAt)).limit(LIMIT);
+    .from(t.gridScans).where(and(where, owned(viewer, t.gridScans.createdBy))).orderBy(desc(t.gridScans.createdAt)).limit(LIMIT);
   if (!rows.length) {
     return <Card>{q ? <EmptyState title={`No scan matches “${q}”`} description="Search by the business name or by a keyword." />
       : <EmptyState title="No scans yet" description="Pick a business and a keyword, and see its Google Maps rank from every point around it." action={<LinkButton href="/gmb/grid-scan/new">New scan</LinkButton>} />}</Card>;
@@ -97,12 +98,12 @@ async function Scans({ where, q }: { where: ReturnType<typeof sql> | undefined; 
   );
 }
 
-async function Schedules({ where, q }: { where: ReturnType<typeof sql> | undefined; q: string }) {
+async function Schedules({ where, q, viewer }: { where: ReturnType<typeof sql> | undefined; q: string; viewer: Viewer }) {
   const last = db.selectDistinctOn([t.gridScans.scheduleId], { scheduleId: t.gridScans.scheduleId, id: t.gridScans.id.getSQL().mapWith(String).as("last_id") })
     .from(t.gridScans).where(sql`${t.gridScans.scheduleId} is not null`).orderBy(t.gridScans.scheduleId, desc(t.gridScans.createdAt)).as("last");
   const rows = await db.select({ s: t.gridSchedules, by: t.users.name, lastId: last.id }).from(t.gridSchedules)
     .leftJoin(t.users, eq(t.users.id, t.gridSchedules.createdBy)).leftJoin(last, eq(last.scheduleId, t.gridSchedules.id))
-    .where(and(where)).orderBy(desc(t.gridSchedules.active), t.gridSchedules.nextRunAt).limit(LIMIT);
+    .where(and(where, owned(viewer, t.gridSchedules.createdBy))).orderBy(desc(t.gridSchedules.active), t.gridSchedules.nextRunAt).limit(LIMIT);
   if (!rows.length) {
     return <Card>{q ? <EmptyState title={`No schedule matches “${q}”`} /> : <EmptyState title="Nothing is scheduled" description="Open a finished scan and press Schedule, or choose “On a schedule” when you make a new scan." />}</Card>;
   }

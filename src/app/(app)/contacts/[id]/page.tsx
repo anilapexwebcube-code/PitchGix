@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin, isUuid, myCampaignIds, myMailboxIds, owned, ownerOf } from "@/lib/scope";
 import { isSuppressed } from "@/lib/suppression";
 import { Badge, Card, Notice, PageHeader, PanelSkeleton, StatusBadge, fmtDate } from "@/components/ui";
 import { ContactForm } from "../contact-form";
@@ -11,17 +13,24 @@ import { ContactForm } from "../contact-form";
 export const metadata = { title: "Contact" };
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const c = await db.query.contacts.findFirst({ where: eq(t.contacts.id, id) });
+  if (!isUuid(id)) notFound();
+  // only the viewer's own contact (an admin: anyone's)
+  const c = await db.query.contacts.findFirst({ where: and(eq(t.contacts.id, id), owned(user, ownerOf.contacts)) });
   if (!c) notFound();
+  // and of its history only what came from the viewer's own lists, campaigns and mailboxes
+  const admin = isAdmin(user);
+  const notOthers = (campaign: AnyPgColumn, mailbox: AnyPgColumn) => admin ? undefined : and(
+    or(isNull(campaign), inArray(campaign, myCampaignIds(user))),
+    or(isNull(mailbox), inArray(mailbox, myMailboxIds(user))),
+  );
   const [lists, enr, msgs, evs, inbound, blocked] = await Promise.all([
-    db.select({ id: t.lists.id, name: t.lists.name }).from(t.listContacts).innerJoin(t.lists, eq(t.lists.id, t.listContacts.listId)).where(eq(t.listContacts.contactId, id)),
-    db.select({ e: t.enrollments, campaign: t.campaigns.name }).from(t.enrollments).innerJoin(t.campaigns, eq(t.campaigns.id, t.enrollments.campaignId)).where(eq(t.enrollments.contactId, id)),
-    db.select().from(t.messages).where(eq(t.messages.contactId, id)).orderBy(desc(t.messages.sentAt)),
-    db.select().from(t.events).where(eq(t.events.contactId, id)).orderBy(desc(t.events.createdAt)).limit(200),
-    db.select().from(t.inboundMessages).where(eq(t.inboundMessages.contactId, id)).orderBy(desc(t.inboundMessages.receivedAt)),
+    db.select({ id: t.lists.id, name: t.lists.name }).from(t.listContacts).innerJoin(t.lists, eq(t.lists.id, t.listContacts.listId)).where(and(eq(t.listContacts.contactId, id), owned(user, ownerOf.lists))),
+    db.select({ e: t.enrollments, campaign: t.campaigns.name }).from(t.enrollments).innerJoin(t.campaigns, eq(t.campaigns.id, t.enrollments.campaignId)).where(and(eq(t.enrollments.contactId, id), owned(user, ownerOf.campaigns))),
+    db.select().from(t.messages).where(and(eq(t.messages.contactId, id), notOthers(t.messages.campaignId, t.messages.mailboxId))).orderBy(desc(t.messages.sentAt)),
+    db.select().from(t.events).where(and(eq(t.events.contactId, id), notOthers(t.events.campaignId, t.events.mailboxId))).orderBy(desc(t.events.createdAt)).limit(200),
+    db.select().from(t.inboundMessages).where(and(eq(t.inboundMessages.contactId, id), admin ? undefined : inArray(t.inboundMessages.mailboxId, myMailboxIds(user)))).orderBy(desc(t.inboundMessages.receivedAt)),
   ]).then(async (r) => [...r, await isSuppressed(c.email)] as const);
 
   type Item = { at: Date; kind: string; title: string; body?: string; bot?: string | null };

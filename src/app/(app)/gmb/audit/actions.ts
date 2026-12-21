@@ -6,7 +6,7 @@ import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
-import { finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
+import { assignable, finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
 import { normalizeUrl } from "@/lib/gmb/safe-fetch";
 import { placeDetails, searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
 import { STEPS, type ProfileEntry, type StepName, type YesNo } from "@/lib/gmb/types";
@@ -14,6 +14,7 @@ import type { ActionResult } from "@/components/forms";
 import { notify } from "@/lib/notify";
 import { checkDef } from "@/lib/gmb/checks";
 import { ReviewInsightsSchema } from "@/lib/gmb/extension";
+import { canSeeAudit, owned } from "@/lib/scope";
 
 const uuid = z.string().uuid();
 
@@ -64,7 +65,7 @@ export async function saveClient(_p: ActionResult, f: FormData): Promise<ActionR
     const id = str(f, "id");
     if (id) {
       uuid.parse(id);
-      const done = await db.update(t.gmbClients).set(values).where(eq(t.gmbClients.id, id)).returning({ id: t.gmbClients.id });
+      const done = await db.update(t.gmbClients).set(values).where(and(eq(t.gmbClients.id, id), owned(u, t.gmbClients.createdBy))).returning({ id: t.gmbClients.id });
       if (!done.length) throw new Error("That client no longer exists.");
       return "Client saved.";
     }
@@ -80,7 +81,8 @@ export async function deleteClient(_p: ActionResult, f: FormData): Promise<Actio
   const u = await requireTool("gmb_audit");
   const id = uuid.parse(str(f, "id"));
   const r = await run(async () => {
-    await db.delete(t.gmbClients).where(eq(t.gmbClients.id, id));
+    const gone = await db.delete(t.gmbClients).where(and(eq(t.gmbClients.id, id), owned(u, t.gmbClients.createdBy))).returning({ id: t.gmbClients.id });
+    if (!gone.length) throw new Error("That client no longer exists.");
     await audit(u.id, "gmb.client.delete", { id });
   });
   if (r?.ok) redirect("/gmb/audit");
@@ -152,7 +154,7 @@ export async function startAudit(_p: ActionResult, f: FormData): Promise<ActionR
   let auditId: string | null = null;
   const r = await run(async () => {
     const clientId = uuid.parse(str(f, "clientId"));
-    const [client] = await db.select().from(t.gmbClients).where(eq(t.gmbClients.id, clientId)).limit(1);
+    const [client] = await db.select().from(t.gmbClients).where(and(eq(t.gmbClients.id, clientId), owned(u, t.gmbClients.createdBy))).limit(1);
     if (!client) throw new Error("That client no longer exists.");
     const profile = parseProfile(f);
     const [done] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits)
@@ -173,14 +175,14 @@ export async function startAudit(_p: ActionResult, f: FormData): Promise<ActionR
 export type StepState = { ok: boolean; error?: string; pending: StepName[]; done: boolean };
 
 export async function runAuditStep(auditId: string, step: StepName): Promise<StepState> {
-  await requireTool("gmb_audit");
+  const u = await requireTool("gmb_audit");
   if (!uuid.safeParse(auditId).success || !STEPS.includes(step)) return { ok: false, error: "Bad request.", pending: [], done: false };
-  const row = await loadAudit(auditId);
+  const row = await loadAudit(auditId, u);
   if (!row) return { ok: false, error: "That audit no longer exists.", pending: [], done: false };
   const { audit: a, client } = row;
   if (a.status === "done") return { ok: true, pending: [], done: true };
   if (pendingSteps(a).includes(step)) await runStep(a, client, step);
-  const fresh = await loadAudit(auditId);
+  const fresh = await loadAudit(auditId, u);
   const pending = fresh ? pendingSteps(fresh.audit) : [];
   if (!pending.length) await finishAudit(auditId);
   return { ok: true, pending, done: !pending.length };
@@ -188,11 +190,11 @@ export async function runAuditStep(auditId: string, step: StepName): Promise<Ste
 
 /** Runs one automatic check again (after a website or Google error) and re-scores the audit. */
 export async function retryStep(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireTool("gmb_audit");
+  const u = await requireTool("gmb_audit");
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const step = z.enum(STEPS as [StepName, ...StepName[]]).parse(str(f, "step"));
-    const row = await loadAudit(id);
+    const row = await loadAudit(id, u);
     if (!row) throw new Error("That audit no longer exists.");
     const results = { ...row.audit.results };
     delete results[step];
@@ -214,16 +216,20 @@ export async function updateIssue(_p: ActionResult, f: FormData): Promise<Action
     const assignee = str(f, "assigneeId");
     const note = str(f, "note");
     if (note.length > 2000) throw new Error("Keep the note under 2,000 characters.");
+    // only an issue of the user's own client (an admin: any)
+    const [before] = await db.select({ assigneeId: t.gmbIssues.assigneeId, checkKey: t.gmbIssues.checkKey, auditId: t.gmbIssues.auditId, client: t.gmbClients.name, owner: t.gmbClients.createdBy })
+      .from(t.gmbIssues).innerJoin(t.gmbAudits, eq(t.gmbAudits.id, t.gmbIssues.auditId)).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId))
+      .where(and(eq(t.gmbIssues.id, id), owned(me, t.gmbClients.createdBy))).limit(1);
+    if (!before) throw new Error("That issue no longer exists.");
     let assigneeId: string | null = null;
     if (assignee) {
-      const [user] = await db.select({ id: t.users.id }).from(t.users).where(and(eq(t.users.id, uuid.parse(assignee)), eq(t.users.active, true))).limit(1);
+      const wanted = uuid.parse(assignee);
+      // keeping the person already set is always fine; a new one must be able to open this audit
+      if (wanted !== before.assigneeId && !(await assignable(me, before.owner)).includes(wanted)) throw new Error("That person cannot open this audit.");
+      const [user] = await db.select({ id: t.users.id }).from(t.users).where(and(eq(t.users.id, wanted), eq(t.users.active, true))).limit(1);
       if (!user) throw new Error("That team member is not active.");
       assigneeId = user.id;
     }
-    const [before] = await db.select({ assigneeId: t.gmbIssues.assigneeId, checkKey: t.gmbIssues.checkKey, auditId: t.gmbIssues.auditId, client: t.gmbClients.name })
-      .from(t.gmbIssues).innerJoin(t.gmbAudits, eq(t.gmbAudits.id, t.gmbIssues.auditId)).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId))
-      .where(eq(t.gmbIssues.id, id)).limit(1);
-    if (!before) throw new Error("That issue no longer exists.");
     await db.update(t.gmbIssues).set({ status, assigneeId, note, updatedAt: new Date() }).where(eq(t.gmbIssues.id, id));
     if (assigneeId && assigneeId !== before.assigneeId && assigneeId !== me.id) {
       await notify([assigneeId], {
@@ -240,6 +246,8 @@ export async function setSharing(_p: ActionResult, f: FormData): Promise<ActionR
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const on = str(f, "on") === "1";
+    // only the audit's owner (or an admin) creates or turns off its client link
+    if (!(await canSeeAudit(u, id))) throw new Error("That audit no longer exists.");
     await db.update(t.gmbAudits).set({ shareToken: on ? randomToken(24) : null }).where(eq(t.gmbAudits.id, id));
     await audit(u.id, on ? "gmb.audit.share" : "gmb.audit.unshare", { id });
     return on ? "Client link created." : "Client link turned off. The old link no longer opens.";
@@ -249,8 +257,11 @@ export async function setSharing(_p: ActionResult, f: FormData): Promise<ActionR
 export async function deleteAudit(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireTool("gmb_audit");
   const id = uuid.parse(str(f, "id"));
-  const [row] = await db.select({ clientId: t.gmbAudits.clientId }).from(t.gmbAudits).where(eq(t.gmbAudits.id, id)).limit(1);
+  const [row] = await db.select({ clientId: t.gmbAudits.clientId }).from(t.gmbAudits)
+    .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId))
+    .where(and(eq(t.gmbAudits.id, id), owned(u, t.gmbClients.createdBy))).limit(1);
   const r = await run(async () => {
+    if (!row) throw new Error("That audit no longer exists.");
     await db.delete(t.gmbAudits).where(eq(t.gmbAudits.id, id));
     await audit(u.id, "gmb.audit.delete", { id });
   });

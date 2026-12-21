@@ -3,12 +3,13 @@ import Link from "next/link";
 import { desc, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { owned } from "@/lib/scope";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Business Profile audit" };
 
 async function Body() {
-  await requireTool("gmb_audit");
+  const u = await requireTool("gmb_audit");
   const last = db.select({
     clientId: t.gmbAudits.clientId,
     score: t.gmbAudits.score,
@@ -21,6 +22,8 @@ async function Body() {
     score: last.score, at: last.at, n: last.n,
   }).from(t.gmbClients)
     .leftJoin(last, sql`${last.clientId} = ${t.gmbClients.id} and ${last.rn} = 1`)
+    // only the user's own clients (an admin sees every one)
+    .where(owned(u, t.gmbClients.createdBy))
     .orderBy(desc(sql`coalesce(${last.at}, ${t.gmbClients.createdAt})`))
     .limit(500);
   if (!rows.length) {

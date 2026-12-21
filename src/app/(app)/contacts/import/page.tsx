@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
@@ -7,8 +8,9 @@ import { ImportWizard } from "./import-wizard";
 export const metadata = { title: "Import contacts" };
 
 async function Body() {
-  await requireTool("outreach");
-  const lists = await db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).orderBy(t.lists.name);
+  const user = await requireTool("outreach");
+  // new contacts are the user's own, so only the user's own lists are offered (also for an admin)
+  const lists = await db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).where(eq(t.lists.createdBy, user.id)).orderBy(t.lists.name);
   return <ImportWizard lists={lists} />;
 }
 

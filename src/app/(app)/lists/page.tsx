@@ -3,6 +3,7 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin } from "@/lib/scope";
 import { readSort, sortRows } from "@/lib/sort";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, SortTh, Table, Td, Th, fmtDate } from "@/components/ui";
@@ -14,13 +15,16 @@ type Row = { id: string; name: string; description: string; created_at: Date; to
 const GET = { name: (l: Row) => l.name, contacts: (l: Row) => l.total, emailable: (l: Row) => l.active, created: (l: Row) => new Date(l.created_at) };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const s = readSort("/lists", await searchParams, Object.keys(GET), "created");
+  // a member sees only their own lists; an admin sees everyone's
+  const mine = isAdmin(user) ? sql`` : sql`WHERE l.created_by = ${user.id}`;
   const all = (await db.execute<Row>(sql`
     SELECT l.id, l.name, l.description, l.created_at,
       count(lc.contact_id)::int AS total,
       count(lc.contact_id) FILTER (WHERE c.status = 'active')::int AS active
     FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id LEFT JOIN contacts c ON c.id = lc.contact_id
+    ${mine}
     GROUP BY l.id ORDER BY l.created_at DESC`)).rows;
   const rows = sortRows(all, GET[s.key as keyof typeof GET], s.dir);
   return (

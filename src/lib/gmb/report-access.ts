@@ -1,8 +1,9 @@
 import "server-only";
-// Which audit a download link may fetch: the team (signed in, ?audit=<id>) or the client (?token=<share token>).
+// Which audit a download link may fetch: its owner or an admin (signed in, ?audit=<id>) or the client (?token=<share token>).
 import { and, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import type { Viewer } from "@/lib/scope";
 import { loadAudit } from "./audits";
 
 export type ReportFile = { ok: true; row: NonNullable<Awaited<ReturnType<typeof loadAudit>>> } | { ok: false; error: string; status: number };
@@ -10,6 +11,7 @@ export type ReportFile = { ok: true; row: NonNullable<Awaited<ReturnType<typeof 
 export async function auditForDownload(url: URL): Promise<ReportFile> {
   const token = url.searchParams.get("token");
   let auditId = url.searchParams.get("audit") ?? "";
+  let viewer: Viewer | null = null;
   if (token) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return { ok: false, error: "This report link is not valid.", status: 404 };
     const [row] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits)
@@ -17,11 +19,13 @@ export async function auditForDownload(url: URL): Promise<ReportFile> {
     if (!row) return { ok: false, error: "This report link no longer works.", status: 404 };
     auditId = row.id;
   } else {
-    await requireTool("gmb_audit");
+    viewer = await requireTool("gmb_audit");
     if (!/^[0-9a-f-]{36}$/i.test(auditId)) return { ok: false, error: "Bad request.", status: 400 };
   }
-  const row = await loadAudit(auditId);
-  if (!row || row.audit.status !== "done") return { ok: false, error: "This audit is not finished yet.", status: 404 };
+  // signed in: only an audit of the user's own client (an admin's: any); by token: the one shared audit
+  const row = await loadAudit(auditId, viewer);
+  if (!row) return { ok: false, error: "This audit was not found.", status: 404 };
+  if (row.audit.status !== "done") return { ok: false, error: "This audit is not finished yet.", status: 404 };
   return { ok: true, row };
 }
 

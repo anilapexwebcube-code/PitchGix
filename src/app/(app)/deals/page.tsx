@@ -3,6 +3,7 @@ import Link from "next/link";
 import { and, desc, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { owned, ownerOf } from "@/lib/scope";
 import { STAGES, stageInfo } from "@/lib/deal-stages";
 import { readSort, sortRows } from "@/lib/sort";
 import { formatMoney, sumByCurrency } from "@/lib/price";
@@ -13,7 +14,7 @@ export const metadata = { title: "Deals" };
 type SP = { view?: string; q?: string; sort?: string; dir?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const view = sp.view === "table" ? "table" : "board";
   const q = (sp.q || "").trim();
@@ -24,8 +25,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
     d: t.deals, email: t.contacts.email, first: t.contacts.firstName, last: t.contacts.lastName,
     days: sql<number>`floor(extract(epoch from now() - ${t.deals.stageChangedAt}) / 86400)::int`,
     paidThisMonth: sql<boolean>`${t.deals.stage} = 'paid' AND ${t.deals.stageChangedAt} >= date_trunc('month', now())`,
-  }).from(t.deals).leftJoin(t.contacts, sql`${t.contacts.id} = ${t.deals.contactId}`)
-    .where(where ? and(where) : undefined).orderBy(desc(t.deals.updatedAt)).limit(1000);
+  }).from(t.deals).leftJoin(t.contacts, and(sql`${t.contacts.id} = ${t.deals.contactId}`, owned(user, ownerOf.contacts)))
+    // a member sees only their own deals; an admin sees everyone's
+    .where(and(where, owned(user, ownerOf.deals))).orderBy(desc(t.deals.updatedAt)).limit(1000);
 
   const deals: BoardDeal[] = rows.map((r) => ({
     id: r.d.id, website: r.d.website, stage: r.d.stage, currency: r.d.currency, quotedPrice: r.d.quotedPrice, finalPrice: r.d.finalPrice,

@@ -10,7 +10,7 @@ const STARTER = `<p>Hi {{first_name|there}},</p><p>{I came across|I was reading}
 
 async function Body() {
   const user = await requireTool("outreach");
-  const [variables, samples] = await Promise.all([editorVariables(), previewSamples({ name: user.name, email: user.email })]);
+  const [variables, samples] = await Promise.all([editorVariables(user), previewSamples(user, { name: user.name, email: user.email })]);
   return <TemplateEditor variables={variables} samples={samples} tpl={{ id: "", name: "", subject: "{Guest post|Collaboration} idea for {{domain}}", bodyHtml: STARTER }} />;
 }
 

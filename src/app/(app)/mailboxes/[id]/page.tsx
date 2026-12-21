@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isUuid, owned } from "@/lib/scope";
 import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Notice, PageHeader, PanelSkeleton, Stat, StatusBadge, fmtDate } from "@/components/ui";
@@ -10,14 +11,13 @@ import { deleteMailbox, sendTestEmail, setMailboxStatus, testMailbox, updateMail
 import { DnsCheck, RulesFields, SmtpFields } from "../mailbox-forms";
 
 export const metadata = { title: "Mailbox" };
-const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; connected?: string }> }) {
   const user = await requireTool("outreach");
   const { id } = await params;
   const sp = await searchParams;
   if (!isUuid(id)) notFound();
-  const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
+  const mb = await db.query.mailboxes.findFirst({ where: and(eq(t.mailboxes.id, id), owned(user, t.mailboxes.ownerId)) });
   if (!mb) notFound();
   const [today] = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
     .where(sql`${t.messages.mailboxId} = ${mb.id} AND ${t.messages.status} = 'sent' AND ${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`);

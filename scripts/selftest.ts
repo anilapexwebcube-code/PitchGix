@@ -15,7 +15,7 @@ const { contentTips } = await import("../src/lib/content-check");
 const { buildMaps, processInbound } = await import("../src/lib/engine/sync");
 const { isSuppressed } = await import("../src/lib/suppression");
 const { db, t, pool } = await import("../src/db");
-const { eq, inArray, like } = await import("drizzle-orm");
+const { and, eq, inArray, like } = await import("drizzle-orm");
 type InboundMail = import("../src/lib/mail/types").InboundMail;
 
 let passed = 0;
@@ -147,8 +147,14 @@ console.log("Replies, auto-replies and bounces (database)");
 }
 
 const D = "selftest.invalid";
+// two throw-away users: every row below belongs to `owner`; `rival` must never see or reach it
+await db.delete(t.users).where(like(t.users.email, `%@${D}`));
+const [owner, rival] = await db.insert(t.users).values([
+  { email: `owner@${D}`, name: "Selftest Owner", passwordHash: "-", role: "member" as const },
+  { email: `rival@${D}`, name: "Selftest Rival", passwordHash: "-", role: "member" as const },
+]).returning();
 // a throw-away mailbox row (never used to send) so this part runs on an empty database too
-const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `selftest@${D}`, timezone: "UTC", status: "paused" }).returning();
+const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `selftest@${D}`, timezone: "UTC", status: "paused", ownerId: owner.id }).returning();
 {
   const cleanup = async () => {
     await db.delete(t.deals).where(like(t.deals.website, `%${D}`));
@@ -160,10 +166,10 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
   await cleanup();
   try {
     const settings = { trackOpens: true, trackClicks: true, includeUnsubscribe: true, stopOnReply: true, stopDomainOnReply: true, stopOnAutoReply: false, skipIfInOtherCampaign: true };
-    const [camp] = await db.insert(t.campaigns).values({ name: "selftest campaign", status: "active", mailboxIds: [mb.id], settings }).returning();
-    const [other] = await db.insert(t.campaigns).values({ name: "selftest other", status: "active", mailboxIds: [mb.id], settings }).returning();
+    const [camp] = await db.insert(t.campaigns).values({ name: "selftest campaign", status: "active", mailboxIds: [mb.id], settings, ownerId: owner.id }).returning();
+    const [other] = await db.insert(t.campaigns).values({ name: "selftest other", status: "active", mailboxIds: [mb.id], settings, ownerId: owner.id }).returning();
     await db.insert(t.campaignSteps).values([0, 1].map((p) => ({ campaignId: camp.id, position: p, delayMinutes: p * 1440, subject: p ? "" : "Hi", bodyHtml: "<p>x</p>" })));
-    const cs = await db.insert(t.contacts).values(["ann", "ben", "cat"].map((n) => ({ email: `${n}@${n === "cat" ? "c." : ""}${D}`, domain: n === "cat" ? `c.${D}` : D }))).returning();
+    const cs = await db.insert(t.contacts).values(["ann", "ben", "cat"].map((n) => ({ email: `${n}@${n === "cat" ? "c." : ""}${D}`, domain: n === "cat" ? `c.${D}` : D, createdBy: owner.id }))).returning();
     const [ann, ben, cat] = cs;
     const enr = await db.insert(t.enrollments).values(cs.map((c) => ({ campaignId: camp.id, contactId: c.id, mailboxId: mb.id, nextStep: 1, nextSendAt: new Date(Date.now() + 86400_000) }))).returning();
     const [annOther] = await db.insert(t.enrollments).values({ campaignId: other.id, contactId: ann.id, nextSendAt: new Date(Date.now() + 86400_000) }).returning();
@@ -208,7 +214,7 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.equal(await processInbound(mb, base({ providerId: "st-2", fromEmail: ann.email, inReplyTo: [annMsg.messageIdHeader!] }), maps), false);
     });
     await check("a reply asking to stop unsubscribes the contact", async () => {
-      const [dan] = await db.insert(t.contacts).values({ email: `dan@d.${D}`, domain: `d.${D}` }).returning();
+      const [dan] = await db.insert(t.contacts).values({ email: `dan@d.${D}`, domain: `d.${D}`, createdBy: owner.id }).returning();
       const [e] = await db.insert(t.enrollments).values({ campaignId: camp.id, contactId: dan.id, mailboxId: mb.id, nextStep: 1, nextSendAt: new Date(Date.now() + 86400_000) }).returning();
       const dm = await msg(dan, e);
       const fresh = await buildMaps(mb);
@@ -227,9 +233,32 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.ok(await isSuppressed(cat.email));
     });
     await db.delete(t.inboundMessages).where(inArray(t.inboundMessages.providerId, ["st-1", "st-2", "st-3", "st-4"]));
+
+    await check("each user's data is private; an admin sees everyone's", async () => {
+      const scope = await import("../src/lib/scope");
+      const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
+      // the same email can be a contact of two users
+      const [rivalAnn] = await db.insert(t.contacts).values({ email: `ANN@${D}`, domain: D, createdBy: rival.id }).returning();
+      assert.ok(await scope.canSeeContact(m, ann.id));
+      assert.equal(await scope.canSeeContact(r, ann.id), false, "rival cannot open the owner's contact");
+      assert.equal(await scope.canSeeContact(m, rivalAnn.id), false, "owner cannot open the rival's contact");
+      assert.ok(await scope.canSeeContact(admin, ann.id), "admin sees it");
+      assert.equal(await scope.canSeeCampaign(r, camp.id), false);
+      assert.equal(await scope.canSeeMailbox(r, mb.id), false);
+      assert.equal(await scope.canSeeContact(r, "not-a-uuid"), false);
+      assert.deepEqual(await scope.ownedIds(r, "contacts", [ann.id, ben.id, rivalAnn.id]), [rivalAnn.id], "bulk ids keep only the rival's");
+      const listed = await db.select({ id: t.contacts.id }).from(t.contacts).where(and(like(t.contacts.email, `%${D}`), scope.owned(r, scope.ownerOf.contacts)));
+      assert.deepEqual(listed.map((x) => x.id), [rivalAnn.id], "a contact list shows only the rival's own");
+      // a rival's campaign message sent from the owner's mailbox is never matched to the owner's inbox
+      const [rc] = await db.insert(t.campaigns).values({ name: "selftest rival", status: "active", mailboxIds: [mb.id], settings, ownerId: rival.id }).returning();
+      const [rm] = await db.insert(t.messages).values({ campaignId: rc.id, contactId: rivalAnn.id, mailboxId: mb.id, toEmail: rivalAnn.email, subject: "x", bodyHtml: "x", messageIdHeader: `<rival-${D}>`, status: "sent" }).returning();
+      const maps = await buildMaps(mb);
+      assert.equal(maps.byMsgId.get(rm.messageIdHeader!.toLowerCase()), undefined, "the rival's message is not matched in the owner's mailbox");
+    });
   } finally {
     await cleanup();
     await dropMailbox();
+    await db.delete(t.users).where(like(t.users.email, `%@${D}`));
   }
   await check("five wrong passwords lock the account key; clearing unlocks it", async () => {
     const { LIMITS, lockedFor, recordFailure, clearFailures } = await import("../src/lib/rate-limit");

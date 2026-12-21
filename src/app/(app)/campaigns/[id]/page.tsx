@@ -10,7 +10,8 @@ import { getSettings } from "@/lib/settings";
 import { isPublicBase, trackingBase } from "@/lib/tracking";
 import { dailySeries, recentActivity, totals } from "@/lib/stats";
 import { editorVariables, previewSamples } from "@/lib/preview-data";
-import { mailboxOptions } from "@/lib/campaign-data";
+import { campaignOwner, mailboxOptions } from "@/lib/campaign-data";
+import { isUuid, owned } from "@/lib/scope";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, InlineAction, SelectAllBox, SubmitButton } from "@/components/forms";
 import { DailyBars } from "@/components/bar-chart";
@@ -31,8 +32,8 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   const user = await requireTool("outreach");
   const { id } = await params;
   const sp = await searchParams;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const c = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, id) });
+  if (!isUuid(id)) notFound();
+  const c = await db.query.campaigns.findFirst({ where: and(eq(t.campaigns.id, id), owned(user, t.campaigns.ownerId)) });
   if (!c) notFound();
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab || "") ? (sp.tab as Tab) : "overview";
   const [stepCount, [{ active }], engine, settings] = await Promise.all([
@@ -137,16 +138,18 @@ async function Overview({ c }: { c: Campaign }) {
 }
 
 async function Sequence({ c, userEmail }: { c: Campaign; userEmail: string }) {
+  // templates, mailboxes and contacts offered here are the campaign owner's (also when an admin looks)
+  const owner = campaignOwner(c);
   const [steps, variables, templates, mailboxes, enr] = await Promise.all([
     db.select().from(t.campaignSteps).where(eq(t.campaignSteps.campaignId, c.id)).orderBy(asc(t.campaignSteps.position)),
-    editorVariables(),
-    db.select({ id: t.templates.id, name: t.templates.name, subject: t.templates.subject, bodyHtml: t.templates.bodyHtml }).from(t.templates).orderBy(t.templates.name),
-    c.mailboxIds.length ? db.select().from(t.mailboxes).where(inArray(t.mailboxes.id, c.mailboxIds)) : Promise.resolve([]),
+    editorVariables(owner),
+    db.select({ id: t.templates.id, name: t.templates.name, subject: t.templates.subject, bodyHtml: t.templates.bodyHtml }).from(t.templates).where(owned(owner, t.templates.createdBy)).orderBy(t.templates.name),
+    c.mailboxIds.length ? db.select().from(t.mailboxes).where(and(inArray(t.mailboxes.id, c.mailboxIds), owned(owner, t.mailboxes.ownerId))) : Promise.resolve([]),
     db.select({ id: t.enrollments.id, contactId: t.enrollments.contactId, email: t.contacts.email }).from(t.enrollments)
       .innerJoin(t.contacts, eq(t.contacts.id, t.enrollments.contactId)).where(eq(t.enrollments.campaignId, c.id)).orderBy(asc(t.enrollments.createdAt)).limit(20),
   ]);
   const sender = mailboxes[0] ? { name: mailboxes[0].fromName, email: mailboxes[0].email } : {};
-  const samples = await previewSamples(sender, enr.length
+  const samples = await previewSamples(owner, sender, enr.length
     ? { contactIds: enr.slice(0, 10).map((e) => e.contactId), seeds: Object.fromEntries(enr.map((e) => [e.contactId, e.id])) }
     : { limit: 5 });
   return (
@@ -168,7 +171,8 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
       .innerJoin(t.contacts, eq(t.contacts.id, t.enrollments.contactId)).leftJoin(t.mailboxes, eq(t.mailboxes.id, t.enrollments.mailboxId))
       .where(where).orderBy(orderSql(ENR_SORT[s.key as keyof typeof ENR_SORT], s.dir), desc(t.enrollments.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.enrollments).where(where),
-    db.execute<{ id: string; name: string; n: number }>(sql`SELECT l.id, l.name, count(lc.contact_id)::int AS n FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id GROUP BY l.id ORDER BY l.name`),
+    // only the campaign owner's lists can be added (also when an admin looks)
+    db.execute<{ id: string; name: string; n: number }>(sql`SELECT l.id, l.name, count(lc.contact_id)::int AS n FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id WHERE l.created_by = ${campaignOwner(c).id} GROUP BY l.id ORDER BY l.name`),
     db.$count(t.campaignSteps, eq(t.campaignSteps.campaignId, c.id)),
   ]);
   const qs = (p: number) => `/campaigns/${c.id}?${new URLSearchParams({ tab: "contacts", ...(sp.status ? { status: sp.status } : {}), ...sortParams(s), page: String(p) })}`;
@@ -238,7 +242,7 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
 }
 
 async function SettingsTab({ c }: { c: Campaign }) {
-  const mailboxes = await mailboxOptions();
+  const mailboxes = await mailboxOptions(c.ownerId);
   return (
     <ActionForm action={updateCampaign} className="space-y-4">
       <input type="hidden" name="id" value={c.id} />

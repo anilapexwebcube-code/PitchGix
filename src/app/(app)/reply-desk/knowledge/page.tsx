@@ -1,15 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, eq, ilike, or } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin, owned } from "@/lib/scope";
 import { InlineAction, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, Input, LinkButton, PageHeader, PanelSkeleton, Textarea, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "../tabs";
 import { deleteFact } from "../actions";
 import { FactForm } from "./fact-form";
 
-export const metadata = { title: "Team Knowledge" };
+export const metadata = { title: "Knowledge" };
 type SP = { q?: string; edit?: string };
 const TOPICS = ["Prices", "Payment", "Turnaround", "Content rules", "Link policy", "Sites we work with", "Company details"];
 
@@ -18,20 +19,23 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const q = (sp.q || "").trim().slice(0, 100);
   const like = `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+  // facts are private: a member sees only their own, an admin sees everyone's
+  const mine = owned(user, t.knowledgeFacts.createdBy);
   const [rows, editing] = await Promise.all([
     db.select({ f: t.knowledgeFacts, by: t.users.name }).from(t.knowledgeFacts)
-      .leftJoin(t.users, eq(t.users.id, t.knowledgeFacts.updatedBy))
-      .where(q ? or(ilike(t.knowledgeFacts.topic, like), ilike(t.knowledgeFacts.content, like)) : undefined)
+      .leftJoin(t.users, eq(t.users.id, t.knowledgeFacts.createdBy))
+      .where(and(mine, q ? or(ilike(t.knowledgeFacts.topic, like), ilike(t.knowledgeFacts.content, like)) : undefined))
       .orderBy(asc(t.knowledgeFacts.topic), asc(t.knowledgeFacts.createdAt)),
-    sp.edit && /^[0-9a-f-]{36}$/i.test(sp.edit) ? db.query.knowledgeFacts.findFirst({ where: eq(t.knowledgeFacts.id, sp.edit) }) : null,
+    sp.edit && /^[0-9a-f-]{36}$/i.test(sp.edit) ? db.query.knowledgeFacts.findFirst({ where: and(eq(t.knowledgeFacts.id, sp.edit), mine) }) : null,
   ]);
+  const admin = isAdmin(user);
   const topics = [...new Set([...rows.map((r) => r.f.topic), ...TOPICS])];
   const groups = new Map<string, typeof rows>();
   for (const r of rows) groups.set(r.f.topic, [...(groups.get(r.f.topic) ?? []), r]);
 
   return (
     <>
-      <DeskTabs userId={user.id} active="knowledge" />
+      <DeskTabs viewer={user} active="knowledge" />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_24rem]">
         <div className="min-w-0 space-y-4">
           <form className="flex flex-wrap items-end gap-2" action="/reply-desk/knowledge">
@@ -42,7 +46,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           {!rows.length ? (
             <Card>
               {q ? <EmptyState title="Nothing matches" description="Try other words." />
-                : <EmptyState title="No facts yet" description="Write down what the team answers with: your prices, payment methods, turnaround time, content and link rules. Everyone can look them up here, and the AI replies coming next will use only these facts." />}
+                : <EmptyState title="No facts yet" description="Write down what you answer with: your prices, payment methods, turnaround time, content and link rules. Only you (and an admin) can see them, and the AI answers you get use only your own facts." />}
             </Card>
           ) : [...groups].map(([topic, facts]) => (
             <Card key={topic} title={topic} padded={false}>
@@ -51,12 +55,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   <li key={f.id} className="flex gap-4 px-5 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="whitespace-pre-wrap text-sm text-slate-800">{f.content}</p>
-                      <p className="mt-1 text-[11px] text-slate-400">Updated {fmtDate(f.updatedAt)}{by ? ` by ${by}` : ""}</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Updated {fmtDate(f.updatedAt)}{admin && by && f.createdBy !== user.id ? ` · ${by}'s fact` : ""}</p>
                     </div>
                     <div className="flex shrink-0 items-start gap-1">
                       <LinkButton href={`/reply-desk/knowledge?edit=${f.id}`} variant="ghost" size="sm" scroll={false}>Edit</LinkButton>
                       <InlineAction action={deleteFact} fields={{ id: f.id }} label="Delete" variant="ghost"
-                        confirm={{ title: "Delete this fact?", message: `"${f.content.slice(0, 120)}${f.content.length > 120 ? "…" : ""}" is removed for the whole team. This cannot be undone.`, confirmLabel: "Delete fact", tone: "danger" }} />
+                        confirm={{ title: "Delete this fact?", message: `"${f.content.slice(0, 120)}${f.content.length > 120 ? "…" : ""}" is removed. This cannot be undone.`, confirmLabel: "Delete fact", tone: "danger" }} />
                     </div>
                   </li>
                 ))}
@@ -90,7 +94,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 export default function KnowledgePage({ searchParams }: PageProps<"/reply-desk/knowledge">) {
   return (
     <>
-      <PageHeader title="Reply Desk" description="The facts your team answers clients with, in one place."
+      <PageHeader title="Reply Desk" description="The facts you answer clients with, in one place. Private to you."
         actions={<LinkButton href="/reply-desk/new" variant="secondary">New saved reply</LinkButton>} />
       <Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
     </>

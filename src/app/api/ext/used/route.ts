@@ -8,6 +8,6 @@ export async function POST(req: Request) {
   const user = await userFromToken(req);
   if (!user) return Response.json({ error: "Not signed in." }, { status: 401 });
   const body = (await req.json().catch(() => null)) as { replyId?: unknown } | null;
-  await recordReplyUses(user.id, null, typeof body?.replyId === "string" ? body.replyId : "");
+  await recordReplyUses(user, null, typeof body?.replyId === "string" ? body.replyId : "");
   return Response.json({ ok: true });
 }

@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isUuid, owned } from "@/lib/scope";
 import { editorVariables, previewSamples } from "@/lib/preview-data";
 import { InlineAction } from "@/components/forms";
 import { Notice, PageHeader, PanelSkeleton } from "@/components/ui";
@@ -15,10 +16,10 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   const user = await requireTool("outreach");
   const { id } = await params;
   const sp = await searchParams;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const tpl = await db.query.templates.findFirst({ where: eq(t.templates.id, id) });
+  if (!isUuid(id)) notFound();
+  const tpl = await db.query.templates.findFirst({ where: and(eq(t.templates.id, id), owned(user, t.templates.createdBy)) });
   if (!tpl) notFound();
-  const [variables, samples] = await Promise.all([editorVariables(), previewSamples({ name: user.name, email: user.email })]);
+  const [variables, samples] = await Promise.all([editorVariables(user), previewSamples(user, { name: user.name, email: user.email })]);
   return (
     <>
       <PageHeader title={tpl.name} back={{ href: "/templates", label: "Templates" }}

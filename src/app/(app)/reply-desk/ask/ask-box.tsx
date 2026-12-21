@@ -131,12 +131,12 @@ export function AskBox({ replies, aiOn, senderName, past }: { replies: PickerRep
             )}
 
             {res?.ai && (
-              <Card title="Answer" description={`Written for ${channelLabel(current.channel)}. Facts come only from Team Knowledge. Edit it, then copy.`}
+              <Card title="Answer" description={`Written for ${channelLabel(current.channel)}. Facts come only from Knowledge. Edit it, then copy.`}
                 actions={<Button type="button" size="sm" onClick={() => copy(answer)} disabled={!answer.trim()}>Copy answer</Button>}>
                 <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={Math.min(14, Math.max(5, answer.split("\n").length + 1))} aria-label="Answer" />
                 {gaps.length > 0 && (
                   <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    Replace {gaps.join(", ")} before sending: Team Knowledge has no fact for {gaps.length === 1 ? "it" : "them"}.{" "}
+                    Replace {gaps.join(", ")} before sending: Knowledge has no fact for {gaps.length === 1 ? "it" : "them"}.{" "}
                     <Link href="/reply-desk/knowledge" className="font-medium underline">Add the fact</Link> so next time it is filled in.
                   </p>
                 )}

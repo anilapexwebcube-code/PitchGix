@@ -28,7 +28,7 @@ async function Body() {
   }));
   return (
     <>
-      <DeskTabs userId={user.id} active="ask" />
+      <DeskTabs viewer={user} active="ask" />
       <AskBox replies={replies} aiOn={aiOn} senderName={user.name} past={history} />
     </>
   );
@@ -37,7 +37,7 @@ async function Body() {
 export default function AskPage() {
   return (
     <>
-      <PageHeader title="Reply Desk" description="Got a question on WhatsApp, LinkedIn or a call? Paste it here and get the best answer from your saved replies and Team Knowledge."
+      <PageHeader title="Reply Desk" description="Got a question on WhatsApp, LinkedIn or a call? Paste it here and get the best answer from your saved replies and Knowledge."
         actions={<LinkButton href="/reply-desk/new" variant="secondary">New saved reply</LinkButton>} />
       <Suspense fallback={<PanelSkeleton />}><Body /></Suspense>
     </>

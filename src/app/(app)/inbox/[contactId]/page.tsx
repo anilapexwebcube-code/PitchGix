@@ -2,9 +2,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin, isUuid, myCampaignIds, myMailboxIds, owned, ownerOf } from "@/lib/scope";
 import { htmlToText, variableValues } from "@/lib/template";
 import { visibleTo } from "@/lib/reply-desk";
 import { aiEnabled } from "@/lib/ai";
@@ -31,24 +32,32 @@ type Item =
 async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const user = await requireTool("outreach");
   const { contactId } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(contactId)) notFound();
-  const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) });
+  if (!isUuid(contactId)) notFound();
+  // only the viewer's own contact (an admin: anyone's)
+  const contact = await db.query.contacts.findFirst({ where: and(eq(t.contacts.id, contactId), owned(user, ownerOf.contacts)) });
   if (!contact) notFound();
+  // and only mail of the viewer's own mailboxes / campaigns, and the viewer's own deal
+  const admin = isAdmin(user);
+  const myInbound = admin ? undefined : inArray(t.inboundMessages.mailboxId, myMailboxIds(user));
 
   const [out, inbound, mailboxes, deal, saved, aiOn] = await Promise.all([
     db.select({ m: t.messages, mailbox: t.mailboxes.email }).from(t.messages)
       .leftJoin(t.mailboxes, eq(t.mailboxes.id, t.messages.mailboxId))
-      .where(and(eq(t.messages.contactId, contactId), inArray(t.messages.status, ["sent", "bounced"]))).orderBy(asc(t.messages.sentAt)).limit(200),
-    db.select().from(t.inboundMessages).where(eq(t.inboundMessages.contactId, contactId)).orderBy(asc(t.inboundMessages.receivedAt)).limit(200),
-    db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status, fromName: t.mailboxes.fromName }).from(t.mailboxes).orderBy(t.mailboxes.email),
-    openDealFor(contactId).then(async (d) => d ?? (await db.query.deals.findFirst({ where: eq(t.deals.contactId, contactId), orderBy: desc(t.deals.createdAt) }))),
+      .where(and(
+        eq(t.messages.contactId, contactId), inArray(t.messages.status, ["sent", "bounced"]),
+        admin ? undefined : or(inArray(t.messages.mailboxId, myMailboxIds(user)), inArray(t.messages.campaignId, myCampaignIds(user))),
+      )).orderBy(asc(t.messages.sentAt)).limit(200),
+    db.select().from(t.inboundMessages).where(and(eq(t.inboundMessages.contactId, contactId), myInbound)).orderBy(asc(t.inboundMessages.receivedAt)).limit(200),
+    // a reply goes out only from one of the viewer's own mailboxes
+    db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status, fromName: t.mailboxes.fromName }).from(t.mailboxes).where(owned(user, ownerOf.mailboxes)).orderBy(t.mailboxes.email),
+    openDealFor(contactId, admin ? undefined : user.id).then(async (d) => d ?? (await db.query.deals.findFirst({ where: and(eq(t.deals.contactId, contactId), owned(user, ownerOf.deals)), orderBy: desc(t.deals.createdAt) }))),
     db.select().from(t.savedReplies).where(visibleTo(user.id)).orderBy(desc(t.savedReplies.useCount)).limit(500),
     aiEnabled(),
   ]);
   const unread = inbound.some((m) => m.kind === "reply" && !m.readAt);
   if (unread) {
     after(() => db.update(t.inboundMessages).set({ readAt: new Date() })
-      .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"), isNull(t.inboundMessages.readAt))));
+      .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"), isNull(t.inboundMessages.readAt), myInbound)));
   }
 
   const items: Item[] = [

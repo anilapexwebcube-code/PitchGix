@@ -55,7 +55,7 @@ export async function rateAnswer(id: string, helpful: boolean): Promise<Res<null
 /** A saved reply copied from the Ask box counts as a use (no contact, so no result tracking). */
 export async function countCopy(replyId: string): Promise<void> {
   const user = await requireTool("outreach");
-  try { await recordReplyUses(user.id, null, String(replyId)); } catch (e) { console.error("[ask] could not count copy", e); }
+  try { await recordReplyUses(user, null, String(replyId)); } catch (e) { console.error("[ask] could not count copy", e); }
 }
 
 export async function saveAnswer(text: string): Promise<Res<{ id: string }>> {
@@ -63,7 +63,7 @@ export async function saveAnswer(text: string): Promise<Res<{ id: string }>> {
   return guard(async () => {
     const body = String(text || "").trim().slice(0, 20_000);
     if (!body) throw new Error("Nothing to save.");
-    const id = await saveAsReusable(null, user.id, body, await aiEnabled());
+    const id = await saveAsReusable(null, user, body, await aiEnabled());
     await audit(user.id, "saved_reply.from_ask", { id });
     revalidatePath("/reply-desk");
     return { id };

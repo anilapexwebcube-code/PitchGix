@@ -3,7 +3,7 @@ import Link from "next/link";
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { RATED_AFTER, replyOutcomes, visibleTo } from "@/lib/reply-desk";
+import { RATED_AFTER, listedFor, replyOutcomes, usesOf } from "@/lib/reply-desk";
 import { readSort, sortRows } from "@/lib/sort";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "./tabs";
@@ -20,14 +20,14 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
     db.select({ r: t.savedReplies, by: t.users.name }).from(t.savedReplies)
       .leftJoin(t.users, eq(t.users.id, t.savedReplies.createdBy))
       .where(and(
-        visibleTo(user.id),
+        listedFor(user),
         sp.cat ? eq(t.savedReplies.category, sp.cat) : undefined,
         q ? or(ilike(t.savedReplies.title, like), ilike(t.savedReplies.body, like), ilike(t.savedReplies.category, like), ilike(t.savedReplies.shortcut, like)) : undefined,
       ))
       .orderBy(desc(t.savedReplies.updatedAt)),
-    db.selectDistinct({ c: t.savedReplies.category }).from(t.savedReplies).where(visibleTo(user.id)).orderBy(t.savedReplies.category),
+    db.selectDistinct({ c: t.savedReplies.category }).from(t.savedReplies).where(listedFor(user)).orderBy(t.savedReplies.category),
   ]);
-  const outcomes = await replyOutcomes(all.map((x) => x.r.id));
+  const outcomes = await replyOutcomes(all.map((x) => x.r.id), usesOf(user));
   type Row = (typeof all)[number];
   const rate = (x: Row) => { const o = outcomes.get(x.r.id); return o && o.tracked >= RATED_AFTER ? o.replied / o.tracked : null; };
   const GET = {
@@ -41,7 +41,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 
   return (
     <>
-      <DeskTabs userId={user.id} active="replies" />
+      <DeskTabs viewer={user} active="replies" />
       <form className="mb-4 flex flex-wrap items-end gap-2" action="/reply-desk">
         <Input name="q" defaultValue={q} placeholder="Search title, text, shortcut…" className="w-72" />
         <Select name="cat" defaultValue={sp.cat || ""} className="w-48">
@@ -75,10 +75,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={`/reply-desk/${r.id}`} className="font-medium text-slate-900 hover:text-brand-700">{r.title}</Link>
                       {r.shortcut && <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">/{r.shortcut}</code>}
-                      {r.visibility === "personal" && <Badge tone="gray">Only me</Badge>}
+                      {r.visibility === "personal" && <Badge tone="gray">{r.createdBy === user.id ? "Only me" : "Personal"}</Badge>}
                     </div>
                     <p className="max-w-xl truncate text-xs text-slate-500">{r.body.slice(0, 160)}</p>
-                    {r.visibility === "team" && by && r.createdBy !== user.id && <p className="text-[11px] text-slate-400">by {by}</p>}
+                    {by && r.createdBy !== user.id && <p className="text-[11px] text-slate-400">by {by}</p>}
                   </Td>
                   <Td>{r.category ? <Badge tone="blue">{r.category}</Badge> : <span className="text-slate-400">-</span>}</Td>
                   <Td className="text-right tabular-nums">{r.useCount}</Td>
@@ -100,7 +100,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       </Card>
       {rows.length > 0 && (
         <p className="mt-3 text-xs text-slate-500">
-          <b>Got a reply</b>: of the inbox replies that used this saved reply, the share where the contact answered within 14 days (shown after {RATED_AFTER} uses).{" "}
+          <b>Got a reply</b>: of {user.role === "admin" ? "the" : "your"} inbox replies that used this saved reply, the share where the contact answered within 14 days (shown after {RATED_AFTER} uses).{" "}
           <b>Deals agreed</b>: of those contacts, how many deals reached Agreed, Published or Paid afterwards. The AI uses these results when it suggests replies.
         </p>
       )}

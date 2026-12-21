@@ -45,12 +45,14 @@ async function sentToday(mb: Mailbox) {
 
 async function claim(mailboxId: string): Promise<Enrollment | null> {
   // Lease the row for 15 minutes so a crash mid-send never sends the same step twice in a row.
+  // A mailbox only picks up new contacts of its owner's campaigns (sendStep checks the owner again).
   const r = await pool().query(
     `UPDATE enrollments e SET mailbox_id = $1, next_send_at = now() + interval '15 minutes'
      WHERE e.id = (
        SELECT e2.id FROM enrollments e2 JOIN campaigns c ON c.id = e2.campaign_id
        WHERE e2.status = 'active' AND c.status = 'active' AND e2.next_send_at <= now()
-         AND (e2.mailbox_id = $1 OR (e2.mailbox_id IS NULL AND c.mailbox_ids ? $1::text))
+         AND (e2.mailbox_id = $1 OR (e2.mailbox_id IS NULL AND c.mailbox_ids ? $1::text
+           AND c.owner_id = (SELECT m.owner_id FROM mailboxes m WHERE m.id = $1)))
        ORDER BY (e2.mailbox_id IS NULL), e2.next_send_at, e2.created_at
        FOR UPDATE OF e2 SKIP LOCKED LIMIT 1)
      RETURNING e.id`,
@@ -122,6 +124,18 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
       mailboxId: unrecorded.mailboxId ?? mb.id, position: enr.nextStep, sentAt: unrecorded.sentAt,
     });
     log(`[send] ${mb.email} -> ${contact.email}: step ${enr.nextStep + 1} had already gone out, recorded now`);
+    return false;
+  }
+  // Each user's data is private: a campaign sends only from its owner's mailboxes to its owner's contacts.
+  if (!campaign.ownerId || contact.createdBy !== campaign.ownerId) {
+    await setEnrollment(enr.id, { status: "stopped", statusReason: campaign.ownerId ? "Contact belongs to another user" : "The campaign's owner was removed", nextSendAt: null });
+    log(`[send] ${mb.email}: skipped an enrollment of "${campaign.name}" - contact or campaign owner does not match`);
+    return false;
+  }
+  if (mb.ownerId !== campaign.ownerId) {
+    // hand it back so one of the owner's own mailboxes picks it up (follow-ups then leave the original thread)
+    await setEnrollment(enr.id, { mailboxId: null, nextSendAt: new Date() });
+    log(`[send] ${mb.email}: released an enrollment of "${campaign.name}" - the mailbox belongs to another user`);
     return false;
   }
   if (!step) {
@@ -224,7 +238,8 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
     subject, html: finalHtml, text, messageId, headers,
     inReplyTo: threaded && prev?.messageIdHeader ? prev.messageIdHeader : null,
     references: threaded && prev?.messageIdHeader ? [prev.messageIdHeader] : [],
-    threadId: threaded ? prev?.threadId : null,
+    // a provider thread id only means something in the mailbox that sent the earlier email
+    threadId: threaded && prev?.mailboxId === mb.id ? prev.threadId : null,
   };
 
   // ---- send ----
@@ -282,7 +297,7 @@ async function sendStep(mb: Mailbox, enr: Enrollment, settings: WorkspaceSetting
   const sent: Outbox = { id: msgUuid, enrollmentId: enr.id, campaignId: campaign.id, contactId: contact.id, mailboxId: mb.id, position: step.position, sentAt: now };
   for (let attempt = 1; ; attempt++) {
     try {
-      await recordSent(sent, { ...res, threadId: res.threadId ?? (threaded ? prev?.threadId ?? null : null) });
+      await recordSent(sent, { ...res, threadId: res.threadId ?? (threaded && prev?.mailboxId === mb.id ? prev.threadId ?? null : null) });
       break;
     } catch (e) {
       if (attempt >= 3) {

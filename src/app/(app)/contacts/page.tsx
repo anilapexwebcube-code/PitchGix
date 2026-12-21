@@ -4,6 +4,7 @@ import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isUuid, owned, ownerOf } from "@/lib/scope";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, StatusBadge, Table, Td, Th, fmtDate, buttonClass } from "@/components/ui";
 import { bulkContacts } from "./actions";
@@ -14,24 +15,26 @@ type SP = { q?: string; list?: string; status?: string; tag?: string; page?: str
 const SORT = { email: t.contacts.email, domain: t.contacts.domain, status: t.contacts.status, added: t.contacts.createdAt };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const conds: SQL[] = [];
+  // a member sees only their own contacts; an admin sees everyone's
+  const mine = owned(user, ownerOf.contacts);
+  const conds: SQL[] = mine ? [mine] : [];
   if (sp.q?.trim()) {
     const q = `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`;
     conds.push(or(ilike(t.contacts.email, q), ilike(t.contacts.domain, q), ilike(t.contacts.firstName, q), ilike(t.contacts.lastName, q), ilike(t.contacts.company, q))!);
   }
   if (sp.status && ["active", "unsubscribed", "bounced", "invalid"].includes(sp.status)) conds.push(eq(t.contacts.status, sp.status as "active"));
   if (sp.tag?.trim()) conds.push(sql`${t.contacts.tags} ? ${sp.tag.trim()}`);
-  if (sp.list && /^[0-9a-f-]{36}$/i.test(sp.list)) conds.push(sql`EXISTS (SELECT 1 FROM list_contacts lc WHERE lc.contact_id = ${t.contacts.id} AND lc.list_id = ${sp.list})`);
+  if (sp.list && isUuid(sp.list)) conds.push(sql`EXISTS (SELECT 1 FROM list_contacts lc WHERE lc.contact_id = ${t.contacts.id} AND lc.list_id = ${sp.list})`);
   const where = conds.length ? and(...conds) : undefined;
   const s = readSort("/contacts", sp, Object.keys(SORT), "added");
 
   const [rows, [{ n }], lists] = await Promise.all([
     db.select().from(t.contacts).where(where).orderBy(orderSql(SORT[s.key as keyof typeof SORT], s.dir), desc(t.contacts.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.contacts).where(where),
-    db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).orderBy(t.lists.name),
+    db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).where(owned(user, ownerOf.lists)).orderBy(t.lists.name),
   ]);
   const listName = lists.find((l) => l.id === sp.list)?.name;
   const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.list ? { list: sp.list } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.tag ? { tag: sp.tag } : {}), ...sortParams(s), page: String(p) });

@@ -18,20 +18,22 @@ const MAILDIR = path.join(process.cwd(), ".data", "test-mail");
 const before = new Set(fs.existsSync(MAILDIR) ? fs.readdirSync(MAILDIR) : []);
 const tag = "e2e-" + Date.now();
 
+// every row belongs to one test user (data is private per user)
+const [user] = await db.insert(t.users).values({ email: `user-${tag}@pitchgix-e2e.com`, name: "E2E User", passwordHash: "-" }).returning();
 const [mb] = await db.insert(t.mailboxes).values({
-  provider: "smtp", email: `sender+${tag}@pitchgix-e2e.com`, fromName: "E2E Sender", smtpHost: "127.0.0.1", smtpPort: 2525, smtpSecure: false,
+  ownerId: user.id, provider: "smtp", email: `sender+${tag}@pitchgix-e2e.com`, fromName: "E2E Sender", smtpHost: "127.0.0.1", smtpPort: 2525, smtpSecure: false,
   username: "x", secretEnc: encrypt("x"), saveSentCopy: false, dailyLimit: 50, minGapSec: 0, maxGapSec: 0,
   windowStart: "00:00", windowEnd: "23:59", sendDays: [1, 2, 3, 4, 5, 6, 7], timezone: "Asia/Kolkata", warmupEnabled: false,
 }).returning();
 const [camp] = await db.insert(t.campaigns).values({
-  name: `e2e ${tag}`, status: "active", mailboxIds: [mb.id], startedAt: new Date(),
+  ownerId: user.id, name: `e2e ${tag}`, status: "active", mailboxIds: [mb.id], startedAt: new Date(),
   settings: { trackOpens: true, trackClicks: true, includeUnsubscribe: true, stopOnReply: true, stopDomainOnReply: false, stopOnAutoReply: false, skipIfInOtherCampaign: false },
 }).returning();
 await db.insert(t.campaignSteps).values({ campaignId: camp.id, position: 0, delayMinutes: 0, subject: "Guest post for {{domain}}", bodyHtml: '<p>Hi {{first_name|there}}, see <a href="https://example.com/samples">samples</a>.</p>' });
 // gmail.com has a real mail server (passes the MX check); the mail only goes to the local capture server.
 const [good, dead] = await db.insert(t.contacts).values([
-  { email: `pitchgix.e2e.${tag}@gmail.com`, firstName: "Ann", domain: "gmail.com" },
-  { email: `someone@${tag}-no-such-domain.invalid`, domain: `${tag}-no-such-domain.invalid` },
+  { email: `pitchgix.e2e.${tag}@gmail.com`, firstName: "Ann", domain: "gmail.com", createdBy: user.id },
+  { email: `someone@${tag}-no-such-domain.invalid`, domain: `${tag}-no-such-domain.invalid`, createdBy: user.id },
 ]).returning();
 const enr = await db.insert(t.enrollments).values([good, dead].map((c) => ({ campaignId: camp.id, contactId: c.id, nextSendAt: new Date(Date.now() - 1000) }))).returning();
 
@@ -72,9 +74,8 @@ try {
   console.log("  deal:", deal?.stage, deal?.quotedPrice, deal?.currency);
   assert.equal(deal?.stage, "price_received");
   assert.equal(Number(deal?.quotedPrice), 120);
-  const [user] = await db.insert(t.users).values({ email: `user-${tag}@pitchgix-e2e.com`, name: "E2E User", passwordHash: "-" }).returning();
   const before2 = new Set(fs.readdirSync(MAILDIR));
-  await sendInboxReply({ contactId: good.id, text: "Thanks Ann!\n\nWould $90 work for one post?", userId: user.id });
+  await sendInboxReply({ contactId: good.id, text: "Thanks Ann!\n\nWould $90 work for one post?", user: { id: user.id, role: "member" } }); // a member answers their own conversation
   const reply = fs.readdirSync(MAILDIR).filter((f) => !before2.has(f)).map((f) => fs.readFileSync(path.join(MAILDIR, f), "utf8"))[0] ?? "";
   const r = reply.replace(/\r?\n[ \t]+/g, " ");
   console.log("  reply subject:", r.match(/^Subject: (.*)$/im)?.[1]);

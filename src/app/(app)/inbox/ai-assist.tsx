@@ -124,7 +124,7 @@ export function AiAssist({ contactId, ai, replies, senderName, onInsert, onDraft
       {draftError && <p role="alert" className="text-xs text-red-700">{draftError}</p>}
       {draft && (
         <div className="space-y-1 text-xs text-slate-600">
-          {draft.missing.length > 0 && <p className="text-amber-800">Not in Team Knowledge, so left as gaps: {draft.missing.join(", ")}. <Link href="/reply-desk/knowledge" className="font-medium underline">Add these facts</Link> to fill them next time.</p>}
+          {draft.missing.length > 0 && <p className="text-amber-800">Not in Knowledge, so left as gaps: {draft.missing.join(", ")}. <Link href="/reply-desk/knowledge" className="font-medium underline">Add these facts</Link> to fill them next time.</p>}
           {draft.factsUsed.length > 0 && <p>Facts used: {draft.factsUsed.join(" · ")}</p>}
           <p className="text-slate-400">AI draft: read it before sending. Nothing is sent until you press Send.</p>
         </div>

@@ -1,28 +1,40 @@
 import "server-only";
 // Reply Desk AI: reads a conversation, suggests saved replies, drafts answers, turns a sent reply into a saved one.
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
 import type { AskChannel, AskResult, ReplyAnalysis, ReplyIntent } from "@/db/schema";
 import { AI_MODEL, askStructured } from "./ai";
 import { htmlToText } from "./template";
 import { stripQuoted } from "./price";
-import { RATED_AFTER, replyOutcomes, visibleTo } from "./reply-desk";
+import { RATED_AFTER, replyOutcomes, viewerOf, visibleTo } from "./reply-desk";
+import { isAdmin, isUuid, myCampaignIds, myMailboxIds, owned, type Viewer } from "./scope";
 import { normShortcut } from "./saved-replies";
 import { INTENT_LABEL } from "./ai-labels";
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + " …" : s);
 
-/** Everything the AI needs about one contact: the thread, the deal and who we are. */
-async function conversation(contactId: string) {
-  const contact = await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) });
+/**
+ * Everything the AI needs about one contact: the thread, the deal and who we are.
+ * Only the viewer's own contact, mail (their mailboxes / campaigns) and deal; an admin may read any.
+ */
+async function conversation(contactId: string, v: Viewer) {
+  if (!isUuid(contactId)) throw new Error("Contact not found.");
+  const contact = await db.query.contacts.findFirst({ where: and(eq(t.contacts.id, contactId), owned(v, t.contacts.createdBy)) });
   if (!contact) throw new Error("Contact not found.");
+  const admin = isAdmin(v);
   const [out, inbound, deal] = await Promise.all([
     db.select({ at: t.messages.sentAt, subject: t.messages.subject, html: t.messages.bodyHtml }).from(t.messages)
-      .where(and(eq(t.messages.contactId, contactId), eq(t.messages.status, "sent"))).orderBy(desc(t.messages.sentAt)).limit(6),
+      .where(and(
+        eq(t.messages.contactId, contactId), eq(t.messages.status, "sent"),
+        admin ? undefined : or(inArray(t.messages.mailboxId, myMailboxIds(v)), inArray(t.messages.campaignId, myCampaignIds(v))),
+      )).orderBy(desc(t.messages.sentAt)).limit(6),
     db.select().from(t.inboundMessages)
-      .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"))).orderBy(desc(t.inboundMessages.receivedAt)).limit(6),
-    db.query.deals.findFirst({ where: eq(t.deals.contactId, contactId), orderBy: desc(t.deals.createdAt) }),
+      .where(and(
+        eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"),
+        admin ? undefined : inArray(t.inboundMessages.mailboxId, myMailboxIds(v)),
+      )).orderBy(desc(t.inboundMessages.receivedAt)).limit(6),
+    db.query.deals.findFirst({ where: and(eq(t.deals.contactId, contactId), owned(v, t.deals.ownerId)), orderBy: desc(t.deals.createdAt) }),
   ]);
   const items = [
     ...out.map((m) => ({ at: m.at, who: "US", text: stripQuoted(htmlToText(m.html)), subject: m.subject })),
@@ -38,10 +50,11 @@ async function conversation(contactId: string) {
   return { contact, last, thread, context: `${who}\n${dealText}` };
 }
 
+/** The saved replies this user may use (team + their own personal), with the results of their own uses. */
 async function library(userId: string) {
   const rows = await db.select({ id: t.savedReplies.id, title: t.savedReplies.title, category: t.savedReplies.category, body: t.savedReplies.body, uses: t.savedReplies.useCount })
     .from(t.savedReplies).where(visibleTo(userId)).orderBy(desc(t.savedReplies.useCount)).limit(80);
-  const out = await replyOutcomes(rows.map((r) => r.id));
+  const out = await replyOutcomes(rows.map((r) => r.id), userId);
   return rows.map((r) => {
     const o = out.get(r.id);
     const track = o && o.tracked >= RATED_AFTER ? `, results: ${Math.round((o.replied / o.tracked) * 100)}% got a reply, ${o.won} deal(s) agreed after` : "";
@@ -54,9 +67,10 @@ const catalogOf = (lib: Awaited<ReturnType<typeof library>>) => lib.length
   ? lib.map((r) => `[${r.id}] ${r.title}${r.category ? ` (${r.category})` : ""} {${r.stats}}: ${cut(r.body.replace(/\s+/g, " "), 300)}`).join("\n")
   : "(the team has no saved replies yet)";
 
-async function facts() {
+/** The asking user's own knowledge facts (private per user; an admin's answers also use only their own). */
+async function facts(userId: string) {
   return db.select({ topic: t.knowledgeFacts.topic, content: t.knowledgeFacts.content })
-    .from(t.knowledgeFacts).orderBy(asc(t.knowledgeFacts.topic)).limit(150);
+    .from(t.knowledgeFacts).where(eq(t.knowledgeFacts.createdBy, userId)).orderBy(asc(t.knowledgeFacts.topic)).limit(150);
 }
 
 const SUGGEST_RULE = "suggestions: up to 3 saved replies from the catalog that would help answer this message, best first, with match 0-100 and a one-line reason. Use only ids from the catalog. Return an empty list if none fit; never force a weak match. When two fit equally, prefer the one with better results ({...} shows use and results).";
@@ -73,8 +87,10 @@ const Analysis = z.object({
 });
 
 /** Reads the latest client reply; result is saved on that reply so the inbox list can show it. */
-export async function analyzeConversation(contactId: string, userId: string): Promise<ReplyAnalysis> {
-  const [c, lib] = await Promise.all([conversation(contactId), library(userId)]);
+export async function analyzeConversation(contactId: string, user: Viewer | string): Promise<ReplyAnalysis> {
+  const v = await viewerOf(user);
+  const userId = v.id;
+  const [c, lib] = await Promise.all([conversation(contactId, v), library(userId)]);
   const catalog = catalogOf(lib);
   const out = await askStructured({
     feature: "analyze", userId, name: "reply_analysis", effort: "low", maxOutputTokens: 3000,
@@ -109,8 +125,10 @@ const Draft = z.object({
 export type DraftResult = { text: string; factsUsed: string[]; missing: string[] };
 
 /** A reply in the team's voice, using only Team Knowledge facts and deal data for anything factual. */
-export async function draftReply(contactId: string, userId: string, senderName: string, instruction: string, suggested: string[]): Promise<DraftResult> {
-  const [c, lib, kb] = await Promise.all([conversation(contactId), library(userId), facts()]);
+export async function draftReply(contactId: string, user: Viewer | string, senderName: string, instruction: string, suggested: string[]): Promise<DraftResult> {
+  const v = await viewerOf(user);
+  const userId = v.id;
+  const [c, lib, kb] = await Promise.all([conversation(contactId, v), library(userId), facts(userId)]);
   const examples = lib.filter((r) => suggested.includes(r.id)).concat(lib.filter((r) => !suggested.includes(r.id))).slice(0, 4);
   const out = await askStructured({
     feature: "draft", userId, name: "reply_draft", effort: "medium", maxOutputTokens: 6000,
@@ -141,15 +159,18 @@ export async function draftReply(contactId: string, userId: string, senderName: 
 const Generalized = z.object({ title: z.string(), category: z.string(), shortcut: z.string(), body: z.string() });
 
 /** Turns a reply that was just sent into a reusable saved reply (personal, for review) and returns its id. Without AI it is saved as written. */
-export async function saveAsReusable(contactId: string | null, userId: string, text: string, useAi = true): Promise<string> {
+export async function saveAsReusable(contactId: string | null, user: Viewer | string, text: string, useAi = true): Promise<string> {
+  const v = await viewerOf(user);
+  const userId = v.id;
   if (!useAi) {
     const [row] = await db.insert(t.savedReplies).values({
       title: contactId ? "Saved from inbox" : "Saved from Ask", body: text.slice(0, 20_000), visibility: "personal", createdBy: userId, updatedBy: userId,
     }).returning({ id: t.savedReplies.id });
     return row.id;
   }
-  const contact = contactId ? await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) }) : null;
-  const deal = contact && contactId ? await db.query.deals.findFirst({ where: eq(t.deals.contactId, contactId), orderBy: desc(t.deals.createdAt) }) : null;
+  // only the user's own contact and deal are shown to the AI
+  const contact = contactId && isUuid(contactId) ? await db.query.contacts.findFirst({ where: and(eq(t.contacts.id, contactId), owned(v, t.contacts.createdBy)) }) : null;
+  const deal = contact ? await db.query.deals.findFirst({ where: and(eq(t.deals.contactId, contact.id), owned(v, t.deals.ownerId)), orderBy: desc(t.deals.createdAt) }) : null;
   const cats = await db.selectDistinct({ c: t.savedReplies.category }).from(t.savedReplies).where(visibleTo(userId));
   const out = await askStructured({
     feature: "generalize", userId, name: "saved_reply", effort: "low", maxOutputTokens: 3000,
@@ -219,7 +240,7 @@ export async function answerQuery(o: {
   if (!o.useAi) {
     result = { summary: "", questions: [], suggestions: keywordMatches(lib, message), factsUsed: [], missing: [], ai: false };
   } else {
-    const kb = await facts();
+    const kb = await facts(o.userId);
     const out = await askStructured({
       feature: o.source === "extension" ? "ask_extension" : "ask", userId: o.userId, name: "desk_answer", effort: "medium", maxOutputTokens: 6000,
       schema: Answer,

@@ -180,7 +180,7 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
 
       {missing.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          Replace {missing.map((k) => `[${k}?]`).join(", ")} with the real value before sending. PitchGix has no value for {missing.length === 1 ? "it" : "them"} in this contact, deal or Team Knowledge.
+          Replace {missing.map((k) => `[${k}?]`).join(", ")} with the real value before sending. PitchGix has no value for {missing.length === 1 ? "it" : "them"} in this contact, deal or Knowledge.
         </p>
       )}
 

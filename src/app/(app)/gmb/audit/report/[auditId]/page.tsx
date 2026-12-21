@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { loadAudit, pendingSteps, previousAudit, stepsFor } from "@/lib/gmb/audits";
+import { assignable, loadAudit, pendingSteps, previousAudit, stepsFor } from "@/lib/gmb/audits";
 import { getSettings } from "@/lib/settings";
 import { AuditReport } from "@/components/gmb/audit-report";
 import { InlineAction } from "@/components/forms";
@@ -21,10 +21,11 @@ export const maxDuration = 60;
 const STEP_LABEL = { listing: "Google listing", rank: "Rank at the address", grid: "Map visibility", website: "Website", ai: "AI crawlers", speed_mobile: "Mobile speed", speed_desktop: "Desktop speed" } as const;
 
 async function Body({ params }: { params: Promise<{ auditId: string }> }) {
-  await requireTool("gmb_audit");
+  const u = await requireTool("gmb_audit");
   const { auditId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(auditId)) notFound();
-  const row = await loadAudit(auditId);
+  // only an audit of the user's own client (an admin: any)
+  const row = await loadAudit(auditId, u);
   if (!row) notFound();
   const { audit: a, client } = row;
   const header = (
@@ -38,12 +39,16 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
     return <>{header}<AuditRunner auditId={a.id} pending={pendingSteps(a)} steps={stepsFor(a)} /></>;
   }
 
-  const [previous, issues, people, settings] = await Promise.all([
+  const [previous, issues, canAssign, settings] = await Promise.all([
     previousAudit(a),
     db.select().from(t.gmbIssues).where(eq(t.gmbIssues.auditId, a.id)),
-    db.select({ id: t.users.id, name: t.users.name }).from(t.users).where(eq(t.users.active, true)).orderBy(asc(t.users.name)),
+    assignable(u, client.createdBy),
     getSettings(),
   ]);
+  // the people who can open this audit, plus whoever an issue is already given to (so it still shows)
+  const shown = [...new Set([...canAssign, ...issues.flatMap((i) => (i.assigneeId ? [i.assigneeId] : []))])];
+  const people = await db.select({ id: t.users.id, name: t.users.name }).from(t.users)
+    .where(and(inArray(t.users.id, shown), eq(t.users.active, true))).orderBy(asc(t.users.name));
   const issueNodes = Object.fromEntries(issues.map((i) => [i.checkKey, <IssueForm key={`${i.id}-${i.updatedAt.getTime()}`} issue={i} people={people} />]));
   const failedSteps = stepsFor(a).filter((s) => a.results[s] && !a.results[s]!.ok);
   const link = a.shareToken ? `${env.appUrl.replace(/\/$/, "")}/r/${a.shareToken}` : null;

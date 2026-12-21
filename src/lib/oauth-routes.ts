@@ -7,6 +7,7 @@ import { audit, requireTool } from "./auth";
 import { encrypt, randomToken, sign, verify } from "./crypto";
 import { authUrl, exchangeCode, forgetToken, type OAuthProvider } from "./mail/oauth";
 import { getSettings } from "./settings";
+import { isAdmin } from "./scope";
 
 export async function startOAuth(p: OAuthProvider, hint?: string | null) {
   // connecting a mailbox is part of the outreach tools (and needs two-step sign-in when the workspace requires it)
@@ -42,8 +43,14 @@ export async function finishOAuth(p: OAuthProvider, params: URLSearchParams) {
   const existing = await db.query.mailboxes.findFirst({ where: sql`lower(${t.mailboxes.email}) = ${acct.email}` });
   let id: string;
   if (existing) {
+    // a mailbox belongs to the user who added it: someone else may not take it over by signing in to the same account
+    // (an admin may reconnect anyone's mailbox; it stays its owner's)
+    if (existing.ownerId && existing.ownerId !== user.id && !isAdmin(user)) fail(`${acct.email} is already connected by another user of this workspace. Ask them or an admin to remove it first.`);
     if (existing.provider !== p) fail(`${acct.email} is already added as a ${existing.provider.toUpperCase()} mailbox. Delete that one first.`);
-    await db.update(t.mailboxes).set({ secretEnc: encrypt(acct.refreshToken), status: "active", lastError: null }).where(sql`${t.mailboxes.id} = ${existing.id}`);
+    await db.update(t.mailboxes).set({
+      secretEnc: encrypt(acct.refreshToken), status: "active", lastError: null,
+      ...(existing.ownerId ? {} : { ownerId: user.id }),
+    }).where(sql`${t.mailboxes.id} = ${existing.id}`);
     forgetToken(existing.id);
     id = existing.id;
   } else {

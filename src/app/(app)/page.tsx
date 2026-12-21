@@ -3,6 +3,7 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin, owned, ownerOf } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { campaignTable, dailySeries, recentActivity, totals, type Totals } from "@/lib/stats";
 import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
@@ -29,9 +30,9 @@ function ago(d: Date | string, suffix = false) {
 const AVATAR = ["bg-brand-50 text-brand-700", "bg-violet-50 text-violet-700", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-800", "bg-sky-50 text-sky-700", "bg-red-50 text-red-700"];
 const avatarTone = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length];
 
-/** Each mailbox's emails sent today against today's limit (one query set per request). */
-const mailboxesToday = cache(async () => {
-  const mbs = await db.select().from(t.mailboxes).orderBy(t.mailboxes.email);
+/** Each of the viewer's mailboxes (an admin: all) with emails sent today against today's limit (one query set per request). */
+const mailboxesToday = cache(async (userId: string, admin: boolean) => {
+  const mbs = await db.select().from(t.mailboxes).where(owned({ id: userId, role: admin ? "admin" : "member" }, ownerOf.mailboxes)).orderBy(t.mailboxes.email);
   return Promise.all(mbs.map(async (mb) => {
     const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
       .where(sql`${t.messages.mailboxId} = ${mb.id} AND ${t.messages.status} = 'sent' AND ${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`);
@@ -82,9 +83,12 @@ function ptsDelta(cur: number, curD: number, prev: number, prevD: number, higher
 const minus = (a: Totals, b: Totals) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k as keyof Totals] - b[k as keyof Totals]])) as Totals;
 
 async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const range = rangeOf((await searchParams).range);
-  const [cur, both, boxes] = await Promise.all([totals({ since: daysAgo(range) }), totals({ since: daysAgo(range * 2) }), mailboxesToday()]);
+  // the viewer's own numbers (an admin: everyone's)
+  const [cur, both, boxes] = await Promise.all([
+    totals({ since: daysAgo(range), viewer: user }), totals({ since: daysAgo(range * 2), viewer: user }), mailboxesToday(user.id, isAdmin(user)),
+  ]);
   const prev = minus(both, cur);
   const sentToday = boxes.reduce((a, b) => a + b.sent, 0);
   const cap = boxes.reduce((a, b) => a + b.limit, 0);
@@ -124,8 +128,8 @@ function KpiSkeleton() {
 
 const WAIT = 6;
 async function Waiting() {
-  await requireTool("outreach");
-  const rows = await waitingReplies(WAIT + 1);
+  const user = await requireTool("outreach");
+  const rows = await waitingReplies(user, WAIT + 1);
   if (!rows.length) return <EmptyState title="You're all caught up" description="Replies to your campaigns that need an answer show up here." />;
   return (
     <>
@@ -173,8 +177,8 @@ async function Waiting() {
 // ---------- engine and mailboxes ----------
 
 async function Engine() {
-  await requireTool("outreach");
-  const [s, boxes, tz] = await Promise.all([engineState(), mailboxesToday(), getSettings().then((x) => x.timezone || "UTC")]);
+  const user = await requireTool("outreach");
+  const [s, boxes, tz] = await Promise.all([engineState(), mailboxesToday(user.id, isAdmin(user)), getSettings().then((x) => x.timezone || "UTC")]);
   const ok = engineHealthy(s);
   const sent = boxes.reduce((a, b) => a + b.sent, 0);
   const cap = boxes.reduce((a, b) => a + b.limit, 0);
@@ -238,8 +242,8 @@ const ACT: Record<string, { icon: IconName; tint: string; text: string }> = {
 };
 
 async function Activity() {
-  await requireTool("outreach");
-  const rows = (await recentActivity(12)).filter((r) => !r.is_bot).slice(0, 6);
+  const user = await requireTool("outreach");
+  const rows = (await recentActivity(12, undefined, user)).filter((r) => !r.is_bot).slice(0, 6);
   if (!rows.length) return <p className="px-5 pb-5 text-sm text-slate-500">Opens, clicks and replies appear here as they happen.</p>;
   return (
     <ol className="space-y-3.5 px-5 pb-5 text-[13px] leading-snug">
@@ -264,9 +268,9 @@ async function Activity() {
 // ---------- chart and campaigns ----------
 
 async function SentChart({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const range = rangeOf((await searchParams).range);
-  const series = await dailySeries(range);
+  const series = await dailySeries(range, undefined, user);
   return (
     <Card title="Emails sent per day" description={`Last ${range} days. Opens are an estimate: some mail apps block or pre-load images.`}>
       <DailyBars label="Emails sent" data={series.map((d) => ({ day: d.day, value: d.sent }))} />
@@ -275,8 +279,8 @@ async function SentChart({ searchParams }: { searchParams: Promise<{ range?: str
 }
 
 async function Campaigns() {
-  await requireTool("outreach");
-  const rows = (await campaignTable()).slice(0, 8);
+  const user = await requireTool("outreach");
+  const rows = (await campaignTable(user)).slice(0, 8);
   if (!rows.length) return <EmptyState title="No campaigns yet" action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />;
   return (
     <Table>

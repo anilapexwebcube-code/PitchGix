@@ -3,6 +3,7 @@ import Link from "next/link";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { inMine, myMailboxIds, owned, ownerOf } from "@/lib/scope";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, cx, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Mail log" };
@@ -11,19 +12,23 @@ const KINDS = { reply: "Replies", auto_reply: "Auto-replies", unsubscribe: "Aske
 type SP = { kind?: string; page?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const kind = (sp.kind && sp.kind in KINDS ? sp.kind : "reply") as keyof typeof KINDS;
   const page = Math.max(1, Number(sp.page) || 1);
-  const where: SQL = and(eq(t.inboundMessages.kind, kind))!;
+  // mail that came into the user's own mailboxes only (an admin sees every mailbox's)
+  const mine = inMine(user, t.inboundMessages.mailboxId, myMailboxIds);
+  const where: SQL = and(eq(t.inboundMessages.kind, kind), mine)!;
   const [rows, counts, mailboxes] = await Promise.all([
-    db.select({ m: t.inboundMessages, campaign: t.campaigns.name, mailbox: t.mailboxes.email, provider: t.mailboxes.provider })
+    db.select({ m: t.inboundMessages, campaign: t.campaigns.name, mailbox: t.mailboxes.email, provider: t.mailboxes.provider, contactOk: t.contacts.id })
       .from(t.inboundMessages)
-      .leftJoin(t.campaigns, eq(t.campaigns.id, t.inboundMessages.campaignId))
+      // campaign and contact links only when they are the user's own
+      .leftJoin(t.campaigns, and(eq(t.campaigns.id, t.inboundMessages.campaignId), owned(user, ownerOf.campaigns)))
+      .leftJoin(t.contacts, and(eq(t.contacts.id, t.inboundMessages.contactId), owned(user, ownerOf.contacts)))
       .innerJoin(t.mailboxes, eq(t.mailboxes.id, t.inboundMessages.mailboxId))
       .where(where).orderBy(desc(t.inboundMessages.receivedAt)).limit(PAGE).offset((page - 1) * PAGE),
-    db.select({ kind: t.inboundMessages.kind, n: sql<number>`count(*)::int` }).from(t.inboundMessages).groupBy(t.inboundMessages.kind),
-    db.select({ n: sql<number>`count(*)::int`, noImap: sql<number>`count(*) FILTER (WHERE provider = 'smtp' AND imap_host IS NULL)::int` }).from(t.mailboxes),
+    db.select({ kind: t.inboundMessages.kind, n: sql<number>`count(*)::int` }).from(t.inboundMessages).where(mine).groupBy(t.inboundMessages.kind),
+    db.select({ n: sql<number>`count(*)::int`, noImap: sql<number>`count(*) FILTER (WHERE provider = 'smtp' AND imap_host IS NULL)::int` }).from(t.mailboxes).where(owned(user, ownerOf.mailboxes)),
   ]);
   const n = counts.find((c) => c.kind === kind)?.n ?? 0;
   return (
@@ -45,11 +50,11 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           <EmptyState title={`No ${KINDS[kind].toLowerCase()} yet`} description="Mailboxes are checked for new mail every few minutes. Replies stop the contact's follow-ups automatically." />
         ) : (
           <ul className="divide-y divide-slate-100">
-            {rows.map(({ m, campaign, mailbox }) => (
+            {rows.map(({ m, campaign, mailbox, contactOk }) => (
               <li key={m.id} className="px-5 py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="min-w-0">
-                    {m.contactId
+                    {m.contactId && contactOk
                       ? <Link href={`/contacts/${m.contactId}`} className="font-medium text-slate-900 hover:text-brand-700">{m.fromName || m.fromEmail}</Link>
                       : <span className="font-medium text-slate-900">{m.fromName || m.fromEmail}</span>}
                     {m.fromName && <span className="ml-2 text-xs text-slate-500">{m.fromEmail}</span>}

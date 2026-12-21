@@ -15,7 +15,8 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   await connection();
   const { id } = await params, sp = await searchParams;
   if (!gridPrintValid(id, String(sp.exp ?? ""), String(sp.sig ?? ""))) notFound();
-  const row = await loadScan(id);
+  // the signed link was made by /api/gmb/grid-pdf after its own access check
+  const row = await loadScan(id, null);
   if (row?.scan.status !== "done") notFound();
   const [{ grid, date, keywords }, s] = await Promise.all([reportProps(row), getSettings()]);
   return <PrintReport grid={grid} date={date} keywords={keywords} preparedBy={s.companyName || s.appName} />;

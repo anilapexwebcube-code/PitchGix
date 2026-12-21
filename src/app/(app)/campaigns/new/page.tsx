@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
@@ -12,10 +12,11 @@ import { CampaignFields } from "../settings-fields";
 export const metadata = { title: "New campaign" };
 
 async function Body() {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
+  // the new campaign is the user's own: only their own mailboxes and templates (also for an admin)
   const [s, mailboxes, templates] = await Promise.all([
-    getSettings(), mailboxOptions(),
-    db.select({ id: t.templates.id, name: t.templates.name }).from(t.templates).orderBy(desc(t.templates.updatedAt)),
+    getSettings(), mailboxOptions(user.id),
+    db.select({ id: t.templates.id, name: t.templates.name }).from(t.templates).where(eq(t.templates.createdBy, user.id)).orderBy(desc(t.templates.updatedAt)),
   ]);
   return (
     <ActionForm action={createCampaign} className="space-y-6">

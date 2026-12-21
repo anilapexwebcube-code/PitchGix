@@ -4,6 +4,8 @@ import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
 import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin } from "@/lib/scope";
+import { suppressionVisibleTo } from "@/lib/suppression";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
 import { addSuppressions, removeSuppressions } from "./actions";
@@ -15,10 +17,12 @@ const SORT = { value: t.suppressions.value, reason: t.suppressions.reason, note:
 const TONE = { unsubscribed: "amber", bounced: "red", manual: "gray", complaint: "red" } as const;
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const conds: SQL[] = [];
+  // a member sees the entries that match their own contacts; an admin sees all
+  const visible = suppressionVisibleTo(user);
+  const conds: SQL[] = visible ? [visible] : [];
   if (sp.q?.trim()) conds.push(ilike(t.suppressions.value, `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`));
   if (sp.reason && sp.reason in TONE) conds.push(eq(t.suppressions.reason, sp.reason as "manual"));
   const where = conds.length ? and(...conds) : undefined;
@@ -26,7 +30,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const [rows, [{ n }], counts] = await Promise.all([
     db.select().from(t.suppressions).where(where).orderBy(orderSql(SORT[s.key as keyof typeof SORT], s.dir), desc(t.suppressions.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.suppressions).where(where),
-    db.select({ reason: t.suppressions.reason, n: sql<number>`count(*)::int` }).from(t.suppressions).groupBy(t.suppressions.reason),
+    db.select({ reason: t.suppressions.reason, n: sql<number>`count(*)::int` }).from(t.suppressions).where(visible).groupBy(t.suppressions.reason),
   ]);
   const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.reason ? { reason: sp.reason } : {}), ...sortParams(s), page: String(p) });
 
@@ -85,6 +89,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           </Field>
           <Field label="Note (optional)"><Input name="note" placeholder="e.g. asked not to be contacted" /></Field>
           <SubmitButton>Add to do-not-contact</SubmitButton>
+          {!isAdmin(user) && <p className="text-xs text-slate-500">The list shows only entries for your own contacts. Addresses you block that are not in your contacts are still blocked.</p>}
         </ActionForm>
       </Card>
     </div>

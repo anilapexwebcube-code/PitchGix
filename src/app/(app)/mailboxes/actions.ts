@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "node:crypto";
 import { db, t } from "@/db";
@@ -14,6 +14,7 @@ import { htmlToText } from "@/lib/template";
 import { checkDomain } from "@/lib/dns-check";
 import { getSettings } from "@/lib/settings";
 import { forgetToken } from "@/lib/mail/oauth";
+import { isUuid, owned, type Viewer } from "@/lib/scope";
 import type { ActionResult } from "@/components/forms";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -44,6 +45,12 @@ function rules(f: FormData) {
   if (r.windowEnd <= r.windowStart) throw new Error("Window end must be after window start (same day).");
   if (!days.length) throw new Error("Pick at least one sending day.");
   return { ...r, replyTo: r.replyTo || null, sendDays: days };
+}
+
+/** The mailbox with this id if the user owns it (an admin: any), else null. */
+async function ownMailbox(user: Viewer, id: string) {
+  if (!isUuid(id)) return null;
+  return (await db.query.mailboxes.findFirst({ where: and(eq(t.mailboxes.id, id), owned(user, t.mailboxes.ownerId)) })) ?? null;
 }
 
 function smtpFields(f: FormData) {
@@ -92,7 +99,7 @@ export async function updateMailboxRules(_p: ActionResult, f: FormData): Promise
   const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
-    const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
+    const mb = await ownMailbox(user, id);
     if (!mb) throw new Error("Mailbox not found.");
     const r = rules(f);
     await db.update(t.mailboxes).set({
@@ -108,7 +115,7 @@ export async function updateSmtpConnection(_p: ActionResult, f: FormData): Promi
   const user = await requireTool("outreach");
   return run(async () => {
     const id = str(f, "id");
-    const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
+    const mb = await ownMailbox(user, id);
     if (!mb || mb.provider !== "smtp") throw new Error("Mailbox not found.");
     const conn = smtpFields(f);
     const password = str(f, "password");
@@ -130,9 +137,9 @@ export async function updateSmtpConnection(_p: ActionResult, f: FormData): Promi
 }
 
 export async function testMailbox(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   return run(async () => {
-    const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, str(f, "id")) });
+    const mb = await ownMailbox(user, str(f, "id"));
     if (!mb) throw new Error("Mailbox not found.");
     forgetToken(mb.id);
     await verifyMailbox(mb);
@@ -144,7 +151,7 @@ export async function testMailbox(_p: ActionResult, f: FormData): Promise<Action
 export async function sendTestEmail(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const user = await requireTool("outreach");
   return run(async () => {
-    const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, str(f, "id")) });
+    const mb = await ownMailbox(user, str(f, "id"));
     if (!mb) throw new Error("Mailbox not found.");
     const to = z.email("Enter a valid address").parse(str(f, "to"));
     const html = `<p>This is a test email from ${mb.email}, sent by ${(await getSettings()).appName}.</p><p>If you received it, sending works.</p>${mb.signatureHtml ? `<div>${mb.signatureHtml}</div>` : ""}`;
@@ -163,6 +170,7 @@ export async function setMailboxStatus(_p: ActionResult, f: FormData): Promise<A
   return run(async () => {
     const id = str(f, "id");
     const status = str(f, "status") === "paused" ? "paused" : "active";
+    if (!(await ownMailbox(user, id))) throw new Error("Mailbox not found.");
     await db.update(t.mailboxes).set({ status, nextSendAt: null, ...(status === "active" ? { lastError: null } : {}) }).where(eq(t.mailboxes.id, id));
     await audit(user.id, "mailbox.status", { id, status });
   });
@@ -172,7 +180,7 @@ export async function deleteMailbox(_p: ActionResult, f: FormData): Promise<Acti
   const user = await requireTool("outreach");
   const res = await run(async () => {
     const id = str(f, "id");
-    const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, id) });
+    const mb = await ownMailbox(user, id);
     if (!mb) throw new Error("Mailbox not found.");
     await db.delete(t.mailboxes).where(eq(t.mailboxes.id, id));
     await audit(user.id, "mailbox.delete", { email: mb.email });

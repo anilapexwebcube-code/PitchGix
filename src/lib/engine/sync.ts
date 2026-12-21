@@ -75,13 +75,21 @@ export async function syncMailbox(mb: Mailbox, deadline = Infinity): Promise<num
   return found;
 }
 
-/** Lookup tables of what this mailbox sent in the last 90 days, used to match replies and bounces. */
+/**
+ * Lookup tables of what this mailbox sent in the last 90 days, used to match replies and bounces.
+ * Each user's data is private: only emails to the mailbox owner's contacts, in the owner's campaigns, are matched.
+ */
 export async function buildMaps(mb: Mailbox): Promise<Maps> {
   const since = new Date(Date.now() - 90 * 86400_000);
-  const sent: SentRow[] = await db.select({
+  const owner = mb.ownerId;
+  const sent: SentRow[] = !owner ? [] : await db.select({
     id: t.messages.id, messageIdHeader: t.messages.messageIdHeader, threadId: t.messages.threadId, toEmail: t.messages.toEmail,
     contactId: t.messages.contactId, campaignId: t.messages.campaignId, enrollmentId: t.messages.enrollmentId, sentAt: t.messages.sentAt,
-  }).from(t.messages).where(and(eq(t.messages.mailboxId, mb.id), gte(t.messages.sentAt, since), ne(t.messages.status, "failed")));
+  }).from(t.messages).where(and(
+    eq(t.messages.mailboxId, mb.id), gte(t.messages.sentAt, since), ne(t.messages.status, "failed"),
+    or(isNull(t.messages.contactId), sql`EXISTS (SELECT 1 FROM contacts ct WHERE ct.id = ${t.messages.contactId} AND ct.created_by = ${owner})`),
+    or(isNull(t.messages.campaignId), sql`EXISTS (SELECT 1 FROM campaigns c WHERE c.id = ${t.messages.campaignId} AND c.owner_id = ${owner})`),
+  ));
 
   const byMsgId = new Map<string, SentRow>();
   const byThread = new Map<string, SentRow>();
@@ -164,7 +172,9 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
   }
   await tx.insert(t.events).values({ type: kind, messageId: target.id, contactId: target.contactId, campaignId: target.campaignId, mailboxId: mb.id, detail: m.subject.slice(0, 200) });
 
-  const campaign = target.campaignId ? await tx.query.campaigns.findFirst({ where: eq(t.campaigns.id, target.campaignId) }) : undefined;
+  const campaign = target.campaignId && mb.ownerId
+    ? await tx.query.campaigns.findFirst({ where: and(eq(t.campaigns.id, target.campaignId), eq(t.campaigns.ownerId, mb.ownerId)) })
+    : undefined;
   const cs = campaign?.settings;
   if (kind === "auto_reply") {
     if (cs?.stopOnAutoReply && target.enrollmentId)
@@ -191,8 +201,8 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
     await tx.update(t.enrollments).set({ status: "stopped", statusReason: `Replied to "${campaign?.name ?? "a campaign"}"`, nextSendAt: null })
       .where(and(eq(t.enrollments.contactId, target.contactId), eq(t.enrollments.status, "active")));
   }
-  if (cs?.stopDomainOnReply && target.contactId && campaign) {
-    const c = await tx.query.contacts.findFirst({ where: eq(t.contacts.id, target.contactId) });
+  if (cs?.stopDomainOnReply && target.contactId && campaign?.ownerId) {
+    const c = await tx.query.contacts.findFirst({ where: and(eq(t.contacts.id, target.contactId), eq(t.contacts.createdBy, campaign.ownerId)) });
     if (c?.domain) {
       await tx.execute(sql`
         UPDATE enrollments e SET status = 'stopped', status_reason = ${`Someone at ${c.domain} replied`}, next_send_at = NULL
@@ -202,8 +212,9 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
   }
   return {
     isNew: true,
+    // only the mailbox owner (who also owns the campaign and contact) hears about it, not every member
     notice: {
-      to: campaign?.ownerId ?? mb.ownerId,
+      to: mb.ownerId,
       input: {
         kind: "reply", title: `New reply from ${m.fromName || m.fromEmail}`,
         body: [campaign?.name, m.subject].filter(Boolean).join(" · "),

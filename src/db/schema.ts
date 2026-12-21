@@ -110,7 +110,7 @@ export const mailboxes = pgTable("mailboxes", {
   lastSyncAt: ts("last_sync_at"),
   syncState: jsonb("sync_state").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("mailboxes_email_uq").on(sql`lower(${t.email})`)]);
+}, (t) => [uniqueIndex("mailboxes_email_uq").on(sql`lower(${t.email})`), index("mailboxes_owner_idx").on(t.ownerId)]);
 
 // ---------- Contacts ----------
 export type ContactStatus = "active" | "unsubscribed" | "bounced" | "invalid";
@@ -135,7 +135,8 @@ export const contacts = pgTable("contacts", {
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [
-  uniqueIndex("contacts_email_uq").on(sql`lower(${t.email})`),
+  // each user has their own contacts: the same email may belong to two users
+  uniqueIndex("contacts_owner_email_uq").on(t.createdBy, sql`lower(${t.email})`),
   index("contacts_domain_idx").on(t.domain),
   index("contacts_created_idx").on(t.createdAt),
 ]);
@@ -146,7 +147,7 @@ export const lists = pgTable("lists", {
   description: text("description").notNull().default(""),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-});
+}, (t) => [index("lists_owner_idx").on(t.createdBy)]);
 
 export const listContacts = pgTable("list_contacts", {
   listId: uuid("list_id").notNull().references(() => lists.id, { onDelete: "cascade" }),
@@ -172,7 +173,7 @@ export const templates = pgTable("templates", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}, (t) => [index("templates_owner_idx").on(t.createdBy)]);
 
 // ---------- Campaigns ----------
 export type CampaignStatus = "draft" | "active" | "paused" | "completed";
@@ -195,7 +196,7 @@ export const campaigns = pgTable("campaigns", {
   startedAt: ts("started_at"),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}, (t) => [index("campaigns_owner_idx").on(t.ownerId)]);
 
 export const campaignSteps = pgTable("campaign_steps", {
   id: id(),
@@ -346,6 +347,7 @@ export const deals = pgTable("deals", {
 }, (t) => [
   index("deals_stage_idx").on(t.stage, t.stageChangedAt),
   index("deals_contact_idx").on(t.contactId),
+  index("deals_owner_idx").on(t.ownerId),
 ]);
 
 export const dealActivity = pgTable("deal_activity", {
@@ -368,7 +370,7 @@ export const savedReplies = pgTable("saved_replies", {
   /** Typed after "/" in the reply box, e.g. "price". Lower case, unique per person who can see it. */
   shortcut: text("shortcut").notNull().default(""),
   body: text("body").notNull(),
-  /** team = everyone sees and edits it; personal = only its creator. */
+  /** team = everyone may see and use it, only its creator or an admin edits it; personal = only its creator (and admins). */
   visibility: text("visibility").$type<ReplyVisibility>().notNull().default("team"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
@@ -401,7 +403,7 @@ export const knowledgeFacts = pgTable("knowledge_facts", {
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [index("knowledge_topic_idx").on(t.topic)]);
+}, (t) => [index("knowledge_topic_idx").on(t.topic), index("knowledge_owner_idx").on(t.createdBy)]);
 
 /** One row per AI request, for the cost shown in Settings. */
 export const aiUsage = pgTable("ai_usage", {
@@ -470,7 +472,7 @@ export const gmbClients = pgTable("gmb_clients", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [index("gmb_clients_name_idx").on(sql`lower(${t.name})`)]);
+}, (t) => [index("gmb_clients_name_idx").on(sql`lower(${t.name})`), index("gmb_clients_owner_idx").on(t.createdBy)]);
 
 /** One audit of a client: what the teammate read from the profile, the automatic checks, the score. */
 export const gmbAudits = pgTable("gmb_audits", {
@@ -519,7 +521,7 @@ export const gridSchedules = pgTable("grid_schedules", {
   lastError: text("last_error").notNull().default(""),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-}, (t) => [index("grid_schedules_due_idx").on(t.nextRunAt)]);
+}, (t) => [index("grid_schedules_due_idx").on(t.nextRunAt), index("grid_schedules_owner_idx").on(t.createdBy)]);
 
 /** One scan: up to 5 keywords searched on Google Maps from every point of a grid. */
 export const gridScans = pgTable("grid_scans", {
@@ -537,7 +539,7 @@ export const gridScans = pgTable("grid_scans", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   finishedAt: ts("finished_at"),
-}, (t) => [index("grid_scans_created_idx").on(t.createdAt), index("grid_scans_status_idx").on(t.status)]);
+}, (t) => [index("grid_scans_created_idx").on(t.createdAt), index("grid_scans_status_idx").on(t.status), index("grid_scans_owner_idx").on(t.createdBy, t.createdAt)]);
 
 /** One keyword of a scan. */
 export const gridResults = pgTable("grid_results", {

@@ -17,7 +17,8 @@ async function Body({ params, searchParams }: { params: Promise<{ auditId: strin
   const sp = await searchParams;
   const exp = String(sp.exp ?? ""), sig = String(sp.sig ?? "");
   if (!printLinkValid(auditId, exp, sig)) notFound();
-  const row = await loadAudit(auditId);
+  // the signed link was made by /api/gmb/pdf or /api/gmb/docx after their own access check
+  const row = await loadAudit(auditId, null);
   if (!row || row.audit.status !== "done") notFound();
   const [previous, s] = await Promise.all([previousAudit(row.audit), getSettings()]);
   return <AuditReport audit={row.audit} client={row.client} previous={previous} preparedBy={s.companyName || s.appName} forPrint />;

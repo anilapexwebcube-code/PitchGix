@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { owned } from "@/lib/scope";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, CollapsibleCard, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 import { ClientForm } from "../forms";
@@ -12,10 +13,11 @@ import { deleteClient } from "../actions";
 export const metadata = { title: "Client" };
 
 async function Body({ params }: { params: Promise<{ clientId: string }> }) {
-  await requireTool("gmb_audit");
+  const u = await requireTool("gmb_audit");
   const { clientId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) notFound();
-  const [client] = await db.select().from(t.gmbClients).where(eq(t.gmbClients.id, clientId)).limit(1);
+  // only the user's own client (an admin: any)
+  const [client] = await db.select().from(t.gmbClients).where(and(eq(t.gmbClients.id, clientId), owned(u, t.gmbClients.createdBy))).limit(1);
   if (!client) notFound();
   const audits = await db.select({
     id: t.gmbAudits.id, kind: t.gmbAudits.kind, status: t.gmbAudits.status, score: t.gmbAudits.score,

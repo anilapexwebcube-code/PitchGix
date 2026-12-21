@@ -3,6 +3,7 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { owned } from "@/lib/scope";
 import { readSort, sortRows } from "@/lib/sort";
 import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, fmtDate } from "@/components/ui";
@@ -12,9 +13,9 @@ const PROVIDER = { smtp: "SMTP / IMAP", gmail: "Gmail API", microsoft: "Microsof
 type SP = { sort?: string; dir?: string };
 
 async function List({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const sp = await searchParams;
-  const mbs = await db.select().from(t.mailboxes).orderBy(t.mailboxes.email);
+  const mbs = await db.select().from(t.mailboxes).where(owned(user, t.mailboxes.ownerId)).orderBy(t.mailboxes.email);
   if (!mbs.length) {
     return <EmptyState title="No mailboxes yet" description="Connect the email accounts your team sends from. Each one gets its own daily limit, sending window and warm-up."
       action={<LinkButton href="/mailboxes/new">Add mailbox</LinkButton>} />;

@@ -11,6 +11,8 @@ import { getSettings } from "@/lib/settings";
 import { BUILTIN_VARIABLES, htmlToText, render, variableValues } from "@/lib/template";
 import { newMessageId } from "@/lib/mail/compose";
 import { sendMail } from "@/lib/mail";
+import { campaignOwner } from "@/lib/campaign-data";
+import { isUuid, owned, type Viewer } from "@/lib/scope";
 import type { ActionResult } from "@/components/forms";
 
 const uuid = z.string().regex(/^[0-9a-f-]{36}$/i, "Invalid id");
@@ -22,11 +24,20 @@ function readSettings(f: FormData): CampaignSettings {
     skipIfInOtherCampaign: bool(f, "skipIfInOtherCampaign"),
   };
 }
-async function readMailboxIds(f: FormData) {
-  const ids = f.getAll("mailboxIds").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
-  if (!ids.length) return [];
-  const rows = await db.select({ id: t.mailboxes.id }).from(t.mailboxes).where(inArray(t.mailboxes.id, ids));
-  return rows.map((r) => r.id);
+/** Keeps the ids of mailboxes that belong to `ownerId` (a campaign sends only from its owner's mailboxes). */
+async function ownerMailboxIds(ownerId: string | null, ids: readonly unknown[]) {
+  const clean = [...new Set(ids.filter(isUuid))];
+  if (!clean.length || !ownerId) return [];
+  const rows = await db.select({ id: t.mailboxes.id }).from(t.mailboxes).where(and(inArray(t.mailboxes.id, clean), eq(t.mailboxes.ownerId, ownerId)));
+  const found = new Set(rows.map((r) => r.id));
+  return clean.filter((x) => found.has(x));
+}
+const readMailboxIds = (f: FormData, ownerId: string | null) => ownerMailboxIds(ownerId, f.getAll("mailboxIds").map(String));
+
+/** The campaign with this id if the user may see it (their own; an admin: any). */
+async function ownCampaign(user: Viewer, id: string) {
+  if (!isUuid(id)) return undefined;
+  return db.query.campaigns.findFirst({ where: and(eq(t.campaigns.id, id), owned(user, t.campaigns.ownerId)) });
 }
 
 export async function createCampaign(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -34,11 +45,11 @@ export async function createCampaign(_p: ActionResult, f: FormData): Promise<Act
   let id = "";
   const res = await run(async () => {
     const name = z.string().min(1, "Give the campaign a name").max(150).parse(str(f, "name"));
-    const mailboxIds = await readMailboxIds(f);
+    const mailboxIds = await readMailboxIds(f, user.id);
     const [c] = await db.insert(t.campaigns).values({ name, ownerId: user.id, mailboxIds, settings: readSettings(f) }).returning({ id: t.campaigns.id });
     id = c.id;
     const tplId = str(f, "templateId");
-    const tpl = tplId ? await db.query.templates.findFirst({ where: eq(t.templates.id, tplId) }) : undefined;
+    const tpl = isUuid(tplId) ? await db.query.templates.findFirst({ where: and(eq(t.templates.id, tplId), eq(t.templates.createdBy, user.id)) }) : undefined;
     await db.insert(t.campaignSteps).values({ campaignId: id, position: 0, delayMinutes: 0, subject: tpl?.subject ?? "", bodyHtml: tpl?.bodyHtml ?? "" });
     await audit(user.id, "campaign.create", { name });
   });
@@ -51,9 +62,9 @@ export async function updateCampaign(_p: ActionResult, f: FormData): Promise<Act
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const name = z.string().min(1, "Give the campaign a name").max(150).parse(str(f, "name"));
-    const mailboxIds = await readMailboxIds(f);
-    const c = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, id) });
+    const c = await ownCampaign(user, id);
     if (!c) throw new Error("Campaign not found.");
+    const mailboxIds = await readMailboxIds(f, c.ownerId);
     if (c.status === "active" && !mailboxIds.length) throw new Error("An active campaign needs at least one mailbox. Pause it first.");
     await db.update(t.campaigns).set({ name, mailboxIds, settings: readSettings(f), updatedAt: new Date() }).where(eq(t.campaigns.id, id));
     await audit(user.id, "campaign.update", { id });
@@ -73,6 +84,7 @@ export async function saveSequence(_p: ActionResult, f: FormData): Promise<Actio
     const id = uuid.parse(str(f, "id"));
     const steps = z.array(StepSchema).min(1, "Keep at least one email").max(20, "At most 20 steps").parse(JSON.parse(String(f.get("steps") || "[]")));
     if (steps.some((s) => !htmlToText(s.bodyHtml).trim())) throw new Error("Every step needs a body.");
+    if (!(await ownCampaign(user, id))) throw new Error("Campaign not found.");
     await db.transaction(async (tx) => {
       const [c] = await tx.select({ status: t.campaigns.status }).from(t.campaigns).where(eq(t.campaigns.id, id));
       if (!c) throw new Error("Campaign not found.");
@@ -97,13 +109,17 @@ export async function addContactsFromList(_p: ActionResult, f: FormData): Promis
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const listId = uuid.parse(str(f, "listId"));
-    const c = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, id) });
+    const c = await ownCampaign(user, id);
     if (!c) throw new Error("Campaign not found.");
     if (c.status === "completed") throw new Error("This campaign is completed. Duplicate it to email more contacts.");
+    // the list and its contacts must be the campaign owner's (also when an admin adds them)
+    const owner = campaignOwner(c).id;
+    const [list] = await db.select({ id: t.lists.id }).from(t.lists).where(and(eq(t.lists.id, listId), eq(t.lists.createdBy, owner))).limit(1);
+    if (!list) throw new Error("List not found.");
     const r = await db.execute<{ total: number; inactive: number; suppressed: number; already: number; other: number; added: number }>(sql`
       WITH src AS (
         SELECT ct.id, ct.status, lower(ct.email) AS email, lower(split_part(ct.email, '@', 2)) AS dom
-        FROM list_contacts lc JOIN contacts ct ON ct.id = lc.contact_id WHERE lc.list_id = ${listId}
+        FROM list_contacts lc JOIN contacts ct ON ct.id = lc.contact_id WHERE lc.list_id = ${listId} AND ct.created_by = ${owner}
       ), flagged AS (
         SELECT s.*,
           s.status <> 'active' AS inactive,
@@ -143,6 +159,7 @@ export async function enrollmentBulk(_p: ActionResult, f: FormData): Promise<Act
     const id = uuid.parse(str(f, "id"));
     const ids = f.getAll("ids").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
     if (!ids.length) throw new Error("Select at least one contact.");
+    if (!(await ownCampaign(user, id))) throw new Error("Campaign not found.");
     const where = and(eq(t.enrollments.campaignId, id), inArray(t.enrollments.id, ids));
     const op = str(f, "op");
     if (op === "stop") {
@@ -167,7 +184,7 @@ export async function setCampaignStatus(_p: ActionResult, f: FormData): Promise<
   return run(async () => {
     const id = uuid.parse(str(f, "id"));
     const to = str(f, "status");
-    const c = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, id) });
+    const c = await ownCampaign(user, id);
     if (!c) throw new Error("Campaign not found.");
     if (to === "paused") {
       await db.update(t.campaigns).set({ status: "paused", updatedAt: new Date() }).where(eq(t.campaigns.id, id));
@@ -179,13 +196,19 @@ export async function setCampaignStatus(_p: ActionResult, f: FormData): Promise<
     const steps = await db.select().from(t.campaignSteps).where(eq(t.campaignSteps.campaignId, id)).orderBy(asc(t.campaignSteps.position));
     if (!steps.length) throw new Error("Add at least one email to the sequence.");
     if (!steps[0].subject.trim()) throw new Error("The first email needs a subject.");
-    const mbs = c.mailboxIds.length ? await db.select().from(t.mailboxes).where(inArray(t.mailboxes.id, c.mailboxIds)) : [];
+    // a campaign sends only from its owner's mailboxes: drop any other (left from before mailboxes were private)
+    const mailboxIds = await ownerMailboxIds(c.ownerId, c.mailboxIds);
+    const mbs = mailboxIds.length ? await db.select().from(t.mailboxes).where(inArray(t.mailboxes.id, mailboxIds)) : [];
     if (!mbs.some((m) => m.status === "active")) throw new Error("Pick at least one active mailbox in the campaign settings.");
+    // ... and only to its owner's contacts
+    await db.update(t.enrollments).set({ status: "skipped", statusReason: "Contact belongs to another user", nextSendAt: null })
+      .where(and(eq(t.enrollments.campaignId, id), eq(t.enrollments.status, "active"),
+        sql`NOT EXISTS (SELECT 1 FROM contacts ct WHERE ct.id = ${t.enrollments.contactId} AND ct.created_by = ${campaignOwner(c).id})`));
     const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(t.enrollments).where(and(eq(t.enrollments.campaignId, id), eq(t.enrollments.status, "active")));
     if (!n) throw new Error("Add contacts first (Contacts tab).");
-    await db.update(t.campaigns).set({ status: "active", startedAt: c.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(t.campaigns.id, id));
+    await db.update(t.campaigns).set({ status: "active", mailboxIds, startedAt: c.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(t.campaigns.id, id));
     // wake the mailboxes so sending starts on the next worker tick
-    await db.update(t.mailboxes).set({ nextSendAt: null }).where(and(inArray(t.mailboxes.id, c.mailboxIds), eq(t.mailboxes.status, "active")));
+    await db.update(t.mailboxes).set({ nextSendAt: null }).where(and(inArray(t.mailboxes.id, mailboxIds), eq(t.mailboxes.status, "active")));
     await audit(user.id, c.status === "draft" ? "campaign.start" : "campaign.resume", { id });
     return c.status === "draft"
       ? `Started. ${n} contacts queued - each mailbox sends within its window, daily limit and gaps. The worker process must be running.`
@@ -197,6 +220,7 @@ export async function deleteCampaign(_p: ActionResult, f: FormData): Promise<Act
   const user = await requireTool("outreach");
   const res = await run(async () => {
     const id = uuid.parse(str(f, "id"));
+    if (!(await ownCampaign(user, id))) throw new Error("Campaign not found.");
     await db.delete(t.campaigns).where(eq(t.campaigns.id, id));
     await audit(user.id, "campaign.delete", { id });
   });
@@ -208,10 +232,12 @@ export async function duplicateCampaign(_p: ActionResult, f: FormData): Promise<
   const user = await requireTool("outreach");
   let newId = "";
   const res = await run(async () => {
-    const src = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, uuid.parse(str(f, "id"))) });
+    const src = await ownCampaign(user, uuid.parse(str(f, "id")));
     if (!src) throw new Error("Campaign not found.");
     const steps = await db.select().from(t.campaignSteps).where(eq(t.campaignSteps.campaignId, src.id));
-    const [c] = await db.insert(t.campaigns).values({ name: `${src.name} (copy)`, ownerId: user.id, mailboxIds: src.mailboxIds, settings: src.settings }).returning({ id: t.campaigns.id });
+    // the copy is the user's own, so it keeps only the mailboxes that are theirs
+    const mailboxIds = await ownerMailboxIds(user.id, src.mailboxIds);
+    const [c] = await db.insert(t.campaigns).values({ name: `${src.name} (copy)`, ownerId: user.id, mailboxIds, settings: src.settings }).returning({ id: t.campaigns.id });
     newId = c.id;
     if (steps.length) await db.insert(t.campaignSteps).values(steps.map((s) => ({ campaignId: newId, position: s.position, delayMinutes: s.delayMinutes, subject: s.subject, bodyHtml: s.bodyHtml })));
   });
@@ -226,17 +252,20 @@ export async function sendStepTest(_p: ActionResult, f: FormData): Promise<Actio
     const id = uuid.parse(str(f, "id"));
     const position = Number(str(f, "position")) || 0;
     const to = z.email("Enter a valid address").parse(str(f, "to"));
-    const c = await db.query.campaigns.findFirst({ where: eq(t.campaigns.id, id) });
+    const c = await ownCampaign(user, id);
     if (!c) throw new Error("Campaign not found.");
+    const owner = campaignOwner(c).id;
     const mbId = str(f, "mailboxId") || c.mailboxIds[0];
     if (!mbId) throw new Error("Pick a mailbox for this campaign first.");
-    const mb = await db.query.mailboxes.findFirst({ where: eq(t.mailboxes.id, mbId) });
+    // only a mailbox and a contact of the campaign owner
+    const mb = isUuid(mbId) ? await db.query.mailboxes.findFirst({ where: and(eq(t.mailboxes.id, mbId), eq(t.mailboxes.ownerId, owner)) }) : undefined;
     if (!mb) throw new Error("Mailbox not found.");
     const steps = await db.select().from(t.campaignSteps).where(eq(t.campaignSteps.campaignId, id)).orderBy(asc(t.campaignSteps.position));
     const step = steps.find((s) => s.position === position);
     if (!step) throw new Error("Save the sequence first.");
     const contactId = str(f, "contactId");
-    const contact = contactId ? await db.query.contacts.findFirst({ where: eq(t.contacts.id, contactId) }) : undefined;
+    const contact = isUuid(contactId) ? await db.query.contacts.findFirst({ where: and(eq(t.contacts.id, contactId), eq(t.contacts.createdBy, owner)) }) : undefined;
+    if (contactId && !contact) throw new Error("Contact not found.");
     const sender = { name: mb.fromName, email: mb.email };
     const senderVals = variableValues({ email: "" }, sender);
     const values = contact ? variableValues(contact, sender) : {

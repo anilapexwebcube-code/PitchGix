@@ -20,7 +20,7 @@ async function Brand() {
 async function Nav() {
   const u = await requireUser({ allowNo2fa: true });
   const outreach = u.tools.includes("outreach");
-  return <Sidebar inbox={outreach ? await needsReplyCount() : 0} access={{ tools: u.tools, admin: u.role === "admin" }} />;
+  return <Sidebar inbox={outreach ? await needsReplyCount(u) : 0} access={{ tools: u.tools, admin: u.role === "admin" }} />;
 }
 
 /** Contact search: outreach users only. */

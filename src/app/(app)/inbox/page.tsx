@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { stageInfo } from "@/lib/deal-stages";
-import { INBOX_BASE, NEEDS_REPLY } from "@/lib/inbox-queries";
+import { NEEDS_REPLY, inboxBase, inboxScope } from "@/lib/inbox-queries";
 import { INTENT_LABEL, PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE } from "@/lib/ai-labels";
 import type { ReplyIntent, ReplyPriority } from "@/db/schema";
 import { Icon } from "@/components/icons";
@@ -25,7 +25,7 @@ type Row = {
 };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const sp = await searchParams;
   const tab: Tab = sp.tab && sp.tab in TABS ? (sp.tab as Tab) : "needs";
   const q = (sp.q || "").trim();
@@ -39,7 +39,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
     done: sql`NOT ((o.last_out IS NULL OR o.last_out < i.last_in) AND (c.inbox_done_at IS NULL OR c.inbox_done_at < i.last_in))`,
   }[tab];
   const search = q ? sql`AND (c.email ILIKE ${"%" + q + "%"} OR c.domain ILIKE ${"%" + q + "%"} OR c.first_name ILIKE ${"%" + q + "%"})` : sql``;
-  const base = INBOX_BASE;
+  // a member sees only their own contacts' replies in their own mailboxes; an admin sees all
+  const base = inboxBase(user);
+  const mine = inboxScope(user);
   const priFilter = !pri ? sql`` : pri === "none" ? sql`AND li.ai IS NULL` : sql`AND li.ai->>'priority' = ${pri}`;
   const order = byPriority
     ? sql`ORDER BY CASE li.ai->>'priority' WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 WHEN 'low' THEN 4 ELSE 3 END, i.last_in DESC`
@@ -52,9 +54,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
              li.ai->>'priority' AS priority, li.ai->>'intent' AS intent
       ${base}
       JOIN LATERAL (SELECT subject, snippet, price_mentioned, campaign_id, ai FROM inbound_messages
-                    WHERE contact_id = c.id AND kind = 'reply' ORDER BY received_at DESC LIMIT 1) li ON true
+                    WHERE contact_id = c.id AND kind = 'reply' ${mine.inbound} ORDER BY received_at DESC LIMIT 1) li ON true
       LEFT JOIN campaigns cm ON cm.id = li.campaign_id
-      LEFT JOIN LATERAL (SELECT stage FROM deals WHERE contact_id = c.id ORDER BY created_at DESC LIMIT 1) d ON true
+      LEFT JOIN LATERAL (SELECT stage FROM deals WHERE contact_id = c.id ${mine.deal} ORDER BY created_at DESC LIMIT 1) d ON true
       WHERE ${filter} ${search} ${priFilter}
       ${order} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`),
     db.execute<{ needs: number; unread: number; all: number; done: number }>(sql`
@@ -66,7 +68,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const total = pri
     ? (await db.execute<{ n: number }>(sql`
         SELECT count(*)::int AS n ${base}
-        JOIN LATERAL (SELECT ai FROM inbound_messages WHERE contact_id = c.id AND kind = 'reply' ORDER BY received_at DESC LIMIT 1) li ON true
+        JOIN LATERAL (SELECT ai FROM inbound_messages WHERE contact_id = c.id AND kind = 'reply' ${mine.inbound} ORDER BY received_at DESC LIMIT 1) li ON true
         WHERE ${filter} ${search} ${priFilter}`)).rows[0]?.n ?? 0
     : cnt[tab];
   const keep = { tab, ...(q ? { q } : {}), ...(pri ? { pri } : {}), ...(byPriority ? { sort: "priority" } : {}) } as Record<string, string>;

@@ -17,6 +17,7 @@ import { startScan, stepScan, stopScan, type Progress } from "@/lib/gmb/grid/run
 import { nextRun } from "@/lib/gmb/grid/schedule";
 import { OK, MAX_KEYWORDS, MAX_POINTS, type AiSummary, type GridBusiness, type GridConfig, type LatLng, type ScheduleRule } from "@/lib/gmb/grid/types";
 import type { ActionResult } from "@/components/forms";
+import { canSeeGridScan, owned } from "@/lib/scope";
 
 const TOOL = "gmb_grid_scan" as const;
 type Res<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -116,13 +117,19 @@ export async function launch(config: GridConfig, schedule: { rule: ScheduleRule;
 // ---------- A scan ----------
 
 export async function stepAction(id: string): Promise<Progress | null> {
-  await requireTool(TOOL);
-  return uuid.safeParse(id).success ? stepScan(id, 5000) : null;
+  const u = await requireTool(TOOL);
+  // only the user's own scan (an admin: any)
+  return uuid.safeParse(id).success && (await canSeeGridScan(u, id)) ? stepScan(id, 5000) : null;
 }
 
 export async function stopAction(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  await requireTool(TOOL);
-  return run(async () => { await stopScan(uuid.parse(str(f, "id"))); return "Scan stopped. The points searched so far are kept."; });
+  const u = await requireTool(TOOL);
+  return run(async () => {
+    const id = uuid.parse(str(f, "id"));
+    if (!(await canSeeGridScan(u, id))) throw new Error("That scan no longer exists.");
+    await stopScan(id);
+    return "Scan stopped. The points searched so far are kept.";
+  });
 }
 
 /** The same grid, keywords and business again, as a new scan. */
@@ -130,7 +137,7 @@ export async function rerunAction(_p: ActionResult, f: FormData): Promise<Action
   const u = await requireTool(TOOL);
   let id = "";
   const r = await run(async () => {
-    const [scan] = await db.select().from(t.gridScans).where(eq(t.gridScans.id, uuid.parse(str(f, "id"))));
+    const [scan] = await db.select().from(t.gridScans).where(and(eq(t.gridScans.id, uuid.parse(str(f, "id"))), owned(u, t.gridScans.createdBy)));
     if (!scan) throw new Error("That scan no longer exists.");
     id = await startScan(scan.config, u.id);
     await audit(u.id, "gmb.grid.start", { id, again: scan.id });
@@ -143,7 +150,8 @@ export async function deleteAction(_p: ActionResult, f: FormData): Promise<Actio
   const u = await requireTool(TOOL);
   const r = await run(async () => {
     const id = uuid.parse(str(f, "id"));
-    await db.delete(t.gridScans).where(eq(t.gridScans.id, id));
+    const gone = await db.delete(t.gridScans).where(and(eq(t.gridScans.id, id), owned(u, t.gridScans.createdBy))).returning({ id: t.gridScans.id });
+    if (!gone.length) throw new Error("That scan no longer exists.");
     await audit(u.id, "gmb.grid.delete", { id });
     return "Scan deleted.";
   });
@@ -155,6 +163,8 @@ export async function shareAction(_p: ActionResult, f: FormData): Promise<Action
   const u = await requireTool(TOOL);
   return run(async () => {
     const id = uuid.parse(str(f, "id")), on = str(f, "on") === "1";
+    // only the scan's owner (or an admin) creates or turns off its client link
+    if (!(await canSeeGridScan(u, id))) throw new Error("That scan no longer exists.");
     const done = await db.update(t.gridScans).set({ shareToken: on ? randomToken(24) : null }).where(and(eq(t.gridScans.id, id), eq(t.gridScans.status, "done"))).returning({ id: t.gridScans.id });
     if (!done.length) throw new Error("The scan is not finished yet.");
     await audit(u.id, on ? "gmb.grid.share" : "gmb.grid.unshare", { id });
@@ -165,7 +175,8 @@ export async function shareAction(_p: ActionResult, f: FormData): Promise<Action
 export async function summaryAction(resultId: string): Promise<Res<{ ai: AiSummary }>> {
   const u = await requireTool(TOOL);
   try {
-    const [row] = await db.select({ r: t.gridResults, config: t.gridScans.config }).from(t.gridResults).innerJoin(t.gridScans, eq(t.gridScans.id, t.gridResults.scanId)).where(eq(t.gridResults.id, uuid.parse(resultId)));
+    const [row] = await db.select({ r: t.gridResults, config: t.gridScans.config }).from(t.gridResults).innerJoin(t.gridScans, eq(t.gridScans.id, t.gridResults.scanId))
+      .where(and(eq(t.gridResults.id, uuid.parse(resultId)), owned(u, t.gridScans.createdBy)));
     if (!row) throw new Error("That scan no longer exists.");
     if (!row.r.data.points.some((p) => p.s === OK)) throw new Error("No point of this keyword has been measured.");
     const ai = await writeSummary(row.config, row.r.keyword, row.r.data, u.id);
@@ -180,7 +191,7 @@ export async function scheduleFromScan(scanId: string, rule: ScheduleRule, email
   const u = await requireTool(TOOL);
   try {
     const r = Rule.parse(rule);
-    const [scan] = await db.select().from(t.gridScans).where(eq(t.gridScans.id, uuid.parse(scanId)));
+    const [scan] = await db.select().from(t.gridScans).where(and(eq(t.gridScans.id, uuid.parse(scanId)), owned(u, t.gridScans.createdBy)));
     if (!scan) throw new Error("That scan no longer exists.");
     const nextRunAt = nextRun(r, new Date());
     const [row] = await db.insert(t.gridSchedules).values({ config: scan.config, rule: r, emailMe: !!emailMe, nextRunAt, createdBy: u.id }).returning({ id: t.gridSchedules.id });
@@ -194,9 +205,11 @@ export async function scheduleAction(_p: ActionResult, f: FormData): Promise<Act
   let href = "";
   const r = await run(async () => {
     const id = uuid.parse(str(f, "id")), op = z.enum(["pause", "resume", "delete", "run"]).parse(str(f, "op"));
-    const [s] = await db.select().from(t.gridSchedules).where(eq(t.gridSchedules.id, id));
+    // only the user's own schedule (an admin: any)
+    const [s] = await db.select().from(t.gridSchedules).where(and(eq(t.gridSchedules.id, id), owned(u, t.gridSchedules.createdBy)));
     if (!s) throw new Error("That schedule no longer exists.");
     if (op === "run") {
+      // the scan belongs to whoever made the schedule, like a scheduled run
       href = `/gmb/grid-scan/${await startScan(s.config, s.createdBy ?? u.id, s.id)}`;
       await db.update(t.gridSchedules).set({ lastRunAt: new Date(), lastError: "" }).where(eq(t.gridSchedules.id, id));
       return;

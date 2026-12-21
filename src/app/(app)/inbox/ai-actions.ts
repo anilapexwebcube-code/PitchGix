@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit, requireTool } from "@/lib/auth";
+import { canSeeContact } from "@/lib/scope";
 import { aiEnabled } from "@/lib/ai";
 import { analyzeConversation, draftReply, saveAsReusable, type DraftResult } from "@/lib/ai-replies";
 import type { ReplyAnalysis } from "@/db/schema";
@@ -28,8 +29,8 @@ async function guard<T>(fn: () => Promise<T>): Promise<Res<T>> {
 export async function aiAnalyze(contactId: string): Promise<Res<ReplyAnalysis>> {
   const user = await requireTool("outreach");
   return guard(async () => {
-    if (!UUID.test(contactId)) throw new Error("Contact not found.");
-    const r = await analyzeConversation(contactId, user.id);
+    if (!UUID.test(contactId) || !(await canSeeContact(user, contactId))) throw new Error("Contact not found.");
+    const r = await analyzeConversation(contactId, user);
     revalidatePath("/inbox");
     return r;
   });
@@ -38,9 +39,9 @@ export async function aiAnalyze(contactId: string): Promise<Res<ReplyAnalysis>> 
 export async function aiDraft(contactId: string, senderName: string, instruction: string, suggested: string[]): Promise<Res<DraftResult>> {
   const user = await requireTool("outreach");
   return guard(async () => {
-    if (!UUID.test(contactId)) throw new Error("Contact not found.");
+    if (!UUID.test(contactId) || !(await canSeeContact(user, contactId))) throw new Error("Contact not found.");
     const ids = (Array.isArray(suggested) ? suggested : []).filter((s) => typeof s === "string" && UUID.test(s)).slice(0, 3);
-    return draftReply(contactId, user.id, String(senderName || "").slice(0, 100), String(instruction || "").slice(0, 500), ids);
+    return draftReply(contactId, user, String(senderName || "").slice(0, 100), String(instruction || "").slice(0, 500), ids);
   });
 }
 
@@ -48,11 +49,11 @@ export async function aiDraft(contactId: string, senderName: string, instruction
 export async function saveSentAsReply(contactId: string, text: string): Promise<Res<{ id: string; ai: boolean }>> {
   const user = await requireTool("outreach");
   return guard(async () => {
-    if (!UUID.test(contactId)) throw new Error("Contact not found.");
+    if (!UUID.test(contactId) || !(await canSeeContact(user, contactId))) throw new Error("Contact not found.");
     const body = String(text || "").trim();
     if (!body) throw new Error("Nothing to save.");
     const ai = await aiEnabled();
-    const id = ai ? await saveAsReusable(contactId, user.id, body) : await saveAsReusable(contactId, user.id, body, false);
+    const id = ai ? await saveAsReusable(contactId, user, body) : await saveAsReusable(contactId, user, body, false);
     await audit(user.id, "saved_reply.from_inbox", { id, ai });
     revalidatePath("/reply-desk");
     return { id, ai };

@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { notify } from "@/lib/notify";
 import { newMessageId } from "@/lib/mail/compose";
 import { sendMail } from "@/lib/mail";
+import { owned, type Viewer } from "@/lib/scope";
 import { MAP_SPAN } from "../map-check";
 import { MapsLimitError, positionOf, rankedNear, searchPlaces, type PlaceDetails } from "../places";
 import { credits, spend } from "./credits";
@@ -194,8 +195,12 @@ export async function gridTick(deadline: number): Promise<void> {
   }
 }
 
-export async function loadScan(id: string) {
-  const [scan] = await db.select().from(t.gridScans).where(eq(t.gridScans.id, id));
+/**
+ * The scan and its keyword results. With a viewer: only the viewer's own scan (an admin sees every one).
+ * `null` only for code without a signed-in user that has already checked access (share token, signed print link).
+ */
+export async function loadScan(id: string, viewer: Viewer | null) {
+  const [scan] = await db.select().from(t.gridScans).where(and(eq(t.gridScans.id, id), viewer ? owned(viewer, t.gridScans.createdBy) : undefined));
   if (!scan) return null;
   const results = await db.select().from(t.gridResults).where(eq(t.gridResults.scanId, id)).orderBy(asc(t.gridResults.position));
   return { scan, results };
@@ -222,12 +227,16 @@ export async function fillPhoto(row: LoadedScan): Promise<void> {
   } catch { /* Google did not answer: the next visit tries again */ }
 }
 
-/** Finished scans of the same business with at least one of these keywords, newest first (for "compare" and the history). */
+/**
+ * Finished scans of the same business with at least one of these keywords, newest first (for "compare" and the history).
+ * Only scans of the same owner: another user's scans of that business stay private, also in a shared client report.
+ */
 export async function earlierScans(scan: Scan) {
   const b = scan.config.business, cfg = t.gridScans.config;
   const same = b.placeId ? sql`${cfg}->'business'->>'placeId' = ${b.placeId}` : b.cid ? sql`${cfg}->'business'->>'cid' = ${b.cid}` : sql`lower(${cfg}->'business'->>'name') = lower(${b.name})`;
+  const sameOwner = scan.createdBy ? eq(t.gridScans.createdBy, scan.createdBy) : isNull(t.gridScans.createdBy);
   const scans = await db.select().from(t.gridScans)
-    .where(and(same, eq(t.gridScans.status, "done"), sql`${t.gridScans.createdAt} < ${scan.createdAt.toISOString()}::timestamptz`)).orderBy(sql`${t.gridScans.createdAt} desc`).limit(12);
+    .where(and(same, sameOwner, eq(t.gridScans.status, "done"), sql`${t.gridScans.createdAt} < ${scan.createdAt.toISOString()}::timestamptz`)).orderBy(sql`${t.gridScans.createdAt} desc`).limit(12);
   if (!scans.length) return [];
   const rows = await db.select().from(t.gridResults).where(and(inArray(t.gridResults.scanId, scans.map((s) => s.id)), inArray(t.gridResults.keyword, scan.config.keywords)));
   return scans.map((s) => ({ scan: s, results: rows.filter((r) => r.scanId === s.id) })).filter((s) => s.results.length);

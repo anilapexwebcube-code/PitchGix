@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { decrypt } from "@/lib/crypto";
 import { getSettings } from "@/lib/settings";
+import { isAdmin, owned, type Viewer } from "@/lib/scope";
 import { evaluate } from "./checks";
 import { checkAiAccess, checkSpeed, checkWebsite } from "./site-check";
 import { rankAtAddress, rankGrid, readListing } from "./map-check";
@@ -12,10 +13,28 @@ import { SITE_STEPS, STEPS, type AuditResults, type StepName, type StepResult } 
 export type Audit = typeof t.gmbAudits.$inferSelect;
 export type Client = typeof t.gmbClients.$inferSelect;
 
-export async function loadAudit(id: string) {
+/**
+ * The audit and its client. With a viewer: only when the client is theirs (an admin sees every one).
+ * `null` only for code without a signed-in user that has already checked access itself (share token,
+ * signed print link, finishing an audit that was loaded with a viewer).
+ */
+export async function loadAudit(id: string, viewer: Viewer | null) {
   const [row] = await db.select({ audit: t.gmbAudits, client: t.gmbClients }).from(t.gmbAudits)
-    .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId)).where(eq(t.gmbAudits.id, id)).limit(1);
+    .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId))
+    .where(and(eq(t.gmbAudits.id, id), viewer ? owned(viewer, t.gmbClients.createdBy) : undefined)).limit(1);
   return row ?? null;
+}
+
+/**
+ * Who may be given an issue of a client owned by `owner`: people who can open the audit. A member:
+ * only themself (their data is private). An admin: themself, the client's owner, or another admin.
+ */
+export async function assignable(viewer: Viewer, owner: string | null): Promise<string[]> {
+  if (!isAdmin(viewer)) return [viewer.id];
+  const admins = await db.select({ id: t.users.id }).from(t.users).where(and(eq(t.users.role, "admin"), eq(t.users.active, true)));
+  const ids = new Set([viewer.id, ...admins.map((a) => a.id)]);
+  if (owner) ids.add(owner);
+  return [...ids];
 }
 
 /** The finished audit of the same client just before this one (for "before / after"). */
@@ -83,7 +102,8 @@ export async function runStep(a: Audit, client: Client, step: StepName): Promise
 
 /** Scores the audit and opens an issue for every failed check. Safe to call again. */
 export async function finishAudit(id: string) {
-  const row = await loadAudit(id);
+  // callers have already checked that the audit is the user's
+  const row = await loadAudit(id, null);
   if (!row) return;
   const { audit: a, client } = row;
   const summary = evaluate({ profile: a.profile, results: a.results as AuditResults, keywords: a.keywords, city: client.city, website: a.website });

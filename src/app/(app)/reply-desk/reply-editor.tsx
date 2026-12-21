@@ -9,7 +9,8 @@ const SUGGESTED = ["Price", "Negotiation", "Payment", "Turnaround", "DA / DR / t
 
 type Reply = { id?: string; title: string; category: string; shortcut: string; body: string; visibility: "team" | "personal" };
 
-export function ReplyEditor({ reply, categories, canChangeVisibility }: { reply?: Reply; categories: string[]; canChangeVisibility: boolean }) {
+/** `readOnly`: a teammate's team reply, shown to use or copy; only its creator or an admin can change it. */
+export function ReplyEditor({ reply, categories, canChangeVisibility, readOnly = false }: { reply?: Reply; categories: string[]; canChangeVisibility: boolean; readOnly?: boolean }) {
   const [body, setBody] = useState(reply?.body ?? "");
   const [shortcut, setShortcut] = useState(reply?.shortcut ?? "");
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -31,7 +32,7 @@ export function ReplyEditor({ reply, categories, canChangeVisibility }: { reply?
   return (
     <ActionForm action={saveSavedReply} className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
       {reply?.id && <input type="hidden" name="id" value={reply.id} />}
-      <div className="min-w-0 space-y-6">
+      <fieldset disabled={readOnly} className="min-w-0 space-y-6">
         <Card>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Title" className="sm:col-span-2">
@@ -61,16 +62,20 @@ export function ReplyEditor({ reply, categories, canChangeVisibility }: { reply?
             Add a fallback for empty values: <code>{"{{first_name|there}}"}</code>. A value that is missing and has no fallback shows as <code>[first_name?]</code> in the reply box, so you can fill it before sending.
           </p>
         </Card>
-        <div className="flex items-center gap-3">
-          <SubmitButton>{reply?.id ? "Save changes" : "Save reply"}</SubmitButton>
-        </div>
-      </div>
+        {readOnly ? (
+          <p className="text-sm text-slate-500">Only the person who created this reply, or an admin, can change it. Use Duplicate to make your own copy.</p>
+        ) : (
+          <div className="flex items-center gap-3">
+            <SubmitButton>{reply?.id ? "Save changes" : "Save reply"}</SubmitButton>
+          </div>
+        )}
+      </fieldset>
 
       <div className="space-y-6">
         <Card title="Who can use it">
-          {canChangeVisibility ? (
+          {canChangeVisibility && !readOnly ? (
             <div className="space-y-2 text-sm">
-              {([["team", "Whole team", "Everyone sees, uses and can edit it."], ["personal", "Only me", "Hidden from teammates."]] as const).map(([v, label, d]) => (
+              {([["team", "Whole team", "Everyone sees and uses it. Only you (or an admin) can edit it."], ["personal", "Only me", "Hidden from teammates."]] as const).map(([v, label, d]) => (
                 <label key={v} className="flex cursor-pointer gap-2">
                   <input type="radio" name="visibility" value={v} defaultChecked={(reply?.visibility ?? "team") === v} className="mt-1" />
                   <span><span className="font-medium text-slate-800">{label}</span><span className="block text-xs text-slate-500">{d}</span></span>
@@ -80,7 +85,7 @@ export function ReplyEditor({ reply, categories, canChangeVisibility }: { reply?
           ) : (
             <>
               <input type="hidden" name="visibility" value={reply?.visibility ?? "team"} />
-              <p className="text-sm text-slate-600">Whole team. Only the person who created it can make it personal.</p>
+              <p className="text-sm text-slate-600">{reply?.visibility === "personal" ? "Only its creator." : "Whole team. Only the person who created it can make it personal."}</p>
             </>
           )}
         </Card>

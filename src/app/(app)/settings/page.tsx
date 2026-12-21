@@ -190,7 +190,7 @@ async function Body() {
               <p>This month: <b className="tabular-nums">{usage.n}</b> AI request{usage.n === 1 ? "" : "s"}, about <b className="tabular-nums">{usage.n > 0 && aiCost(usage.input, usage.output) < 0.01 ? "under $0.01" : "$" + aiCost(usage.input, usage.output).toFixed(2)}</b>
                 <span className="text-xs text-slate-400"> ({usage.input.toLocaleString()} input + {usage.output.toLocaleString()} output tokens; OpenAI&apos;s bill is the final word)</span></p>
               <p className="text-xs text-slate-500">
-                What is sent to OpenAI: the conversation with the contact, the deal details, your saved replies and Team Knowledge facts. Requests are sent with <code>store: false</code> (OpenAI does not store the response for later retrieval); OpenAI&apos;s own data-retention policy still applies. AI runs only when someone opens a conversation or clicks a button; nothing is ever sent to a client without a person pressing Send.
+                What is sent to OpenAI: the conversation with the contact, the deal details, your saved replies and Knowledge facts. Requests are sent with <code>store: false</code> (OpenAI does not store the response for later retrieval); OpenAI&apos;s own data-retention policy still applies. AI runs only when someone opens a conversation or clicks a button; nothing is ever sent to a client without a person pressing Send.
               </p>
             </div>
           </div>

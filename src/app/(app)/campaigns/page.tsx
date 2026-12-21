@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin, owned } from "@/lib/scope";
 import { campaignTable } from "@/lib/stats";
 import { readSort, sortRows } from "@/lib/sort";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, pct } from "@/components/ui";
@@ -15,9 +17,15 @@ const GET = {
 type Row = Awaited<ReturnType<typeof campaignTable>>[number];
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireTool("outreach");
+  const user = await requireTool("outreach");
   const s = readSort("/campaigns", await searchParams, Object.keys(GET), null);
-  const all = await campaignTable();
+  // a member sees only their own campaigns; an admin sees everyone's
+  const [table, mine] = await Promise.all([
+    campaignTable(),
+    isAdmin(user) ? null : db.select({ id: t.campaigns.id }).from(t.campaigns).where(owned(user, t.campaigns.ownerId)),
+  ]);
+  const myIds = mine && new Set(mine.map((r) => r.id));
+  const all = myIds ? table.filter((c) => myIds.has(c.id)) : table;
   const rows = s.key ? sortRows(all, GET[s.key as keyof typeof GET], s.dir) : all;
   if (!rows.length) {
     return <EmptyState title="No campaigns yet" description="A campaign = a list of contacts + a sequence of emails (first email and follow-ups) + the mailboxes that send it."

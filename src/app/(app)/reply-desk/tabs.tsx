@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { count, eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { visibleTo } from "@/lib/reply-desk";
+import { listedFor } from "@/lib/reply-desk";
+import { owned, type Viewer } from "@/lib/scope";
 import { cx } from "@/components/ui";
 
-/** "Saved replies | Team Knowledge | Ask" switch at the top of the Reply Desk pages. */
-export async function DeskTabs({ userId, active }: { userId: string; active: "replies" | "knowledge" | "ask" | "extension" }) {
+/** "Saved replies | Knowledge | Ask" switch at the top of the Reply Desk pages. */
+export async function DeskTabs({ viewer, active }: { viewer: Viewer; active: "replies" | "knowledge" | "ask" | "extension" }) {
   const [[r], [k], [a]] = await Promise.all([
-    db.select({ n: count() }).from(t.savedReplies).where(visibleTo(userId)),
-    db.select({ n: count() }).from(t.knowledgeFacts),
-    db.select({ n: count() }).from(t.deskQueries).where(eq(t.deskQueries.userId, userId)),
+    db.select({ n: count() }).from(t.savedReplies).where(listedFor(viewer)),
+    db.select({ n: count() }).from(t.knowledgeFacts).where(owned(viewer, t.knowledgeFacts.createdBy)),
+    db.select({ n: count() }).from(t.deskQueries).where(eq(t.deskQueries.userId, viewer.id)),
   ]);
   const tabs = [
     { key: "replies", href: "/reply-desk", label: "Saved replies", n: r.n },
-    { key: "knowledge", href: "/reply-desk/knowledge", label: "Team Knowledge", n: k.n },
+    { key: "knowledge", href: "/reply-desk/knowledge", label: "Knowledge", n: k.n },
     { key: "ask", href: "/reply-desk/ask", label: "Ask", n: a.n },
     { key: "extension", href: "/extension", label: "Extension", n: null },
   ] as const;

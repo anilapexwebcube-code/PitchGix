@@ -1,12 +1,14 @@
-// Browser extension, Google Maps panel: the team's Business Profile audit clients (GET), and
-// "Send to PitchGix" (POST), which finds the client by its Google place / CID or adds it.
+// Browser extension, Google Maps panel: the token user's own Business Profile audit clients (GET; an
+// admin's token: every client), and "Send to PitchGix" (POST), which finds the user's client by its
+// Google place / CID or adds it for them.
 import { connection } from "next/server";
-import { desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
 import { userFromToken } from "@/lib/api-tokens";
 import { audit } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { owned } from "@/lib/scope";
 
 const unauthorized = () => Response.json({ error: "Connect the extension first: PitchGix → Browser extension → create a token, then paste it in the extension's Settings." }, { status: 401 });
 
@@ -15,7 +17,7 @@ export async function GET(req: Request) {
   const user = await userFromToken(req, ["gmb_audit"]);
   if (!user) return unauthorized();
   const rows = await db.select({ id: t.gmbClients.id, name: t.gmbClients.name, placeId: t.gmbClients.placeId, mapsUrl: t.gmbClients.mapsUrl, city: t.gmbClients.city, keywords: t.gmbClients.keywords })
-    .from(t.gmbClients).orderBy(desc(t.gmbClients.updatedAt)).limit(500);
+    .from(t.gmbClients).where(owned(user, t.gmbClients.createdBy)).orderBy(desc(t.gmbClients.updatedAt)).limit(500);
   return Response.json({ clients: rows.map((r) => ({ ...r, url: `${env.appUrl}/gmb/audit/${r.id}` })) });
 }
 
@@ -41,7 +43,8 @@ export async function POST(req: Request) {
   const website = /^https?:\/\//i.test(v.website) ? v.website : "";
   const match = [v.placeId ? eq(t.gmbClients.placeId, v.placeId) : null, mapsUrl ? eq(t.gmbClients.mapsUrl, mapsUrl) : null].filter((x) => x != null);
   if (match.length) {
-    const [found] = await db.select({ id: t.gmbClients.id }).from(t.gmbClients).where(or(...match)).limit(1);
+    // only one of this user's clients: another user's client of the same business stays theirs
+    const [found] = await db.select({ id: t.gmbClients.id }).from(t.gmbClients).where(and(or(...match), owned(user, t.gmbClients.createdBy))).limit(1);
     if (found) return Response.json({ id: found.id, created: false, url: `${env.appUrl}/gmb/audit/${found.id}` });
   }
   const [row] = await db.insert(t.gmbClients).values({

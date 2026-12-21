@@ -27,7 +27,8 @@ export const maxDuration = 60;
 async function Body({ params }: { params: Promise<{ scanId: string }> }) {
   const u = await requireTool("gmb_grid_scan");
   const { scanId } = await params;
-  const row = UUID.test(scanId) ? await loadScan(scanId) : null;
+  // only the user's own scan (an admin: any)
+  const row = UUID.test(scanId) ? await loadScan(scanId, u) : null;
   if (!row) notFound();
   const { scan, results } = row, total = scan.config.points.length, done = scan.status === "done";
   const ready = results.some((r) => r.done === total);
