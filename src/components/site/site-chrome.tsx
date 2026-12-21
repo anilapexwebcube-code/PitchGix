@@ -5,13 +5,13 @@ import Link from "next/link";
 import mark from "../../../public/brand/logo-p.png";
 import { ADDRESS } from "@/app/(public)/company";
 import { EnterLink } from "./enter-link";
+import { FeaturesNav, MobileMenu } from "./features-menu";
 import { dm, sora } from "./fonts";
 import { ThemeButton } from "./theme-button";
 import "./site-chrome.css";
 
-// On the home page the sections are on the same page. Elsewhere they are a full page load away,
-// because /home has its own security headers (see FullLoad), so these are plain links, not <Link>.
-const SECTIONS = [["features", "Features"], ["how", "How it works"], ["gmb", "GMB tools"], ["security", "Security"], ["faq", "FAQ"]] as const;
+// Links to home page sections are full page loads (plain <a>), because /home has its own
+// security headers (see FullLoad). The header's menus are in features-menu.tsx.
 
 function Brand({ onHome }: { onHome: boolean }) {
   return (
@@ -27,13 +27,11 @@ export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
     <header className={`pgx-site top ${sora.variable} ${dm.variable}`}>
       <div className="wrap">
         <Brand onHome={onHome} />
-        <nav className="links" aria-label="Main">
-          {SECTIONS.map(([id, label]) => <a key={id} href={onHome ? `#${id}` : `/home#${id}`}>{label}</a>)}
-          <Link href="/free-tools">Free tools</Link>
-        </nav>
+        <FeaturesNav onHome={onHome} />
         <div className="head-actions">
           <ThemeButton />
           <EnterLink className="btn btn-grad btn-sm" />
+          <MobileMenu onHome={onHome} />
         </div>
       </div>
     </header>

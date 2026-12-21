@@ -254,7 +254,7 @@ export default function LandingPage() {
               <GmbMap />
               <div className="biz">
                 <Image src={photo("photo-1482859602406-7659b00979fb", 500)} alt="A small restaurant at night with an open sign in the window" width={224} height={168} sizes="112px" />
-                <p className="body" style={{ fontSize: ".95rem" }}>Built for the shops, cafes and local services whose Google profiles your GMB team looks after.</p>
+                <p className="body" style={{ fontSize: ".95rem" }}>Built for the shops, cafes and local services whose Google profiles your team looks after.</p>
               </div>
             </div>
           </div>
