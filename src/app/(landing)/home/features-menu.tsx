@@ -123,9 +123,17 @@ const COLUMNS: Group[][] = [
   ],
 ];
 
+const FREE_TOOLS: Item[] = [
+  { label: "Free Google Business Profile Audit", text: "Score your listing, site and local rank", icon: "gauge", href: toolOf("gmb_audit").href },
+  { label: "Business Profile Suspension Check", text: "Check your profile against Google's rules", icon: "shield" },
+  { label: "AI Review Response Generator", text: "Reply to any Google review in seconds", icon: "reply", href: toolOf("gmb_review_reply").href },
+  { label: "Google Review Link & QR Code", text: "Link and QR code to your review box", icon: "star", href: toolOf("gmb_review_link").href },
+  { label: "Meta Tag Generator", text: "Titles and descriptions from your page", icon: "tag", href: toolOf("gmb_meta_tags").href },
+  { label: "Map Rank Grid Scan", text: "Check local map rankings point by point", icon: "grid", href: toolOf("gmb_grid_scan").href },
+];
+
 const SECTIONS = [
   ["#how", "How it works"],
-  ["#gmb", "GMB tools"],
   ["#security", "Security"],
   ["#faq", "FAQ"],
 ] as const;
@@ -174,6 +182,24 @@ function Groups({ onPick }: { onPick: () => void }) {
   );
 }
 
+function FreeTools({ onPick }: { onPick: () => void }) {
+  const { isOn, pick } = useActive();
+  return (
+    <div className="fm-free-tools">
+      <div>
+        <h3 className="fm-head">Free Tools</h3>
+        <p className="fm-kicker">Free, no sign-up</p>
+      </div>
+      <ul>
+        {FREE_TOOLS.map((x) => <Entry key={x.label} x={x} on={isOn(x)} onPick={(l) => { pick(l); onPick(); }} />)}
+      </ul>
+      <div className="fm-free-actions">
+        <Link href="/gmb" className="btn btn-ghost btn-sm" onClick={onPick}>All free tools</Link>
+      </div>
+    </div>
+  );
+}
+
 /** Short plan note and links, below the tools. */
 const PLANS = {
   text: "All features come with every package. The Solo plan covers one profile from $35 a month, and a free account includes 250 Grid Credits each month for Grid Ranker scans.",
@@ -188,7 +214,41 @@ function Plans({ onPick }: { onPick: () => void }) {
     <div className="fm-foot">
       <p>{PLANS.text}</p>
       <div className="fm-foot-actions">
-        {PLANS.links.map(([href, label, cls]) => <a key={href} href={href} className={cls} onClick={onPick}>{label}</a>)}
+        {PLANS.links.map(([href, label, cls]) => <a key={label} href={href} className={cls} onClick={onPick}>{label}</a>)}
+      </div>
+    </div>
+  );
+}
+
+function FreeToolsNav() {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pinned = useRef(false);
+  const id = useId();
+
+  const later = (fn: () => void, ms: number) => { clearTimeout(timer.current); timer.current = setTimeout(fn, ms); };
+  const close = useCallback((refocus: boolean) => { clearTimeout(timer.current); pinned.current = false; setOpen(false); if (refocus) btn.current?.focus(); }, []);
+  useDismiss(open, close, root);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const hover = (e: React.PointerEvent, next: boolean) => {
+    if (e.pointerType === "mouse" && !pinned.current) later(() => setOpen(next), next ? 80 : 180);
+  };
+  const click = () => {
+    clearTimeout(timer.current);
+    if (open && pinned.current) close(false);
+    else { pinned.current = true; setOpen(true); }
+  };
+
+  return (
+    <div ref={root} className="fm" onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
+      <button ref={btn} type="button" className={`fm-trigger${open ? " on" : ""}`} aria-expanded={open} aria-controls={id} onClick={click}>
+        Free Tools <span className="fm-chev"><Lucide name="chevron" size={15} /></span>
+      </button>
+      <div id={id} className="fm-panel fm-free-panel" hidden={!open}>
+        <div className="fm-card"><FreeTools onPick={() => close(false)} /></div>
       </div>
     </div>
   );
@@ -246,6 +306,7 @@ export function FeaturesNav() {
           <div className="fm-card"><Groups onPick={() => close(false)} /><Plans onPick={() => close(false)} /></div>
         </div>
       </div>
+      <FreeToolsNav />
       {SECTIONS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
     </nav>
   );
@@ -255,6 +316,7 @@ export function FeaturesNav() {
 export function MobileMenu() {
   const [open, setOpen] = useState(false);
   const [tools, setTools] = useState(true);
+  const [freeTools, setFreeTools] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -282,6 +344,10 @@ export function MobileMenu() {
           Features <span className="fm-chev"><Lucide name="chevron" size={16} /></span>
         </button>
         {tools && <><Groups onPick={pick} /><Plans onPick={pick} /></>}
+        <button type="button" className="fm-acc" aria-expanded={freeTools} onClick={() => setFreeTools((t) => !t)}>
+          Free Tools <span className="fm-chev"><Lucide name="chevron" size={16} /></span>
+        </button>
+        {freeTools && <FreeTools onPick={pick} />}
         <nav className="fm-sections" aria-label="Page sections">
           {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={pick}>{label}</a>)}
         </nav>

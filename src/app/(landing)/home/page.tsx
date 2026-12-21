@@ -54,12 +54,13 @@ const STEPS = [
   ["Close the deal", "Move it through Replied, Price received, Negotiating, Agreed, Published and Paid."],
 ];
 
-const GMB_TOOLS: [IconName, string, "ready" | "building", string][] = [
-  ["star", "AI review replies", "building", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund."],
-  ["qr", "Review link and QR code", "building", "A link that opens the review form, plus a QR code and a card to print."],
-  ["tag", "Meta tag writer", "building", "Three title and description options from the page itself, within Google's length limits."],
-  ["audit", "Business Profile audit", "ready", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
-  ["pin", "Map rank grid scan", "ready", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
+const FREE_TOOLS: [IconName, string, string][] = [
+  ["audit", "Free Google Business Profile Audit", "Score your listing, site and local rank"],
+  ["shield", "Business Profile Suspension Check", "Check your profile against Google's rules"],
+  ["star", "AI Review Response Generator", "Reply to any Google review in seconds"],
+  ["qr", "Google Review Link & QR Code", "Link and QR code to your review box"],
+  ["tag", "Meta Tag Generator", "Titles and descriptions from your page"],
+  ["pin", "Map Rank Grid Scan", "Check local map rankings point by point"],
 ];
 
 const FACTS: [IconName, string, string, boolean?][] = [
@@ -261,15 +262,14 @@ export default function LandingPage() {
         <section className="block" id="gmb" aria-labelledby="gmb-title">
           <div className="wrap gmb-grid">
             <div>
-              <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
-              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map.</p>
+              <h2 id="gmb-title" className="display h2">Free Tools</h2>
+              <p className="body" style={{ marginTop: 16 }}>Free, no sign-up</p>
               <div className="tools">
-                {GMB_TOOLS.map(([icon, h, state, p]) => (
-                  <div key={h} className="tool">
+                {FREE_TOOLS.map(([icon, title, description]) => (
+                  <div key={title} className="tool">
                     <span className="mini-ic"><Ic n={icon} /></span>
-                    <h3 className="h3" style={{ fontSize: "1.05rem" }}>{h}</h3>
-                    <span className={`chip ${state === "ready" ? "chip-ok" : "chip-warn"}`}>{state === "ready" ? "Ready" : "Being built"}</span>
-                    <p className="body">{p}</p>
+                    <h3 className="h3" style={{ fontSize: "1.05rem" }}>{title}</h3>
+                    <p className="body">{description}</p>
                   </div>
                 ))}
               </div>
@@ -278,7 +278,7 @@ export default function LandingPage() {
               <GmbMap />
               <div className="biz">
                 <Image src={photo("photo-1482859602406-7659b00979fb", 500)} alt="A small restaurant at night with an open sign in the window" width={224} height={168} sizes="112px" />
-                <p className="body" style={{ fontSize: ".95rem" }}>Built for the shops, cafes and local services whose Google profiles your GMB team looks after.</p>
+                <p className="body" style={{ fontSize: ".95rem" }}>Built for the shops, cafes and local services whose Google profiles your team looks after.</p>
               </div>
             </div>
           </div>
