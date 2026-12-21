@@ -232,3 +232,34 @@ test("spends the caller's allowance only for a well-formed search, and stops whe
   assert.equal(spent, 1);
   assert.equal(fetchCount, 0, "no Google request once the allowance is used up");
 });
+
+test("suggests nothing for under 3 characters, without spending or asking Google", async (context) => {
+  let fetchCount = 0;
+  context.mock.method(globalThis, "fetch", async () => { fetchCount++; return Response.json({}); });
+  let spent = 0;
+  const response = await handleSearchPlaces(request({ suggest: " ab " }), async () => { spent++; });
+  assert.deepEqual(await response.json(), { places: [] });
+  assert.equal(spent, 0);
+  assert.equal(fetchCount, 0);
+});
+
+test("suggestions spend their own allowance and stop before Google when it is used up", async (context) => {
+  let fetchCount = 0;
+  context.mock.method(globalThis, "fetch", async () => { fetchCount++; return Response.json({}); });
+  const kinds: string[] = [];
+  const response = await handleSearchPlaces(request({ suggest: "Harbor Books Limit Test" }), async (kind) => {
+    kinds.push(kind);
+    throw new ToolRequestError("Suggestions are paused for a few minutes. Press the search button instead.", 429);
+  });
+  assert.equal(response.status, 429);
+  assert.deepEqual(kinds, ["suggest"]);
+  assert.equal(fetchCount, 0);
+});
+
+test("a Google Maps outage gives a plain message, not Google's details", async (context) => {
+  context.mock.method(globalThis, "fetch", async () => new Response("busy", { status: 429 }));
+  context.mock.method(globalThis, "setTimeout", (fn: () => void) => { fn(); return 0; });
+  const response = await POST(request({ suggest: "Harbor Books Outage Test" }));
+  assert.equal(response.status, 503);
+  assert.match((await response.json() as { message: string }).message, /Suggestions aren’t available/);
+});

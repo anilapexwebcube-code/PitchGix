@@ -188,22 +188,32 @@ function rowsOf(data: unknown): PlaceDetails[] {
   return out;
 }
 
-/** Listings on Google Maps for the search (best match first, at most 8). */
-export async function searchPlaces(input: string): Promise<PlaceDetails[]> {
+/** Google Maps found several branches with this name and needs the area to pick one. */
+export class PlacesNarrowError extends Error {}
+
+/** Listings on Google Maps for the search (best match first, at most 8), with Google's own errors. */
+export async function findListings(input: string): Promise<PlaceDetails[]> {
   const q = input.trim().replace(/\s+/g, " ").slice(0, 200);
   if (q.length < 2) return [];
-  let data: unknown;
-  try { data = await mapsSearch(q); }
-  catch (e) { throw new Error(`${(e as Error).message} Or fill the fields by hand.`); }
+  const data = await mapsSearch(q);
   const rows = at(data, 0, 1);
   if (!Array.isArray(rows)) return [];
   // Several branches match: Google then sends only map pins, not the listings themselves.
   const pins = at(data, 16, 0, 0, 7, 11, 2);
   const noDetails = !rows.some((r) => Array.isArray(at(r, 14)));
   if (noDetails && Array.isArray(pins) && pins.length) {
-    throw new Error(`Google Maps found ${pins.length} places for this name. Add the area or street, e.g. "${q} Malviya Nagar", to get the exact listing.`);
+    throw new PlacesNarrowError(`Google Maps found ${pins.length} places for this name. Add the area or street, e.g. "${q} Malviya Nagar", to get the exact listing.`);
   }
   return rowsOf(data).slice(0, 8);
+}
+
+/** Listings on Google Maps for the search, for the client form (its errors say the fields can be filled by hand). */
+export async function searchPlaces(input: string): Promise<PlaceDetails[]> {
+  try { return await findListings(input); }
+  catch (e) {
+    if (e instanceof PlacesNarrowError) throw e;
+    throw new Error(`${(e as Error).message} Or fill the fields by hand.`);
+  }
 }
 
 /** The listing with this place ID, found again by searching its name and address. */

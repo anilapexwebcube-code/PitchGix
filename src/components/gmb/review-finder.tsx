@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Badge, Button, Field, Input, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { usePlaceSuggest } from "@/components/gmb/place-suggest";
 import { parseReviewInput, ReviewLinkInputError } from "@/lib/gmb/review-link";
 import { starsLabel, type FetchedReview, type ReviewedPlace } from "@/lib/gmb/review-response";
 
@@ -30,6 +31,15 @@ async function post(path: string, body: Record<string, string>) {
 
 function isFound(value: Record<string, unknown>): value is FoundReviews & Record<string, unknown> {
   return record(value.place) && typeof value.place.placeId === "string" && Array.isArray(value.reviews);
+}
+
+/** A business name, not a link or an ID: worth suggesting listings for. */
+function looksLikeName(text: string) {
+  try {
+    return parseReviewInput(text).kind === "search";
+  } catch {
+    return false;
+  }
 }
 
 export function Stars({ rating, size = 14 }: { rating: number | null; size?: number }) {
@@ -104,6 +114,16 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<Choice[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const suggest = usePlaceSuggest({
+    term: [query, area].map((part) => part.trim()).filter(Boolean).join(" "),
+    enabled: available !== false && !loading && picked !== query && looksLikeName(query),
+    onPick: (place) => {
+      setQuery(place.name);
+      setPicked(place.name);
+      void pick(place);
+    },
+  });
 
   async function load(placeId: string) {
     setLoading("Fetching the reviews Google shares…");
@@ -128,6 +148,7 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
     setChoices([]);
     onFound(null);
     const text = query.trim();
+    suggest.close();
     if (!text) {
       setError("Enter the business name, its Google Maps link, or its Place ID.");
       return;
@@ -167,6 +188,8 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
 
   async function pick(choice: Choice) {
     setError(null);
+    setChoices([]);
+    onFound(null);
     try {
       await load(choice.placeId);
     } catch (caught) {
@@ -188,7 +211,8 @@ export function ReviewFinder({ available, found, selectedId, onFound, onSelect }
           <div className="relative">
             <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <Input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={2_048} className="h-10 pl-9"
-              placeholder="e.g. Joe's Plumbing or https://maps.app.goo.gl/…" disabled={available === false} />
+              placeholder="Start typing a business name, or paste a Maps link" autoComplete="off" disabled={available === false} {...suggest.inputProps} />
+            {suggest.list}
           </div>
         </Field>
         <Field label="City or area (optional)">

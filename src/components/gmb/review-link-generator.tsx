@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dataUrlToBytes, QrCustomizer, renderQrPdf, renderQrPng } from "@/components/gmb/qr-designer";
+import { usePlaceSuggest } from "@/components/gmb/place-suggest";
 import { ConfirmListing, LinkChecks, type DestinationState, type ReviewTarget } from "@/components/gmb/review-listing";
 import { Icon } from "@/components/icons";
 import { LinkButton } from "@/components/ui";
@@ -32,7 +33,28 @@ type InputFormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
+/** One line of text that names a business (not a link, an ID or embed code): worth suggesting listings for. */
+function looksLikeName(text: string) {
+  if (text.includes("\n") || text.trim().length > 120) return false;
+  try {
+    return parseReviewInput(text).kind === "search";
+  } catch {
+    return false;
+  }
+}
+
 function InputForm({ value, error, isResolving, placeChoices, target, onConfirmTarget, onRejectTarget, onChange, onSelectPlace, onSubmit }: InputFormProps) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const suggest = usePlaceSuggest({
+    term: value,
+    enabled: !isResolving && !target && picked !== value && looksLikeName(value),
+    onPick: (place) => {
+      if (!isBusinessPlaceId(place.placeId)) return;
+      setPicked(place.name);
+      onChange(place.name);
+      onSelectPlace(place);
+    },
+  });
   return (
     <section className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6" aria-labelledby="input-title">
       <div className="mb-5 flex items-center gap-3">
@@ -44,22 +66,26 @@ function InputForm({ value, error, isResolving, placeChoices, target, onConfirmT
           <p className="text-sm text-slate-500">Paste a Place ID, Maps URL, review link, or business name</p>
         </div>
       </div>
-      <form onSubmit={onSubmit}>
+      <form onSubmit={(event) => { suggest.close(); onSubmit(event); }}>
         <label htmlFor="google-review-input" className="mb-2 block text-sm font-medium text-slate-700">
           Google Place ID, Maps URL, review link, or business name
         </label>
-        <textarea
-          id="google-review-input"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          disabled={isResolving}
-          placeholder="Maps URL, Place ID, or business name and city"
-          rows={3}
-          autoComplete="url"
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? "review-input-error review-input-help" : "review-input-help"}
-          className="block w-full resize-y rounded-xl border border-slate-300 bg-surface px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
-        />
+        <div className="relative">
+          <textarea
+            id="google-review-input"
+            {...suggest.inputProps}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            disabled={isResolving}
+            placeholder="Start typing a business name, or paste a Maps link or Place ID"
+            rows={3}
+            autoComplete="off"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "review-input-error review-input-help" : "review-input-help"}
+            className="block w-full resize-y rounded-xl border border-slate-300 bg-surface px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
+          />
+          {suggest.list}
+        </div>
         <p id="review-input-help" className="mt-2 text-xs leading-5 text-slate-500">
           Full and shortened Google Maps links, text copied from the Share button, map embed code, g.page links, Place IDs, and CIDs all work. You confirm the business before we create its link.
         </p>
