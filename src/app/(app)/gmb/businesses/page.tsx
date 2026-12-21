@@ -8,7 +8,7 @@ import { listBusinesses, type BusinessCard, type FoundListing } from "@/lib/gmb/
 import { plainName } from "@/lib/gmb/business-match";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { Rating, RankValue, ScoreRing, dayText } from "@/components/gmb/business-parts";
-import { GlowCard } from "@/components/premium";
+import { BrandGradient, CountUp, GlowCard } from "@/components/premium";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, buttonClass } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -95,14 +95,14 @@ async function Body({ searchParams }: { searchParams: Search }) {
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          ["Businesses", String(businesses.length)],
-          ["With a map scan", String(withMap.length)],
-          ["Average map score", avgScore == null ? "–" : `${avgScore}/50`],
-          ["Scheduled", String(businesses.filter((b) => b.schedules > 0).length)],
+          ["Businesses", businesses.length],
+          ["With a map scan", withMap.length],
+          ["Average map score", avgScore == null ? "–" : <><CountUp to={avgScore} duration={1} /><span className="text-slate-400">/50</span></>],
+          ["Scheduled", businesses.filter((b) => b.schedules > 0).length],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-2xl border border-slate-200 bg-surface px-4 py-3">
+          <div key={String(label)} className="rounded-2xl border border-slate-200 bg-surface px-4 py-3">
             <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
-            <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-slate-900">{value}</p>
+            <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-slate-900">{typeof value === "number" ? <CountUp to={value} duration={1} /> : value}</p>
           </div>
         ))}
       </div>
@@ -141,7 +141,7 @@ async function Actions() {
 export default function Page({ searchParams }: PageProps<"/gmb/businesses">) {
   return (
     <>
-      <PageHeader eyebrow="GMB Tools" title="Businesses"
+      <PageHeader eyebrow="GMB Tools" title={<BrandGradient>Businesses</BrandGradient>}
         description="Every business you look after, with its Google Maps rank and audit score. Open one to see everything about it in one place."
         actions={<Suspense fallback={null}><Actions /></Suspense>} />
       <Suspense fallback={<PanelSkeleton rows={6} />}><Body searchParams={searchParams} /></Suspense>

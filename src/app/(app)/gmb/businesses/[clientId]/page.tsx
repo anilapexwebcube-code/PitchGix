@@ -9,7 +9,7 @@ import { loadBusiness, type LoadedBusiness } from "@/lib/gmb/businesses";
 import { describe } from "@/lib/gmb/grid/schedule";
 import { BizPhoto, GradePill } from "@/components/gmb/grid/parts";
 import { Delta, Rating, RankSparkline, RankValue, ScoreRing, dayText } from "@/components/gmb/business-parts";
-import { GlowCard } from "@/components/premium";
+import { CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -47,7 +47,7 @@ function Hero({ b, tools }: { b: LoadedBusiness; tools: readonly ToolKey[] }) {
         </div>
       </div>
       <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-        {tools.includes("gmb_grid_scan") && <LinkButton href={b.latestScan ? `/gmb/grid-scan/new?from=${b.latestScan.id}` : "/gmb/grid-scan/new"}><Icon name="target" size={16} /> New map scan</LinkButton>}
+        {tools.includes("gmb_grid_scan") && <GlowLink href={b.latestScan ? `/gmb/grid-scan/new?from=${b.latestScan.id}` : "/gmb/grid-scan/new"}><Icon name="target" size={16} /> New map scan</GlowLink>}
         {tools.includes("gmb_audit") && <LinkButton href={`/gmb/audit/${c.id}/start`} variant="secondary"><Icon name="audit" size={16} /> {b.audits.some((a) => a.status === "done") ? "Run a follow-up audit" : "Run an audit"}</LinkButton>}
         {google && <a href={google} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary")}><Icon name="external" size={16} /> View on Google</a>}
         {tools.includes("gmb_audit") && <LinkButton href={`/gmb/audit/${c.id}`} variant="ghost">Edit details</LinkButton>}
@@ -66,7 +66,7 @@ function Visibility({ b }: { b: LoadedBusiness }) {
           <ScoreRing score={m.score} size={96} label={m.score != null ? `Map score ${m.score} out of 50` : "No finished map scan yet"} />
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Map half</p>
-            <p className="font-mono text-3xl font-semibold tabular-nums text-slate-900">{m.score ?? "–"}<span className="text-lg text-slate-400">/50</span></p>
+            <p className="font-mono text-3xl font-semibold tabular-nums text-slate-900">{m.score == null ? "–" : <CountUp to={m.score} duration={1.1} />}<span className="text-lg text-slate-400">/50</span></p>
             <p className="text-xs text-slate-500">{pct != null ? `Top 3 at ${m.top3} of ${m.measured} points (${pct}%)` : "Run a map scan to get it."}</p>
           </div>
         </div>

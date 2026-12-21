@@ -1,6 +1,7 @@
 // Small pieces of the Businesses hub. Server-safe: no hooks.
 import { bandColor } from "@/lib/gmb/grid/stats";
 import { cx } from "@/components/ui";
+import { CountUp } from "@/components/premium";
 
 /** "4.8 ★ (120)" in Google's own colours, or nothing. */
 export function Rating({ rating, reviews, className }: { rating: number | null; reviews: number | null; className?: string }) {
@@ -27,7 +28,7 @@ export function ScoreRing({ score, max = 50, size = 64, label }: { score: number
           strokeDashoffset={Math.round(126 * (1 - v))} transform="rotate(-90 24 24)" style={{ stroke: color }} />}
       </svg>
       <span className="absolute inset-0 grid place-items-center font-mono text-sm font-semibold tabular-nums text-slate-900" aria-hidden>
-        {score == null ? "–" : score}
+        {score == null ? "–" : <CountUp to={score} duration={1.1} />}
       </span>
     </span>
   );
