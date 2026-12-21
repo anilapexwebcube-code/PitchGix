@@ -178,8 +178,8 @@ function Groups({ onPick }: { onPick: () => void }) {
 const PLANS = {
   text: "All features come with every package. The Solo plan covers one profile from $35 a month, and a free account includes 250 Grid Credits each month for Grid Ranker scans.",
   links: [
-    ["https://ranknetworks.com/features", "All Features", "btn btn-ghost btn-sm"],
-    ["https://ranknetworks.com/pricing", "See Pricing", "btn btn-grad btn-sm"],
+    ["http://localhost:3000/home", "All Features", "btn btn-ghost btn-sm"],
+    ["http://localhost:3000/home", "See Pricing", "btn btn-grad btn-sm"],
   ],
 } as const;
 
