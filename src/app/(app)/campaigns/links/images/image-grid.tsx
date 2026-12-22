@@ -7,7 +7,7 @@ import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, EmptyState, Input, Select, buttonClass, cx } from "@/components/ui";
 import type { CampaignChoice, CampaignImage } from "@/lib/link-building/links";
-import { useAct } from "../../link/[id]/tracking";
+import { useAct } from "../../link/steps";
 import { linkCampaign, uploadImage } from "../../link/client";
 
 const KIND = { logo: "Logo", gallery: "Gallery", link: "For links" };

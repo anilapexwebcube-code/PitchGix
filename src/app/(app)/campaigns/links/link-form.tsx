@@ -10,14 +10,14 @@ import { KINDS, MODULES, type ModuleKind } from "../new/strategy-data";
 import { parseUrl } from "../new/wizard-data";
 import { linkCampaign, loadImages, uploadImage, type ImageChoice } from "../link/client";
 
-export function LinkForm({ link, campaigns, campaign, today, onClose }: { link: MyLink | null; campaigns: CampaignChoice[]; campaign: string; today: string; onClose: () => void }) {
+export function LinkForm({ link, publish = false, campaigns, campaign, today, onClose }: { link: MyLink | null; /** opens a planned link as published */ publish?: boolean; campaigns: CampaignChoice[]; campaign: string; today: string; onClose: () => void }) {
   const router = useRouter(), plan = link?.source === "plan";
   const [campaignId, setCampaign] = useState(link?.campaignId ?? (campaign || (campaigns.length === 1 ? campaigns[0].id : "")));
   const site = campaigns.find((c) => c.id === campaignId)?.website ?? "";
   const [x, setX] = useState({
-    kind: link?.kind ?? ("niche" as ModuleKind), posted: link ? link.status === "posted" : true, title: link?.title ?? "", url: link?.url ?? "",
+    kind: link?.kind ?? ("niche" as ModuleKind), posted: link && !publish ? link.status === "posted" : true, title: link?.title ?? "", url: link?.url ?? "",
     /** null = the campaign's website */
-    targetUrl: link?.targetUrl ?? (null as string | null), anchorText: link?.anchorText ?? "", date: link?.date ?? today, imageId: link?.image?.id ?? null,
+    targetUrl: link?.targetUrl ?? (null as string | null), anchorText: link?.anchorText ?? "", date: link && !publish ? link.date : today, imageId: link?.image?.id ?? null,
   });
   const set = (change: Partial<typeof x>) => setX((old) => ({ ...old, ...change }));
   const [images, setImages] = useState<{ of: string; list: ImageChoice[] } | null>(null);
@@ -64,7 +64,7 @@ export function LinkForm({ link, campaigns, campaign, today, onClose }: { link: 
           <Field label="Link type"><Select value={x.kind} onChange={(e) => set({ kind: e.target.value as ModuleKind })}>{KINDS.map((k) => <option key={k} value={k}>{MODULES[k].label}</option>)}</Select></Field>
         </>}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Status"><Select value={x.posted ? "posted" : "planned"} onChange={(e) => { const posted = e.target.value === "posted"; set({ posted, date: link && posted === (link.status === "posted") ? link.date : today }); }}><option value="posted">Published</option><option value="planned">Planned</option></Select></Field>
+          <Field label="Status"><Select value={x.posted ? "posted" : "planned"} onChange={(e) => { const posted = e.target.value === "posted"; set({ posted, date: link && posted === (link.status === "posted") ? link.date : today }); }}><option value="posted">Published (live)</option><option value="planned">Planned</option></Select></Field>
           {(x.posted || !plan) && <Field label={x.posted ? "Published on" : "Planned for"}><Input type="date" value={x.date} max={x.posted ? today : undefined} onChange={(e) => set({ date: e.target.value })} /></Field>}
         </div>
         {x.posted && <Field label="Address of the published page"><Input type="url" value={x.url} maxLength={2000} placeholder="https://" onChange={(e) => set({ url: e.target.value })} /></Field>}

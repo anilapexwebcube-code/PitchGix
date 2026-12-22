@@ -1,17 +1,19 @@
-// Link Building campaigns in the database: save, load, launch, track and delete.
+// Link Building campaigns in the database: save, load, submit, approve, start, track and delete.
 import "server-only";
 import crypto from "node:crypto";
-import { and, asc, count, desc, eq, ne, notInArray, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, notInArray, sql, sum } from "drizzle-orm";
 import { db, t, type Executor } from "@/db";
 import type { LinkCampaignStatus, LinkRates } from "@/db/schema";
 import { audit } from "@/lib/auth";
-import { owned, type Viewer } from "@/lib/scope";
+import { adminIds, notify } from "@/lib/notify";
+import { isAdmin, owned, type Viewer } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { ANCHORS, MODULES, campaignName, checkStrategy, summarise, type AnchorKind, type Mix, type ModuleKind, type Strategy, type Target, type Terms } from "@/app/(app)/campaigns/new/strategy-data";
 import { checkBusiness, type BusinessSetup } from "@/app/(app)/campaigns/new/wizard-data";
 import type { CampaignInput } from "./input";
 import { imageType, measure } from "./images";
 import { planLinks } from "./plan";
+import { STATUS_LABEL, STEPS, campaignCode, launched, unsent, type Step } from "./status";
 
 /** Something the person can act on, with the HTTP status that fits. */
 export class LinkError extends Error {
@@ -20,6 +22,8 @@ export class LinkError extends Error {
 /** Who asks. A member sees and changes only their own campaigns; an admin sees everyone's. */
 export type Actor = Viewer;
 type Row = typeof t.linkCampaigns.$inferSelect;
+/** The user a campaign belongs to: whoever created it. */
+export type Creator = { id: string; name: string; email: string };
 
 export const note = (tx: Executor, campaignId: string, userId: string, kind: (typeof t.linkHistory.$inferInsert)["kind"], text: string) =>
   tx.insert(t.linkHistory).values({ campaignId, userId, kind, text });
@@ -56,7 +60,7 @@ export async function getTerms(): Promise<Terms> {
 
 /** The terms one campaign is held to: once launched it keeps its rates, and its city while it has City Blog links there. */
 export async function termsOf(c: { id: string; status: LinkCampaignStatus; rates: LinkRates | null; business: BusinessSetup }, now: Terms, tx: Executor = db): Promise<Terms> {
-  if (c.status === "draft") return now;
+  if (!launched(c.status)) return now;
   const inCity = await tx.$count(t.linkActivities, and(planOf(c.id), eq(t.linkActivities.kind, "city")));
   return { ...now, modules: c.rates ?? now.modules, cities: inCity ? [...now.cities, c.business.city] : now.cities };
 }
@@ -127,9 +131,11 @@ const columns = (b: BusinessSetup, s: Strategy, terms: Terms) => {
   };
 };
 export type Saved = { id: string; revision: number; status: LinkCampaignStatus; paid: number; balance: number };
-const saved = async (tx: Executor, c: Row): Promise<Saved> => ({ id: c.id, revision: c.revision, status: c.status, paid: c.status === "draft" ? 0 : c.credits, balance: await creditBalance(tx) });
+const saved = async (tx: Executor, c: Row): Promise<Saved> => ({ id: c.id, revision: c.revision, status: c.status, paid: launched(c.status) ? c.credits : 0, balance: await creditBalance(tx) });
 
+/** For users only: an admin manages their campaigns, but does not create any. */
 export async function createCampaign(user: Actor, { business: b, strategy: s }: CampaignInput): Promise<Saved> {
+  if (isAdmin(user)) throw new LinkError("Admins manage campaigns but do not create them. Sign in as a user to create one.", 403);
   const terms = await getTerms();
   return db.transaction(async (tx) => {
     const [c] = await tx.insert(t.linkCampaigns).values({ ...columns(b, s, terms), ownerId: user.id }).returning();
@@ -139,56 +145,107 @@ export async function createCampaign(user: Actor, { business: b, strategy: s }: 
   });
 }
 
-/** Saves a draft as it is. A launched campaign must stay complete; the credits of links added or taken away are settled. */
+/** Notes in the audit log what was done to a campaign, and whose it was. It is kept when the campaign and its history are gone. */
+async function log(tx: Executor, user: Actor, action: string, c: Row, more: object = {}) {
+  const [by] = c.ownerId ? await tx.select({ name: t.users.name }).from(t.users).where(eq(t.users.id, c.ownerId)) : [];
+  await tx.insert(t.auditLog).values({ userId: user.id, action, details: { id: c.id, name: c.name, owner: by?.name ?? null, ...more } });
+}
+
+/** Tells people about a campaign, after the change is stored. The one who made it is left out. */
+async function tell(user: Actor, to: (string | null)[], c: Row, title: string, body = "") {
+  await notify(to.filter((id) => id !== user.id), { kind: "link_campaign", title, body, href: `/campaigns/link/${c.id}` });
+}
+const askAdmins = async (user: Actor, c: Row) => tell(user, await adminIds(), c, `"${c.name}" is waiting for approval`, `${campaignCode(c.number)}, ${links(c.links)} over ${c.durationMonths} month${c.durationMonths === 1 ? "" : "s"}`);
+
+/**
+ * Saves a draft as it is. Once submitted, a campaign must stay complete, and changes its user makes after an admin
+ * looked at it need approval again. Once started, the credits of links added or taken away are settled.
+ */
 export async function updateCampaign(user: Actor, id: string, { business: b, strategy: s, media }: CampaignInput, revision: number): Promise<Saved> {
   const now = await getTerms();
-  return db.transaction(async (tx) => {
+  const [done, again] = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
     if (c.revision !== revision) throw new LinkError("Someone saved this campaign after you opened it. Reload the page to get the latest version.", 409);
     const terms = await termsOf(c, now, tx), next = columns(b, s, terms);
-    let status = c.status, text = "Draft saved";
-    if (c.status !== "draft") mustBeComplete(b, s, terms);
-    const lines = await writePlan(tx, id, s);
-    if (c.status !== "draft") {
+    let status = c.status, text = c.status === "draft" ? "Draft saved" : "Changes saved";
+    if (!unsent(c.status)) mustBeComplete(b, s, terms);
+    const lines = await writePlan(tx, id, s), again = !isAdmin(user) && (c.status === "review" || c.status === "approved");
+    if (again) { status = "submitted"; text = "Changes saved, sent for approval again"; }
+    if (launched(c.status)) {
+      const before = await tx.$count(t.linkActivities, and(planOf(id), eq(t.linkActivities.status, "planned")));
       const left = await replan(tx, id, s, b, terms, c.startDate!, lines), more = next.credits - c.credits;
       await moveCredits(tx, -more, more > 0 ? `More links in "${next.name}"` : `Fewer links in "${next.name}"`, user.id, id);
       if (!left) status = "completed";
-      else if (status === "completed") status = "active";
+      else if (status === "completed" && left > before) status = "active"; // one completed early stays completed
       text = `Changes saved${next.links !== c.links ? `: ${links(next.links)} instead of ${c.links}` : ""}`;
     }
-    if (media) await tx.delete(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), media.length ? notInArray(t.linkMedia.id, media) : undefined, ne(t.linkMedia.kind, "link")));
-    const [row] = await tx.update(t.linkCampaigns).set({ ...next, status, completedAt: status === "completed" ? c.completedAt ?? new Date() : null, revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
+    if (media) await tx.delete(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), media.length ? notInArray(t.linkMedia.id, media) : undefined, inArray(t.linkMedia.kind, ["logo", "gallery"])));
+    const [row] = await tx.update(t.linkCampaigns).set({ ...next, status, ...(again && { submittedAt: new Date() }), completedAt: status === "completed" ? c.completedAt ?? new Date() : null, revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, "saved", text);
-    return saved(tx, row);
+    if (c.ownerId !== user.id) await log(tx, user, "link.edit", row);
+    return [await saved(tx, row), again ? row : null] as const;
   });
-}
-
-// ---------- Launch and status ----------
-export async function launchCampaign(user: Actor, id: string): Promise<Saved> {
-  const [now, settings] = await Promise.all([getTerms(), getSettings()]);
-  const done = await db.transaction(async (tx) => {
-    const c = await lock(tx, id, user);
-    if (c.status !== "draft") throw new LinkError("This campaign was already launched.", 409);
-    const s = await readPlan(tx, c), b = c.business, start = today(settings.timezone);
-    mustBeComplete(b, s, now);
-    const next = columns(b, s, now), lines = new Map(s.months.flatMap((m) => m.lines.map((l) => [l.id, l.id])));
-    await moveCredits(tx, -next.credits, `Launch of "${next.name}"`, user.id, id);
-    await replan(tx, id, s, b, now, start, lines);
-    const [row] = await tx.update(t.linkCampaigns).set({ ...next, status: "active", rates: now.modules, startDate: start, launchedAt: new Date(), revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
-    await note(tx, id, user.id, "launched", `Launched with ${links(next.links)} for ${next.credits.toLocaleString("en")} credits`);
-    return saved(tx, row);
-  });
-  await audit(user.id, "link.launch", { id, credits: done.paid });
+  if (again) await askAdmins(user, again);
   return done;
 }
 
-export async function setCampaignStatus(user: Actor, id: string, to: "active" | "paused") {
-  await db.transaction(async (tx) => {
+// ---------- Approval and status ----------
+/** Sends a complete draft, or one that was rejected, to the admins. Credits are used only when an admin starts it. */
+export async function submitCampaign(user: Actor, id: string): Promise<Saved> {
+  const now = await getTerms();
+  const [done, row] = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
-    if (c.status !== (to === "paused" ? "active" : "paused")) throw new LinkError(to === "paused" ? "Only an active campaign can be paused." : "Only a paused campaign can be resumed.", 409);
-    await tx.update(t.linkCampaigns).set({ status: to, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id));
-    await note(tx, id, user.id, to === "paused" ? "paused" : "resumed", to === "paused" ? "Paused" : "Resumed");
+    if (!unsent(c.status)) throw new LinkError("This campaign was already submitted.", 409);
+    const s = await readPlan(tx, c);
+    mustBeComplete(c.business, s, now);
+    const [row] = await tx.update(t.linkCampaigns).set({ ...columns(c.business, s, now), status: "submitted", submittedAt: new Date(), rejectReason: "", revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
+    await note(tx, id, user.id, "submitted", c.status === "rejected" ? "Submitted for approval again" : "Submitted for approval");
+    return [await saved(tx, row), row] as const;
   });
+  await askAdmins(user, row);
+  return done;
+}
+
+const PAST: Record<Exclude<Step, "start">, { kind: Parameters<typeof note>[3]; text: string; told: string }> = {
+  review: { kind: "review", text: "Review started", told: "is being reviewed" }, approve: { kind: "approved", text: "Approved", told: "was approved" }, reject: { kind: "rejected", text: "Rejected", told: "was rejected" },
+  pause: { kind: "paused", text: "Paused", told: "was paused" }, resume: { kind: "resumed", text: "Resumed", told: "is active again" }, complete: { kind: "completed", text: "Completed", told: "was completed" },
+};
+/** Takes a campaign one step further: review, approve, reject, pause, resume or complete. Starting it is launchCampaign(). */
+export async function moveCampaign(user: Actor, id: string, step: Exclude<Step, "start">, reason = "") {
+  const rule = STEPS[step], now = await getTerms();
+  if (!rule.owner && !isAdmin(user)) throw new LinkError("Only an admin can do this.", 403);
+  if (step === "reject" && !reason) throw new LinkError("Enter the reason. The user needs it to fix the campaign.", 400);
+  const [row, why] = await db.transaction(async (tx) => {
+    const c = await lock(tx, id, user), left = await tx.$count(t.linkActivities, and(planOf(id), eq(t.linkActivities.status, "planned")));
+    if (!rule.from.includes(c.status) || (c.status === "completed" && (!left || !isAdmin(user)))) throw new LinkError(`A campaign that is ${STATUS_LABEL[c.status].toLowerCase()} cannot be changed like that. Reload the page.`, 409);
+    if (step === "approve") mustBeComplete(c.business, await readPlan(tx, c), now);
+    const judged = step === "review" || step === "approve" || step === "reject", early = step === "complete" && left ? ` with ${links(left)} not posted` : "", text = `${PAST[step].text}${early}${reason ? `: ${reason}` : ""}`;
+    const [row] = await tx.update(t.linkCampaigns).set({ status: rule.to, updatedAt: new Date(), ...(judged && { reviewedBy: user.id, reviewedAt: new Date(), rejectReason: reason }), completedAt: step === "complete" ? new Date() : null }).where(eq(t.linkCampaigns.id, id)).returning();
+    await note(tx, id, user.id, PAST[step].kind, text);
+    return [row, reason] as const;
+  });
+  await tell(user, [row.ownerId], row, `"${row.name}" ${PAST[step].told}`, why);
+}
+
+/** Starts an approved campaign: uses the credits and gives every link its date. */
+export async function launchCampaign(user: Actor, id: string): Promise<Saved> {
+  if (!isAdmin(user)) throw new LinkError("An admin starts the campaign once it is approved. Reload the page to submit it for approval.", 403);
+  const [now, settings] = await Promise.all([getTerms(), getSettings()]);
+  const [done, campaign] = await db.transaction(async (tx) => {
+    const c = await lock(tx, id, user);
+    if (c.status !== "approved") throw new LinkError(launched(c.status) ? "This campaign was already started." : "Approve the campaign before you start it.", 409);
+    const s = await readPlan(tx, c), b = c.business, start = today(settings.timezone);
+    mustBeComplete(b, s, now);
+    const next = columns(b, s, now), lines = new Map(s.months.flatMap((m) => m.lines.map((l) => [l.id, l.id])));
+    await moveCredits(tx, -next.credits, `Start of "${next.name}"`, user.id, id);
+    await replan(tx, id, s, b, now, start, lines);
+    const [row] = await tx.update(t.linkCampaigns).set({ ...next, status: "active", rates: now.modules, startDate: start, launchedAt: new Date(), revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
+    await note(tx, id, user.id, "launched", `Started with ${links(next.links)} for ${next.credits.toLocaleString("en")} credits`);
+    return [await saved(tx, row), row] as const;
+  });
+  await audit(user.id, "link.launch", { id, credits: done.paid });
+  await tell(user, [campaign.ownerId], campaign, `"${campaign.name}" has started`, `${links(campaign.links)} are planned from today`);
+  return done;
 }
 
 /** Refuses the same page, target and anchor text twice in one campaign, whether planned or added by hand. */
@@ -198,10 +255,12 @@ export async function noDuplicate(tx: Executor, campaignId: string, x: { url: st
   if (n) throw new LinkError("This link is already in the campaign, with the same page, target and anchor text.", 409);
 }
 /** What a link loses when it is set back to planned. */
-export const NOT_POSTED = { status: "planned" as const, postedUrl: null, postedAt: null, postedBy: null, health: null, pageCheck: null, checkedAt: null };
+export const NOT_POSTED = { status: "planned" as const, postedUrl: null, postedAt: null, postedBy: null, health: null, pageCheck: null, checkedAt: null, lostAt: null, proofId: null };
+/** Deletes the proof image of a link: it shows a page that no longer counts. */
+export const dropProof = async (tx: Executor, link: { proofId: string | null }) => { if (link.proofId) await tx.delete(t.linkMedia).where(eq(t.linkMedia.id, link.proofId)); };
 /** Marks a link as posted, or takes that back. The last one completes the campaign. */
 export async function setLinkPosted(user: Actor, id: string, linkId: string, posted: boolean, url: string | null) {
-  await db.transaction(async (tx) => {
+  const finished = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
     const mine = and(eq(t.linkActivities.id, linkId), planOf(id));
     const [link] = await tx.select().from(t.linkActivities).where(mine);
@@ -209,34 +268,42 @@ export async function setLinkPosted(user: Actor, id: string, linkId: string, pos
     const was = link.status === "posted";
     if (posted && url) await noDuplicate(tx, id, { url, targetUrl: link.targetUrl, anchorText: link.anchorText }, linkId);
     await tx.update(t.linkActivities).set(posted ? { status: "posted", postedUrl: url, postedAt: link.postedAt ?? new Date(), postedBy: link.postedBy ?? user.id } : NOT_POSTED).where(mine);
-    if (was !== posted) await settle(tx, c, user, link, posted);
+    if (!posted) await dropProof(tx, link);
+    return was !== posted && (await settle(tx, c, user, link, posted)) ? c : null;
   });
+  if (finished) await tellFinished(user, finished);
 }
-/** After a planned link was posted or set back: notes it, and completes or reopens the campaign. */
-export async function settle(tx: Executor, c: Row, user: Actor, link: { kind: ModuleKind; month: number | null }, posted: boolean) {
+export const tellFinished = (user: Actor, c: Row) => tell(user, [c.ownerId], c, `"${c.name}" was completed`, "All links are posted");
+/** After a planned link was posted or set back: notes it, and completes or reopens the campaign. True when this completed it. */
+export async function settle(tx: Executor, c: Row, user: Actor, link: { kind: ModuleKind; month: number | null }, posted: boolean): Promise<boolean> {
   await note(tx, c.id, user.id, posted ? "posted" : "reopened", `${MODULES[link.kind].label} link of month ${link.month} ${posted ? "posted" : "set back to planned"}`);
   const left = await tx.$count(t.linkActivities, and(planOf(c.id), eq(t.linkActivities.status, "planned")));
   if (!left) {
     await tx.update(t.linkCampaigns).set({ status: "completed", completedAt: new Date(), updatedAt: new Date() }).where(eq(t.linkCampaigns.id, c.id));
     await note(tx, c.id, user.id, "completed", "All links are posted");
-  } else if (c.status === "completed") await tx.update(t.linkCampaigns).set({ status: "active", completedAt: null, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, c.id));
+    return c.status !== "completed";
+  }
+  // set back in a campaign that had every link posted; one completed early stays completed
+  if (c.status === "completed" && !posted && left === 1) await tx.update(t.linkCampaigns).set({ status: "active", completedAt: null, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, c.id));
+  return false;
 }
 
 /** Removes the campaign with its plan, links, images and history. Credits of links that were not posted come back. */
 export async function deleteCampaign(user: Actor, id: string): Promise<{ returned: number }> {
-  const gone = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
     const left = await tx.select({ kind: t.linkActivities.kind, n: count() }).from(t.linkActivities).where(and(planOf(id), eq(t.linkActivities.status, "planned"))).groupBy(t.linkActivities.kind);
     const returned = left.reduce((n, x) => n + x.n * (c.rates?.[x.kind].credits ?? 0), 0);
     await moveCredits(tx, returned, `Links not posted in "${c.name}", which was deleted`, user.id, id);
     await tx.delete(t.linkCampaigns).where(eq(t.linkCampaigns.id, id));
-    return { name: c.name, returned };
+    await log(tx, user, "link.delete", c, { returned });
+    return { returned };
   });
-  await audit(user.id, "link.delete", { id, ...gone });
-  return { returned: gone.returned };
 }
 
 // ---------- Load ----------
+/** The kind of an image where proof images are left out. */
+export const imageKind = sql<SavedMedia["kind"]>`${t.linkMedia.kind}`;
 async function readPlan(tx: Executor, c: Row): Promise<Strategy> {
   const of = <T extends { campaignId: unknown }>(x: T) => eq(x.campaignId as typeof t.linkMonths.campaignId, c.id);
   // one after another: a transaction has one connection
@@ -262,8 +329,10 @@ async function readPlan(tx: Executor, c: Row): Promise<Strategy> {
 
 export type SavedMedia = { id: string; kind: "logo" | "gallery" | "link"; name: string; size: number };
 export type CampaignDetails = {
-  id: string; revision: number; status: LinkCampaignStatus; name: string; business: BusinessSetup; strategy: Strategy; media: SavedMedia[];
-  rates: LinkRates | null; links: number; credits: number; startDate: string | null; launchedAt: Date | null; completedAt: Date | null; createdAt: Date; updatedAt: Date;
+  id: string; number: number; revision: number; status: LinkCampaignStatus; name: string; business: BusinessSetup; strategy: Strategy; media: SavedMedia[];
+  /** for admins only; null when that user no longer exists */
+  creator?: Creator | null;
+  rates: LinkRates | null; links: number; credits: number; startDate: string | null; submittedAt: Date | null; reviewedAt: Date | null; rejectReason: string; launchedAt: Date | null; completedAt: Date | null; createdAt: Date; updatedAt: Date;
 };
 export async function getCampaign(user: Actor, id: string): Promise<CampaignDetails | null> {
   // one snapshot, so a save in between cannot mix two versions
@@ -271,13 +340,18 @@ export async function getCampaign(user: Actor, id: string): Promise<CampaignDeta
     const [c] = await tx.select().from(t.linkCampaigns).where(visible(user, id));
     if (!c) return null;
     const strategy = await readPlan(tx, c);
-    const media = await tx.select({ id: t.linkMedia.id, kind: t.linkMedia.kind, name: t.linkMedia.name, size: t.linkMedia.size }).from(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), ne(t.linkMedia.kind, "link"))).orderBy(asc(t.linkMedia.createdAt));
-    const { revision, status, name, business, rates, links, credits, startDate, launchedAt, completedAt, createdAt, updatedAt } = c;
-    return { id, revision, status, name, business, strategy, media, rates, links, credits, startDate, launchedAt, completedAt, createdAt, updatedAt };
+    const media = await tx.select({ id: t.linkMedia.id, kind: imageKind, name: t.linkMedia.name, size: t.linkMedia.size }).from(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), inArray(t.linkMedia.kind, ["logo", "gallery"]))).orderBy(asc(t.linkMedia.createdAt));
+    const [by] = isAdmin(user) && c.ownerId ? await tx.select({ id: t.users.id, name: t.users.name, email: t.users.email }).from(t.users).where(eq(t.users.id, c.ownerId)) : [];
+    const { number, revision, status, name, business, rates, links, credits, startDate, submittedAt, reviewedAt, rejectReason, launchedAt, completedAt, createdAt, updatedAt } = c;
+    return { id, number, revision, status, name, business, strategy, media, ...(isAdmin(user) && { creator: by ?? null }), rates, links, credits, startDate, submittedAt, reviewedAt, rejectReason, launchedAt, completedAt, createdAt, updatedAt };
   }, { isolationLevel: "repeatable read" });
 }
 
-export type CampaignListItem = { id: string; name: string; status: LinkCampaignStatus; businessName: string; website: string; city: string; startDate: string | null; durationMonths: number; links: number; posted: number; overdue: number; credits: number; createdAt: Date };
+export type CampaignListItem = { id: string; number: number; name: string; status: LinkCampaignStatus; businessName: string; website: string; city: string; startDate: string | null; durationMonths: number; links: number; posted: number; overdue: number; credits: number; submittedAt: Date | null; createdAt: Date;
+  /** for admins only; null when that user no longer exists */
+  creator?: Creator | null;
+};
+/** The campaigns the viewer may see, newest first. */
 export async function listCampaigns(user: Actor): Promise<CampaignListItem[]> {
   const day = today((await getSettings()).timezone), c = t.linkCampaigns, a = t.linkActivities;
   const progress = db.select({
@@ -286,23 +360,25 @@ export async function listCampaigns(user: Actor): Promise<CampaignListItem[]> {
     overdue: sql<number>`count(*) filter (where ${a.status} = 'planned' and ${a.dueOn} < ${day})`.mapWith(Number).as("overdue"),
   }).from(a).where(eq(a.source, "plan")).groupBy(a.campaignId).as("progress");
   const rows = await db.select({
-    id: c.id, name: c.name, status: c.status, businessName: c.businessName, website: c.website, city: c.city, startDate: c.startDate, durationMonths: c.durationMonths, links: c.links, credits: c.credits, createdAt: c.createdAt,
-    posted: progress.posted, overdue: progress.overdue,
-  }).from(c).leftJoin(progress, eq(progress.campaignId, c.id)).where(owned(user, c.ownerId)).orderBy(desc(c.createdAt));
-  return rows.map((r) => ({ ...r, posted: r.posted ?? 0, overdue: r.overdue ?? 0 }));
+    id: c.id, number: c.number, name: c.name, status: c.status, businessName: c.businessName, website: c.website, city: c.city, startDate: c.startDate, durationMonths: c.durationMonths, links: c.links, credits: c.credits, submittedAt: c.submittedAt, createdAt: c.createdAt,
+    posted: progress.posted, overdue: progress.overdue, creator: { id: t.users.id, name: t.users.name, email: t.users.email },
+  }).from(c).leftJoin(progress, eq(progress.campaignId, c.id)).leftJoin(t.users, eq(t.users.id, c.ownerId)).where(owned(user, c.ownerId)).orderBy(desc(c.createdAt));
+  return rows.map(({ creator, ...r }) => ({ ...r, posted: r.posted ?? 0, overdue: r.overdue ?? 0, ...(isAdmin(user) && { creator }) }));
 }
 
-export type LinkItem = { id: string; month: number | null; kind: ModuleKind; dueOn: string; targetUrl: string; anchorType: AnchorKind | null; anchorText: string | null; status: "planned" | "posted"; postedUrl: string | null };
-/** Check with getCampaign() first that the viewer may see the campaign. */
-export async function getLinks(id: string): Promise<LinkItem[]> {
+export type LinkItem = { id: string; month: number | null; kind: ModuleKind; dueOn: string; targetUrl: string; anchorType: AnchorKind | null; anchorText: string | null; status: "planned" | "posted"; postedUrl: string | null; lost: boolean };
+/** The campaign's id if the viewer may see it, for its links and history. */
+const seen = (user: Actor, id: string) => db.select({ id: t.linkCampaigns.id }).from(t.linkCampaigns).where(visible(user, id));
+/** The planned links of a campaign; none if the viewer may not see it. */
+export async function getLinks(user: Actor, id: string): Promise<LinkItem[]> {
   const a = t.linkActivities;
-  return db.select({ id: a.id, month: a.month, kind: a.kind, dueOn: a.dueOn, targetUrl: a.targetUrl, anchorType: a.anchorType, anchorText: a.anchorText, status: a.status, postedUrl: a.postedUrl })
-    .from(a).where(planOf(id)).orderBy(asc(a.dueOn), asc(a.kind), asc(a.id));
+  return db.select({ id: a.id, month: a.month, kind: a.kind, dueOn: a.dueOn, targetUrl: a.targetUrl, anchorType: a.anchorType, anchorText: a.anchorText, status: a.status, postedUrl: a.postedUrl, lost: sql<boolean>`${a.lostAt} is not null` })
+    .from(a).where(and(planOf(id), inArray(a.campaignId, seen(user, id)))).orderBy(asc(a.dueOn), asc(a.kind), asc(a.id));
 }
-/** Check with getCampaign() first that the viewer may see the campaign. */
-export async function getHistory(id: string, limit = 20) {
+/** What happened to a campaign, newest first; nothing if the viewer may not see it. */
+export async function getHistory(user: Actor, id: string, limit = 20) {
   const h = t.linkHistory;
-  return db.select({ id: h.id, kind: h.kind, text: h.text, createdAt: h.createdAt, by: t.users.name }).from(h).leftJoin(t.users, eq(t.users.id, h.userId)).where(eq(h.campaignId, id)).orderBy(desc(h.id)).limit(limit);
+  return db.select({ id: h.id, kind: h.kind, text: h.text, createdAt: h.createdAt, by: t.users.name }).from(h).leftJoin(t.users, eq(t.users.id, h.userId)).where(inArray(h.campaignId, seen(user, id))).orderBy(desc(h.id)).limit(limit);
 }
 /** Cities people asked for that City Blog still cannot reach. */
 export async function requestedCities(open: string[]): Promise<string[]> {
@@ -313,17 +389,22 @@ export async function requestedCities(open: string[]): Promise<string[]> {
 
 // ---------- Images ----------
 const MB = 1024 * 1024, MOST = { gallery: 10, link: 200 };
-export const IMAGE_MAX = 5 * MB;
-export async function addMedia(user: Actor, id: string, kind: SavedMedia["kind"], name: string, data: Buffer): Promise<SavedMedia> {
+/** Checks an uploaded image and measures it. */
+export function readImage(name: string, data: Buffer) {
   const mime = imageType(data);
   if (!mime) throw new LinkError("Use a PNG, JPG or WebP image.", 415);
   if (data.length > IMAGE_MAX) throw new LinkError("An image can have up to 5 MB.", 413);
+  return { name: name.slice(0, 200) || "image", mime, size: data.length, data, ...measure(data) };
+}
+export const IMAGE_MAX = 5 * MB;
+export async function addMedia(user: Actor, id: string, kind: SavedMedia["kind"], name: string, data: Buffer): Promise<SavedMedia> {
+  const image = readImage(name, data);
   return db.transaction(async (tx) => {
     await lock(tx, id, user);
     const mine = and(eq(t.linkMedia.campaignId, id), eq(t.linkMedia.kind, kind));
     if (kind === "logo") await tx.delete(t.linkMedia).where(mine);
     else if ((await tx.$count(t.linkMedia, mine)) >= MOST[kind]) throw new LinkError(kind === "gallery" ? `The gallery can have up to ${MOST.gallery} images.` : `A campaign can have up to ${MOST.link} images for links.`, 409);
-    const [row] = await tx.insert(t.linkMedia).values({ campaignId: id, kind, name: name.slice(0, 200) || "image", mime, size: data.length, data, ...measure(data) }).returning({ id: t.linkMedia.id, kind: t.linkMedia.kind, name: t.linkMedia.name, size: t.linkMedia.size });
+    const [row] = await tx.insert(t.linkMedia).values({ campaignId: id, kind, ...image }).returning({ id: t.linkMedia.id, kind: imageKind, name: t.linkMedia.name, size: t.linkMedia.size });
     return row;
   });
 }

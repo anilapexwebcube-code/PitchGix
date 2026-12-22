@@ -20,12 +20,12 @@ async function Body({ searchParams }: Props) {
   return (
     <>
       <section aria-label="Statistics" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Published links" value={n(s.published)} sub={filters.q || filters.campaign || filters.type ? "That match your filters" : "In all campaigns"} />
+        <Stat label="Published links" value={n(s.published)} sub={`${filters.q || filters.campaign || filters.creator || filters.type ? "That match your filters" : "In all campaigns"}${s.lost ? `, ${n(s.lost)} lost` : ""}`} />
         <Stat label="Websites" value={n(s.domains)} sub="Different domains that link to you" />
         <Stat label="This month" value={n(s.thisMonth)} sub={`Published in ${month}`} />
-        <Stat label="Passed the check" value={s.checked ? pct(s.ok, s.checked) : "-"} ring={s.checked ? s.ok / s.checked : 0} ringColor="green" sub={s.checked ? `${n(s.ok)} of ${n(s.checked)} checked` : "No link checked yet"} />
+        <Stat label="Verified" value={s.checked ? pct(s.ok, s.checked) : "-"} ring={s.checked ? s.ok / s.checked : 0} ringColor="green" sub={s.checked ? `${n(s.ok)} of ${n(s.checked)} passed` : "No link verified yet"} />
       </section>
-      <MyLinks list={list} filters={{ ...filters, page: list.page }} campaigns={campaigns} today={day} />
+      <MyLinks list={list} filters={{ ...filters, page: list.page }} campaigns={campaigns} today={day} everyone={user.role === "admin"} />
     </>
   );
 }

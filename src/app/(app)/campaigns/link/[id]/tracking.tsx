@@ -1,39 +1,25 @@
 "use client";
 // The parts of a Link Building campaign's page that change it: its actions, and marking links as posted.
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useConfirm } from "@/components/confirm";
-import type { ActionResult } from "@/components/forms";
-import { toast } from "@/components/toast";
 import { Badge, Button, EmptyState, Input, LinkButton, Table, Td, Th } from "@/components/ui";
-import type { LinkCampaignStatus } from "@/db/schema";
+import { STEPS, stepsFor, unsent } from "@/lib/link-building/status";
 import type { LinkItem } from "@/lib/link-building/store";
 import { ANCHORS, MODULES } from "../../new/strategy-data";
 import { parseUrl } from "../../new/wizard-data";
 import { linkCampaign } from "../client";
+import { useAct, useSteps, type Moving } from "../steps";
 
-export function useAct() {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const act = (send: () => Promise<ActionResult>, then = () => router.refresh()) => start(async () => {
-    const r = await send();
-    if (r?.ok) { toast.success(r.message ?? "Saved."); then(); } else toast.error(r?.error ?? "Something went wrong.");
-  });
-  return { pending, act, router };
-}
-
-export function CampaignActions({ id, name, status }: { id: string; name: string; status: LinkCampaignStatus }) {
-  const ask = useConfirm();
-  const { pending, act, router } = useAct();
-  const remove = async () => {
-    if (await ask({ title: `Delete "${name}"?`, message: `Its details, plan, links and history are removed.${status === "draft" ? "" : " Credits of links that were not posted come back."} This cannot be undone.`, confirmLabel: "Delete campaign", tone: "danger" })) act(() => linkCampaign.remove(id), () => router.push("/campaigns"));
-  };
+/** What can be done with the campaign now: its next steps, editing and deleting. */
+export function CampaignActions({ campaign: c, admin, home }: { campaign: Moving; admin: boolean; home: string }) {
+  const router = useRouter(), { pending, move, remove, popup } = useSteps(() => router.push(home));
+  const open = unsent(c.status);
   return (
     <>
-      {status === "active" && <Button variant="secondary" disabled={pending} onClick={() => act(() => linkCampaign.pause(id))}>Pause</Button>}
-      {status === "paused" && <Button disabled={pending} onClick={() => act(() => linkCampaign.resume(id))}>Resume</Button>}
-      <LinkButton href={`/campaigns/new?id=${id}`} variant={status === "draft" ? "primary" : "secondary"}>{status === "draft" ? "Continue Setup" : "Edit"}</LinkButton>
-      <Button variant="danger" disabled={pending} onClick={remove}>Delete</Button>
+      {stepsFor(c.status, admin, c.left).map((k, i) => <Button key={k} variant={k === "reject" ? "danger" : i || k === "pause" ? "secondary" : "primary"} disabled={pending} onClick={() => move(c, k)}>{STEPS[k].label}</Button>)}
+      <LinkButton href={`/campaigns/new?id=${c.id}`} variant={open ? "primary" : "secondary"}>{c.status === "draft" ? "Continue Setup" : open ? "Fix and Resubmit" : "Edit"}</LinkButton>
+      <Button variant="danger" disabled={pending} onClick={() => remove(c)}>Delete</Button>
+      {popup}
     </>
   );
 }
@@ -54,7 +40,7 @@ export function LinkTable({ id, links }: { id: string; links: (LinkItem & { day:
             <Td className="whitespace-nowrap">{MODULES[l.kind].label}</Td>
             <Td className="max-w-56"><span className="block truncate" title={l.targetUrl}>{l.targetUrl}</span></Td>
             <Td>{l.anchorText ? <>{l.anchorText}<span className="block text-xs text-slate-500">{ANCHORS.find((a) => a.key === l.anchorType)?.label}</span></> : <span className="text-slate-500">None</span>}</Td>
-            <Td><Badge dot tone={l.status === "posted" ? "green" : l.late ? "amber" : "gray"}>{l.status === "posted" ? "Posted" : l.late ? "Late" : "Planned"}</Badge>{l.postedUrl && <a href={l.postedUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs text-brand-700 hover:underline">Open post</a>}</Td>
+            <Td><Badge dot tone={l.lost ? "red" : l.status === "posted" ? "green" : l.late ? "amber" : "gray"}>{l.lost ? "Lost" : l.status === "posted" ? "Posted" : l.late ? "Late" : "Planned"}</Badge>{l.postedUrl && <a href={l.postedUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs text-brand-700 hover:underline">Open post</a>}</Td>
             <Td>
               {l.status === "posted" ? <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(() => linkCampaign.post(id, l.id, false))}>Undo</Button>
                 : open?.id === l.id ? (

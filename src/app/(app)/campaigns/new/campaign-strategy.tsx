@@ -357,7 +357,7 @@ function CampaignSummary() {
         ))}
       </dl>
       <div className="mt-4" role="status">
-        {sum.missing > 0 ? <Notice tone="red"><b className="font-semibold">Not enough credits.</b> This campaign needs {count(sum.missing, "more credit")}. You can keep planning and top up before launch.</Notice>
+        {sum.missing > 0 ? <Notice tone="red"><b className="font-semibold">Not enough credits.</b> This campaign needs {count(sum.missing, "more credit")}. You can keep planning. The credits are needed when the campaign starts.</Notice>
           : sum.credits > 0 && <p className="text-sm text-slate-600">{count(terms.balance - sum.credits, "credit")} left after this campaign.</p>}
       </div>
     </Section>

@@ -1,5 +1,5 @@
 "use client";
-// Step 3 of the campaign wizard: the whole campaign at a glance, what still needs fixing, and the launch.
+// Step 3 of the campaign wizard: the whole campaign at a glance, what still needs fixing, and sending it for approval.
 // Everything is read from the shared state, so a change in Step 1 or 2 shows here at once. The server checks it all again.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
@@ -7,10 +7,11 @@ import { Badge, Button, Field, Input, LinkButton, Notice, cx } from "@/component
 import { Err, Section } from "./business-setup";
 import { ICONS, LinkTable, Popup, TopUp, box, count } from "./campaign-strategy";
 import { ANCHORS, KINDS, MODULES, MONTH_DAYS, anchorAdvice, blogLinks, campaignName, checkStrategy, cityOpen, liveLines, mixText, monthTotals, postingDays, splitAnchors, summarise, type Strategy, type Target, type Terms } from "./strategy-data";
+import { launched, unsent } from "@/lib/link-building/status";
 import { useWizard } from "./wizard";
 import { DAYS, SOCIALS, checkBusiness, parseUrl, type BusinessSetup } from "./wizard-data";
 
-/** Something to look at before launch, and where to change it. */
+/** Something to look at before it is submitted, and where to change it. */
 type Point = { text: string; step?: number; field?: string; month?: string };
 
 const LABELS: Record<string, string> = {
@@ -21,7 +22,7 @@ function labelOf(field: string) {
   return LABELS[field] ?? SOCIALS.find((s) => s.key === field)?.label ?? (field.startsWith("hours-") ? DAYS[Number(field.slice(6))] : undefined);
 }
 
-/** `problems` stop the launch, `warnings` do not. */
+/** `problems` must be fixed before it is submitted, `warnings` need not. `short`: credits missing, which only stops a campaign that has started. */
 export function reviewCampaign(s: Strategy, b: BusinessSetup, terms: Terms): { problems: Point[]; warnings: Point[]; short: number } {
   const problems: Point[] = [], warnings: Point[] = [], sum = summarise(s, b, terms), open = cityOpen(terms, b.city);
   if (!campaignName(s, b)) problems.push({ text: "Enter a campaign name.", step: 2, field: "campaignName" });
@@ -72,19 +73,20 @@ function Checks() {
       ))}
     </ul>
   );
-  const stops = problems.length + (short ? 1 : 0);
+  const paying = launched(status), stops = problems.length + (short && paying ? 1 : 0);
   return (
-    <Section icon="check" title="Checks" note={`Problems must be fixed before ${status === "draft" ? "launch" : "you save"}. Warnings are advice.`}>
+    <Section icon="check" title="Checks" note={`Problems must be fixed before you ${unsent(status) ? "submit" : "save"}. Warnings are advice.`}>
       <div tabIndex={-1} data-field="checks" className="space-y-3 rounded-xl">
         {stops > 0 && (
           <Notice tone="red">
             <b className="font-semibold">{count(stops, "problem")} to fix</b>
             {list(problems)}
-            {short > 0 && <p className="mt-2">Not enough credits: {count(short, "more credit")} needed. See Credit Summary below.</p>}
+            {short > 0 && paying && <p className="mt-2">Not enough credits: {count(short, "more credit")} needed. See Credit Summary below.</p>}
           </Notice>
         )}
+        {short > 0 && !paying && <Notice tone="amber">{count(short, "more credit")} needed before an admin can start this campaign. You can submit it already.</Notice>}
         {warnings.length > 0 && <Notice tone="amber"><b className="font-semibold">{count(warnings.length, "warning")}</b>{list(warnings)}</Notice>}
-        {!stops && <Notice tone="green">{status !== "draft" ? "Nothing needs fixing." : warnings.length ? "Nothing stops the launch." : "Everything is filled in. The campaign is ready to launch."}</Notice>}
+        {!stops && <Notice tone="green">{!unsent(status) ? "Nothing needs fixing." : warnings.length ? "The campaign can be submitted." : "Everything is filled in. The campaign is ready to submit."}</Notice>}
       </div>
     </Section>
   );
@@ -203,13 +205,13 @@ function CreditSummary() {
   const { strategy: s, business: b, terms } = useWizard();
   const sum = summarise(s, b, terms);
   return (
-    <Section icon="dollar" title="Credit Summary" note="Credits are used when the campaign is launched." action={<TopUp />}>
+    <Section icon="dollar" title="Credit Summary" note="Credits are used when an admin starts the campaign." action={<TopUp />}>
       <dl className={cx(box, "max-w-xl space-y-2 p-4 text-sm text-slate-800")}>
         {KINDS.map((k) => <div key={k} className="flex justify-between gap-4"><dt>{MODULES[k].label}: {sum.byKind[k]} × {count(terms.modules[k].credits, "credit")}</dt><dd className="tabular-nums">{sum.byKind[k] * terms.modules[k].credits}</dd></div>)}
         {([["Credits required", sum.credits], ["Available balance", terms.balance]] as const).map(([label, n], i) => <div key={label} className={cx("flex justify-between gap-4 font-semibold", !i && "border-t border-line pt-2")}><dt>{label}</dt><dd className="tabular-nums">{n.toLocaleString("en")}</dd></div>)}
-        <div className={cx("flex justify-between gap-4 font-semibold", sum.missing ? "text-red-700" : "text-emerald-700")}><dt>{sum.missing ? "Credits missing" : "Left after launch"}</dt><dd className="tabular-nums">{(sum.missing || terms.balance - sum.credits).toLocaleString("en")}</dd></div>
+        <div className={cx("flex justify-between gap-4 font-semibold", sum.missing ? "text-red-700" : "text-emerald-700")}><dt>{sum.missing ? "Credits missing" : "Left after the start"}</dt><dd className="tabular-nums">{(sum.missing || terms.balance - sum.credits).toLocaleString("en")}</dd></div>
       </dl>
-      {sum.missing > 0 && <div className="mt-4" role="status"><Notice tone="red"><b className="font-semibold">Not enough credits.</b> Top up {count(sum.missing, "credit")} or lower the quantities to launch.</Notice></div>}
+      {sum.missing > 0 && <div className="mt-4" role="status"><Notice tone="red"><b className="font-semibold">Not enough credits.</b> Top up {count(sum.missing, "credit")} or lower the quantities before the campaign starts.</Notice></div>}
     </Section>
   );
 }
@@ -226,45 +228,44 @@ const Facts = ({ items }: { items: [string, string][] }) => (
   <dl className={cx(box, "space-y-2 p-4 text-sm")}>{items.map(([k, v]) => <div key={k} className="flex justify-between gap-5"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="min-w-0 break-words text-right font-medium text-slate-900">{v}</dd></div>)}</dl>
 );
 
-/** Asks once more, then saves and launches the campaign. */
-export function LaunchPopup({ onClose, onLaunch }: { onClose: () => void; /** gives the reason when it did not work */ onLaunch: () => Promise<string | null> }) {
+/** Asks once more, then saves the campaign and sends it to the admins. */
+export function SubmitPopup({ onClose, onSubmit }: { onClose: () => void; /** gives the reason when it did not work */ onSubmit: () => Promise<string | null> }) {
   const { strategy: s, business: b, terms } = useWizard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const left = terms.balance - summarise(s, b, terms).credits;
-  async function launch() {
+  async function submit() {
     setBusy(true);
     setError("");
-    setError((await onLaunch()) ?? "");
+    setError((await onSubmit()) ?? "");
     setBusy(false);
   }
   return (
-    <Popup title="Launch this campaign?" onClose={() => { if (!busy) onClose(); }}>
+    <Popup title="Submit this campaign for approval?" onClose={() => { if (!busy) onClose(); }}>
       <p className="mb-4 mt-1.5 break-words text-sm text-slate-600">{campaignName(s, b)}</p>
-      <Facts items={[...facts(s, b, terms), ["Balance after launch", String(left)]]} />
-      <p className="mt-3 text-xs text-slate-600">The credits are used now, and every planned link gets a date. Month 1 starts today.</p>
-      <div role="alert">{error && <div className="mt-4"><Notice tone="red"><b className="font-semibold">The launch did not go through.</b> {error}</Notice></div>}</div>
+      <Facts items={facts(s, b, terms)} />
+      <p className="mt-3 text-xs text-slate-600">An admin reviews it first. The credits are used, and the links get their dates, when the admin starts the campaign.</p>
+      <div role="alert">{error && <div className="mt-4"><Notice tone="red"><b className="font-semibold">The campaign was not submitted.</b> {error}</Notice></div>}</div>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button type="button" disabled={busy} aria-busy={busy} onClick={launch}>{busy ? <><span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />Launching…</> : error ? "Try Again" : "Launch Campaign"}</Button>
+        <Button type="button" disabled={busy} aria-busy={busy} onClick={submit}>{busy ? <><span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />Submitting…</> : error ? "Try Again" : "Submit Campaign"}</Button>
       </div>
     </Popup>
   );
 }
 
-const NEXT: [IconName, string][] = [["clock", "Every link now has a planned date. Open the campaign to see them."], ["check", "Mark links as posted there, and the progress goes up."]];
-export function LaunchDone({ id, balance, restart }: { id: string; balance: number; restart: () => void }) {
+const NEXT: [IconName, string][] = [["clock", "An admin reviews the campaign. You get a notification when it is approved or needs changes."], ["check", "After it is approved, the admin starts it and every link gets its date."]];
+export function SubmitDone({ id, restart }: { id: string; /** null for an admin, who does not create campaigns */ restart: (() => void) | null }) {
   const { strategy: s, business: b, terms } = useWizard();
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   return (
     <div className="mx-auto max-w-xl px-5 py-10">
       <span className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Icon name="check" size={24} strokeWidth={3} /></span>
-      <h2 ref={title} tabIndex={-1} className="text-center text-lg font-semibold text-slate-900 outline-none">Campaign launched</h2>
+      <h2 ref={title} tabIndex={-1} className="text-center text-lg font-semibold text-slate-900 outline-none">Campaign submitted</h2>
       <p className="mb-5 mt-1 break-words text-center text-sm text-slate-600">{campaignName(s, b)}</p>
-      <Facts items={[...facts(s, b, terms), ["Balance now", balance.toLocaleString("en")]]} />
+      <Facts items={facts(s, b, terms)} />
       <ul className="mt-4 space-y-2 text-sm text-slate-700">{NEXT.map(([icon, text]) => <li key={text} className="flex gap-2.5"><Icon name={icon} size={16} className="mt-0.5 shrink-0 text-brand-600" />{text}</li>)}</ul>
-      <div className="mt-6 flex flex-wrap justify-center gap-2.5"><Button type="button" variant="secondary" onClick={restart}>Create Another Campaign</Button><LinkButton href={`/campaigns/link/${id}`}>View Campaign</LinkButton></div>
+      <div className="mt-6 flex flex-wrap justify-center gap-2.5">{restart && <Button type="button" variant="secondary" onClick={restart}>Create Another Campaign</Button>}<LinkButton href={`/campaigns/link/${id}`}>View Campaign</LinkButton></div>
     </div>
   );
 }

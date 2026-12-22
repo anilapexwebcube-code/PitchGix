@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { sendJson, uploadImage, type Failed } from "../link/client";
+import { launched, unsent } from "@/lib/link-building/status";
 import type { Saved, SavedMedia } from "@/lib/link-building/store";
 import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
@@ -12,7 +13,7 @@ import { Button, Card, Notice, cx } from "@/components/ui";
 import { BusinessSetupStep } from "./business-setup";
 import { CampaignStrategyStep } from "./campaign-strategy";
 import type { Listing } from "./lookup";
-import { LaunchDone, LaunchPopup, ReviewStep, reviewCampaign } from "./review-launch";
+import { ReviewStep, SubmitDone, SubmitPopup, reviewCampaign } from "./review-launch";
 import { NEW_STRATEGY, checkStrategy, cityOpen, readStrategy, type Issue, type Strategy, type Terms } from "./strategy-data";
 import type { LinkCampaignStatus } from "@/db/schema";
 import { EMPTY, checkBusiness, parseDraft, readDraft, watchDraft, writeDraft, type BusinessSetup } from "./wizard-data";
@@ -22,7 +23,7 @@ export type Media = { id: string; url: string; name: string; size: number; file?
 export type MediaSet = { logo: Media[]; video: Media[]; gallery: Media[] };
 const NO_MEDIA: MediaSet = { logo: [], video: [], gallery: [] };
 /** A campaign from the database, opened to edit. */
-export type Opened = { id: string; revision: number; status: LinkCampaignStatus; paid: number; business: BusinessSetup; strategy: Strategy; media: SavedMedia[] };
+export type Opened = { id: string; revision: number; status: LinkCampaignStatus; /** why an admin sent it back */ rejectReason: string; paid: number; business: BusinessSetup; strategy: Strategy; media: SavedMedia[] };
 const mediaOf = (id: string, list: SavedMedia[]): MediaSet => {
   const of = (kind: SavedMedia["kind"]) => list.filter((m) => m.kind === kind).map((m): Media => ({ id: m.id, name: m.name, size: m.size, url: `/api/link-campaigns/${id}/media/${m.id}`, kept: true }));
   return { logo: of("logo"), video: [], gallery: of("gallery") };
@@ -67,14 +68,14 @@ export function useWizard(): Wizard {
 
 const STEPS = ["Business Setup", "Campaign Strategy", "Review & Launch"];
 
-function Stepper({ step, reached, wrong, launched, go }: { step: number; reached: number; wrong: boolean[]; launched: boolean; go: (n: number) => void }) {
+function Stepper({ step, reached, wrong, sent, go }: { step: number; reached: number; wrong: boolean[]; sent: boolean; go: (n: number) => void }) {
   return (
     <ol aria-label="Steps" className="mb-7 flex max-lg:justify-between lg:items-center">
       {STEPS.map((title, i) => {
-        const state = launched ? "done" : i === step ? "on" : i < reached && wrong[i] ? "wrong" : i < step ? "done" : "next";
+        const state = sent ? "done" : i === step ? "on" : i < reached && wrong[i] ? "wrong" : i < step ? "done" : "next";
         return (
           <li key={title} className={cx("flex items-center max-lg:flex-1 max-lg:justify-center", i < 2 && "lg:flex-1")}>
-            <button type="button" disabled={launched || i > reached} aria-current={i === step ? "step" : undefined} onClick={() => go(i)} className="flex shrink-0 items-center gap-3 rounded-lg max-lg:flex-col max-lg:gap-2">
+            <button type="button" disabled={sent || i > reached} aria-current={i === step ? "step" : undefined} onClick={() => go(i)} className="flex shrink-0 items-center gap-3 rounded-lg max-lg:flex-col max-lg:gap-2">
               <span className={cx("grid size-9 place-items-center rounded-full text-sm font-semibold", state === "next" ? "border border-slate-300 bg-surface text-slate-600" : state === "wrong" ? "bg-amber-100 text-amber-800" : "bg-btn text-white", state === "on" && "ring-4 ring-brand-100")}>
                 {state === "done" ? <Icon name="check" size={16} strokeWidth={3} /> : state === "wrong" ? <Icon name="alert" size={17} /> : i + 1}
               </span>
@@ -89,7 +90,7 @@ function Stepper({ step, reached, wrong, launched, go }: { step: number; reached
 }
 
 /** `opened` is the campaign being edited; without it the wizard makes a new one. */
-export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened | null; terms: Terms; admin: boolean }) {
+export function CampaignWizard({ opened, terms: now, admin, home, owner = null }: { opened: Opened | null; terms: Terms; admin: boolean; home: string; /** whose campaign an admin has open, if not their own */ owner?: string | null }) {
   const router = useRouter();
   const ask = useConfirm();
   const [step, setStep] = useState(0);
@@ -105,10 +106,9 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
   const [cleanStrategy, setCleanStrategy] = useState(strategy);
   const [strategyChecked, setStrategyChecked] = useState(false);
   const [tried, setTried] = useState(false);
-  const [launching, setLaunching] = useState(false);
-  /** The balance after the launch, while the "launched" page shows. */
-  const [balance, setBalance] = useState<number | null>(null);
-  const launched = balance !== null;
+  const [submitting, setSubmitting] = useState(false);
+  /** The campaign was just submitted, and the page that says so shows. */
+  const [sent, setSent] = useState(false);
   /** The business last picked on the map, and what the form held when it was last filled or saved. */
   const [picked, setPicked] = useState<Listing | null>(null);
   const [clean, setClean] = useState(business);
@@ -122,21 +122,23 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
   const plan = (s: Strategy) => JSON.stringify({ ...s, active: "" });
   const edited = JSON.stringify(business) !== JSON.stringify(clean) || plan(strategy) !== plan(cleanStrategy);
   const hasMedia = Object.values(media).some((x) => x.length), newFiles = files(media) !== files(cleanMedia);
-  const status = record?.status ?? "draft", paid = record?.paid ?? 0;
+  // an admin can approve, reject or start it without a save, so its page may know better than the last save here
+  const known = opened && record && opened.revision >= record.revision ? opened : record;
+  const status = known?.status ?? "draft", paid = known?.paid ?? 0, editable = unsent(status);
   const terms: Terms = { ...now, balance: now.balance + paid }, open = cityOpen(terms, business.city);
   const blank = !hasMedia && JSON.stringify(business) === JSON.stringify(EMPTY);
   const errors = checked ? checkBusiness(business) : {};
   const strategyIssues = strategyChecked ? checkStrategy(strategy, business, terms) : [];
   const wrong = Object.keys(errors).length;
-  const review = reviewCampaign(strategy, business, terms), stops = review.problems.length + (review.short ? 1 : 0);
-  const message = step === 0 && wrong ? { text: `${wrong} field${wrong === 1 ? " needs" : "s need"} your attention.`, bad: true } : step === 1 && strategyIssues.length ? { text: `${strategyIssues[0].text}${strategyIssues.length > 1 ? ` (and ${strategyIssues.length - 1} more)` : ""}`, bad: true } : step === 2 && tried && stops ? { text: `Fix ${stops} problem${stops === 1 ? "" : "s"} before ${status === "draft" ? "launch" : "you save"}.`, bad: true } : note;
+  const review = reviewCampaign(strategy, business, terms), stops = review.problems.length + (review.short && launched(status) ? 1 : 0);
+  const message = step === 0 && wrong ? { text: `${wrong} field${wrong === 1 ? " needs" : "s need"} your attention.`, bad: true } : step === 1 && strategyIssues.length ? { text: `${strategyIssues[0].text}${strategyIssues.length > 1 ? ` (and ${strategyIssues.length - 1} more)` : ""}`, bad: true } : step === 2 && tried && stops ? { text: `Fix ${stops} problem${stops === 1 ? "" : "s"} before you ${editable ? "submit" : "save"}.`, bad: true } : note;
 
-  const unsaved = !launched && (edited || newFiles);
+  const unsaved = !sent && (edited || newFiles);
   // a newer version from the database, saved here or by a teammate, takes the place of an unchanged form
-  if (opened && record && opened.revision > record.revision && !unsaved && !launched) take(opened);
+  if (opened && record && opened.revision > record.revision && !unsaved && !sent) take(opened);
 
   // Next.js keeps this page and its state when another page opens, so unsaved work and preview files are still here on
-  // the way back. With nothing unsaved, after a launch, or when the person chose to leave, the next visit starts afresh.
+  // the way back. With nothing unsaved, after submitting, or when the person chose to leave, the next visit starts afresh.
   const leaving = useRef(false);
   const onHide = useRef(() => {});
   useEffect(() => { onHide.current = () => { if (!unsaved || leaving.current) reset(); leaving.current = false; }; });
@@ -149,7 +151,8 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  const load = (b: BusinessSetup) => { setBusiness(b); setClean(b); setChecked(false); };
+  // a declaration, because take() above needs it while the page renders
+  function load(b: BusinessSetup) { setBusiness(b); setClean(b); setChecked(false); }
   const setMedia = (kind: keyof MediaSet, items: Media[]) => {
     media[kind].filter((m) => !items.some((x) => x.id === m.id)).forEach((m) => { if (!m.kept) URL.revokeObjectURL(m.url); });
     setAllMedia((all) => ({ ...all, [kind]: items }));
@@ -178,19 +181,20 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
   async function cancel() {
     if (unsaved && !(await ask({ title: "Leave without saving?", message: "Changes since your last save are lost.", confirmLabel: "Leave", cancelLabel: "Keep editing", tone: "danger" }))) return;
     leaving.current = true;
-    router.push("/campaigns");
+    router.push(home);
   }
-  /** Stores the campaign, then any new images. Gives its record, or null with the reason in the note. An edited draft saved from the review is done after that: back to the dashboard. */
+  /** Stores the campaign, then any new images. Gives its record, or null with the reason in the note. An edited draft (or a rejected campaign) saved from the review is done after that: back to the dashboard. */
   async function save(): Promise<Saved | null> {
     if (saving) return null;
+    if (owner && !(await ask({ title: "Save changes to this campaign?", message: `It belongs to ${owner}. Your changes replace what is there, and are recorded in its activity history and the audit log.`, confirmLabel: "Save changes" }))) return null;
     setSaving(true);
     setNote(null);
     const r = await store();
     setSaving(false);
     if ("error" in r) { setNote({ text: r.error, bad: true }); return null; }
-    if (opened && status === "draft" && step === 2) {
+    if (opened && editable && step === 2) {
       toast.success(r.note);
-      router.push("/campaigns");
+      router.push(home);
     } else setNote({ text: r.note });
     return r.saved;
   }
@@ -220,7 +224,7 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
     setCleanMedia({ ...next, logo: next.logo.filter((m) => m.kept), gallery: next.gallery.filter((m) => m.kept) });
     router.refresh();
     if (failed) return { error: `Saved, but an image was not. ${failed}` };
-    return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}${media.video.length ? ", without the video file. Add a video link to keep one." : "."}` };
+    return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}${!editable && saved.status !== status ? " and sent for approval again" : ""}${media.video.length ? ", without the video file. Add a video link to keep one." : "."}` };
   }
   async function topUp(amount: number): Promise<string | null> {
     const r = await sendJson<{ balance: number }>("POST", "/api/link-campaigns/credits", { amount });
@@ -255,21 +259,21 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
     if (month) setStrategy((s) => ({ ...s, active: month }));
     if (field) show(field);
   }
-  function launch() {
+  function finish() {
     setNote(null);
     setTried(stops > 0);
-    if (!stops) return status === "draft" ? setLaunching(true) : void save();
+    if (!stops) return editable ? setSubmitting(true) : void save();
     show("checks");
   }
-  /** Saves the last changes, then launches what is in the database. */
+  /** Saves the last changes, then submits what is in the database. */
   async function run(): Promise<string | null> {
     const stored = await store();
     if ("error" in stored) return stored.error;
-    const done = await sendJson<Saved>("POST", `/api/link-campaigns/${stored.saved.id}/launch`);
+    const done = await sendJson<Saved>("POST", `/api/link-campaigns/${stored.saved.id}/submit`);
     if ("error" in done) return done.error;
     setRecord(done);
-    setBalance(done.balance);
-    setLaunching(false);
+    setSent(true);
+    setSubmitting(false);
     router.refresh();
     window.scrollTo({ top: 0 });
     return null;
@@ -290,8 +294,8 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
     setPicked(null);
     setFromBrowser(false);
     setStrategyChecked(false);
-    setBalance(null);
-    setLaunching(false);
+    setSent(false);
+    setSubmitting(false);
     setTried(false);
     setStep(0);
     setReached(0);
@@ -317,7 +321,9 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
 
   return (
     <Ctx.Provider value={{ business, update: (change) => setBusiness((b) => ({ ...b, ...change })), fill, media, setMedia, errors, strategy, setStrategy, terms, open, status, paid, topUp: admin ? topUp : null, strategyIssues, goTo, clear, blank, fillAgain: picked && (() => void fill(picked)) }}>
-      <Stepper step={step} reached={reached} wrong={[!!Object.keys(checkBusiness(business)).length, !!checkStrategy(strategy, business, terms).length]} launched={launched} go={go} />
+      <Stepper step={step} reached={reached} wrong={[!!Object.keys(checkBusiness(business)).length, !!checkStrategy(strategy, business, terms).length]} sent={sent} go={go} />
+      {!sent && opened && status === "rejected" && <div className="mb-6"><Notice tone="red"><b className="font-semibold">This campaign was rejected.</b> <span className="whitespace-pre-line break-words">{opened.rejectReason}</span></Notice></div>}
+      {!sent && !admin && (status === "review" || status === "approved") && <div className="mb-6"><Notice tone="amber">{status === "approved" ? "This campaign is approved." : "An admin is reviewing this campaign."} If you save changes, it needs approval again.</Notice></div>}
       {draft && blank && !record && step === 0 && (
         <div className="mb-6">
           <Notice>
@@ -333,20 +339,20 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
       )}
 
       <Card padded={false}>
-        {balance !== null && record ? <LaunchDone id={record.id} balance={balance} restart={restart} /> : step === 0 ? <BusinessSetupStep /> : step === 1 ? <CampaignStrategyStep /> : <ReviewStep />}
+        {sent && record ? <SubmitDone id={record.id} restart={admin ? null : restart} /> : step === 0 ? <BusinessSetupStep /> : step === 1 ? <CampaignStrategyStep /> : <ReviewStep />}
 
-        {!launched && <div className="sticky bottom-0 z-10 border-t border-line bg-surface px-5 py-4">
+        {!sent && <div className="sticky bottom-0 z-10 border-t border-line bg-surface px-5 py-4">
           <p role="status" className={cx("text-sm", message && "mb-3", message?.bad ? "text-red-700" : "text-slate-600")}>{message?.text}</p>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button variant="secondary" onClick={step ? () => go(step - 1) : cancel}><Icon name="arrowRight" size={15} className="rotate-180" />{step ? "Back" : "Cancel"}</Button>
             <div className="ml-auto flex flex-wrap items-center gap-2.5">
-              {(status === "draft" || step < 2) && <Button variant="secondary" onClick={() => void save()} disabled={blank || saving} aria-busy={saving}>{saving ? "Saving…" : status === "draft" ? "Save Draft" : "Save Changes"}</Button>}
-              {step < 2 ? <Button onClick={() => go(step + 1)}>Next Step<Icon name="arrowRight" size={15} /></Button> : <Button onClick={launch} disabled={saving}><Icon name={status === "draft" ? "send" : "check"} size={15} />{status === "draft" ? "Launch Campaign" : saving ? "Saving…" : "Save Changes"}</Button>}
+              {(editable || step < 2) && <Button variant="secondary" onClick={() => void save()} disabled={blank || saving} aria-busy={saving}>{saving ? "Saving…" : status === "draft" ? "Save Draft" : "Save Changes"}</Button>}
+              {step < 2 ? <Button onClick={() => go(step + 1)}>Next Step<Icon name="arrowRight" size={15} /></Button> : <Button onClick={finish} disabled={saving}><Icon name={editable ? "send" : "check"} size={15} />{editable ? "Submit for Approval" : saving ? "Saving…" : "Save Changes"}</Button>}
             </div>
           </div>
         </div>}
       </Card>
-      {launching && <LaunchPopup onClose={() => setLaunching(false)} onLaunch={run} />}
+      {submitting && <SubmitPopup onClose={() => setSubmitting(false)} onSubmit={run} />}
     </Ctx.Provider>
   );
 }

@@ -9,13 +9,16 @@ import type { ActionResult } from "@/components/forms";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Button, Card, EmptyState, Input, LinkButton, StatusBadge, Table, Td, Th, cx } from "@/components/ui";
-import type { CampaignStatus } from "@/db/schema";
+import type { CampaignStatus, LinkCampaignStatus } from "@/db/schema";
+import { STATUS_LABEL, launched } from "@/lib/link-building/status";
 import { deleteCampaign, setCampaignStatus } from "./actions";
 import { linkCampaign } from "./link/client";
+import { CampaignStatusBadge } from "./link/steps";
 import { parseDraft, readDraft, watchDraft, writeDraft } from "./new/wizard-data";
 
+type AnyStatus = CampaignStatus | LinkCampaignStatus;
 export type CampaignRow = {
-  id: string; name: string; status: CampaignStatus;
+  id: string; name: string; status: AnyStatus;
   /** Contacts whose sequence has ended, or links posted, out of all of them. */
   done: number; total: number;
   /** Three figures to show, in the order of the dashboard's headings. */
@@ -24,7 +27,10 @@ export type CampaignRow = {
   date: string;
 };
 
-const FILTERS: { value: CampaignStatus | ""; label: string }[] = [{ value: "", label: "All" }, { value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "completed", label: "Completed" }, { value: "draft", label: "Drafts" }];
+const FILTERS: { value: AnyStatus | ""; label: string }[] = [{ value: "", label: "All" }, { value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "completed", label: "Completed" }, { value: "draft", label: "Drafts" }];
+
+/** The way of a Link Building campaign to its start. Shown only while there are campaigns in it. */
+const WAITING = (["submitted", "review", "approved", "rejected"] as const).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
 /** Cards or a table, remembered in this browser. */
 type View = "cards" | "list";
@@ -79,7 +85,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
   const editOf = (c: CampaignRow) => (email ? `/campaigns/${c.id}?tab=settings` : `/campaigns/new?id=${c.id}`);
   const [pending, start] = useTransition();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<CampaignStatus | "">("");
+  const [status, setStatus] = useState<AnyStatus | "">("");
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
   const view = useSyncExternalStore(watchView, readView, (): View => "cards");
   const pop = useRef<HTMLDivElement>(null);
@@ -124,13 +130,14 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
       }
     });
   }
-  const pause = (c: CampaignRow) => act(() => (email ? setCampaignStatus(null, formOf({ id: c.id, status: "paused" })) : linkCampaign.pause(c.id)),
+  const pause = (c: CampaignRow) => act(() => (email ? setCampaignStatus(null, formOf({ id: c.id, status: "paused" })) : linkCampaign.move(c.id, "pause")),
     { title: `Pause "${c.name}"?`, message: email ? "No more emails or follow-ups go out from this campaign until you resume it." : "The campaign is marked as paused. Its plan and dates stay as they are.", confirmLabel: "Pause campaign", tone: "danger" });
-  const resume = (c: CampaignRow) => act(() => (email ? setCampaignStatus(null, formOf({ id: c.id, status: "active" })) : linkCampaign.resume(c.id)),
+  const resume = (c: CampaignRow) => act(() => (email ? setCampaignStatus(null, formOf({ id: c.id, status: "active" })) : linkCampaign.move(c.id, "resume")),
     { title: `Resume "${c.name}"?`, message: email ? "Emails start going out again to the contacts in progress." : "The campaign becomes active again. Its planned dates do not move.", confirmLabel: "Resume campaign" });
   const remove = (c: CampaignRow) => act(() => (email ? deleteCampaign(null, formOf({ id: c.id, from: "email" })) : linkCampaign.remove(c.id)),
-    { title: `Delete "${c.name}"?`, message: email ? "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone." : `Its details, plan, links and history are removed.${c.status === "draft" ? "" : " Credits of links that were not posted come back."} This cannot be undone.`, confirmLabel: "Delete campaign", tone: "danger" });
+    { title: `Delete "${c.name}"?`, message: email ? "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone." : `Its details, plan, links, reports and history are removed.${!launched(c.status) ? "" : " Credits of links that were not posted come back."} This cannot be undone.`, confirmLabel: "Delete campaign", tone: "danger" });
 
+  const badge = (c: CampaignRow) => (email ? <StatusBadge status={c.status} /> : <CampaignStatusBadge status={c.status as LinkCampaignStatus} />);
   const menuButton = (c: CampaignRow) => (
     <button type="button" disabled={pending} popoverTarget={MENU.id} onClick={(e) => place(c.id, e.currentTarget)} aria-label={`Actions for ${c.name}`}
       className="pgx-press grid size-9 shrink-0 place-items-center rounded-lg text-lg leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"><span aria-hidden>⋮</span></button>
@@ -139,6 +146,8 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
   const mainAction = (c: CampaignRow) => {
     if (c.status === "paused") return <Button className="flex-1" disabled={pending} onClick={() => resume(c)}><Icon name="send" size={15} />Resume</Button>;
     if (c.status === "active") return <Button variant="secondary" className="flex-1" disabled={pending} onClick={() => pause(c)}><Icon name="clock" size={15} />Pause</Button>;
+    if (c.status === "rejected") return <LinkButton href={editOf(c)} className="flex-1">Fix and Resubmit</LinkButton>;
+    if (!email && !launched(c.status) && c.status !== "draft") return <LinkButton href={pageOf(c)} variant="secondary" className="flex-1">View Campaign</LinkButton>;
     return <LinkButton href={c.status === "draft" && !email ? editOf(c) : pageOf(c)} variant={c.status === "draft" ? "primary" : "secondary"} className="flex-1">{c.status === "draft" ? "Continue Setup" : "View Results"}</LinkButton>;
   };
 
@@ -163,7 +172,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
           <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search campaigns…" aria-label="Search campaigns" style={{ paddingLeft: "2.5rem" }} />
         </div>
         <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1">
-          {FILTERS.map((f) => {
+          {(email ? FILTERS : [...FILTERS, ...WAITING.filter((f) => status === f.value || campaigns.some((c) => c.status === f.value))]).map((f) => {
             const on = status === f.value, n = f.value ? campaigns.filter((c) => c.status === f.value).length : campaigns.length;
             return (
               <button key={f.label} type="button" aria-pressed={on} onClick={() => setStatus(f.value)}
@@ -194,7 +203,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
                   <h2 className="truncate text-[15px] font-semibold"><Link href={pageOf(c)} title={c.name} className="text-slate-900 hover:text-brand-700">{c.name}</Link></h2>
                   <p className="mt-0.5 text-xs text-slate-600">Created {c.date}</p>
                 </div>
-                <StatusBadge status={c.status} />
+                {badge(c)}
               </div>
               <div className="mb-5 mt-5 flex min-h-8 flex-col justify-center"><Progress c={c} unit={unit} /></div>
               <dl className="mb-5 mt-auto grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface-2 py-2.5 text-center">
@@ -214,7 +223,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
               {rows.map((c) => (
                 <tr key={c.id} className="hover:bg-slate-50/60">
                   <Td><Link href={pageOf(c)} className="font-medium text-slate-900 hover:text-brand-700">{c.name}</Link></Td>
-                  <Td><StatusBadge status={c.status} /></Td>
+                  <Td>{badge(c)}</Td>
                   <Td><Progress c={c} unit={unit} /></Td>
                   {c.figures.map((f, i) => <Td key={headings[i]} className="text-right tabular-nums">{f}</Td>)}
                   <Td className="whitespace-nowrap text-slate-600">{c.date}</Td>

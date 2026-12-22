@@ -29,12 +29,12 @@ async function HeaderSearch() {
   return u.tools.includes("outreach") ? <SearchBox /> : null;
 }
 
-/** "New campaign": outreach users only. */
+/** "New campaign": outreach users only. Admins do not create Link Building campaigns, so theirs opens the email form. */
 async function NewCampaign() {
   const u = await requireUser({ allowNo2fa: true });
   if (!u.tools.includes("outreach")) return null;
   return (
-    <Link href="/campaigns/new" className={cx(buttonClass("primary"), "h-10 rounded-xl px-4")}>
+    <Link href={u.role === "admin" ? "/campaigns/new/email" : "/campaigns/new"} className={cx(buttonClass("primary"), "h-10 rounded-xl px-4")}>
       <Icon name="plus" size={15} strokeWidth={2.4} /><span className="max-sm:sr-only md:max-lg:sr-only">New campaign</span>
     </Link>
   );
