@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { sendJson, uploadImage, type Failed } from "../link/client";
 import type { Saved, SavedMedia } from "@/lib/link-building/store";
 import { useConfirm } from "@/components/confirm";
+import { toast } from "@/components/toast";
 import { Icon } from "@/components/icons";
 import { Button, Card, Notice, cx } from "@/components/ui";
 import { BusinessSetupStep } from "./business-setup";
@@ -179,7 +180,7 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
     leaving.current = true;
     router.push("/campaigns");
   }
-  /** Stores the campaign, then any new images. Gives its record, or null with the reason in the note. */
+  /** Stores the campaign, then any new images. Gives its record, or null with the reason in the note. An edited draft saved from the review is done after that: back to the dashboard. */
   async function save(): Promise<Saved | null> {
     if (saving) return null;
     setSaving(true);
@@ -187,7 +188,10 @@ export function CampaignWizard({ opened, terms: now, admin }: { opened: Opened |
     const r = await store();
     setSaving(false);
     if ("error" in r) { setNote({ text: r.error, bad: true }); return null; }
-    setNote({ text: r.note });
+    if (opened && status === "draft" && step === 2) {
+      toast.success(r.note);
+      router.push("/campaigns");
+    } else setNote({ text: r.note });
     return r.saved;
   }
   async function store(): Promise<{ saved: Saved; note: string } | Failed> {
