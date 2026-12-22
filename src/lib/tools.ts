@@ -41,15 +41,15 @@ export const TOOLS: Tool[] = [
     description: "A business's Google Maps rank from every point around it, next to its competitors. Run it once or on a schedule, and share the report with the client.",
   },
   {
-    key: "gmb_deep_audit", label: "Deep GBP audit", group: "GMB", href: "/gmb/deep-audit", icon: "target", status: "live",
+    key: "gmb_deep_audit", label: "Deep GBP audit", group: "GMB", href: "/gmb/deep-audit", icon: "layers", status: "live",
     description: "A full audit against nearby competitors: a rank grid for up to five keywords, share of the map pack, a head-to-head with the rivals you pick, review and category gaps, and a fix plan with the points each fix adds.",
   },
   {
-    key: "gmb_audit_widget", label: "Audit widget", group: "GMB", href: "/gmb/audit-widget", icon: "megaphone", status: "live",
+    key: "gmb_audit_widget", label: "Audit widget", group: "GMB", href: "/gmb/audit-widget", icon: "code", status: "live",
     description: "A free audit form for your own website: visitors pick their business and get a short report, and every request reaches you as a lead.",
   },
   {
-    key: "gmb_suspension_check", label: "Suspension check", group: "GMB", href: "/gmb/suspension-check", icon: "shield", status: "live",
+    key: "gmb_suspension_check", label: "Suspension check", group: "GMB", href: "/gmb/suspension-check", icon: "shieldAlert", status: "live",
     description: "Check a Google Business Profile against Google's suspension rules: a risk score, a verdict for each rule, and the fix and appeal steps.",
   },
 ];

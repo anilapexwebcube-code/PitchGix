@@ -58,7 +58,7 @@ function groupsFor(access: Access): Group[] {
     ...(access.tools.includes("outreach") ? [{ key: "sales", label: "Sales Engagement", icon: "megaphone" as const, items: NAV }] : []),
     ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [
       { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true, section: "Overview" },
-      ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "home" as const, section: "Overview" }] : []),
+      ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "building" as const, section: "Overview" }] : []),
       ...gmb,
     ] }] : []),
   ];

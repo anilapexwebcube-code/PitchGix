@@ -122,11 +122,13 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                     </Td>
                     <Td className="align-top">
                       <div className="flex min-w-60 items-start gap-3">
-                        <BizPhoto name={r.business.name} photo={r.business.photo} size={36} />
                         <div className="min-w-0 flex-1 text-xs leading-5 text-slate-600">
-                          <div className="flex flex-wrap items-baseline gap-x-2">
-                            <p className="line-clamp-2 text-sm font-semibold text-slate-900">{r.business.name}</p>
-                            {r.business.website && <a href={r.business.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] text-brand-700 hover:underline">{r.business.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a>}
+                          <div className="flex items-center gap-2">
+                            <BizPhoto name={r.business.name} photo={r.business.photo} size={36} />
+                            <div className="flex flex-wrap items-baseline gap-x-2">
+                              <p className="line-clamp-2 text-sm font-semibold text-slate-900">{r.business.name}</p>
+                              {r.business.website && <a href={r.business.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] text-brand-700 hover:underline">{r.business.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a>}
+                            </div>
                           </div>
                           {r.business.address && <p className="line-clamp-2 text-slate-500" title={r.business.address}>{r.business.address}</p>}
                           <div className="mt-2 flex flex-wrap items-center gap-1">
