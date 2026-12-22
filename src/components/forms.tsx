@@ -121,7 +121,8 @@ export function InlineAction({ action, label, variant = "secondary", confirm, fi
   return (
     <form action={formAction} className="inline-flex flex-col items-start" onSubmit={onSubmit}>
       {Object.entries(fields || {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <SubmitButton variant={variant} size="sm" pendingText={pendingText || "…"}>{label}</SubmitButton>
+      {/* a destructive action (it asks with a red confirm) is always the red button, so Delete looks the same everywhere */}
+      <SubmitButton variant={typeof confirm === "object" && confirm.tone === "danger" ? "danger" : variant} size="sm" pendingText={pendingText || "…"}>{label}</SubmitButton>
     </form>
   );
 }

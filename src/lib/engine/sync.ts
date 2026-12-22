@@ -70,7 +70,7 @@ export async function syncMailbox(mb: Mailbox, deadline = Infinity): Promise<num
   const again = failed > 0 && retries <= MAX_RETRIES;
   await db.update(t.mailboxes).set({
     syncState: again ? { ...mb.syncState, retries } : { ...result.state, retries: 0 }, lastSyncAt: new Date(),
-    ...(failed ? { lastError: `Inbox sync: ${failed} email(s) could not be processed${again ? ", trying again" : " and were skipped. Check this inbox for replies by hand"}.` } : mb.syncState?.retries ? { lastError: null } : {}),
+    ...(failed ? { lastError: `Inbox sync: ${failed} email(s) could not be processed${again ? ", trying again" : " and were skipped. Check this inbox for replies by hand"}.` } : mb.syncState?.retries || mb.lastError?.startsWith("Inbox sync:") ? { lastError: null } : {}), // a good sync clears an old sync error
   }).where(eq(t.mailboxes.id, mb.id));
   return found;
 }
