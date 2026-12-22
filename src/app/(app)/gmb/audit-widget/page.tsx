@@ -113,45 +113,61 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                 const canRun = r.stage !== "blocked" && r.stage !== "running" && !(r.tier === "full" && done);
                 return (
                   <tr key={r.id} className="align-top">
-                    <Td>
-                      <p className="font-medium text-slate-900">{r.name}</p>
-                      <a href={`mailto:${r.email}`} className="text-xs text-brand-700 hover:underline">{r.email}</a>
-                      {r.phone && <p className="text-xs text-slate-500">{r.phone}</p>}
+                    <Td className="align-top">
+                      <div className="w-36">
+                        <p className="font-medium text-slate-900">{r.name}</p>
+                        <a href={`mailto:${r.email}`} className="block truncate text-xs text-brand-700 hover:underline" title={r.email}>{r.email}</a>
+                        {r.phone && <a href={`tel:${r.phone}`} className="block text-xs text-slate-600 hover:underline">{r.phone}</a>}
+                      </div>
                     </Td>
-                    <Td>
-                      <div className="flex min-w-64 max-w-md items-start gap-2.5">
-                        <BizPhoto name={r.business.name} photo={r.business.photo} size={32} />
-                        <div className="min-w-0 text-xs leading-5 text-slate-600">
-                          <p className="truncate text-sm font-medium text-slate-900">{r.business.name}</p>
-                          {r.business.address && <p className="truncate">{r.business.address}</p>}
-                          <p className="mt-1 flex flex-wrap gap-1">{o.keywords.map((k) => <span key={k} className="rounded-full border border-line px-2 py-0.5 text-slate-700">{k}</span>)}</p>
-                          <p className="mt-1">{areaLabel(o.unit, o.spacingKm)} area · {WIDGET_GOALS.find((g) => g.id === o.goal)?.label}</p>
-                          {o.competitors.length > 0 && <p>vs {o.competitors.map((c) => c.name).join(", ")}{beat ? ` (to beat: ${beat.name})` : ""}</p>}
-                          {r.business.website && <a href={r.business.website} target="_blank" rel="noopener noreferrer" className="block truncate text-brand-700 hover:underline">{r.business.website.replace(/^https?:\/\/(www\.)?/, "")}</a>}
-                          {o.notes && <p className="mt-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-slate-700">“{o.notes}”</p>}
+                    <Td className="align-top">
+                      <div className="flex min-w-60 items-start gap-3">
+                        <BizPhoto name={r.business.name} photo={r.business.photo} size={36} />
+                        <div className="min-w-0 flex-1 text-xs leading-5 text-slate-600">
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <p className="line-clamp-2 text-sm font-semibold text-slate-900">{r.business.name}</p>
+                            {r.business.website && <a href={r.business.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] text-brand-700 hover:underline">{r.business.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a>}
+                          </div>
+                          {r.business.address && <p className="line-clamp-2 text-slate-500" title={r.business.address}>{r.business.address}</p>}
+                          <div className="mt-2 flex flex-wrap items-center gap-1">
+                            {o.keywords.map((k) => <span key={k} className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] font-medium text-slate-700">{k}</span>)}
+                            <span className="px-1 text-[11px] text-slate-500">{areaLabel(o.unit, o.spacingKm)} · {WIDGET_GOALS.find((g) => g.id === o.goal)?.label}</span>
+                          </div>
+                          {o.competitors.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              <span className="text-[11px] text-slate-500">vs</span>
+                              {o.competitors.map((c) => (
+                                <span key={c.placeId} className={"inline-flex max-w-48 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] " + (c.placeId === beat?.placeId ? "border border-amber-300 bg-amber-50 font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300" : "bg-surface-2 text-slate-700")}>
+                                  <span className="truncate">{c.name}</span>{c.placeId === beat?.placeId && <span className="shrink-0 text-[10px] font-semibold uppercase">to beat</span>}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {o.notes && <p className="mt-1.5 rounded-lg border border-line bg-surface-2 px-2 py-1 text-slate-700">“{o.notes}”</p>}
                         </div>
                       </div>
                     </Td>
-                    <Td>
-                      {r.score != null ? <p className="tabular-nums"><span className="text-base font-semibold text-slate-900">{r.score}</span> <span className="text-xs text-slate-500">{gradeOf(r.score)}</span></p>
-                        : r.auditId && r.tier === "free" && ["pending", "queued", "rejected"].includes(r.stage) ? <span className="text-xs text-slate-500">Scoring…</span> : <span className="text-xs text-slate-400">–</span>}
-                      {r.auditScore != null && <p className="text-xs text-slate-500">Full audit {r.auditScore}</p>}
-                      <p className="text-[11px] text-slate-500">{r.tier === "full" ? "Full audit" : ["pending", "queued", "rejected"].includes(r.stage) ? "Quick score" : "Free report"}</p>
+                    <Td className="align-top">
+                      <ScoreCell r={r} />
                     </Td>
-                    <Td>
-                      <Badge tone={s.tone} dot title={s.hint}>{s.label}</Badge>
-                      <p className="mt-1 max-w-52 text-xs leading-5 text-slate-500">{REASONS[r.reason] ?? s.hint}</p>
-                      {r.error && <p className="mt-1 max-w-52 text-xs text-red-600">{r.error}</p>}
+                    <Td className="align-top">
+                      <div className="w-40">
+                        <Badge tone={s.tone} dot title={s.hint}>{s.label}</Badge>
+                        <p className="mt-1.5 text-xs leading-5 text-slate-500">{REASONS[r.reason] ?? s.hint}</p>
+                        {r.error && <p className="mt-1 text-xs text-red-600">{r.error}</p>}
+                      </div>
                     </Td>
-                    <Td>
-                      <p className="text-xs text-slate-700">{w?.name ?? "Deleted form"}</p>
-                      {r.referrer && <p className="max-w-44 truncate text-xs text-slate-500" title={r.referrer}>{r.referrer.replace(/^https?:\/\//, "")}</p>}
-                      <p className="text-xs text-slate-500">{dayText(r.createdAt)}</p>
+                    <Td className="align-top">
+                      <div className="w-32 text-xs leading-5">
+                        <p className="font-medium text-slate-700">{w?.name ?? "Deleted form"}</p>
+                        <p className="text-slate-500">{dayText(r.createdAt)}</p>
+                        {r.referrer && <a href={r.referrer} target="_blank" rel="noopener noreferrer" className="block truncate text-brand-700 hover:underline" title={r.referrer}>{r.referrer.replace(/^https?:\/\/(www\.)?/, "")}</a>}
+                      </div>
                     </Td>
-                    <Td className="text-right">
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        {report && done && <Link href={report} className={btn}>Open report</Link>}
-                        {done && w?.mailbox && <InlineAction action={sendLeadReport} fields={{ id: r.id }} label={r.stage === "delivered" ? "Send again" : "Send the report"} variant={r.stage === "delivered" ? "ghost" : "primary"} />}
+                    <Td className="align-top">
+                      <div className="ml-auto grid w-36 gap-1.5 [&>a]:w-full [&>form]:w-full [&_button]:w-full">
+                        {report && done && <Link href={report} className={btn + " justify-center"}>Open report</Link>}
+                        {done && w?.mailbox && <InlineAction action={sendLeadReport} fields={{ id: r.id }} label={r.stage === "delivered" ? "Send again" : "Send the report"} variant={r.stage === "delivered" ? "secondary" : "primary"} />}
                         {canRun && deep && (
                           <InlineAction action={runFullAudit} fields={{ id: r.id }} label={r.stage === "pending" || r.stage === "queued" ? "Approve" : r.stage === "failed" ? "Retry" : "Run the full audit"} variant={r.stage === "pending" ? "primary" : "secondary"}
                             confirm={{ title: `Run the full audit of ${r.business.name}?`, message: `It maps ${o.keywords.length * 49} points (49 for each search) and uses that many grid credits. The report is emailed to ${r.email} when it is done${w?.autoSend ? "" : ", once you press Send the report"}.`, confirmLabel: "Run it" }} />
@@ -159,7 +175,7 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                         {["pending", "queued", "rejected"].includes(r.stage) && w?.mailbox && <InlineAction action={sendFreeReport} fields={{ id: r.id }} label="Send the free report" variant="secondary"
                           confirm={{ title: `Send ${r.business.name} the free report?`, message: `The free report (profile, website, speed and the rank of their competitors at their address) is emailed to ${r.email}. No grid credits are used.`, confirmLabel: "Send it" }} />}
                         {(r.stage === "pending" || r.stage === "queued") && <InlineAction action={rejectLead} fields={{ id: r.id }} label="Reject" />}
-                        <InlineAction action={deleteLead} fields={{ id: r.id }} label="Delete" variant="ghost"
+                        <InlineAction action={deleteLead} fields={{ id: r.id }} label="Delete"
                           confirm={{ title: "Delete this request?", message: "The request is removed from this list. The business and its audits stay.", confirmLabel: "Delete", tone: "danger" }} />
                       </div>
                     </Td>
@@ -182,6 +198,30 @@ export default function Page({ searchParams }: PageProps<"/gmb/audit-widget">) {
         actions={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-white hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
       <Suspense fallback={<PanelSkeleton rows={4} />}><Widgets /></Suspense>
       <Suspense fallback={<PanelSkeleton rows={6} />}><Leads searchParams={searchParams} /></Suspense>
+    </div>
+  );
+}
+
+/** One clear score: the full audit's when there is one, else the free or quick score, with the grade in colour. */
+function ScoreCell({ r }: { r: { score: number | null; auditScore: number | null; tier: string; stage: string; auditId: string | null } }) {
+  const waiting = ["pending", "queued", "rejected"].includes(r.stage);
+  const main = r.tier === "full" && r.auditScore != null ? r.auditScore : r.score;
+  const label = r.tier === "full" ? "Full audit" : waiting ? "Quick score" : "Free report";
+  if (main == null) {
+    return <p className="text-xs text-slate-500">{r.auditId && (waiting || r.stage === "running") ? "Scoring…" : "–"}<span className="block text-[11px]">{label}</span></p>;
+  }
+  const g = gradeOf(main);
+  const tone = main >= 80 ? "text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/10 dark:border-emerald-500/30"
+    : main >= 60 ? "text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-500/10 dark:border-amber-500/30"
+    : "text-red-700 bg-red-50 border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:border-red-500/30";
+  return (
+    <div className="w-24">
+      <div className="flex items-center gap-1.5">
+        <span className="text-2xl font-semibold leading-none tabular-nums text-slate-900">{main}</span>
+        <span className={"rounded-md border px-1.5 py-0.5 text-xs font-semibold leading-none " + tone}>{g}</span>
+      </div>
+      <p className="mt-1 text-[11px] leading-4 text-slate-500">{label}</p>
+      {r.tier === "full" && r.auditScore != null && r.score != null && <p className="text-[11px] leading-4 text-slate-500">Profile alone {r.score}</p>}
     </div>
   );
 }
