@@ -3,9 +3,9 @@
 // From React Bits (https://reactbits.dev, BranchedMenu, TS + Tailwind), MIT + Commons Clause.
 // PitchGix: changed for the side menu. Rows are links (real pages, open in a new tab, prefetch), the active
 // row comes from the page instead of a click, icons are any ReactNode (no @hugeicons packages), a row can
-// carry a badge, and the demo items are gone. The trunk, branches, traced line and folding are as before.
+// carry a badge, and the demo items are gone. No trunk line or trunk marker (PitchGix); branches, traced line and folding as before.
 
-import React, { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import React, { useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 
 export interface BranchedMenuChild {
@@ -42,7 +42,6 @@ export interface BranchedMenuProps {
 }
 
 const PAD = 4;
-const MARK = 16;
 
 const Chevron = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -67,38 +66,6 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
 }) => {
   // every section starts open; a folded one stays folded while the menu is on screen
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
-  const navRef = useRef<HTMLDivElement>(null);
-  const heads = useRef<(HTMLButtonElement | null)[]>([]);
-  const markerRef = useRef<HTMLSpanElement>(null);
-
-  const activeSection = items.findIndex(it => it.children.some(kid => kid.active));
-  const markerShown = activeSection >= 0 && !closed.has(items[activeSection].key);
-  useLayoutEffect(() => {
-    const place = (glide: boolean) => {
-      const m = markerRef.current;
-      const el = heads.current[activeSection];
-      if (!m) return;
-      const on = markerShown && el;
-      if (!glide) m.style.transition = 'none';
-      if (on) m.style.top = `${el.offsetTop + (el.offsetHeight - MARK) / 2}px`;
-      m.toggleAttribute('data-on', Boolean(on));
-      if (!glide) {
-        void m.offsetHeight;
-        m.style.transition = '';
-      }
-    };
-    place(true);
-    let first = true;
-    const ro = new ResizeObserver(() => {
-      if (first) {
-        first = false;
-        return;
-      }
-      place(false);
-    });
-    if (navRef.current) ro.observe(navRef.current);
-    return () => ro.disconnect();
-  }, [activeSection, markerShown, items, fontSize, rowHeight]);
 
   const toggle = (key: string) => {
     const next = new Set(closed);
@@ -116,8 +83,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
 
   return (
     <div
-      ref={navRef}
-      className={`relative box-border flex w-full flex-col pl-3 leading-[1.2] tracking-[-0.01em] [color:var(--bm-ink)] [font-family:inherit] [font-size:var(--bm-font)] before:absolute before:top-2 before:bottom-0 before:left-0 before:w-0.5 before:rounded-[1px] before:[background:linear-gradient(to_bottom,var(--bm-line)_0%,var(--bm-line)_55%,transparent_100%)] before:content-[''] ${className}`}
+      className={`relative box-border flex w-full flex-col pl-1 leading-[1.2] tracking-[-0.01em] [color:var(--bm-ink)] [font-family:inherit] [font-size:var(--bm-font)] ${className}`}
       style={
         {
           '--bm-ink': color,
@@ -133,12 +99,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
         } as CSSProperties
       }
     >
-      <span
-        ref={markerRef}
-        className="absolute -top-px left-0 z-[1] h-4 w-0.5 rounded-[1px] opacity-0 [background:var(--bm-accent)] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease] data-[on]:opacity-100 motion-reduce:[transition:opacity_150ms_ease]"
-        aria-hidden="true"
-      />
-      {items.map((item, i) => {
+      {items.map(item => {
         const kids = item.children;
         const isOpen = !closed.has(item.key);
         const bodyH = PAD * 2 + kids.length * rowHeight;
@@ -146,9 +107,6 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
         return (
           <div key={item.key} className="group/section flex flex-col" data-open={isOpen ? '' : undefined}>
             <button
-              ref={el => {
-                heads.current[i] = el;
-              }}
               type="button"
               className="m-0 flex cursor-pointer items-center justify-between gap-2 rounded-md border-0 bg-transparent py-2 pr-2 text-left text-[11px] font-semibold uppercase tracking-[0.07em] outline-none [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:3px]"
               aria-expanded={isOpen}

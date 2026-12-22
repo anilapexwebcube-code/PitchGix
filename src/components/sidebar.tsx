@@ -22,11 +22,19 @@ const NAV: Item[] = [
   { href: "/suppression", label: "Do-not-contact", icon: "block", section: "Sending" },
 ];
 /** The category of each GMB tool in its menu. */
-const GMB_SECTION: Record<string, string> = {
-  gmb_grid_scan: "Rankings", gmb_audit: "GBP Audits", gmb_deep_audit: "GBP Audits", gmb_audit_widget: "GBP Audits", gmb_site_audit: "GBP Audits", gmb_suspension_check: "GBP Audits",
-  gmb_review_reply: "Reviews", gmb_review_link: "Reviews", gmb_meta_tags: "Website",
+// GMB Tools menu: each tool's category, its place in the menu, and a shorter name where the menu needs one
+const GMB_MENU: Record<string, { section: string; label?: string }> = {
+  gmb_audit: { section: "Audit tools", label: "Business profile audit" },
+  gmb_deep_audit: { section: "Audit tools" },
+  gmb_audit_widget: { section: "Audit tools", label: "Widget audit" },
+  gmb_site_audit: { section: "Audit tools" },
+  gmb_suspension_check: { section: "Audit tools" },
+  gmb_grid_scan: { section: "Tools" },
+  gmb_review_link: { section: "Tools", label: "Review link and QR code" },
+  gmb_meta_tags: { section: "AI tools", label: "AI meta tag generator" },
+  gmb_review_reply: { section: "AI tools" },
 };
-const GMB_ORDER = ["Overview", "Rankings", "GBP Audits", "Reviews", "Website"];
+const GMB_KEYS = Object.keys(GMB_MENU);
 const ADMIN: Item[] = [
   { href: "/team", label: "Team", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },
@@ -52,16 +60,16 @@ const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.
 /** The menus this user may open. */
 function groupsFor(access: Access): Group[] {
   const gmb = GMB_TOOLS.filter((x) => access.tools.includes(x.key))
-    .map((x): Item => ({ href: x.href, label: x.label, icon: x.icon, section: GMB_SECTION[x.key] ?? "Tools" }))
-    .sort((a, b) => GMB_ORDER.indexOf(a.section!) - GMB_ORDER.indexOf(b.section!));
+    .sort((a, b) => (GMB_KEYS.indexOf(a.key) + 1 || 99) - (GMB_KEYS.indexOf(b.key) + 1 || 99))
+    .map((x): Item => ({ href: x.href, label: GMB_MENU[x.key]?.label ?? x.label, icon: x.icon, section: GMB_MENU[x.key]?.section ?? "Tools" }));
   return [
     ...(access.tools.includes("outreach") ? [{ key: "sales", label: "Sales Engagement", icon: "megaphone" as const, items: NAV }] : []),
     ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [
       { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true, section: "Overview" },
       ...(hasBusinesses(access.tools) ? [
         // not lit on /gmb/businesses/google, which has its own item
-        { href: "/gmb/businesses", label: "Businesses", icon: "building" as const, section: "Overview", not: "/gmb/businesses/google" },
-        { href: "/gmb/businesses/google", label: "Business profiles", icon: "store" as const, section: "Overview" },
+        { href: "/gmb/businesses", label: "All businesses", icon: "building" as const, section: "Businesses", not: "/gmb/businesses/google" },
+        { href: "/gmb/businesses/google", label: "Business accounts", icon: "store" as const, section: "Businesses" },
       ] : []),
       ...gmb,
     ] }] : []),

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, Textarea } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { useConfirm } from "@/components/confirm";
 import {
   checkReply,
   GOOGLE_REPLY_LIMIT,
@@ -64,13 +65,19 @@ export function ReviewAnalysisCard({ analysis }: { analysis: ReviewAnalysis }) {
 }
 
 /** The drafted reply, with Copy, Edit and Regenerate, and checks that rerun as it is edited. */
-export function ReplyEditor({ reply, author, regenerating, onRegenerate, googleUrl }: {
+export function ReplyEditor({ reply, author, regenerating, onRegenerate, googleUrl, onPost, replacing = false }: {
   reply: string;
   author: string;
   regenerating: boolean;
   onRegenerate: (current: string) => void;
   googleUrl: string;
+  /** The review is on a connected Google profile: post the reply there. Returns an error message, or null. */
+  onPost?: (text: string) => Promise<string | null>;
+  /** The review already has an owner reply, which posting replaces. */
+  replacing?: boolean;
 }) {
+  const ask = useConfirm();
+  const [post, setPost] = useState<{ state: "idle" | "posting" | "posted" } | { state: "failed"; error: string }>({ state: "idle" });
   const [draft, setDraft] = useState(reply);
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
@@ -88,6 +95,20 @@ export function ReplyEditor({ reply, author, regenerating, onRegenerate, googleU
 
   const checks = useMemo(() => checkReply(draft, author), [draft, author]);
   const edited = draft !== reply;
+
+  async function postIt() {
+    if (!onPost) return;
+    const text = draft.trim();
+    const ok = await ask({
+      title: replacing ? "Replace your reply on Google?" : "Post this reply on Google?",
+      message: replacing ? "Your reply that is on Google now is replaced by this one, for everyone to see." : "It shows under the review on Google, for everyone to see. You can change it later.",
+      confirmLabel: replacing ? "Replace it" : "Post it",
+    });
+    if (!ok) return;
+    setPost({ state: "posting" });
+    const error = await onPost(text);
+    setPost(error ? { state: "failed", error } : { state: "posted" });
+  }
 
   async function copy() {
     try {
@@ -131,8 +152,17 @@ export function ReplyEditor({ reply, author, regenerating, onRegenerate, googleU
           </ul>
         )}
 
+        {post.state === "posted" && <p role="status" className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300"><Icon name="check" size={15} />Posted on Google. It can take a few minutes to show there.</p>}
+        {post.state === "failed" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">Not posted: {post.error}</p>}
+
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={copy} className="gap-1.5" disabled={!draft.trim()}>
+          {onPost && (
+            <Button type="button" onClick={postIt} className="gap-1.5" disabled={!draft.trim() || draft.trim().length > GOOGLE_REPLY_LIMIT || post.state === "posting" || post.state === "posted"}>
+              {post.state === "posting" ? <span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Icon name="send" size={15} />}
+              {post.state === "posting" ? "Posting…" : post.state === "posted" ? "Posted" : replacing ? "Replace on Google" : "Post on Google"}
+            </Button>
+          )}
+          <Button type="button" variant={onPost ? "secondary" : undefined} onClick={copy} className="gap-1.5" disabled={!draft.trim()}>
             <Icon name={copied === "ok" ? "check" : "copy"} size={15} />Copy reply
           </Button>
           <Button type="button" variant="secondary" onClick={() => setEditing(!editing)} className="gap-1.5" aria-pressed={editing}>
@@ -155,7 +185,9 @@ export function ReplyEditor({ reply, author, regenerating, onRegenerate, googleU
           )}
         </div>
         <p className="text-xs leading-5 text-slate-500">
-          Regenerate writes a different version with the tone and details above. To post, open the review on Google while signed in to the Business Profile, choose Reply, and paste.
+          {onPost
+            ? "Regenerate writes a different version with the tone and details above. Nothing goes to Google until you press Post and confirm."
+            : "Regenerate writes a different version with the tone and details above. To post, open the review on Google while signed in to the Business Profile, choose Reply, and paste."}
         </p>
       </div>
     </Card>

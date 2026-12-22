@@ -11,7 +11,8 @@ import { starsLabel, type FetchedReview, type ReviewedPlace } from "@/lib/gmb/re
 
 type Choice = { placeId: string; name: string; address: string };
 /** `via`: read by the PitchGix extension in this browser (newest first), or by the server's Places key. */
-export type FoundReviews = { place: ReviewedPlace; reviews: FetchedReview[]; via?: "extension" | "api" };
+/** via "profile": read from the connected Google profile (Business accounts), which also knows every owner reply. */
+export type FoundReviews = { place: ReviewedPlace; reviews: FetchedReview[]; via?: "extension" | "api" | "profile" };
 
 /** How many reviews the extension reads: enough to choose from, quick enough to wait for. */
 const EXTENSION_REVIEWS = 30;
@@ -122,9 +123,9 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 /** The business, filters and a scrolling list of its reviews. */
-function ReviewList({ found, selectedId, onSelect }: { found: FoundReviews; selectedId: string | null; onSelect: (review: FetchedReview) => void }) {
+export function ReviewList({ found, selectedId, onSelect }: { found: FoundReviews; selectedId: string | null; onSelect: (review: FetchedReview) => void }) {
   const { place, reviews } = found;
-  const knowsAnswered = found.via === "extension";
+  const knowsAnswered = found.via === "extension" || found.via === "profile";
   const open = reviews.filter((r) => r.ownerReply === undefined);
   const low = reviews.filter((r) => r.rating != null && r.rating <= 3);
   const [filter, setFilter] = useState<Filter>(knowsAnswered && open.length ? "open" : "all");
@@ -176,7 +177,9 @@ function ReviewList({ found, selectedId, onSelect }: { found: FoundReviews; sele
                 </ul>
               )}
             <p className="border-t border-line bg-surface-2 px-4 py-2.5 text-[11px] leading-4 text-slate-500">
-              {found.via === "extension"
+              {found.via === "profile"
+                ? "Read from the connected Google profile, newest first (up to 100). A reply you post replaces the one on Google."
+                : found.via === "extension"
                 ? `Read from Google Maps by your PitchGix extension, newest first (up to ${EXTENSION_REVIEWS}). For an older review, paste it instead.`
                 : "Google shares up to five reviews per business, picked by relevance, so the newest may not be here. For another one, paste it instead."}
             </p>

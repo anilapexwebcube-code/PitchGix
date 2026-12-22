@@ -1,4 +1,5 @@
-// One business: the listing, its map score and how it changed, rank by keyword, scans, audits and schedules.
+// One business: the listing, its map score and how it changed, rank by keyword, scans, audits and schedules,
+// and, when its Google profile is connected (Business accounts), Google's numbers and the customer-actions half.
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -14,6 +15,8 @@ import { InlineAction } from "@/components/forms";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { removeBusiness } from "../actions";
+import { linkedProfile, profileNumbers, type LinkedProfile } from "@/lib/gmb/gbp";
+import { gbpEnabled } from "@/lib/gmb/gbp-api";
 
 export const metadata = { title: "Business" };
 
@@ -56,11 +59,11 @@ function Hero({ b, tools }: { b: LoadedBusiness; tools: readonly ToolKey[] }) {
   );
 }
 
-function Visibility({ b }: { b: LoadedBusiness }) {
+function Visibility({ b, actions }: { b: LoadedBusiness; actions: React.ReactNode }) {
   const m = b.map;
   const pct = m.measured ? Math.round((m.top3 / m.measured) * 100) : null;
   return (
-    <Card title="Visibility score" description="Out of 100 in two halves. The map half is the share of map points where the business is in Google's top 3.">
+    <Card title="Visibility score" description="Out of 100 in two halves. The map half is the share of map points where the business is in Google's top 3; the customer-actions half comes from the connected Google profile.">
       <div className="grid gap-5 xl:grid-cols-[auto_1fr]">
         <div className="flex items-center gap-4">
           <ScoreRing score={m.score} size={96} label={m.score != null ? `Map score ${m.score} out of 50` : "No finished map scan yet"} />
@@ -80,10 +83,7 @@ function Visibility({ b }: { b: LoadedBusiness }) {
               </>
             ) : <p className="mt-1 text-sm text-slate-600">A change shows after a second scan with the same keyword and grid.</p>}
           </div>
-          <div className="rounded-xl border border-dashed border-slate-300 p-4">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">Customer actions half <Badge>Soon</Badge></p>
-            <p className="mt-1 text-sm text-slate-600">Calls, direction requests and website clicks per 100 profile views. It comes from Google once the profile can be connected.</p>
-          </div>
+          {actions}
         </div>
       </div>
     </Card>
@@ -204,14 +204,71 @@ function Tools({ tools }: { tools: readonly ToolKey[] }) {
   );
 }
 
-function GoogleConnection() {
+const fmt = (n: number) => n.toLocaleString("en-IN");
+const NUMBERS = [
+  { key: "views", label: "Profile views" }, { key: "calls", label: "Calls" },
+  { key: "websiteClicks", label: "Website clicks" }, { key: "directions", label: "Direction requests" },
+] as const;
+
+/** The customer-actions half: from the connected profile, else how to get it. */
+function ActionsHalfNote({ text, href, link }: { text: string; href?: string; link?: string }) {
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 p-4 dark:border-slate-600">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Customer actions half</p>
+      <p className="mt-1 text-sm text-slate-600">{text} {href && <Link href={href} className="font-medium text-brand-700 hover:underline">{link}</Link>}</p>
+    </div>
+  );
+}
+
+async function ActionsHalf({ p, map }: { p: LinkedProfile; map: number | null }) {
+  let n;
+  try { n = await profileNumbers(p); } catch (e) { return <ActionsHalfNote text={`Google did not send the numbers: ${(e as Error).message}`} href="/gmb/businesses/google" link="Business accounts" />; }
+  if (n.score == null) return <ActionsHalfNote text="The profile had no views in the last 28 days, so there is nothing to score yet." />;
+  return (
+    <div className="rounded-xl border border-line p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Customer actions half</p>
+      <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900"><CountUp to={n.score} duration={1.1} /><span className="text-base text-slate-400">/50</span>
+        {map != null && <span className="ml-3 text-sm font-semibold text-slate-600">Total {map + n.score}/100</span>}</p>
+      <p className="mt-1 text-xs text-slate-500">{fmt(n.now.calls + n.now.directions + n.now.websiteClicks)} actions from {fmt(n.now.views)} views in the last 28 days.</p>
+    </div>
+  );
+}
+
+async function GoogleNumbers({ p, canReply, clientId }: { p: LinkedProfile; canReply: boolean; clientId: string }) {
+  let n;
+  try { n = await profileNumbers(p); } catch (e) {
+    return <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">Google did not send the numbers: {(e as Error).message}</p>;
+  }
+  return (
+    <>
+      <dl className="mt-4 grid grid-cols-2 gap-3">
+        {NUMBERS.map((m) => (
+          <div key={m.key} className="rounded-xl border border-line p-3">
+            <dt className="text-xs text-slate-500">{m.label}</dt>
+            <dd className="mt-0.5 flex items-baseline gap-2"><span className="font-mono text-xl font-semibold tabular-nums text-slate-900"><CountUp to={n.now[m.key]} duration={1} /></span><Delta from={n.before[m.key]} to={n.now[m.key]} /></dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs text-slate-500">{dayText(n.from)} to {dayText(n.to)}, against the 28 days before. Google adds each day a few days late.</p>
+      {canReply && <LinkButton href={`/gmb/review-replies?business=${clientId}`} variant="secondary" className="mt-3"><Icon name="star" size={16} /> Reply to Google reviews</LinkButton>}
+    </>
+  );
+}
+
+function GoogleConnection({ p, on, canReply, clientId }: { p: LinkedProfile | null; on: boolean; canReply: boolean; clientId: string }) {
   return (
     <Card>
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-slate-600"><Icon name="store" size={20} /></span>
-        <div>
-          <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">Google connection <Badge>Coming soon</Badge></p>
-          <p className="mt-1 text-sm text-slate-600">Profile views, calls, website clicks, direction requests, reviews and posts will show here once the Google account that manages this profile can be connected.</p>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">Google Business Profile {p ? <Badge tone="green">Connected</Badge> : <Badge>Not connected</Badge>}</p>
+          {p ? (
+            <p className="mt-1 text-sm text-slate-600">Through <span className="font-medium text-slate-800">{p.email}</span>. <Link href="/gmb/businesses/google" className="font-medium text-brand-700 hover:underline">Manage</Link></p>
+          ) : (
+            <p className="mt-1 text-sm text-slate-600">Connect the Google account that manages this profile under <Link href="/gmb/businesses/google" className="font-medium text-brand-700 hover:underline">Business accounts</Link> and tick it. Its views, calls, website clicks, direction requests and reviews then show here.</p>
+          )}
+          {p && !on && <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">Reading from Google is switched off until Google approves the Business Profile API for PitchGix.</p>}
+          {p && on && <Suspense fallback={<p className="mt-3 text-sm text-slate-500">Reading the numbers from Google…</p>}><GoogleNumbers p={p} canReply={canReply} clientId={clientId} /></Suspense>}
         </div>
       </div>
     </Card>
@@ -227,19 +284,23 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
   if (!b) notFound();
   const canAudit = u.tools.includes("gmb_audit"), canScan = u.tools.includes("gmb_grid_scan");
   const where = [b.listing?.category, b.client.city, isAdmin(u) && b.ownerName ? `Owner: ${b.ownerName}` : null].filter(Boolean).join(" · ");
+  const linked = await linkedProfile(u, clientId), on = gbpEnabled();
+  const actions = linked && on
+    ? <Suspense fallback={<ActionsHalfNote text="Reading the numbers from Google…" />}><ActionsHalf p={linked} map={b.map.score} /></Suspense>
+    : <ActionsHalfNote text={linked ? "Waiting for Google to approve the Business Profile API for PitchGix." : "Calls, direction requests and website clicks per 100 profile views, from the connected Google profile."} href={linked ? undefined : "/gmb/businesses/google"} link="Connect it" />;
   return (
     <>
       <PageHeader eyebrow="Business" title={b.client.name} description={where || undefined} back={{ href: "/gmb/businesses", label: "Businesses" }} />
       <div className="space-y-5">
         <Hero b={b} tools={u.tools} />
-        <Visibility b={b} />
+        <Visibility b={b} actions={actions} />
         <Keywords b={b} />
         <div className="grid gap-5 lg:grid-cols-2">
           <Scans b={b} canScan={canScan} />
           <Audits b={b} canAudit={canAudit} />
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
-          <div className="space-y-5"><Schedules b={b} /><GoogleConnection /></div>
+          <div className="space-y-5"><Schedules b={b} /><GoogleConnection p={linked} on={on} canReply={u.tools.includes("gmb_review_reply")} clientId={b.client.id} /></div>
           <Tools tools={u.tools} />
         </div>
         {b.audits.length === 0 && (

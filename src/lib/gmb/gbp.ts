@@ -3,7 +3,8 @@ import "server-only";
 // business.manage), the locations each account manages, the ones the user ticked, and the client invite link.
 //
 // Rules: refresh tokens are encrypted and never logged, put in a URL or sent to the browser. A member sees only
-// their own connections and locations; an admin sees everyone's. Nothing is ever changed on Google from here.
+// their own connections and locations; an admin sees everyone's. The only change ever made on Google is a review
+// reply, and only after the user pressed Post on the text they read (postReply).
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { decrypt, encrypt, randomToken, sign, verify } from "@/lib/crypto";
@@ -14,7 +15,7 @@ import { sendMail } from "@/lib/mail";
 import { newMessageId } from "@/lib/mail/compose";
 import { GoogleAuthError, googleClient, googleReady, googleRedirect, googleToken } from "@/lib/site-audit/google";
 import { listingIds, listingIndex } from "./business-match";
-import { GBP_SCOPE, GbpError, gbpEnabled, getLocation, listAccounts, listLocations, plainGbpError, type GbpLocation } from "./gbp-api";
+import { GBP_SCOPE, GbpError, STARS, actionsScore, fetchDailyMetrics, gbpEnabled, getLocation, listAccounts, listLocations, listReviews, plainGbpError, replyToReview, totals, type GbpLocation, type Totals } from "./gbp-api";
 import { rowOf, type ProfileRow } from "./gbp-rows";
 
 export type { ProfileRow } from "./gbp-rows";
@@ -192,6 +193,81 @@ export async function connectedProfile(clientIds: string[]) {
     .from(t.gbpLocations).innerJoin(t.gbpConnections, eq(t.gbpConnections.id, t.gbpLocations.connectionId))
     .where(and(inArray(t.gbpLocations.clientId, clientIds), isNull(t.gbpLocations.removedAt)));
   return new Map(rows.map((r) => [r.clientId!, r.email]));
+}
+
+// ---------- a business's connected profile: Google's numbers and reviews ----------
+
+export type LinkedProfile = { connection: GbpConnection; account: string; location: string; email: string; title: string };
+
+/** The Google profile a business is connected to, when the viewer may open the business; else null. */
+export async function linkedProfile(viewer: Viewer, clientId: string): Promise<LinkedProfile | null> {
+  const [r] = await db.select({ c: t.gbpConnections, account: t.gbpLocations.accountName, location: t.gbpLocations.locationName, title: t.gbpLocations.title })
+    .from(t.gbpLocations).innerJoin(t.gbpConnections, eq(t.gbpConnections.id, t.gbpLocations.connectionId))
+    .where(and(eq(t.gbpLocations.clientId, clientId), isNull(t.gbpLocations.removedAt), owned(viewer, t.gbpLocations.ownerId))).limit(1);
+  return r ? { connection: r.c, account: r.account, location: r.location, email: r.c.googleEmail, title: r.title } : null;
+}
+
+/** The businesses (of those given) that have a connected profile the viewer may use, for the review tool's list. */
+export async function linkedBusinesses(viewer: Viewer) {
+  return db.select({ id: t.gmbClients.id, name: t.gmbClients.name, email: t.gbpConnections.googleEmail })
+    .from(t.gbpLocations).innerJoin(t.gbpConnections, eq(t.gbpConnections.id, t.gbpLocations.connectionId))
+    .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gbpLocations.clientId))
+    .where(and(isNull(t.gbpLocations.removedAt), owned(viewer, t.gbpLocations.ownerId))).orderBy(t.gmbClients.name).limit(500);
+}
+
+export type ProfileNumbers = { now: Totals; before: Totals; score: number | null; from: string; to: string };
+const numbersCache = new Map<string, { at: number; v: ProfileNumbers }>();
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Views, calls, website clicks and direction requests over the last 28 days, the 28 days before, and the
+ * customer-actions half of the visibility score. Kept for an hour: Google adds a day's numbers a few days late.
+ */
+export async function profileNumbers(p: LinkedProfile): Promise<ProfileNumbers> {
+  const hit = numbersCache.get(p.location);
+  if (hit && hit.at > Date.now() - 3_600_000) return hit.v;
+  const token = await accessToken(p.connection);
+  const day = 86_400_000, end = new Date(Date.now() - day);
+  const start = new Date(end.getTime() - 55 * day), mid = new Date(end.getTime() - 27 * day);
+  let rows;
+  try { rows = await fetchDailyMetrics(token, p.location, start, end); } catch (e) { await needsReconnect(p.connection, e); throw new Error(plainGbpError(e)); }
+  const now = totals(rows.filter((r) => r.date >= iso(mid))), before = totals(rows.filter((r) => r.date < iso(mid)));
+  const v = { now, before, score: actionsScore(now), from: iso(mid), to: iso(end) };
+  numbersCache.set(p.location, { at: Date.now(), v });
+  return v;
+}
+
+export type ProfileReview = { name: string; author: string; stars: number; text: string; at: string; reply: { text: string; at: string } | null };
+
+/** The newest reviews of the profile (up to 100), with the owner's reply when there is one. */
+export async function profileReviews(p: LinkedProfile) {
+  const token = await accessToken(p.connection);
+  const parent = `${p.account}/${p.location}`;
+  const reviews: ProfileReview[] = [];
+  let page = "", average: number | null = null, total: number | null = null;
+  try {
+    for (let i = 0; i < 2; i++) {
+      const r = await listReviews(token, parent, page);
+      average = r.averageRating ?? average; total = r.totalReviewCount ?? total;
+      for (const x of r.reviews ?? []) {
+        reviews.push({
+          name: x.name, author: x.reviewer?.isAnonymous ? "A Google user" : (x.reviewer?.displayName || "A Google user").slice(0, 120),
+          stars: STARS[x.starRating] ?? 0, text: (x.comment ?? "").slice(0, 5000), at: x.updateTime || x.createTime,
+          reply: x.reviewReply ? { text: x.reviewReply.comment.slice(0, 5000), at: x.reviewReply.updateTime } : null,
+        });
+      }
+      if (!r.nextPageToken) break;
+      page = r.nextPageToken;
+    }
+  } catch (e) { await needsReconnect(p.connection, e); throw new Error(plainGbpError(e)); }
+  return { reviews, average, total };
+}
+
+/** Posts (or replaces) the owner's reply on Google. Only a review of this profile; only after the user pressed Post. */
+export async function postReply(p: LinkedProfile, reviewName: string, text: string) {
+  if (!reviewName.startsWith(`${p.account}/${p.location}/reviews/`)) throw new Error("That review is not on this profile.");
+  const token = await accessToken(p.connection);
+  try { return await replyToReview(token, reviewName, text); } catch (e) { await needsReconnect(p.connection, e); throw new Error(plainGbpError(e)); }
 }
 
 // ---------- client invite link ----------

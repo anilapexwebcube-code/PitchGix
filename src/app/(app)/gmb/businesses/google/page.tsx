@@ -14,7 +14,7 @@ import { Icon } from "@/components/icons";
 import { GoogleG } from "@/components/gmb/google-g";
 import { InviteCard, ProfilesWorkspace } from "./profiles";
 
-export const metadata = { title: "Business profiles" };
+export const metadata = { title: "Business accounts" };
 type Search = Promise<Record<string, string | string[] | undefined>>;
 const START = "/api/oauth/google/gbp";
 
@@ -101,7 +101,7 @@ async function Actions() {
 export default function BusinessProfilesPage({ searchParams }: { searchParams: Search }) {
   return (
     <>
-      <PageHeader eyebrow="GMB Tools" title={<><BrandGradient>Business</BrandGradient> profiles</>}
+      <PageHeader eyebrow="GMB Tools" title={<><BrandGradient>Business</BrandGradient> accounts</>}
         back={{ href: "/gmb/businesses", label: "Businesses" }}
         description="Connect the Google accounts that manage your Google Business Profiles, then tick the profiles you want. Each ticked profile becomes a business in Businesses; nothing else from the Google account is saved."
         actions={<Suspense fallback={null}><Actions /></Suspense>} />

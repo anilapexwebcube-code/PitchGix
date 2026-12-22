@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Field, Input, Notice, Textarea } from "@/components/ui";
 import { GlowButton, GlowCard } from "@/components/premium";
 import { Icon } from "@/components/icons";
-import { Avatar, ReviewFinder, Stars, type FoundReviews } from "@/components/gmb/review-finder";
+import { Avatar, ReviewFinder, ReviewList, Stars, type FoundReviews } from "@/components/gmb/review-finder";
 import { pingExtension } from "@/lib/gmb/extension-bridge";
 import { ReplyEditor, ReviewAnalysisCard } from "@/components/gmb/review-reply-result";
 import {
@@ -19,9 +19,16 @@ import {
   type Tone,
 } from "@/lib/gmb/review-response";
 
-type Source = "google" | "paste";
+type Source = "google" | "paste" | "profile";
+/** The signed-in tool's connected Google profiles (Business accounts), and the server actions that use them. */
+export type ProfileSource = {
+  businesses: { id: string; name: string; email: string }[];
+  initial: string | null;
+  load: (businessId: string) => Promise<{ ok: true; found: FoundReviews } | { ok: false; error: string }>;
+  post: (businessId: string, reviewName: string, text: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+};
 type Review = { text: string; rating: number | null; author: string };
-type Result = ReviewResponse & { id: number; googleUrl: string; author: string };
+type Result = ReviewResponse & { id: number; googleUrl: string; author: string; reviewName: string; replacing: boolean };
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const strings = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -84,7 +91,7 @@ function ReviewPreview({ review, ownerReply, relativeTime, source }: { review: R
     return (
       <div className="flex items-center gap-3 rounded-xl border border-dashed border-line bg-surface-2/60 px-4 py-4 text-sm text-slate-500">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-slate-400 ring-1 ring-line"><Icon name="reply" size={16} /></span>
-        {source === "google" ? "Choose a review from the list and it shows up here." : "Paste the review, or choose the stars they left."}
+        {source === "paste" ? "Paste the review, or choose the stars they left." : "Choose a review from the list and it shows up here."}
       </div>
     );
   }
@@ -111,8 +118,14 @@ function ReviewPreview({ review, ownerReply, relativeTime, source }: { review: R
   );
 }
 
-export function ReviewResponseGenerator() {
-  const [source, setSource] = useState<Source>("google");
+export function ReviewResponseGenerator({ profiles }: { profiles?: ProfileSource } = {}) {
+  const hasProfiles = Boolean(profiles?.businesses.length);
+  const [source, setSource] = useState<Source>(hasProfiles ? "profile" : "google");
+  const [business, setBusiness] = useState(() => profiles?.businesses.find((b) => b.id === profiles.initial)?.id ?? profiles?.businesses[0]?.id ?? "");
+  const [profileFound, setProfileFound] = useState<FoundReviews | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileLoading, setProfileLoading] = useState(hasProfiles);
+  const [profilePicked, setProfilePicked] = useState<FetchedReview | null>(null);
   const [reviewsAvailable, setReviewsAvailable] = useState<boolean | null>(null);
   const [extension, setExtension] = useState<boolean | null>(null);
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
@@ -145,14 +158,35 @@ export function ReviewResponseGenerator() {
       setReviewsAvailable(reviews);
       setAiAvailable(ai);
       setExtension(ext !== null);
-      if (!reviews && ext === null) setSource("paste");
+      if (!reviews && ext === null) setSource((s) => (s === "profile" ? s : "paste"));
     });
     return () => { live = false; };
   }, []);
 
-  const review: Review | null = source === "google"
-    ? picked && { text: picked.text, rating: picked.rating, author: picked.author }
-    : pasted;
+  // the reviews of the chosen connected profile (choosing another one resets the list first: chooseBusiness)
+  useEffect(() => {
+    if (!profiles || !business) return;
+    let live = true;
+    profiles.load(business).then((r) => {
+      if (!live) return;
+      if (r.ok) {
+        setProfileFound(r.found);
+        if (r.found.place.name) { setBusinessName(r.found.place.name); setDetailsOpen(false); }
+      } else setProfileError(r.error);
+    }).catch(() => live && setProfileError("We couldn’t reach the server. Check your connection and try again."))
+      .finally(() => live && setProfileLoading(false));
+    return () => { live = false; };
+  }, [profiles, business]);
+
+  function chooseBusiness(id: string) {
+    setBusiness(id);
+    setProfileLoading(true); setProfileError(null); setProfileFound(null); setProfilePicked(null); setResult(null); setError(null);
+  }
+
+  const chosen = source === "profile" ? profilePicked : picked;
+  const review: Review | null = source === "paste"
+    ? pasted
+    : chosen && { text: chosen.text, rating: chosen.rating, author: chosen.author };
   const ready = Boolean(review && (review.text.trim() || review.rating));
 
   function switchSource(next: Source) {
@@ -174,7 +208,7 @@ export function ReviewResponseGenerator() {
   }
 
   function onPick(next: FetchedReview) {
-    setPicked(next);
+    if (source === "profile") setProfilePicked(next); else setPicked(next);
     setResult(null);
     setError(null);
     // When the writer sits below the list (phones, narrow pages), bring it into view.
@@ -191,7 +225,7 @@ export function ReviewResponseGenerator() {
 
   async function write(previousReply = "") {
     if (!review || !ready) {
-      setError(source === "google" ? "Choose a review to reply to first." : "Paste the review, or at least choose the stars they left.");
+      setError(source === "paste" ? "Paste the review, or at least choose the stars they left." : "Choose a review to reply to first.");
       return;
     }
     setError(null);
@@ -220,7 +254,9 @@ export function ReviewResponseGenerator() {
         // Regenerate keeps the first reading so the analysis doesn't shift under the user.
         analysis: previousReply && result ? result.analysis : data.analysis,
         id: count.current,
-        googleUrl: source === "google" ? picked?.googleMapsUrl ?? "" : "",
+        googleUrl: source === "paste" ? "" : chosen?.googleMapsUrl ?? "",
+        reviewName: source === "profile" ? chosen?.id ?? "" : "",
+        replacing: source === "profile" && chosen?.ownerReply !== undefined,
         author: review.author,
       });
       if (!previousReply) requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
@@ -248,8 +284,13 @@ export function ReviewResponseGenerator() {
       )}
 
       <div className="grid items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] @6xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-        <Step n={1} title="Choose a review" description="Find the business and pick a review, or paste one from anywhere.">
+        <Step n={1} title="Choose a review" description={hasProfiles ? "Pick a review of a connected profile, find any business on Google, or paste one." : "Find the business and pick a review, or paste one from anywhere."}>
           <div className="mb-4 flex w-full rounded-xl border border-line bg-surface-2 p-1 @md:w-fit" role="tablist" aria-label="Where the review comes from">
+            {hasProfiles && (
+              <button type="button" role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected={source === "profile"} onClick={() => switchSource("profile")} className={tabClass("profile")}>
+                <Icon name="store" size={14} />Your profiles
+              </button>
+            )}
             <button type="button" role="tab" id="tab-google" aria-controls="panel-google" aria-selected={source === "google"} onClick={() => switchSource("google")} className={tabClass("google")}>
               <Icon name="search" size={14} />Find on Google
             </button>
@@ -258,6 +299,20 @@ export function ReviewResponseGenerator() {
             </button>
           </div>
 
+          {hasProfiles && (
+            <div id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden={source !== "profile"} className="space-y-3">
+              <Field label="Business">
+                <select value={business} onChange={(event) => chooseBusiness(event.target.value)} className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                  {profiles!.businesses.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.email}</option>)}
+                </select>
+              </Field>
+              {profileLoading && <p className="rounded-xl border border-line px-4 py-6 text-center text-sm text-slate-500">Reading the reviews from Google…</p>}
+              {profileError && <Notice tone="red">{profileError}</Notice>}
+              {profileFound && (profileFound.reviews.length
+                ? <ReviewList found={profileFound} selectedId={profilePicked?.id ?? null} onSelect={onPick} />
+                : <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-slate-500">This profile has no reviews on Google yet.</p>)}
+            </div>
+          )}
           <div id="panel-google" role="tabpanel" aria-labelledby="tab-google" hidden={source !== "google"}>
             <ReviewFinder available={reviewsAvailable} extension={extension} found={found} selectedId={picked?.id ?? null} onFound={onFound} onSelect={onPick} />
           </div>
@@ -284,8 +339,8 @@ export function ReviewResponseGenerator() {
             <Step n={2} title="Write the reply" description="Pick a tone. The reply uses only what you tell it about the business.">
               <div className="space-y-5">
                 <ReviewPreview review={review} source={source}
-                  ownerReply={source === "google" ? picked?.ownerReply : undefined}
-                  relativeTime={source === "google" ? picked?.relativeTime : undefined} />
+                  ownerReply={source === "paste" ? undefined : chosen?.ownerReply}
+                  relativeTime={source === "paste" ? undefined : chosen?.relativeTime} />
 
                 <div role="radiogroup" aria-label="Tone">
                   <p className="mb-2 text-sm font-medium text-slate-700">Tone</p>
@@ -338,7 +393,7 @@ export function ReviewResponseGenerator() {
                   </GlowButton>
                   {!ready && !loading && (
                     <p className="mt-2 text-center text-xs text-slate-500">
-                      {source === "google" ? "Choose a review first." : "Paste the review, or choose the stars they left."}
+                      {source === "paste" ? "Paste the review, or choose the stars they left." : "Choose a review first."}
                     </p>
                   )}
                   {error && !errorAtReply && <div className="mt-3"><Notice tone="red">{error}</Notice></div>}
@@ -350,7 +405,14 @@ export function ReviewResponseGenerator() {
           {result && (
             <div ref={resultRef} className="scroll-mt-4 space-y-4 sm:space-y-5">
               <ReplyEditor key={result.id} reply={result.reply} author={result.author} regenerating={loading === "regenerate"}
-                onRegenerate={(current) => void write(current || result.reply)} googleUrl={result.googleUrl} />
+                onRegenerate={(current) => void write(current || result.reply)} googleUrl={result.googleUrl} replacing={result.replacing}
+                onPost={profiles && result.reviewName ? async (text) => {
+                  const r = await profiles.post(business, result.reviewName, text).catch(() => ({ ok: false as const, error: "We couldn’t reach the server. Try again." }));
+                  if (!r.ok) return r.error;
+                  // the list now shows it as answered
+                  setProfileFound((f) => f && { ...f, reviews: f.reviews.map((x) => (x.id === result.reviewName ? { ...x, ownerReply: text } : x)) });
+                  return null;
+                } : undefined} />
               {error && errorAtReply && <Notice tone="red">{error}</Notice>}
               <ReviewAnalysisCard analysis={result.analysis} />
             </div>

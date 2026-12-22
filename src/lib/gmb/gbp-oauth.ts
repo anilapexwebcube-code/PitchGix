@@ -80,6 +80,6 @@ export async function finishGbpInvite(params: URLSearchParams) {
   try { acct = await exchangeGbpCode(code!); } catch (e) { return done(false, (e as Error).message); }
   await saveConnection(inv!.ownerId, acct, true);
   await audit(inv!.ownerId, "gbp.invite_connected", { email: acct.email });
-  await notify([inv!.ownerId], { kind: "gbp", title: `${acct.email} connected their Google Business Profile`, body: "Tick the profiles to add under Business profiles.", href: PAGE }).catch(() => {});
+  await notify([inv!.ownerId], { kind: "gbp", title: `${acct.email} connected their Google Business Profile`, body: "Tick the profiles to add under Business accounts.", href: PAGE }).catch(() => {});
   done(true);
 }

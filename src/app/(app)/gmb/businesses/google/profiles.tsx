@@ -85,7 +85,7 @@ export function ProfilesWorkspace({ connections, selected, notice, showOwner, in
     if (!conn) return;
     const name = nameOf(row);
     const ok = await ask({
-      title: `Remove ${name} from Business profiles?`, tone: "danger", confirmLabel: "Remove it", cancelLabel: "Keep it",
+      title: `Remove ${name} from Business accounts?`, tone: "danger", confirmLabel: "Remove it", cancelLabel: "Keep it",
       message: (
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
           <li>Nothing changes on Google. The profile stays exactly as it is there.</li>

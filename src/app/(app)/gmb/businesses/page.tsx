@@ -6,6 +6,7 @@ import { requireAnyTool } from "@/lib/auth";
 import { isAdmin } from "@/lib/scope";
 import { BUSINESS_TOOLS } from "@/lib/tools";
 import { listBusinesses, type BusinessCard, type FoundListing } from "@/lib/gmb/businesses";
+import { connectedProfile } from "@/lib/gmb/gbp";
 import { plainName } from "@/lib/gmb/business-match";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { Rating, RankValue, ScoreRing, dayText } from "@/components/gmb/business-parts";
@@ -18,7 +19,7 @@ import { addFromScan } from "./actions";
 export const metadata = { title: "Businesses" };
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-function BusinessTile({ b, showOwner }: { b: BusinessCard; showOwner: boolean }) {
+function BusinessTile({ b, showOwner, google }: { b: BusinessCard; showOwner: boolean; google?: string }) {
   const where = [b.category, b.city].filter(Boolean).join(" · ");
   return (
     <GlowCard near={false} className="pgx-lift relative flex h-full flex-col border border-slate-200 bg-surface p-5">
@@ -43,6 +44,7 @@ function BusinessTile({ b, showOwner }: { b: BusinessCard; showOwner: boolean })
         <Badge tone={b.scans ? "blue" : "gray"}>{b.scans} {b.scans === 1 ? "scan" : "scans"}</Badge>
         <Badge tone={b.audit?.count ? "violet" : "gray"}>{b.audit?.count ?? 0} {b.audit?.count === 1 ? "audit" : "audits"}</Badge>
         {b.schedules > 0 && <Badge tone="green" dot>Scheduled</Badge>}
+        {google && <span title={`Connected through ${google}`}><Badge tone="blue" dot>Google connected</Badge></span>}
         <span className="ml-auto text-slate-500">{showOwner && b.ownerName ? `${b.ownerName} · ` : ""}{dayText(b.lastActivity)}</span>
       </div>
     </GlowCard>
@@ -73,6 +75,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
   const u = await requireAnyTool(BUSINESS_TOOLS);
   const q = String((await searchParams).q ?? "").trim().slice(0, 100);
   const { businesses, found } = await listBusinesses(u);
+  const google = await connectedProfile(businesses.map((b) => b.id));
   const admin = isAdmin(u), canAudit = u.tools.includes("gmb_audit"), canScan = u.tools.includes("gmb_grid_scan");
   const needle = plainName(q);
   const shown = needle ? businesses.filter((b) => plainName(`${b.name} ${b.city} ${b.category}`).includes(needle)) : businesses;
@@ -117,7 +120,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
           </Form>
           {shown.length ? (
             <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {shown.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} /></li>)}
+              {shown.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} google={google.get(b.id)} /></li>)}
             </ul>
           ) : <Card><EmptyState title={`No business matches “${q}”`} description="Search by the name, the city or the category." /></Card>}
         </section>

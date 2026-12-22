@@ -15,8 +15,16 @@ Phase 2 lets a user connect the Google account that manages a profile. That brin
 Google accounts, lists their locations, adds ticked ones to Businesses, removes them again, and has the
 client invite link (`/r/connect/<link>`). The study it is based on is in `docs/business-profiles-study.md`.
 It stays switched off until `GBP_API_ENABLED=1` is set, because Google refuses every call until it
-approves the project. Google numbers, the customer-actions half of the score and review replies come
-later; their API calls are ready in `src/lib/gmb/gbp-api.ts`.
+approves the project. A connected profile is then used in three places:
+
+- **All businesses:** a "Google connected" mark on the business.
+- **A business's page:** views, calls, website clicks and direction requests for the last 28 days against
+  the 28 before, and the customer-actions half of the visibility score (with the map half: out of 100).
+- **AI review replies:** a "Your profiles" tab with the profile's newest reviews (up to 100) and every owner
+  reply. "Post on Google" sends the reply after a confirm; nothing is posted without it. Each post is in
+  the audit log.
+
+Left for later (asked 23 Dec 2026): plan packages and a custom report domain.
 
 ---
 
@@ -165,5 +173,5 @@ An admin sees everything.
 - [ ] Privacy page updated, app verification sent
 - [ ] Redirect URI `/api/oauth/google/callback` present
 - [x] Business profiles page built (migration 0018: run `npm run db:migrate`)
-- [ ] Google numbers, score and review replies built
+- [x] Google numbers, score and review replies built
 - [ ] `GBP_API_ENABLED=1` set in Vercel
