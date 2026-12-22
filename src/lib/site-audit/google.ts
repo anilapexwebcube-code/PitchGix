@@ -74,6 +74,20 @@ async function access(link: GoogleLink): Promise<string> {
   }
 }
 
+/**
+ * Google's "X API has not been used in project N before or it is disabled" in plain words, with the page that
+ * switches it on (shown as links by GoogleErrorText). Analytics needs its Data API as well as the Admin API.
+ */
+export function apiOffMessage(m: string): string {
+  const name = /^(.+?) has not been used/i.exec(m)?.[1]?.trim() || "A Google API";
+  const service = /apis\/api\/([a-z0-9.-]+\.googleapis\.com)/i.exec(m)?.[1];
+  const project = /project[= ](\d{5,})/i.exec(m)?.[1];
+  const page = (svc: string) => `https://console.cloud.google.com/apis/library/${svc}${project ? `?project=${project}` : ""}`;
+  const pages = service ? [page(service), ...(service === "analyticsadmin.googleapis.com" ? [page("analyticsdata.googleapis.com")] : [])] : [];
+  return `${name} is switched off in the Google Cloud project PitchGix signs in with. `
+    + `Switch it on${pages.length > 1 ? ", and the Analytics Data API too" : ""}, wait a minute, then reload this page.${pages.length ? " " + pages.join(" ") : ""}`;
+}
+
 async function call<T>(link: GoogleLink, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method: body ? "POST" : "GET", signal: AbortSignal.timeout(20_000),
@@ -83,7 +97,7 @@ async function call<T>(link: GoogleLink, url: string, body?: unknown): Promise<T
   const j = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; status?: string } };
   if (!res.ok) {
     const m = j.error?.message || `HTTP ${res.status}`;
-    if (/has not been used|is disabled|SERVICE_DISABLED/i.test(m)) throw new Error(`An API is switched off in the Google Cloud project: ${m.split(".")[0]}. An admin can switch it on in the Google Cloud console.`);
+    if (/has not been used|is disabled|SERVICE_DISABLED/i.test(m)) throw new Error(apiOffMessage(m));
     throw new Error(`Google: ${m}`);
   }
   return j;

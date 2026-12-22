@@ -545,6 +545,8 @@ tr:focus-within .pgx-row-actions {
 
     select {
       background-image: none;
+      /* base-select lays the box out as inline-flex: align-items centres the chosen text in a tall box */
+      align-items: center;
       align-content: center;
       white-space: nowrap;
       overflow: hidden;

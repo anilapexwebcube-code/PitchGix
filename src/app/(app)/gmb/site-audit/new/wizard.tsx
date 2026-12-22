@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button, Field, Input, cx } from "@/components/ui";
 import { GlowButton } from "@/components/premium";
 import { Icon } from "@/components/icons";
+import { GoogleErrorText } from "@/components/site-audit/google-error";
 import { addSite, pickGoogle, saveSettings, startAudit } from "../actions";
 import type { SiteSettings } from "@/lib/site-audit/types";
 import type { GoogleOptions } from "@/lib/site-audit/google";
@@ -154,13 +155,13 @@ export function SiteWizard({ start, google }: { start: Start; google: Google }) 
                 <p className="flex flex-wrap items-center gap-2 text-sm"><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200"><Icon name="check" size={12} /> Connected</span><span className="text-slate-500">as</span><span className="font-medium text-slate-900">{o!.email}</span>
                   <a href={`/api/oauth/google/data?project=${project.id}&from=setup`} className="ml-auto text-xs font-medium text-brand-700 hover:underline">Use another account</a></p>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Search Console property" hint={o!.gscErr || (!o!.hasGsc ? "Search Console was not ticked at sign-in." : !o!.gsc.length ? "This account has no Search Console property." : "The match for this site is picked for you.")}>
+                  <Field label="Search Console property" hint={o!.gscErr ? <GoogleErrorText text={o!.gscErr} /> : (!o!.hasGsc ? "Search Console was not ticked at sign-in." : !o!.gsc.length ? "This account has no Search Console property." : "The match for this site is picked for you.")}>
                     <select value={pick.gsc} onChange={(e) => setPick({ ...pick, gsc: e.target.value })} className={select}>
                       <option value="">Don&apos;t read Search Console</option>
                       {o!.gsc.map((x) => <option key={x} value={x}>{x.replace(/^sc-domain:/, "Domain: ")}</option>)}
                     </select>
                   </Field>
-                  <Field label="Analytics (GA4) property" hint={o!.gaErr || (!o!.hasGa ? "Analytics was not ticked at sign-in." : !o!.ga.length ? "This account has no GA4 property." : "Optional.")}>
+                  <Field label="Analytics (GA4) property" hint={o!.gaErr ? <GoogleErrorText text={o!.gaErr} /> : (!o!.hasGa ? "Analytics was not ticked at sign-in." : !o!.ga.length ? "This account has no GA4 property." : "Optional.")}>
                     <select value={pick.ga} onChange={(e) => setPick({ ...pick, ga: e.target.value })} className={select}>
                       <option value="">Don&apos;t read Analytics</option>
                       {o!.ga.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}

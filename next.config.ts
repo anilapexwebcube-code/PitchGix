@@ -25,10 +25,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // the PDF route starts headless Chromium; its compressed build is read from disk at run time
-  outputFileTracingIncludes: { "/api/gmb/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
-    "/api/gmb/docx": ["./node_modules/@sparticuz/chromium/bin/**"],
-    "/api/gmb/grid-pdf": ["./node_modules/@sparticuz/chromium/bin/**"] },
+  // Routes that start headless Chromium (src/lib/pdf.ts): its compressed build is read from disk at run
+  // time, so Vercel only ships it with the routes listed here. Add every new PDF or picture route.
+  outputFileTracingIncludes: Object.fromEntries([
+    "/api/gmb/pdf", "/api/gmb/docx", "/api/gmb/grid-pdf", "/api/gmb/site-pdf", "/api/gmb/deep-pdf", "/api/gmb/deep-docx", "/api/gmb/suspension-check/download",
+  ].map((route) => [route, ["./node_modules/@sparticuz/chromium/bin/**"]])),
   // Landing page photos (Unsplash License: free to use).
   images: { remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" }] },
   async headers() {
