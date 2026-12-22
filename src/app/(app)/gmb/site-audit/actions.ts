@@ -60,7 +60,7 @@ const Settings = z.object({
   city: z.string().trim().max(80),
   region: z.string().trim().max(80),
   maxPages: z.number().int().min(20, "The page limit is 20 to 2,000.").max(2000, "The page limit is 20 to 2,000."),
-  setupStep: z.enum(["", "business", "depth", "review"]),
+  setupStep: z.enum(["", "business", "data", "depth", "review"]),
 }).partial();
 
 /** Saves set-up answers or settings. Applies from the next crawl. */
@@ -214,20 +214,26 @@ async function ownedProject(id: string) {
 }
 
 /** Picks which Search Console property and GA4 property this audit reads, from the ones the linked account can see. */
-export async function chooseGoogle(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return run(async () => {
-    const { u, p } = await ownedProject(str(f, "id"));
+export async function pickGoogle(id: string, gscSite: string, ga: string): Promise<Res<object>> {
+  try {
+    const { u, p } = await ownedProject(id);
     const g = p.settings.google;
     if (!g) throw new Error("Connect a Google account first.");
     const link = await loadLink(g.linkId, isAdmin(u) ? null : u.id);
     if (!link) throw new Error("That Google account is not yours. Connect your own.");
-    const gscSite = str(f, "gsc"), ga = str(f, "ga");
     // only what the account can really read: never a property typed in by hand
     if (gscSite && !(await listGscSites(link, p.domain)).includes(gscSite)) throw new Error("This Google account cannot read that Search Console property.");
-    const props = ga ? await listGaProperties(link) : [];
-    const prop = props.find((x) => x.id === ga);
+    const prop = ga ? (await listGaProperties(link)).find((x) => x.id === ga) : undefined;
     if (ga && !prop) throw new Error("This Google account cannot read that Analytics property.");
     await db.update(t.siteProjects).set({ settings: { ...p.settings, google: { ...g, gscSite, gaProperty: prop?.id ?? "", gaName: prop?.name ?? "" } } }).where(eq(t.siteProjects.id, p.id));
+    return { ok: true };
+  } catch (e) { return { ok: false, error: plain(e, "Could not save. Try again.") }; }
+}
+
+export async function chooseGoogle(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const r = await pickGoogle(str(f, "id"), str(f, "gsc"), str(f, "ga"));
+    if (!r.ok) throw new Error(r.error);
     return "Saved. The next crawl reads Search Console and Analytics.";
   });
 }

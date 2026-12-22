@@ -18,7 +18,7 @@ The workspace lists every site with its health score, status and filters (need r
 
 ## What PitchGix builds
 
-- The same set-up steps, saved as you go. Search Console and Analytics are linked afterwards in the audit's Settings.
+- The same five set-up steps as theirs (site, business, connect your data, crawl depth, review), saved as you go. Connecting Google can be skipped and done later in the audit's Settings.
 - A real crawler (`src/lib/site-audit/crawl.ts`): follows robots.txt the way Googlebot would, reads the sitemaps, fetches each page once without following redirects automatically, a few pages at a time, and refuses private network addresses.
 - 65 checks (`catalogue.ts`, `checks.ts`), four of them only when Search Console is linked, each with plain wording, the fix steps, a suggested owner and the source it rests on.
 - Severity and priority follow their rules: blocking confirmed problems are critical and P1; other confirmed problems are high; appearance is medium; hygiene is low; disputed checks are shown but not scored.

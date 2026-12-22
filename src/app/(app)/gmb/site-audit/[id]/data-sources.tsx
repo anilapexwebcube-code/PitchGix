@@ -4,7 +4,7 @@ import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { isAdmin, type Viewer } from "@/lib/scope";
-import { listGaProperties, listGscSites, loadLink } from "@/lib/site-audit/google";
+import { googleOptions } from "@/lib/site-audit/google";
 import { marketEnabled } from "@/lib/site-audit/market";
 import type { SiteSettings } from "@/lib/site-audit/types";
 import { chooseGoogle, saveKeywords, unlinkGoogle } from "../actions";
@@ -13,14 +13,8 @@ const select = "w-full rounded-xl border border-line bg-surface px-3 py-2 text-s
 
 export async function DataSources({ id, domain, settings, viewer, notice }: { id: string; domain: string; settings: SiteSettings; viewer: Viewer; notice?: { ok: boolean; text: string } }) {
   const g = settings.google;
-  const link = g ? await loadLink(g.linkId, isAdmin(viewer) ? null : viewer.id) : null;
-  let gsc: string[] = [], ga: { id: string; name: string }[] = [], gscErr = "", gaErr = "";
-  if (link) {
-    [gsc, ga] = await Promise.all([
-      link.scopes.includes("webmasters") ? listGscSites(link, domain).catch((e) => { gscErr = (e as Error).message; return []; }) : Promise.resolve([]),
-      link.scopes.includes("analytics") ? listGaProperties(link).catch((e) => { gaErr = (e as Error).message; return []; }) : Promise.resolve([]),
-    ]);
-  }
+  const o = g ? await googleOptions(g.linkId, isAdmin(viewer) ? null : viewer.id, domain) : null;
+  const link = o, gsc = o?.gsc ?? [], ga = o?.ga ?? [], gscErr = o?.gscErr ?? "", gaErr = o?.gaErr ?? "";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2">
       <Card title="Google Search Console and Analytics" description="Free Google data: the searches people used, clicks, rank movement, visits and where they came from. Read-only access; nothing is changed in Google.">
@@ -44,14 +38,14 @@ export async function DataSources({ id, domain, settings, viewer, notice }: { id
                   <option value="">Don&apos;t read Search Console</option>
                   {gsc.map((s) => <option key={s} value={s}>{s.replace(/^sc-domain:/, "Domain: ")}</option>)}
                 </select>
-                {gscErr ? <span className="mt-1 block text-xs font-normal text-red-700">{gscErr}</span> : !link.scopes.includes("webmasters") ? <span className="mt-1 block text-xs font-normal text-slate-500">Search Console was not ticked at sign-in.</span> : !gsc.length && <span className="mt-1 block text-xs font-normal text-slate-500">This account has no Search Console property.</span>}
+                {gscErr ? <span className="mt-1 block text-xs font-normal text-red-700">{gscErr}</span> : !link.hasGsc ? <span className="mt-1 block text-xs font-normal text-slate-500">Search Console was not ticked at sign-in.</span> : !gsc.length && <span className="mt-1 block text-xs font-normal text-slate-500">This account has no Search Console property.</span>}
               </label>
               <label className="text-sm font-medium text-slate-700">Analytics (GA4) property
                 <select name="ga" defaultValue={g.gaProperty} className={`${select} mt-1`}>
                   <option value="">Don&apos;t read Analytics</option>
                   {ga.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-                {gaErr ? <span className="mt-1 block text-xs font-normal text-red-700">{gaErr}</span> : !link.scopes.includes("analytics") ? <span className="mt-1 block text-xs font-normal text-slate-500">Analytics was not ticked at sign-in.</span> : !ga.length && <span className="mt-1 block text-xs font-normal text-slate-500">This account has no GA4 property.</span>}
+                {gaErr ? <span className="mt-1 block text-xs font-normal text-red-700">{gaErr}</span> : !link.hasGa ? <span className="mt-1 block text-xs font-normal text-slate-500">Analytics was not ticked at sign-in.</span> : !ga.length && <span className="mt-1 block text-xs font-normal text-slate-500">This account has no GA4 property.</span>}
               </label>
               <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-slate-500">{g.gscSite || g.gaProperty ? <>Reading {[g.gscSite && "Search Console", g.gaProperty && "Analytics"].filter(Boolean).join(" and ")} on every crawl.</> : "Pick at least one, then crawl again."}</p>

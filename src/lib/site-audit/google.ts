@@ -183,3 +183,27 @@ export async function readGa(link: GoogleLink, property: string, name: string): 
     landing: (lp.rows ?? []).map((r) => ({ path: r.dimensionValues?.[0]?.value ?? "", sessions: num(r.metricValues?.[0]?.value), engagementRate: Math.round(num(r.metricValues?.[1]?.value) * 100) })),
   };
 }
+
+/** Whether an admin has saved the Google OAuth client (without it, "Connect Google" cannot work). */
+export async function googleReady(): Promise<boolean> {
+  const s = await getSettings();
+  return !!(s.googleClientId && s.googleClientSecretEnc);
+}
+
+export type GoogleOptions = {
+  email: string; lastError: string | null; hasGsc: boolean; hasGa: boolean;
+  gsc: string[]; ga: { id: string; name: string }[]; gscErr: string; gaErr: string;
+};
+
+/** The linked account and the properties it can read, for the set-up step and the Settings tab. Null when nothing is linked. */
+export async function googleOptions(linkId: string, ownerId: string | null, domain: string): Promise<GoogleOptions | null> {
+  const link = await loadLink(linkId, ownerId);
+  if (!link) return null;
+  const hasGsc = link.scopes.includes("webmasters"), hasGa = link.scopes.includes("analytics");
+  let gscErr = "", gaErr = "";
+  const [gsc, ga] = await Promise.all([
+    hasGsc ? listGscSites(link, domain).catch((e) => { gscErr = (e as Error).message; return [] as string[]; }) : Promise.resolve([] as string[]),
+    hasGa ? listGaProperties(link).catch((e) => { gaErr = (e as Error).message; return [] as { id: string; name: string }[]; }) : Promise.resolve([] as { id: string; name: string }[]),
+  ]);
+  return { email: link.email, lastError: link.lastError, hasGsc, hasGa, gsc, ga, gscErr, gaErr };
+}

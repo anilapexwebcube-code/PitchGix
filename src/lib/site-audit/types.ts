@@ -7,7 +7,7 @@ export type SiteSettings = {
   /** most pages one crawl reads: 100 quick look, 500 standard, 1500 deep (20 to 2000 in settings) */
   maxPages: number;
   /** the set-up step a person stopped at; "" = set-up finished */
-  setupStep: "" | "business" | "depth" | "review";
+  setupStep: "" | "business" | "data" | "depth" | "review";
   /** Search Console and Analytics, when a Google account is linked */
   google?: GoogleChoice;
   /** searches to check rankings for (paid data); empty = the top Search Console searches */

@@ -4,5 +4,5 @@ import { startGoogleData } from "@/lib/site-audit/google-oauth";
 
 export async function GET(req: NextRequest) {
   await connection();
-  return startGoogleData(req.nextUrl.searchParams.get("project") ?? "");
+  return startGoogleData(req.nextUrl.searchParams.get("project") ?? "", req.nextUrl.searchParams.get("from") === "setup");
 }
