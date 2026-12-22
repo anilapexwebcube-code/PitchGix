@@ -280,7 +280,7 @@ export function FeaturesNav({ onHome = false }: { onHome?: boolean }) {
 }
 
 /** Menu button for tablet and phone, where the header nav is hidden: the tools, then the section links. */
-export function MobileMenu({ onHome = false }: { onHome?: boolean }) {
+export function MobileMenu({ onHome = false, accountLink }: { onHome?: boolean; accountLink: React.ReactNode }) {
   const at = atFor(onHome);
   const [open, setOpen] = useState(false);
   const [tools, setTools] = useState(true);
@@ -316,6 +316,9 @@ export function MobileMenu({ onHome = false }: { onHome?: boolean }) {
           Free tools <span className="fm-chev"><Lucide name="chevron" size={16} /></span>
         </button>
         {freeTools && <FreeTools onPick={pick} />}
+        <div className="fm-account-link">
+          {accountLink}
+        </div>
         <nav className="fm-sections" aria-label="Sections">
           {sections(at).map(([href, label]) => <a key={href} href={href} onClick={pick}>{label}</a>)}
         </nav>

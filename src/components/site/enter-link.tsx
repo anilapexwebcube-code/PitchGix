@@ -1,4 +1,4 @@
-// "Sign in" for visitors, "Open dashboard" for someone who is already signed in.
+// "Sign in" for visitors, "Dashboard" for someone who is already signed in.
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
@@ -20,7 +20,7 @@ async function Enter(p: Props) {
     console.error("landing page: session check", e);
   }
   if (!home) return <SignIn {...p} />;
-  return <Link className={p.className} href={home}>Open dashboard{p.icon && <> {p.icon}</>}</Link>;
+  return <Link className={p.className} href={home}>Dashboard{p.icon && <> {p.icon}</>}</Link>;
 }
 
 export function EnterLink(p: Props) {
