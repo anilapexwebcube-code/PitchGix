@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: { default: "PitchGix", template: "%s · PitchGix" },
   description: "Guest post and PR outreach: pitch, negotiate, publish",
   robots: { index: false, follow: false },
+  // Google Search Console ownership of https://pitchgix.vercel.app/ (URL prefix property, HTML tag method)
+  verification: { google: "tJxNgG8sWAbVUm5k1_8k-ANWC50AGPb5XrNU4KfQpGY" },
 };
 
 // Runs before the first paint, so the saved theme and menu width never flash.
