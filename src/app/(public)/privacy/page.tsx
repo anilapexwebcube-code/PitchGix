@@ -61,6 +61,13 @@ export default function PrivacyPage() {
         on a do-not-contact list so they are never emailed again.
       </p>
 
+      <H>Analytics on our public pages</H>
+      <p>
+        Our home page, free tools and these policy pages use Google Analytics (through Google Tag Manager) to count visits and see which pages are
+        used. Google sets cookies for this and receives the page address and basic device and browser details. The signed-in app, client report
+        links and email links do not load it.
+      </p>
+
       <H>Free GMB tools</H>
       <p>
         The AI review reply writer, the Google review link and QR code generator and the meta tag writer can be used without an account. What you type there
