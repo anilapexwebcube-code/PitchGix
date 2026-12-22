@@ -6,10 +6,12 @@ import { cx } from "./ui";
 import { Icon, type IconName } from "./icons";
 import { GMB_TOOLS, type ToolKey } from "@/lib/tools";
 
-type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; /** a page below `href` that has a row of its own */ except?: string };
+type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; /** decides when the row is lit, where `href` alone cannot */ on?: (path: string) => boolean };
+/** Below /campaigns only the wizard is Link Building; the dashboard, form and pages of email campaigns are Campaign. */
+const isEmailCampaign = (path: string) => path.startsWith("/campaigns/") && path !== "/campaigns/new";
 const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
-  { href: "/campaigns/new/email", label: "Campaign", icon: "plus" },
+  { href: "/campaigns/email", label: "Campaign", icon: "campaigns", on: isEmailCampaign },
   { href: "/contacts", label: "Contacts", icon: "contacts" },
   { href: "/lists", label: "Lists", icon: "lists" },
   { href: "/templates", label: "Templates", icon: "templates" },
@@ -20,7 +22,7 @@ const NAV: Item[] = [
   { href: "/suppression", label: "Do-not-contact", icon: "block" },
 ];
 /** A row of the main menu, below GMB Tools. */
-const LINK_BUILDING: Item = { href: "/campaigns", label: "Link Building", icon: "campaigns", except: "/campaigns/new/email" };
+const LINK_BUILDING: Item = { href: "/campaigns", label: "Link Building", icon: "campaigns", on: (path) => path === "/campaigns" || path === "/campaigns/new" };
 const ADMIN: Item[] = [
   { href: "/team", label: "Team", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },
@@ -30,7 +32,7 @@ type Access = { tools: readonly ToolKey[]; admin: boolean };
 /** A menu of its own: one row in the main menu, which opens its pages with a back button above them. */
 type Group = { key: string; label: string; icon: IconName; items: Item[] };
 
-const isOn = (n: Item, path: string): boolean => path !== n.except && (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
+const isOn = (n: Item, path: string): boolean => n.on ? n.on(path) : n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/");
 
 /** The menus this user may open. */
 function groupsFor(access: Access): Group[] {

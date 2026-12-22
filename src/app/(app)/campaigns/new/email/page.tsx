@@ -38,7 +38,7 @@ async function Body() {
 export default function NewCampaignPage() {
   return (
     <>
-      <PageHeader title="Create an Email Campaign" back={{ href: "/campaigns", label: "Campaigns" }} description="Nothing is sent until you press Start." />
+      <PageHeader title="Create an Email Campaign" back={{ href: "/campaigns/email", label: "Campaigns" }} description="Nothing is sent until you press Start." />
       <Suspense fallback={<PanelSkeleton rows={10} />}><Body /></Suspense>
     </>
   );

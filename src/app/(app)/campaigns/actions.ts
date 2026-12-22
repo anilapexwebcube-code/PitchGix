@@ -200,7 +200,7 @@ export async function deleteCampaign(_p: ActionResult, f: FormData): Promise<Act
     await db.delete(t.campaigns).where(eq(t.campaigns.id, id));
     await audit(user.id, "campaign.delete", { id });
   });
-  if (res?.ok) redirect("/campaigns");
+  if (res?.ok) redirect(str(f, "from") === "email" ? "/campaigns/email" : "/campaigns"); // back to the dashboard it was deleted from
   return res;
 }
 

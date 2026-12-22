@@ -68,7 +68,8 @@ function WizardDraft() {
   );
 }
 
-export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
+/** `email`: on the email Campaign dashboard, where new campaigns use the email form instead of the wizard. */
+export function CampaignListing({ campaigns, email = false }: { campaigns: CampaignRow[]; email?: boolean }) {
   const ask = useConfirm();
   const [pending, start] = useTransition();
   const [query, setQuery] = useState("");
@@ -117,7 +118,7 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
     { title: `Pause "${c.name}"?`, message: "No more emails or follow-ups go out from this campaign until you resume it.", confirmLabel: "Pause campaign", tone: "danger" });
   const resume = (c: CampaignRow) => act(setCampaignStatus, { id: c.id, status: "active" },
     { title: `Resume "${c.name}"?`, message: "Emails start going out again to the contacts in progress.", confirmLabel: "Resume campaign" });
-  const remove = (c: CampaignRow) => act(deleteCampaign, { id: c.id },
+  const remove = (c: CampaignRow) => act(deleteCampaign, { id: c.id, ...(email ? { from: "email" } : {}) },
     { title: `Delete "${c.name}"?`, message: "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone.", confirmLabel: "Delete campaign", tone: "danger" });
 
   const menuButton = (c: CampaignRow) => (
@@ -134,10 +135,10 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
   if (!campaigns.length) {
     return (
       <>
-        <WizardDraft />
+        {!email && <WizardDraft />}
         <Card padded={false}>
-          <EmptyState title="No campaigns yet" description="Set up a business, plan the campaign, then review and launch it."
-            action={<LinkButton href="/campaigns/new"><Icon name="plus" size={16} />Create Your First Campaign</LinkButton>} />
+          <EmptyState title="No campaigns yet" description={email ? "Choose who sends it, write the emails, then add contacts." : "Set up a business, plan the campaign, then review and launch it."}
+            action={<LinkButton href={email ? "/campaigns/new/email" : "/campaigns/new"}><Icon name="plus" size={16} />{email ? "Create Email Campaign" : "Create Your First Campaign"}</LinkButton>} />
         </Card>
       </>
     );
@@ -145,7 +146,7 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
 
   return (
     <>
-      <WizardDraft />
+      {!email && <WizardDraft />}
       <div role="search" className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-72">
           <Icon name="search" size={16} className="pointer-events-none absolute left-3.5 top-2.5 text-slate-500" />

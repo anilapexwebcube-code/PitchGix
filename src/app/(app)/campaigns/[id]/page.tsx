@@ -44,7 +44,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
 
   return (
     <>
-      <PageHeader back={{ href: "/campaigns", label: "Campaigns" }} title={c.name}
+      <PageHeader back={{ href: "/campaigns/email", label: "Campaigns" }} title={c.name}
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={c.status} /> {stepCount} email{stepCount === 1 ? "" : "s"} in the sequence · {active} contacts in progress</span>}
         actions={<>
           {c.status === "active"
@@ -53,7 +53,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
             : <InlineAction action={setCampaignStatus} fields={{ id, status: "active" }} variant="primary" pendingText="Checking…"
                 label={c.status === "draft" ? "Start campaign" : "Resume"} confirm={c.status === "draft" ? { title: "Start this campaign?", message: "Emails start going out within a few minutes, from the selected mailboxes, inside their sending hours and daily limits.", confirmLabel: "Start sending", tone: "primary" } : undefined} />}
           <InlineAction action={duplicateCampaign} fields={{ id }} label="Duplicate" />
-          <InlineAction action={deleteCampaign} fields={{ id }} label="Delete" variant="danger" confirm={{ title: `Delete "${c.name}"?`, message: "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone.", confirmLabel: "Delete campaign", tone: "danger" }} />
+          <InlineAction action={deleteCampaign} fields={{ id, from: "email" }} label="Delete" variant="danger" confirm={{ title: `Delete "${c.name}"?`, message: "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone.", confirmLabel: "Delete campaign", tone: "danger" }} />
         </>} />
       {c.status === "active" && !engineHealthy(engine) && <div className="mb-4"><Notice tone="red">The sending engine has not run in the last 10 minutes{engine.lastTickAt ? ` (last run ${new Date(engine.lastTickAt).toLocaleString("en-GB", { timeZone: settings.timezone })})` : ""}, so nothing is being sent or synced. Check the cron job in <Link className="underline" href="/settings">Settings</Link>, or run <code>npm run worker</code> on a server.</Notice></div>}
       {c.status !== "completed" && trackingLocal && (c.settings.trackOpens || c.settings.trackClicks) && (
