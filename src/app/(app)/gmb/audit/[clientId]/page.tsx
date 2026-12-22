@@ -6,13 +6,13 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { owned } from "@/lib/scope";
 import { InlineAction } from "@/components/forms";
-import { Badge, Card, CollapsibleCard, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { Badge, Card, CollapsibleCard, EmptyState, LinkButton, Notice, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 import { ClientForm } from "../forms";
 import { deleteClient } from "../actions";
 
 export const metadata = { title: "Client" };
 
-async function Body({ params }: { params: Promise<{ clientId: string }> }) {
+async function Body({ params, searchParams }: { params: Promise<{ clientId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await requireTool("gmb_audit");
   const { clientId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) notFound();
@@ -31,6 +31,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
         description={[client.city, client.website && new URL(client.website).hostname, client.keywords.length ? `Search terms: ${client.keywords.join(", ")}` : ""].filter(Boolean).join(" · ")}
         actions={<LinkButton href={`/gmb/audit/${client.id}/start`}>{hasDone ? "Run a follow-up audit" : "Run the first audit"}</LinkButton>} />
       <div className="space-y-5">
+        {(await searchParams).already === "1" && <Notice tone="blue">This business is already in your list, so nothing new was added. Here it is, with its audits.</Notice>}
         <Card title="Audits" padded={false}>
           {audits.length === 0 ? (
             <EmptyState title="No audits yet" description="Open the client's Business Profile, then run the first audit."
@@ -65,6 +66,6 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
   );
 }
 
-export default function Page({ params }: PageProps<"/gmb/audit/[clientId]">) {
-  return <Suspense fallback={<PanelSkeleton rows={8} />}><Body params={params} /></Suspense>;
+export default function Page({ params, searchParams }: PageProps<"/gmb/audit/[clientId]">) {
+  return <Suspense fallback={<PanelSkeleton rows={8} />}><Body params={params} searchParams={searchParams} /></Suspense>;
 }

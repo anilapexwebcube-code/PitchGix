@@ -59,7 +59,9 @@ function indexByOwner<T extends { ids: ListingIds; owner: string | null }>(items
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
 export type BusinessCard = {
-  id: string; name: string; city: string; address: string; website: string; ownerName: string | null;
+  id: string; name: string; city: string; address: string; website: string; ownerId: string | null; ownerName: string | null;
+  /** Google's ID for the listing ("cid:…" or "pid:…"), empty without one: finds the same listing added by other users */
+  listing: string;
   photo: string | undefined; category: string; rating: number | null; reviews: number | null;
   audit: { score: number | null; at: Date; count: number } | null;
   scans: number; schedules: number;
@@ -117,7 +119,8 @@ export async function listBusinesses(viewer: Viewer): Promise<{ businesses: Busi
     const rs = done ? results.filter((r) => r.scanId === done.id) : [];
     const times = [c.createdAt, a?.at, last?.at].filter((d): d is Date => !!d).map((d) => new Date(d).getTime());
     return {
-      id: c.id, name: c.name, city: c.city, address: c.address, website: c.website, ownerName: c.ownerName,
+      id: c.id, name: c.name, city: c.city, address: c.address, website: c.website, ownerId: c.owner, ownerName: c.ownerName,
+      listing: c.ids.cid || c.ids.placeId ? listingKey(c.ids) : "",
       photo: last?.biz.photo, category: last?.biz.category ?? "", rating: last?.biz.rating ?? null, reviews: last?.biz.reviews ?? null,
       audit: a ? { score: a.score, at: a.at, count: a.count } : null,
       scans: list.length, schedules: scheduleCount.get(c.id) ?? 0,

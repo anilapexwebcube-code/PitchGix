@@ -15,6 +15,7 @@ import { notify } from "@/lib/notify";
 import { checkDef } from "@/lib/gmb/checks";
 import { ReviewInsightsSchema } from "@/lib/gmb/extension";
 import { canSeeAudit, owned } from "@/lib/scope";
+import { listingIds, listingIndex } from "@/lib/gmb/business-match";
 
 const uuid = z.string().uuid();
 
@@ -55,7 +56,7 @@ const ClientForm = z.object({
 
 export async function saveClient(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireTool("gmb_audit");
-  let newId: string | null = null;
+  let newId: string | null = null, already = false;
   const r = await run(async () => {
     const v = ClientForm.parse(Object.fromEntries(["name", "website", "mapsUrl", "phone", "address", "city", "keywords", "notes", "placeId"].map((k) => [k, str(f, k)])));
     const values = {
@@ -69,11 +70,19 @@ export async function saveClient(_p: ActionResult, f: FormData): Promise<ActionR
       if (!done.length) throw new Error("That client no longer exists.");
       return "Client saved.";
     }
+    // the same Google listing (Place ID or Maps link) already in this user's list: open that one instead
+    const ids = listingIds({ placeId: values.placeId, mapsUrl: values.mapsUrl, name: values.name });
+    if (ids.placeId || ids.cid) {
+      const mine = await db.select({ id: t.gmbClients.id, name: t.gmbClients.name, placeId: t.gmbClients.placeId, mapsUrl: t.gmbClients.mapsUrl })
+        .from(t.gmbClients).where(eq(t.gmbClients.createdBy, u.id)).limit(5000);
+      const hit = listingIndex(mine.map((c) => ({ ...c, ids: listingIds(c) })))(ids);
+      if (hit && (hit.ids.placeId || hit.ids.cid)) { newId = hit.id; already = true; return; }
+    }
     const [row] = await db.insert(t.gmbClients).values({ ...values, createdBy: u.id }).returning({ id: t.gmbClients.id });
     newId = row.id;
     await audit(u.id, "gmb.client.create", { id: row.id });
   });
-  if (r?.ok && newId) redirect(`/gmb/audit/${newId}`);
+  if (r?.ok && newId) redirect(`/gmb/audit/${newId}${already ? "?already=1" : ""}`);
   return r;
 }
 
