@@ -3,11 +3,14 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ConfirmProvider } from "@/components/confirm";
 import { Toaster } from "@/components/toast";
+import { SITE_URL } from "@/lib/public-meta";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  // absolute canonical, Open Graph and sitemap addresses on the public pages (src/lib/public-meta.ts)
+  metadataBase: new URL(SITE_URL),
   title: { default: "PitchGix", template: "%s · PitchGix" },
   description: "Guest post and PR outreach: pitch, negotiate, publish",
   robots: { index: false, follow: false },

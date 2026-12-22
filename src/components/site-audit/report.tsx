@@ -16,6 +16,9 @@ export type ReportRun = {
 const card = "rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] print:break-inside-avoid";
 const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
+// "opens in a new tab" mark, drawn so it shows in the PDF too (the print fonts have no ↗)
+const Ext = () => <svg aria-hidden="true" viewBox="0 0 12 12" className="ml-0.5 inline-block h-[0.8em] w-[0.8em] align-[-0.05em]" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" /></svg>;
+
 function H2({ eyebrow, title, sub, right }: { eyebrow?: string; title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -223,7 +226,7 @@ export function ActionPlan({ findings, compact, open = true, extra }: { findings
                     <li key={i} className="flex gap-3 text-sm text-slate-700"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200">{i + 1}</span>{s}</li>
                   ))}
                 </ol>
-                {d.url && <p className="mt-3 text-xs text-slate-500">Source: <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{d.source} ↗</a></p>}
+                {d.url && <p className="mt-3 text-xs text-slate-500">Source: <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{d.source}<Ext /></a></p>}
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pages to fix {f.urls.length < f.count ? `(${f.urls.length} of ${f.count} listed)` : ""}</p>
@@ -291,7 +294,7 @@ export function IssueGroup({ f, isNew, fixedNote, actions, open }: { f: Finding;
             <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">How to fix it</p>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">{[...d.steps, CLOSING_STEP].map((s, i) => <li key={i}>{s}</li>)}</ol>
           </>}
-          <p className="mt-3 text-xs text-slate-500">{TIER[d.tier].label} · {d.url && <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{d.source} ↗</a>}</p>
+          <p className="mt-3 text-xs text-slate-500">{TIER[d.tier].label} · {d.url && <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{d.source}<Ext /></a>}</p>
           {actions?.(null)}
         </div>
         <div className="min-w-0">
@@ -467,7 +470,7 @@ export function TechnicalView({ extras, findings }: { extras: RunExtras; finding
         <H2 title="Speed" sub="Google PageSpeed's lab test of the home page on a simulated phone. The lab score is not used for ranking; the three vitals are what visitors feel." />
         {sp && "performance" in sp ? (
           <ul className="grid gap-3 sm:grid-cols-4">
-            <li className={cx(card, "flex items-center gap-3 p-4")}><HealthRing score={sp.performance} size={52} color={gradeBand(sp.performance >= 90 ? 95 : sp.performance >= 50 ? 60 : 10).color} label={`Performance ${sp.performance}`} /><div><p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Performance score</p><p className="text-xs text-slate-500">90+ good, 50+ needs work</p></div></li>
+            <li className={cx(card, "flex items-center gap-3 p-4")}><HealthRing score={sp.performance} size={52} color={gradeBand(sp.performance >= 90 ? 95 : sp.performance >= 50 ? 60 : 10).color} label={`Performance ${sp.performance}`} /><div><p className="whitespace-nowrap text-[11px] font-medium uppercase tracking-wide text-slate-500">Speed score</p><p className="text-xs text-slate-500">90+ good, 50+ needs work</p></div></li>
             {metric("Largest paint (LCP)", sp.lcp, (n) => `${(n / 1000).toFixed(1)} s`, 2500, 4000)}
             {metric("Blocking time (TBT)", sp.tbt, (n) => `${Math.round(n)} ms`, 200, 600)}
             {metric("Layout shift (CLS)", sp.cls, (n) => n.toFixed(2), 0.1, 0.25)}

@@ -80,9 +80,9 @@ export function GscView({ g }: { g: GscData }) {
           </section>
           <section className={cx(card, "p-5")}>
             <h3 className="font-semibold text-slate-900">Pages Google shows most</h3>
-            <ul className="mt-3 space-y-1.5 text-sm">{g.pages.slice(0, 8).map((p) => (
+            {g.pages.length ? <ul className="mt-3 space-y-1.5 text-sm">{g.pages.slice(0, 8).map((p) => (
               <li key={p.key} className="flex items-center justify-between gap-3"><a href={p.key} target="_blank" rel="noopener noreferrer" className="truncate text-slate-700 hover:text-brand-700">{pathOf(p.key)}</a><span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{n(p.clicks)} clicks · {n(p.impressions)} shown</span></li>
-            ))}</ul>
+            ))}</ul> : <p className="mt-3 text-sm text-slate-500">Google has not shown any page of the site in these 28 days.</p>}
           </section>
         </div>
       </div>
@@ -112,7 +112,9 @@ export function GaView({ g }: { g: GaData }) {
         <Tile label="Engaged visits" value={g.totals.sessions ? `${Math.round((g.totals.engaged / g.totals.sessions) * 100)}%` : "–"} sub={<span className="text-xs text-slate-500">stayed 10 s+, or did something</span>} />
         <Tile label="Key events" value={n(g.totals.conversions)} sub={<span className="text-xs text-slate-500">calls, forms and the like, as set up in GA</span>} />
       </ul>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
+      {!g.channels.length && !g.landing.length ? (
+        <p className={cx(card, "p-5 text-sm text-slate-500")}>Google Analytics recorded no visits in these 28 days, so there are no sources or landing pages to show. If the site does get visitors, check that the GA4 tag is on every page and that this is the right property.</p>
+      ) : <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
         <section className={cx(card, "p-5")}>
           <h3 className="font-semibold text-slate-900">Where visits come from</h3>
           <ul className="mt-3 space-y-2 text-sm">{g.channels.map((c) => (
@@ -129,7 +131,7 @@ export function GaView({ g }: { g: GaData }) {
             <li key={p.path} className="flex items-center justify-between gap-3"><span className="truncate text-slate-700">{p.path || "/"}</span><span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{n(p.sessions)} visits · {p.engagementRate}% engaged</span></li>
           ))}</ul>
         </section>
-      </div>
+      </div>}
     </div>
   );
 }

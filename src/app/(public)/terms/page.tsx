@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { publicMeta } from "@/lib/public-meta";
 import Link from "next/link";
 import { ADDRESS } from "../company";
 
-export const metadata: Metadata = { title: "Terms of Service" };
+export const metadata: Metadata = publicMeta({ title: "Terms of Service", path: "/terms", description: "The terms for using PitchGix and its free Google Business Profile tools." });
 
 const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 text-xl font-semibold text-slate-900">{children}</h2>;
 

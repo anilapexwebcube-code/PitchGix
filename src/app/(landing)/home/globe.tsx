@@ -22,7 +22,8 @@ export function Globe() {
     let cleanup = () => {};
     let cancelled = false;
 
-    (async () => {
+    const begin = async () => {
+      if (cancelled) return;
       const THREE = await import("three");
       const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
       const canvas = canvasRef.current;
@@ -196,9 +197,33 @@ export function Globe() {
         [dayTex, nightTex, specTex, dotTex].forEach((t) => t.dispose());
         renderer.dispose();
       };
-    })();
+    };
 
-    return () => { cancelled = true; cleanup(); };
+    // Three.js and the textures are heavy: they wait until the page is ready, so the first paint and the
+    // first taps stay quick. On phones and with Data Saver the drawn globe stays until the visitor first
+    // touches or scrolls the page; elsewhere the 3D globe starts once the browser is idle after loading.
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const lazy = matchMedia("(max-width: 767px)").matches || net?.saveData === true;
+    const events = ["pointerdown", "touchstart", "scroll", "keydown", "wheel"] as const;
+    const kick = () => { stop(); void begin(); };
+    const stop = () => events.forEach((e) => window.removeEventListener(e, kick));
+    let idle = 0, timer = 0;
+    const whenIdle = () => {
+      idle = "requestIdleCallback" in window ? requestIdleCallback(() => void begin(), { timeout: 2500 }) : 0;
+      if (!idle) timer = window.setTimeout(() => void begin(), 1200);
+    };
+    if (lazy) events.forEach((e) => window.addEventListener(e, kick, { once: true, passive: true }));
+    else if (document.readyState === "complete") whenIdle();
+    else window.addEventListener("load", whenIdle, { once: true });
+
+    return () => {
+      cancelled = true;
+      stop();
+      window.removeEventListener("load", whenIdle);
+      if (idle) cancelIdleCallback(idle);
+      clearTimeout(timer);
+      cleanup();
+    };
   }, []);
 
   return (

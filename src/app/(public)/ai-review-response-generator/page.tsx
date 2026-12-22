@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { publicMeta } from "@/lib/public-meta";
 import Link from "next/link";
 import { ReviewResponseGenerator } from "@/components/gmb/review-response-generator";
 import { PageHeader } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
 
-export const metadata: Metadata = {
-  title: "AI Review Response Generator for Google Reviews",
+export const metadata: Metadata = publicMeta({
+  title: "AI Review Response Generator for Google Reviews", path: "/ai-review-response-generator",
   description: "Find a business's Google reviews or paste one, see what the customer liked and complained about, and get a reply you can edit. Free, no sign-in.",
-};
+});
 
 const STEPS = [
   {

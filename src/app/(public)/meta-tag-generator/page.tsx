@@ -1,12 +1,13 @@
 import { Suspense } from "react";
+import { publicMeta } from "@/lib/public-meta";
 import { LinkButton, PageHeader, PanelSkeleton } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
 import { MetaTagGenerator } from "@/components/gmb/meta-tag-generator";
 
-export const metadata = {
-  title: "Free Meta Tag Generator for SEO",
+export const metadata = publicMeta({
+  title: "Free Meta Tag Generator for SEO", path: "/meta-tag-generator",
   description: "Analyze a public webpage, check its existing SEO metadata, and generate three title tag and meta description options. Free with no sign-in.",
-};
+});
 
 const STEPS = [
   {

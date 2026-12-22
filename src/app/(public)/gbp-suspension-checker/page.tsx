@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
+import { publicMeta } from "@/lib/public-meta";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
 import { SuspensionChecker, WhatWeCheck } from "@/components/gmb/suspension-checker";
 
-export const metadata: Metadata = {
-  title: "Free Google Business Profile Suspension Checker",
+export const metadata: Metadata = publicMeta({
+  title: "Free Google Business Profile Suspension Checker", path: "/gbp-suspension-checker",
   description:
     "Check if a Google Business Profile is suspended or at risk. Free risk score, a verdict for each of Google's rules, and the steps to fix and appeal. No sign-in.",
-  alternates: { canonical: "/gbp-suspension-checker" },
-};
+});
 
 const REASONS = [
   ["Keywords in the business name", "Adding the city, a service or “best” to the name is the most common reason. The name must match your signage."],

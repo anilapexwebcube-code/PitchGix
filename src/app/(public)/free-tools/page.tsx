@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
+import { publicMeta } from "@/lib/public-meta";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { AuroraBackdrop, BrandGradient, GlowCard, GlowLink } from "@/components/premium";
 
-export const metadata: Metadata = {
-  title: "Free Local SEO Tools for Google Reviews, Meta Tags and Profile Suspensions",
+export const metadata: Metadata = publicMeta({
+  title: "Free Local SEO Tools for Google Reviews, Meta Tags and Profile Suspensions", path: "/free-tools",
   description:
     "Free tools from PitchGix: write replies to Google reviews with AI, make a Google review link and QR code, write SEO title tags and meta descriptions, and check a Google Business Profile for suspension risk. No sign-in, no card.",
-  alternates: { canonical: "/free-tools" },
-};
+});
 
 type Tool = {
   href: string;

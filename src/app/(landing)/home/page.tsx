@@ -1,5 +1,6 @@
 // Public landing page (/home): shown before sign-in. Design: design-templates/template-2.html.
 import type { Metadata } from "next";
+import { publicMeta, SITE_URL } from "@/lib/public-meta";
 import Image from "next/image";
 import Link from "next/link";
 import { GmbMap } from "./gmb-map";
@@ -10,12 +11,28 @@ import { FullLoad } from "./full-load";
 import { Globe } from "./globe";
 import "./landing.css";
 
-export const metadata: Metadata = {
-  title: { absolute: "PitchGix: outreach and local SEO workspace" },
-  description: "PitchGix sends personal outreach emails from your own mailbox, follows up, helps you answer replies and tracks every deal to paid. Try the free Google review link and AI meta tag generator.",
-};
+export const metadata: Metadata = publicMeta({
+  title: "PitchGix: outreach and local SEO workspace", absolute: true, path: "/home",
+  description: "Personal outreach emails from your own mailbox, follow-ups, replies and deals tracked to paid. Plus free Google Business Profile and review tools.",
+});
 
 // Unsplash photos (free to use under the Unsplash License).
+// Photos fill their framed box (as `fill` would) but keep width and height in the HTML, so crawlers and
+// layout-shift checks see a sized image.
+const COVER = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" } as const;
+// Who runs the site and what it is, for search engines and AI answers.
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": `${SITE_URL}/#org`, name: "PitchGix", url: `${SITE_URL}/home`, logo: `${SITE_URL}/brand/logo-p.png` },
+    { "@type": "WebSite", "@id": `${SITE_URL}/#site`, name: "PitchGix", url: `${SITE_URL}/home`, publisher: { "@id": `${SITE_URL}/#org` } },
+    {
+      "@type": "SoftwareApplication", name: "PitchGix", applicationCategory: "BusinessApplication", operatingSystem: "Web",
+      description: "Outreach and local SEO workspace: personal emails from your own mailbox, follow-ups, deals tracked to paid, and Google Business Profile tools.",
+      publisher: { "@id": `${SITE_URL}/#org` },
+    },
+  ],
+};
 const photo = (id: string, w: number) => `https://images.unsplash.com/${id}?w=${w}&auto=format&fit=crop&q=80`;
 
 type IconName = "mail" | "spark" | "check" | "shield" | "key" | "users" | "lock" | "puzzle" | "chart" | "star" | "qr" | "tag" | "audit" | "pin" | "google" | "plus" | "arrow";
@@ -79,6 +96,7 @@ export default function LandingPage() {
     <div className={`lp ${sora.variable} ${dm.variable}`}>
       <a className="skip" href="#main">Skip to content</a>
       <FullLoad />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }} />
       <Sprites />
 
       <SiteHeader onHome />
@@ -162,7 +180,7 @@ export default function LandingPage() {
               </article>
 
               <article className="tile photo-tile t-photo-team">
-                <Image src={photo("photo-1521737711867-e3b97375f902", 1200)} alt="A team working on laptops around a wooden table" fill sizes="(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 500px" />
+                <Image src={photo("photo-1521737711867-e3b97375f902", 1200)} alt="A team working on laptops around a wooden table" width={1200} height={800} style={COVER} sizes="(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 500px" />
                 <div className="cap">
                   <h3 className="h3">From your own address</h3>
                   <p className="body" style={{ marginTop: 6 }}>Each email goes out one at a time from the mailbox you connected, within its daily limit, sending hours and warm-up.</p>
@@ -194,7 +212,7 @@ export default function LandingPage() {
               </article>
 
               <article className="tile photo-tile t-photo-ask">
-                <Image src={photo("photo-1543269865-0a740d43b90c", 1000)} alt="Two people reading a message together on a laptop" fill sizes="(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 400px" />
+                <Image src={photo("photo-1543269865-0a740d43b90c", 1000)} alt="Two people reading a message together on a laptop" width={1000} height={667} style={COVER} sizes="(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 400px" />
                 <div className="cap">
                   <h3 className="h3">The Ask box</h3>
                   <p className="body" style={{ marginTop: 6 }}>Paste a question from WhatsApp, LinkedIn or a call and get an answer in that channel&apos;s style.</p>
@@ -268,7 +286,7 @@ export default function LandingPage() {
               <h2 id="sec-title" className="display h2" style={{ marginTop: 20 }}>Your mailboxes stay yours</h2>
               <p className="body" style={{ marginTop: 16 }}>PitchGix sends from the accounts you connect and only reads them to find replies and bounces to its own emails.</p>
               <div className="sec-photo">
-                <Image src={photo("photo-1531538606174-0f90ff5dce83", 1000)} alt="Two people pointing at a laptop screen while working together" fill sizes="(max-width: 900px) 100vw, 460px" />
+                <Image src={photo("photo-1531538606174-0f90ff5dce83", 1000)} alt="Two people pointing at a laptop screen while working together" width={1000} height={667} style={COVER} sizes="(max-width: 900px) 100vw, 460px" />
               </div>
             </div>
             <div className="facts">
