@@ -47,6 +47,49 @@ function median(xs: number[]): number {
   return s[Math.floor(s.length / 2)];
 }
 
+/** 16 hex characters from a string (FNV-1a, twice), for addresses Search Console reports that the crawl did not read. */
+function hash16(v: string): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < v.length; i++) { a = Math.imul(a ^ v.charCodeAt(i), 0x01000193); b = Math.imul(b ^ v.charCodeAt(i), 0x5bd1e995); }
+  return ((a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0")).slice(0, 16);
+}
+
+/** Our rough click rate by position (1 to 10) for a page result, from public CTR studies; a page under half of it is flagged. */
+export const USUAL_CTR = [0.28, 0.15, 0.1, 0.07, 0.05, 0.04, 0.03, 0.025, 0.02, 0.018];
+
+// ----- our own written rules for three checks whose exact rules were not in Rank Networks' code -----
+/** A title used on this many pages or more is a template default, not a one-off duplicate. */
+export const BOILERPLATE_MIN = 5;
+/** Text similarity (share of matching min-hash slots) from which two pages count as one template. */
+export const TEMPLATE_SIM = 0.75;
+const STOP = new Set("the and for with your our you are from that this into near best top about what how why who".split(" "));
+/** Words of 3+ letters, common words left out, a plural "s" dropped (so "careers" matches "career"). */
+export const words = (s: string) => new Set(s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").split(" ")
+  .filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)));
+/** Words in half or more of the site's titles (from 3 pages up): the brand and the like, which say nothing about a page. */
+export function brandWords(titles: string[]): Set<string> {
+  const n = new Map<string, number>();
+  for (const t of titles) for (const w of words(t)) n.set(w, (n.get(w) ?? 0) + 1);
+  return new Set(titles.length >= 3 ? [...n].filter(([, c]) => c >= titles.length / 2).map(([w]) => w) : []);
+}
+/** Title and H1 share at least one real word, brand words left out. */
+export function sharesWord(title: string, h1: string, brand: Set<string> = new Set()): boolean {
+  const a = [...words(title)].filter((w) => !brand.has(w)), b = words(h1);
+  if (!a.length || !b.size) return true;
+  return a.some((w) => b.has(w));
+}
+const slugWords = (url: string) => { try { return new URL(url).pathname.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); } catch { return []; } };
+/** Two addresses that share a word and differ only in one or two others, where each page's title carries its own differing word (a city, usually). */
+export function nameSwap(a: CheckPage, b: CheckPage): boolean {
+  const x = slugWords(a.url), y = slugWords(b.url);
+  if (!x.length || !y.length) return false;
+  const onlyX = x.filter((w) => !y.includes(w)), onlyY = y.filter((w) => !x.includes(w));
+  // the addresses must share a word (the service) and differ in one or two (the place)
+  if (onlyX.length === x.length || !onlyX.length || !onlyY.length || onlyX.length > 2 || onlyY.length > 2) return false;
+  const ta = (a.data?.title ?? "").toLowerCase(), tb = (b.data?.title ?? "").toLowerCase();
+  return onlyX.some((w) => ta.includes(w)) && onlyY.some((w) => tb.includes(w));
+}
+
 export function analyse({ pages, extras, truncated, start, ignores }: { pages: CheckPage[]; extras: RunExtras; truncated: boolean; start: URL; ignores: Ignore[] }) {
   const byUrl = new Map(pages.map((p) => [p.url, p]));
   const found = new Map<string, Finding>();
@@ -61,6 +104,7 @@ export function analyse({ pages, extras, truncated, start, ignores }: { pages: C
   const home = pages.find((p) => p.depth === 0) ?? null;
   const read = pages.filter((p) => isRead(p.data));
   const { inbound } = linkGraph(pages);
+  const brand = brandWords(read.map((p) => p.data?.title ?? "").filter(Boolean));
 
   // ----- the site as a whole -----
   if (home?.data && (home.data.blocked || [401, 403, 429, 503].includes(home.data.status ?? 0))) site("HOMEPAGE_BLOCKED", { status: home.data.blocked ? "robots.txt" : home.data.status ?? 0 });
@@ -153,6 +197,7 @@ export function analyse({ pages, extras, truncated, start, ignores }: { pages: C
     if (p === home && !d.structuredData?.length) add("MISSING_STRUCTURED_DATA", p);
     if ((d.mixedContent ?? 0) > 0 || (start.protocol === "https:" && p.url.startsWith("http:"))) add("HTTP_ON_HTTPS_SITE", p, { count: d.mixedContent ?? 0 });
     if ((d.responseMs ?? 0) > 2000) add("SLOW_RESPONSE", p, { ms: d.responseMs! });
+    if (d.title && d.headings?.[0] === 1 && d.h1s?.[0] && !sharesWord(d.title, d.h1s[0], brand)) add("TITLE_H1_MISMATCH", p, { h1: d.h1s[0].slice(0, 120) });
 
     const words = d.words ?? 0;
     if (d.readingGrade !== null && d.readingGrade !== undefined && d.readingGrade >= 15 && words >= 200) add("HARD_TO_READ", p, { grade: d.readingGrade, avgSentence: d.avgSentence ?? 0 });
@@ -168,22 +213,53 @@ export function analyse({ pages, extras, truncated, start, ignores }: { pages: C
       if (d.textHash && words >= 50) group(texts, d.textHash, p);
     }
   }
-  for (const [, ps] of titles) if (ps.length > 1) for (const p of ps) add("DUPLICATE_TITLE", p, { sharedBy: ps.length });
+  // one title on five or more pages is a template default (TITLE_BOILERPLATE); two to four is a plain duplicate
+  for (const [, ps] of titles) if (ps.length > 1) for (const p of ps) add(ps.length >= BOILERPLATE_MIN ? "TITLE_BOILERPLATE" : "DUPLICATE_TITLE", p, { sharedBy: ps.length });
   for (const [, ps] of descs) if (ps.length > 1) for (const p of ps) add("DUPLICATE_META_DESCRIPTION", p, { sharedBy: ps.length });
   for (const [, ps] of h1s) if (ps.length > 1) for (const p of ps) add("DUPLICATE_H1", p, { sharedBy: ps.length });
   const exact = new Set<string>();
   for (const [, ps] of texts) if (ps.length > 1) for (const p of ps) { exact.add(p.url); add("EXACT_DUPLICATE_PAGES", p, { groupSize: ps.length }); }
   // near copies: min-hash similarity of the page text
   const sigs = read.filter((p) => p.data!.sig && !exact.has(p.url) && !notIndexableReason(p));
-  const best = new Map<string, number>();
+  const best = new Map<string, number>(), templated = new Map<string, number>();
   for (let i = 0; i < sigs.length; i++) for (let j = i + 1; j < sigs.length; j++) {
     const a = sigs[i].data!.sig!, b = sigs[j].data!.sig!;
     let same = 0;
     for (let k = 0; k < 32; k++) if (a[k] === b[k]) same++;
     const sim = same / 32;
+    // a city page template: mostly the same text, and the addresses differ only in a name that each page's title also carries
+    if (sim >= TEMPLATE_SIM && nameSwap(sigs[i], sigs[j])) { for (const p of [sigs[i], sigs[j]]) templated.set(p.url, Math.max(templated.get(p.url) ?? 0, sim)); continue; }
     if (sim >= 0.9) { for (const p of [sigs[i], sigs[j]]) best.set(p.url, Math.max(best.get(p.url) ?? 0, sim)); }
   }
-  for (const p of sigs) { const s = best.get(p.url); if (s) add("NEAR_DUPLICATE_PAGES", p, { similarity: Math.round(s * 100) }); }
+  for (const p of sigs) {
+    const tpl = templated.get(p.url);
+    if (tpl) add("TEMPLATED_LOCATION_PAGES", p, { similarity: Math.round(tpl * 100) });
+    else { const s = best.get(p.url); if (s) add("NEAR_DUPLICATE_PAGES", p, { similarity: Math.round(s * 100) }); }
+  }
+  // ----- Search Console (only when it is linked and returned data) -----
+  const gsc = extras.gsc && "queries" in extras.gsc ? extras.gsc : null;
+  if (gsc) {
+    const find = (u: string) => byUrl.get(u) ?? byUrl.get(u.endsWith("/") ? u.slice(0, -1) : u + "/");
+    // a site Google shows at all, with an indexable page it has not shown once in 90 days
+    if (Object.keys(gsc.shown90).length) {
+      const shown = new Set(Object.keys(gsc.shown90).flatMap((u) => [u, u.endsWith("/") ? u.slice(0, -1) : u + "/"]));
+      for (const p of read) if (!notIndexableReason(p) && !shown.has(p.url)) add("GSC_NO_IMPRESSIONS", p, { days: 90 });
+    }
+    for (const c of gsc.cannibal) {
+      const p = find(c.pages[0].url);
+      add("GSC_QUERY_CANNIBALISATION", p ?? { url: c.pages[0].url, hash: hash16(c.pages[0].url), depth: null, inSitemap: false, foundOn: "", data: null },
+        { query: c.query.slice(0, 120), pages: c.pages.length, impressions: c.impressions });
+    }
+    for (const r of gsc.pages) {
+      const usual = USUAL_CTR[Math.round(r.position) - 1];
+      const p = find(r.key);
+      if (p && usual && r.impressions >= 100 && r.ctr < usual / 2) add("GSC_LOW_CTR", p, { impressions: r.impressions, position: r.position, ctr: Math.round(r.ctr * 1000) / 10, usual: Math.round(usual * 1000) / 10 });
+    }
+    for (const x of gsc.inspected) {
+      const p = find(x.url);
+      if (p && x.googleCanonical && x.userCanonical && x.googleCanonical !== x.userCanonical) add("GSC_CANONICAL_OVERRIDDEN", p, { canonical: x.googleCanonical.slice(0, 200) });
+    }
+  }
   for (const b of extras.brokenImages ?? []) { const p = byUrl.get(b.page); if (p) add("BROKEN_IMAGE", p, { image: b.url.slice(0, 200), status: b.status ?? 0 }); }
 
   // ----- ignored by the user -----
@@ -270,10 +346,10 @@ export function analyse({ pages, extras, truncated, start, ignores }: { pages: C
 }
 
 /** Checks that ran and found nothing, and those we could not run, for the "passed" list. */
-export function passedChecks(findings: Finding[], truncated: boolean) {
+export function passedChecks(findings: Finding[], truncated: boolean, hasGsc = false) {
   const hit = new Set(findings.filter((f) => f.count > 0 || f.ignored).map((f) => f.code));
   return Object.entries(ISSUES).filter(([code, d]) => !hit.has(code) && d.tier !== "disputed").map(([code, d]) => ({
     code, title: d.title, severity: severityOf(code),
-    notRun: d.needs ?? (truncated && (code === "ORPHAN_PAGE" || code === "DEEP_PAGE") ? "the crawl was cut short at the page limit" : ""),
+    notRun: (hasGsc ? undefined : d.needs) ?? (truncated && (code === "ORPHAN_PAGE" || code === "DEEP_PAGE") ? "the crawl was cut short at the page limit" : ""),
   }));
 }

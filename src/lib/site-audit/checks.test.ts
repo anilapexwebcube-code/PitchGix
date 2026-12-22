@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parsePage, robotsAllows, robotsRules, parseSitemap } from "./parse";
-import { analyse, type CheckPage } from "./checks";
+import { analyse, brandWords, nameSwap, sharesWord, type CheckPage } from "./checks";
 import { severityOf, priorityOf } from "./catalogue";
 import type { PageData } from "./types";
 
@@ -85,4 +85,25 @@ test("analyse: ignored findings leave the counts", () => {
   const f = a.findings.find((x) => x.code === "MISSING_LANG")!;
   assert.equal(f.count, 0);
   assert.equal(f.ignored, 1);
+});
+
+test("our rules: title boilerplate, title vs H1, a city swapped in a template", () => {
+  assert.equal(sharesWord("Plumber in Jaipur | Acme", "Jaipur plumbing services"), true);
+  assert.equal(sharesWord("Contact | Acme Plumbing", "Get in touch today"), false);
+  // brand words (in half the site's titles) do not count; "careers" matches "career"
+  assert.equal(sharesWord("Welcome | Acme", "Acme makes pipes", brandWords(["Welcome | Acme", "About | Acme", "Pipes | Acme"])), false);
+  assert.equal(sharesWord("Careers at Acme | SEO Jobs", "Start your career here"), true);
+  const p = (url: string, title: string) => page(url, 1, base({ title }));
+  assert.equal(nameSwap(p("https://a.com/plumber-jaipur/", "Plumber in Jaipur"), p("https://a.com/plumber-udaipur/", "Plumber in Udaipur")), true);
+  assert.equal(nameSwap(p("https://a.com/plumber-jaipur/", "Plumber in Jaipur"), p("https://a.com/about/", "About us")), false);
+  // the differing word must be in the page's own title
+  assert.equal(nameSwap(p("https://a.com/plumber-jaipur/", "Plumbing"), p("https://a.com/plumber-udaipur/", "Plumbing")), false);
+
+  const start = new URL("https://a.com/");
+  const out = Array.from({ length: 6 }, (_, i) => `https://a.com/p${i}`);
+  const pages = [page("https://a.com/", 0, base({ out, title: "Home of A", h1s: ["Home of A"] })),
+    ...out.map((u) => page(u, 1, base({ title: "Acme Plumbing", h1s: ["Acme Plumbing " + u.slice(-1)] })))];
+  const codes = new Map(analyse({ pages, extras: {}, truncated: false, start, ignores: [] }).findings.map((f) => [f.code, f]));
+  assert.equal(codes.get("TITLE_BOILERPLATE")?.count, 6);
+  assert.equal(codes.has("DUPLICATE_TITLE"), false);
 });

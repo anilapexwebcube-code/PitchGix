@@ -743,3 +743,15 @@ export const siteIgnores = pgTable("site_ignores", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 }, (t) => [index("site_ignores_project_idx").on(t.projectId)]);
+
+/** A Google account a user linked to read Search Console and Analytics for their site audits (read-only scopes). */
+export const googleLinks = pgTable("google_links", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  /** encrypted refresh token */
+  refreshEnc: text("refresh_enc").notNull(),
+  scopes: text("scopes").notNull().default(""),
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("google_links_owner_email_idx").on(t.ownerId, t.email)]);

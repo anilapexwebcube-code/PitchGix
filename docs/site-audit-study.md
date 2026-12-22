@@ -18,24 +18,41 @@ The workspace lists every site with its health score, status and filters (need r
 
 ## What PitchGix builds
 
-- The same four set-up steps (Search Console is left out, see below), saved as you go.
+- The same set-up steps, saved as you go. Search Console and Analytics are linked afterwards in the audit's Settings.
 - A real crawler (`src/lib/site-audit/crawl.ts`): follows robots.txt the way Googlebot would, reads the sitemaps, fetches each page once without following redirects automatically, a few pages at a time, and refuses private network addresses.
-- 58 checks (`catalogue.ts`, `checks.ts`), each with plain wording, the fix steps, a suggested owner and the source it rests on.
+- 65 checks (`catalogue.ts`, `checks.ts`), four of them only when Search Console is linked, each with plain wording, the fix steps, a suggested owner and the source it rests on.
 - Severity and priority follow their rules: blocking confirmed problems are critical and P1; other confirmed problems are high; appearance is medium; hygiene is low; disputed checks are shown but not scored.
 - **Health** = share of the pages read with no confirmed problem on them. Each area grade = 100 − Σ weight × (0.4 + 0.6 × √share of pages), with weights 45 / 25 / 10 / 4 by severity. Security: HTTPS 50, certificate within 14 days 25, each of six headers 5, mixed content 15.
-- Report tabs: Overview, Action plan, Issues (with ignore and reason), Pages, Links, Content, Speed/security/AI, Settings. "Since your last crawl" compares only pages read both times.
+- Report tabs: Overview, Action plan, Issues (with ignore and reason), Pages, Links, Content, Speed/security/AI, Search & AI, Settings. "Since your last crawl" compares only pages read both times.
 - A client link (read-only, not indexed, can be turned off), a **server PDF** and a **Word file** (project rule), and CSV exports of pages, issues and the plan.
 - The crawl moves while the report page is open and continues from the cron tick when it is closed. Mobile speed (PageSpeed, about a minute) runs only with the page open; after 30 minutes without it the report goes on without speed.
 
-## Not built, and why
+## Search, visits and AI (added after the first version)
 
-| Their feature | Why not |
+| Part | Source | Cost | How it works |
+| --- | --- | --- | --- |
+| Search Console: clicks, times shown, click rate, position, top searches, rank movement, URL Inspection of key pages | Google Search Console API (`webmasters.readonly`) | Free | Linked per audit in Settings (`src/lib/site-audit/google.ts`). Read on every crawl. Rank movement = average position in the last 28 days against the 28 before. |
+| The four Search Console checks | Same data | Free | Run only when Search Console returned data; otherwise they stay "not collected". |
+| Google Analytics: visits, visitors, engaged visits, key events, channels, landing pages | GA4 Data API + Admin API (`analytics.readonly`) | Free | Same Google sign-in, GA4 property picked in Settings. |
+| Does ChatGPT name the business | OpenAI key from Settings | A few OpenAI calls per check | On request ("Check now"), 10 an hour per user. Five customer questions, each answered on its own; the business counts as named when its website or full name is in the answer's list. Model knowledge only, no live search. |
+| Backlinks, search competitors, rankings | DataForSEO (pay as you go) | Paid | Ready, switched off until `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` are set. See `docs/site-audit-paid-data.md`. |
+
+Google set-up for the free parts: in the Google Cloud project whose OAuth client is in Settings, switch on Google Search Console API, Google Analytics Data API and Google Analytics Admin API, and add the two read-only scopes to the OAuth consent screen. The sign-in uses the existing redirect address `/api/oauth/google/callback`. While the app is in Testing mode, only the test users added there (up to 100) can connect.
+
+## Our own rules
+
+- **Home page blocked**: robots.txt forbids it, or it answers 401, 403, 429 or 503.
+- **JavaScript-only navigation**: the home page loads but has fewer than two plain internal links, and the crawl could reach at most two pages.
+- **One title on many pages** (`TITLE_BOILERPLATE`): the same exact title on 5 or more pages. 2 to 4 pages stay "duplicate title".
+- **Location pages from one template** (`TEMPLATED_LOCATION_PAGES`): two pages at least 75% the same text whose addresses share a word and differ only in one or two words, where each page's own title carries its differing word (the place). These are left out of "near-duplicate pages".
+- **Title and H1 share no words** (`TITLE_H1_MISMATCH`, shown, not scored): the page has one H1, and the title (without the brand after the last `|`, `-` or `:`) shares no word of 3+ letters with it, common words left out.
+- **Low click rate** (`GSC_LOW_CTR`): a page shown 100+ times whose click rate is under half of a rough usual rate for its position (28%, 15%, 10%, 7%, 5%, 4%, 3%, 2.5%, 2%, 1.8% for positions 1 to 10).
+- **Two pages compete for one search** (`GSC_QUERY_CANNIBALISATION`): a search with 50+ views in 28 days where two or more pages each get at least a fifth of the views.
+- **Not shown in 90 days** (`GSC_NO_IMPRESSIONS`): an indexable page read in the crawl that Search Console never showed in 90 days, on a site that Google does show.
+- **Google ignores the canonical** (`GSC_CANONICAL_OVERRIDDEN`): URL Inspection's Google-chosen canonical differs from the page's own, for the home page and pages one click from it (up to 10 a crawl).
+
+## Still not built
+
+| Their feature | Why |
 | --- | --- |
-| Search Console data (rankings, clicks, impressions, the 3 GSC checks) | Needs Google OAuth for each client and Google's approval. Shown as "Needs Search Console: not collected yet". |
-| Google Analytics | Their own tool is still waiting for Google's approval. |
-| Backlinks | Needs a paid link index. |
-| Competitors and rank movement | Needs paid ranking data. |
-| AI presence (whether ChatGPT and others name the business) | Needs paid AI answer tracking. We check only whether AI crawlers can read the site. |
-| Boilerplate titles, templated location pages, title vs H1 mismatch | Their exact rules are not in the code we could read. |
-
-Our own rules (theirs were not readable): the home page counts as blocked when robots.txt forbids it or it answers 401, 403, 429 or 503; the site counts as JavaScript-only navigation when the home page loads but has fewer than two plain internal links and the crawl could reach at most two pages.
+| Anything that needs data we do not have yet | Nothing else is left out on purpose. Paid data is ready and waits for a DataForSEO login. |

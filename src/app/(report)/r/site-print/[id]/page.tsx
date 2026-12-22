@@ -24,7 +24,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">{l.project.settings.businessName || l.project.domain}</h1>
         <p className="mt-1 text-sm text-slate-600">{l.project.domain} · {l.run.pagesCrawled} pages read{l.run.truncated ? " (partial crawl)" : ""}</p>
       </header>
-      <ClientReport run={l.run} print />
+      <ClientReport run={l.run} print domain={l.project.domain} business={l.project.settings.businessName} />
     </>
   );
 }

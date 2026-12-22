@@ -8,6 +8,11 @@ import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { FetchError, normalizeUrl } from "@/lib/gmb/safe-fetch";
 import { resolveSite } from "@/lib/site-audit/crawl";
+import { checkAiMentions } from "@/lib/site-audit/ai-mentions";
+import { aiEnabled } from "@/lib/ai";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { isAdmin } from "@/lib/scope";
+import { listGaProperties, listGscSites, loadLink } from "@/lib/site-audit/google";
 import { loadProject, startRun, stepRun } from "@/lib/site-audit/run";
 import { DEFAULT_SETTINGS, RUNNING, type SiteSettings } from "@/lib/site-audit/types";
 import type { ActionResult } from "@/components/forms";
@@ -178,5 +183,74 @@ export async function stopCrawl(_: ActionResult, f: FormData): Promise<ActionRes
     await db.update(t.siteRuns).set({ status: "failed", error: "Stopped by you.", finishedAt: new Date(), leaseUntil: null })
       .where(and(eq(t.siteRuns.id, r.id), inArray(t.siteRuns.status, RUNNING)));
     return "Crawl stopped.";
+  });
+}
+
+/** Asks ChatGPT five customer questions and records whether it names the business. Costs a few OpenAI calls, so it runs only on request. */
+export async function checkAiMentionsAction(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { u, r, p } = await ownedRun(str(f, "run"));
+    if (r.status !== "done") throw new Error("Run this once the crawl has finished.");
+    if (!(await aiEnabled())) throw new Error("AI is off. An admin can add an OpenAI API key in Settings → AI replies.");
+    if (!p.settings.businessName.trim()) throw new Error("Add the business name in this audit's Settings first: that is the name we look for in the answers.");
+    if (!(await consumeRateLimit(`site-ai-mentions:${u.id}`, { max: 10, windowMin: 60, lockMin: 60 }))) throw new Error("That is 10 checks this hour. Try again later.");
+    const [home] = await db.select({ data: t.sitePages.data }).from(t.sitePages).where(and(eq(t.sitePages.runId, r.id), eq(t.sitePages.depth, 0))).limit(1);
+    const about = [home?.data?.title, home?.data?.metaDescription, home?.data?.h1s?.[0]].filter(Boolean).join(" · ") || p.domain;
+    const gsc = r.extras.gsc && "queries" in r.extras.gsc ? r.extras.gsc.queries.map((q) => q.key) : [];
+    const result = await checkAiMentions({ userId: u.id, domain: p.domain, settings: p.settings, about, searches: gsc });
+    // read again just before writing, so a crawl step running at the same time keeps its own extras
+    const [now] = await db.select({ extras: t.siteRuns.extras }).from(t.siteRuns).where(eq(t.siteRuns.id, r.id));
+    await db.update(t.siteRuns).set({ extras: { ...(now?.extras ?? r.extras), aiMentions: result } }).where(eq(t.siteRuns.id, r.id));
+    const hits = result.questions.filter((q) => q.mentioned).length;
+    return `Named in ${hits} of ${result.questions.length} answers.`;
+  });
+}
+
+async function ownedProject(id: string) {
+  const u = await requireTool(TOOL);
+  const p = await loadProject(uuid.parse(id), u);
+  if (!p) throw new Error("This audit is not in your list.");
+  return { u, p };
+}
+
+/** Picks which Search Console property and GA4 property this audit reads, from the ones the linked account can see. */
+export async function chooseGoogle(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { u, p } = await ownedProject(str(f, "id"));
+    const g = p.settings.google;
+    if (!g) throw new Error("Connect a Google account first.");
+    const link = await loadLink(g.linkId, isAdmin(u) ? null : u.id);
+    if (!link) throw new Error("That Google account is not yours. Connect your own.");
+    const gscSite = str(f, "gsc"), ga = str(f, "ga");
+    // only what the account can really read: never a property typed in by hand
+    if (gscSite && !(await listGscSites(link, p.domain)).includes(gscSite)) throw new Error("This Google account cannot read that Search Console property.");
+    const props = ga ? await listGaProperties(link) : [];
+    const prop = props.find((x) => x.id === ga);
+    if (ga && !prop) throw new Error("This Google account cannot read that Analytics property.");
+    await db.update(t.siteProjects).set({ settings: { ...p.settings, google: { ...g, gscSite, gaProperty: prop?.id ?? "", gaName: prop?.name ?? "" } } }).where(eq(t.siteProjects.id, p.id));
+    return "Saved. The next crawl reads Search Console and Analytics.";
+  });
+}
+
+export async function unlinkGoogle(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { u, p } = await ownedProject(str(f, "id"));
+    const rest = { ...p.settings };
+    delete rest.google;
+    await db.update(t.siteProjects).set({ settings: rest }).where(eq(t.siteProjects.id, p.id));
+    await audit(u.id, "site_audit.google_unlink", { project: p.id });
+    return "Google disconnected from this audit. Past reports keep their data.";
+  });
+}
+
+/** The searches to check rankings for with paid data (one per line, up to 10). */
+export async function saveKeywords(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { p } = await ownedProject(str(f, "id"));
+    const keywords = [...new Set(str(f, "keywords").split(/\r?\n/).map((k) => k.trim().replace(/\s+/g, " ")).filter(Boolean))];
+    if (keywords.length > 10) throw new Error("Up to 10 searches.");
+    if (keywords.some((k) => k.length > 100)) throw new Error("Keep each search under 100 characters.");
+    await db.update(t.siteProjects).set({ settings: { ...p.settings, keywords } }).where(eq(t.siteProjects.id, p.id));
+    return "Saved.";
   });
 }

@@ -11,6 +11,8 @@ import { checkAiAccess, checkSpeed } from "@/lib/gmb/site-check";
 import { checkImages, checkSecurity, discover, nextQueued, readPage, bareHost, type CrawlTarget } from "./crawl";
 import { robotsRules } from "./parse";
 import { analyse } from "./checks";
+import { loadLink, readGa, readGsc } from "./google";
+import { marketEnabled, readMarket } from "./market";
 import { RUNNING, type PageData, type RunExtras } from "./types";
 
 const LEASE_MS = 70_000;
@@ -107,6 +109,37 @@ export async function stepRun(id: string, deadline: number): Promise<boolean> {
       if (run.phase === "images") {
         const pages = await db.select({ url: t.sitePages.url, data: t.sitePages.data }).from(t.sitePages).where(and(eq(t.sitePages.runId, id), eq(t.sitePages.done, true))).limit(200);
         extras.brokenImages = await checkImages(pages);
+        await db.update(t.siteRuns).set({ extras, phase: "google" }).where(eq(t.siteRuns.id, id));
+        return true;
+      }
+      if (run.phase === "google") {
+        // Search Console and Analytics, when a Google account is linked to this audit
+        const g = project.settings.google;
+        if (g && (g.gscSite || g.gaProperty)) {
+          if (deadline - Date.now() < 35_000) return false;
+          const link = await loadLink(g.linkId, null);
+          if (!link) extras.gsc = { error: "The linked Google account was removed. Connect it again in Settings." };
+          else {
+            if (g.gscSite) {
+              const keyPages = await db.select({ url: t.sitePages.url }).from(t.sitePages)
+                .where(and(eq(t.sitePages.runId, id), eq(t.sitePages.done, true), lte(t.sitePages.depth, 1), sql`(${t.sitePages.data}->>'status')::int = 200`))
+                .orderBy(asc(t.sitePages.depth)).limit(10);
+              extras.gsc = await readGsc(link, g.gscSite, keyPages.map((p) => p.url)).catch((e) => ({ error: (e as Error).message }));
+            }
+            if (g.gaProperty) extras.ga = await readGa(link, g.gaProperty, g.gaName).catch((e) => ({ error: (e as Error).message }));
+          }
+        }
+        await db.update(t.siteRuns).set({ extras, phase: "market" }).where(eq(t.siteRuns.id, id));
+        return true;
+      }
+      if (run.phase === "market") {
+        // paid backlinks and rankings, only when a provider is set up
+        if (marketEnabled()) {
+          if (deadline - Date.now() < 40_000) return false;
+          const gscTop = extras.gsc && "queries" in extras.gsc ? extras.gsc.queries.slice(0, 5).map((q) => q.key) : [];
+          const keywords = project.settings.keywords?.length ? project.settings.keywords : gscTop;
+          extras.market = await readMarket(project.domain, keywords).catch((e) => ({ error: (e as Error).message }));
+        }
         await db.update(t.siteRuns).set({ extras, phase: "checks" }).where(eq(t.siteRuns.id, id));
         return true;
       }

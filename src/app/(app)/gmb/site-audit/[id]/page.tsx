@@ -16,16 +16,18 @@ import { Icon } from "@/components/icons";
 import { ago } from "@/components/site-audit/parts";
 import { ActionPlan, ContentView, Glance, Grades, IssueGroup, LinksView, OverviewHero, PassedChecks, SeverityCards, SinceLast, TechnicalView, TopIssues, active, pageRows } from "@/components/site-audit/report";
 import { PagesTable } from "@/components/site-audit/pages-table";
-import { crawlAgain, shareReport, stopCrawl, stopIgnoring } from "../actions";
+import { checkAiMentionsAction, crawlAgain, shareReport, stopCrawl, stopIgnoring } from "../actions";
 import { SiteRunner } from "./runner";
 import { CopyLink, IgnoreButton, SettingsForm } from "./controls";
+import { DataSources } from "./data-sources";
+import { VisibilityView } from "@/components/site-audit/visibility";
 
 export const metadata = { title: "Site audit report" };
 export const maxDuration = 60;
 
 const TABS = [
   { key: "overview", label: "Overview" }, { key: "plan", label: "Action plan" }, { key: "issues", label: "Issues" }, { key: "pages", label: "Pages" },
-  { key: "links", label: "Links" }, { key: "content", label: "Content" }, { key: "technical", label: "Speed, security & AI" }, { key: "settings", label: "Settings" },
+  { key: "links", label: "Links" }, { key: "content", label: "Content" }, { key: "technical", label: "Speed, security & AI" }, { key: "search", label: "Search & AI" }, { key: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -137,10 +139,22 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
       {tab === "links" && <LinksView pages={pages} extras={run.extras} />}
       {tab === "content" && <ContentView pages={pages} />}
       {tab === "technical" && <TechnicalView extras={run.extras} findings={run.findings} />}
+      {tab === "search" && (
+        <VisibilityView extras={run.extras} domain={project.domain} business={project.settings.businessName}
+          actions={{
+            google: <Link href={href("settings")} className={buttonClass("secondary")}>Connect in Settings</Link>,
+            ai: run.status === "done" ? <InlineAction action={checkAiMentionsAction} fields={{ run: run.id }} label={<><Icon name="refresh" size={14} /> {run.extras.aiMentions ? "Ask again" : "Check now"}</>} variant={run.extras.aiMentions ? "secondary" : "primary"} pendingText="Asking ChatGPT…" /> : undefined,
+            market: <Link href={href("settings")} className={buttonClass("secondary")}>Searches to check</Link>,
+          }} />
+      )}
       {tab === "settings" && (
-        <Card title="Audit settings" description="Changes apply from the next crawl.">
-          <SettingsForm id={project.id} settings={project.settings} domain={project.domain} />
-        </Card>
+        <div className="space-y-4">
+          <Card title="Audit settings" description="Changes apply from the next crawl.">
+            <SettingsForm id={project.id} settings={project.settings} domain={project.domain} />
+          </Card>
+          <DataSources id={project.id} domain={project.domain} settings={project.settings} viewer={u}
+            notice={sp.google === "linked" ? { ok: true, text: "Google connected. Pick the properties below and save." } : sp.google_error ? { ok: false, text: String(sp.google_error).slice(0, 300) } : undefined} />
+        </div>
       )}
     </>
   );
@@ -198,7 +212,7 @@ function Issues({ run, sev, onlyNew, ignores, href }: {
           {disputed.map((f) => <IssueGroup key={f.code} f={f} />)}
         </section>
       )}
-      <PassedChecks findings={run.findings} truncated={run.truncated} />
+      <PassedChecks findings={run.findings} truncated={run.truncated} hasGsc={!!run.extras.gsc && "queries" in run.extras.gsc} />
       {ignores.length > 0 && (
         <details className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
           <summary className="cursor-pointer list-none px-5 py-4"><span className="font-semibold text-slate-900">{ignores.length} ignored</span><span className="block text-xs text-slate-500">Findings someone chose to hide, with their reason. The checks still run; these stay out of the lists and exports.</span></summary>

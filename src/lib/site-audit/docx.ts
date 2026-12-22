@@ -102,6 +102,35 @@ export async function siteDocx(l: DoneRun, preparedBy: string): Promise<Buffer> 
   }
   if (ai && "open" in ai) out.push(p("", 60), p(`AI crawlers that could read the home page: ${ai.open} of ${ai.total}.${ai.blocked.length ? ` Blocked: ${ai.blocked.join(", ")}.` : ""} llms.txt: ${ai.llmsTxt ? "present" : "not found"}.`));
 
+  // Search Console, Analytics, AI mentions and paid data: only the parts that hold data
+  const { gsc, ga, aiMentions: am, market } = run.extras;
+  const fmt = (v: number) => Math.round(v).toLocaleString("en-IN");
+  if ((gsc && "queries" in gsc) || (ga && "totals" in ga) || (am && "questions" in am) || (market && "provider" in market)) {
+    out.push(h1(++n, "Search, visits and AI"));
+    if (gsc && "queries" in gsc) {
+      out.push(h2(`Google Search Console, ${gsc.from} to ${gsc.to}`), table(["Measure", "Last 28 days", "28 days before"], [
+        ["Clicks", fmt(gsc.totals.clicks), fmt(gsc.before.clicks)], ["Times shown", fmt(gsc.totals.impressions), fmt(gsc.before.impressions)],
+        ["Click rate", `${(gsc.totals.ctr * 100).toFixed(1)}%`, `${(gsc.before.ctr * 100).toFixed(1)}%`], ["Average position", String(gsc.totals.position || "–"), String(gsc.before.position || "–")],
+      ], [40, 30, 30]));
+      if (gsc.queries.length) out.push(p("", 60), table(["Top search", "Clicks", "Shown", "Position (before)"], gsc.queries.slice(0, 15).map((q) => [q.key, fmt(q.clicks), fmt(q.impressions), `${q.position}${q.prevPosition !== null ? ` (${q.prevPosition})` : ""}`]), [46, 14, 14, 26]));
+    }
+    if (ga && "totals" in ga) {
+      out.push(h2("Google Analytics, last 28 days"), table(["Measure", "Last 28 days", "28 days before"], [
+        ["Visits", fmt(ga.totals.sessions), fmt(ga.before.sessions)], ["Visitors", fmt(ga.totals.users), fmt(ga.before.users)], ["Key events", fmt(ga.totals.conversions), "–"],
+      ], [40, 30, 30]));
+      if (ga.channels.length) out.push(p("", 60), table(["Where visits come from", "Visits"], ga.channels.map((c) => [c.name, fmt(c.sessions)]), [70, 30]));
+    }
+    if (am && "questions" in am) {
+      out.push(h2("Does ChatGPT name the business?"), table(["Question", "Named?", "Recommended"], am.questions.map((q) => [q.q, q.mentioned ? `Yes, #${q.position}` : "No", q.named.slice(0, 4).join(", ")]), [46, 14, 40]),
+        muted(`Asked with OpenAI ${am.model}, from the model's own knowledge (no live web search).`));
+    }
+    if (market && "provider" in market) {
+      out.push(h2(`Rankings and backlinks (${market.provider})`));
+      if (market.backlinks) out.push(table(["Measure", "Value"], [["Backlinks", fmt(market.backlinks.backlinks)], ["Linking sites", fmt(market.backlinks.referringDomains)], ["Domain rank (of 100)", String(market.backlinks.rank ?? "–")], ["Broken backlinks", fmt(market.backlinks.broken)]], [60, 40]));
+      if (market.serp?.length) out.push(p("", 60), table(["Search", "Site's rank", "Top result"], market.serp.map((x) => [x.keyword, x.ownRank ? `#${x.ownRank}` : "not in top 20", x.top[0]?.domain ?? "–"]), [46, 20, 34]));
+    }
+  }
+
   out.push(h1(++n, "The evidence, check by check"));
   if (!list.length) out.push(p("Every check that ran came back clean."));
   for (const f of list) {

@@ -27,7 +27,9 @@ export function detailText(code: string, d?: Record<string, string | number>): s
     case "SKIPPED_HEADING_LEVEL": return `H${d.from} to H${d.to}`;
     case "IMG_MISSING_ALT": case "IMG_MISSING_DIMENSIONS": return `${d.missing} of ${d.total} images`;
     case "BROKEN_IMAGE": return `${pathOf(String(d.image))}${d.status ? ` · HTTP ${d.status}` : " · no answer"}`;
-    case "DUPLICATE_TITLE": case "DUPLICATE_META_DESCRIPTION": case "DUPLICATE_H1": return `Shared by ${d.sharedBy} pages`;
+    case "DUPLICATE_TITLE": case "TITLE_BOILERPLATE": case "DUPLICATE_META_DESCRIPTION": case "DUPLICATE_H1": return `Shared by ${d.sharedBy} pages`;
+    case "TEMPLATED_LOCATION_PAGES": return `${d.similarity}% the same as a page for another place`;
+    case "TITLE_H1_MISMATCH": return `H1: ${d.h1}`;
     case "EXACT_DUPLICATE_PAGES": return `${d.groupSize} identical pages`;
     case "NEAR_DUPLICATE_PAGES": return `${d.similarity}% the same as another page`;
     case "HARD_TO_READ": return `Reading grade ${d.grade}, sentences average ${d.avgSentence} words`;
@@ -40,6 +42,10 @@ export function detailText(code: string, d?: Record<string, string | number>): s
     case "SITEMAP_LASTMOD_BAD": return `${d.count} bad dates`;
     case "SITEMAP_FILE_ERROR": return `${d.count} ${Number(d.count) === 1 ? "file" : "files"}`;
     case "JS_NAVIGATION": return `${d.links} plain links on the home page`;
+    case "GSC_NO_IMPRESSIONS": return `0 views in ${d.days} days`;
+    case "GSC_QUERY_CANNIBALISATION": return `“${d.query}”: ${d.pages} pages share ${d.impressions} views`;
+    case "GSC_LOW_CTR": return `Shown ${d.impressions} times at position ${d.position}, clicked ${d.ctr}% (about ${d.usual}% is usual there)`;
+    case "GSC_CANONICAL_OVERRIDDEN": return `Google chose ${d.canonical}`;
     default: return "";
   }
 }

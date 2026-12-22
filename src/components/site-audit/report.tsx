@@ -314,8 +314,8 @@ export function IssueGroup({ f, isNew, fixedNote, actions, open }: { f: Finding;
   );
 }
 
-export function PassedChecks({ findings, truncated }: { findings: Finding[]; truncated: boolean }) {
-  const list = passedChecks(findings, truncated);
+export function PassedChecks({ findings, truncated, hasGsc }: { findings: Finding[]; truncated: boolean; hasGsc?: boolean }) {
+  const list = passedChecks(findings, truncated, hasGsc);
   const ran = list.filter((x) => !x.notRun), skipped = list.filter((x) => x.notRun);
   return (
     <details className={cx(card, "overflow-hidden")}>

@@ -34,7 +34,7 @@ async function Body({ params }: { params: Promise<{ token: string }> }) {
         </div>
         <ReportDownloads query={`token=${encodeURIComponent(token)}`} paths={{ pdf: "/api/gmb/site-pdf", docx: "/api/gmb/site-docx" }} fallbackName="Website audit" />
       </header>
-      <ClientReport run={l.run} />
+      <ClientReport run={l.run} domain={l.project.domain} business={l.project.settings.businessName} />
       <footer className="mt-8 border-t border-line pt-4 text-xs text-slate-500">Prepared by {by}.</footer>
     </>
   );

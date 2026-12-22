@@ -8,7 +8,14 @@ export type SiteSettings = {
   maxPages: number;
   /** the set-up step a person stopped at; "" = set-up finished */
   setupStep: "" | "business" | "depth" | "review";
+  /** Search Console and Analytics, when a Google account is linked */
+  google?: GoogleChoice;
+  /** searches to check rankings for (paid data); empty = the top Search Console searches */
+  keywords?: string[];
 };
+/** A Google account linked to a project for Search Console and Analytics, and which property of each to read. */
+export type GoogleChoice = { linkId: string; gscSite: string; gaProperty: string; gaName: string };
+
 export const DEFAULT_SETTINGS: SiteSettings = { businessName: "", city: "", region: "", maxPages: 500, setupStep: "business" };
 
 export type RunStatus = "queued" | "discovering" | "reading" | "analysing" | "done" | "failed";
@@ -89,6 +96,45 @@ export type RunExtras = {
   speed?: { performance: number; lcp: number | null; cls: number | null; tbt: number | null; ttfb: number | null; field: boolean } | { error: string } | { skipped: true };
   internalLinks?: { total: number; median: number; orphans: number; nofollowed: number };
   brokenImages?: { url: string; page: string; status: number | null }[];
+  /** Search Console, last 28 days against the 28 before (Google's data runs about three days behind) */
+  gsc?: GscData | { error: string };
+  /** Google Analytics 4, last 28 days */
+  ga?: GaData | { error: string };
+  /** Whether ChatGPT names the business when asked as a customer would (run on request, not on every crawl) */
+  aiMentions?: AiMentions | { error: string };
+  /** Paid data: backlinks and who ranks for the business's searches (only when a provider is set up) */
+  market?: MarketData | { error: string };
+};
+
+export type GscRow = { key: string; clicks: number; impressions: number; ctr: number; position: number };
+export type GscData = {
+  site: string; from: string; to: string;
+  totals: { clicks: number; impressions: number; ctr: number; position: number };
+  before: { clicks: number; impressions: number; ctr: number; position: number };
+  queries: (GscRow & { prevPosition: number | null })[];
+  pages: GscRow[];
+  /** pages Google showed at least once in 90 days (url → impressions) */
+  shown90: Record<string, number>;
+  /** searches where two or more of the site's pages are shown */
+  cannibal: { query: string; impressions: number; pages: { url: string; impressions: number; position: number }[] }[];
+  /** URL Inspection results for a handful of key pages */
+  inspected: { url: string; verdict: string; coverage: string; googleCanonical: string; userCanonical: string; lastCrawl: string }[];
+};
+export type GaData = {
+  property: string; name: string; from: string; to: string;
+  totals: { sessions: number; users: number; engaged: number; conversions: number };
+  before: { sessions: number; users: number };
+  channels: { name: string; sessions: number }[];
+  landing: { path: string; sessions: number; engagementRate: number }[];
+};
+export type AiMentions = {
+  at: string; model: string;
+  questions: { q: string; mentioned: boolean; position: number | null; named: string[] }[];
+};
+export type MarketData = {
+  provider: string; at: string;
+  backlinks?: { backlinks: number; referringDomains: number; rank: number | null; broken: number; top: { domain: string; rank: number | null; backlinks: number }[] };
+  serp?: { keyword: string; location: string; ownRank: number | null; top: { rank: number; domain: string; url: string; title: string }[] }[];
 };
 
 export type RunSummary = {
