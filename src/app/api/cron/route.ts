@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { runTick } from "@/lib/engine/tick";
 import { gridTick } from "@/lib/gmb/grid/run";
 import { widgetTick } from "@/lib/gmb/widget/run";
+import { siteAuditTick } from "@/lib/site-audit/run";
 
 export const maxDuration = 60;
 
@@ -29,7 +30,11 @@ async function handle(req: Request) {
   const r = await runTick({ source: "cron", budgetMs: 25_000 });
   // grid scans work in what is left of the minute, after the cron service has its answer
   after(async () => {
-    await gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e));
+    // site audit crawls read pages alongside (both mostly wait on other servers)
+    await Promise.all([
+      gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e)),
+      siteAuditTick(started + 44_000).catch((e) => console.error("[site audit] tick", e)),
+    ]);
     // audit widget requests: free reports and full audits move on, and are emailed when done
     await widgetTick(started + 52_000).catch((e) => console.error("[audit widget] tick", e));
   });

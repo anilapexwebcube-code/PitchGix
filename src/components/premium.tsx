@@ -9,7 +9,7 @@ import { useSyncExternalStore, type ComponentProps, type CSSProperties, type Rea
 import StarBorder from "./reactbits/StarBorder";
 import ShinyText from "./reactbits/ShinyText";
 import GradientText from "./reactbits/GradientText";
-import CountUp from "./reactbits/CountUp";
+import CountUpRaw from "./reactbits/CountUp";
 import Aurora from "./reactbits/Aurora";
 
 function subscribe(onChange: () => void) {
@@ -130,4 +130,21 @@ export function AuroraBackdrop({ className = "", fill = false }: { className?: s
   );
 }
 
-export { CountUp };
+function subscribeMotion(onChange: () => void) {
+  const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+  q.addEventListener("change", onChange);
+  return () => q.removeEventListener("change", onChange);
+}
+
+/**
+ * React Bits CountUp, but a plain final number for reduced motion. The PDF maker asks for reduced motion,
+ * so a printed report never catches a number mid-count (or at 0 below the first screen, where it never starts).
+ */
+export function CountUp(props: ComponentProps<typeof CountUpRaw>) {
+  const still = useSyncExternalStore(subscribeMotion, () => window.matchMedia("(prefers-reduced-motion: reduce)").matches, () => false);
+  if (!still) return <CountUpRaw {...props} />;
+  const { to, decimals, separator = "", prefix = "", suffix = "", className, style } = props;
+  const [int, frac] = (decimals === undefined ? String(to) : to.toFixed(decimals)).split(".");
+  const body = (separator ? int.replace(/\B(?=(\d{3})+(?!\d))/g, separator) : int) + (frac ? `.${frac}` : "");
+  return <span className={className} style={style}>{prefix}{body}{suffix}</span>;
+}

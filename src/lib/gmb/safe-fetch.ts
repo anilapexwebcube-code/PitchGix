@@ -19,7 +19,7 @@ for (const [a, p] of [
 // IETF (2001::/23) and 6to4 (2002::/16) ranges, which can carry a private IPv4 address inside.
 for (const [a, p] of [["::", 96], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001::", 23], ["2001:db8::", 32], ["2002::", 16]] as const) blocked.addSubnet(a, p, "ipv6");
 
-function isBlockedIp(ip: string): boolean {
+export function isBlockedIp(ip: string): boolean {
   const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   if (m) return isBlockedIp(m[1]);
   const v = net.isIP(ip);
@@ -106,6 +106,13 @@ function plainError(e: Error & { code?: string }): string {
 }
 
 export const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+/** One request, no redirects followed: the site audit records each hop itself. Same address checks and limits as safeGet. */
+export async function safeGetOnce(input: string | URL, opts: { ua?: string; timeoutMs?: number; maxBytes?: number } = {}): Promise<Fetched> {
+  const u = typeof input === "string" ? normalizeUrl(input) : input;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  return once(u, opts.ua || BROWSER_UA, timeoutMs, Date.now() + timeoutMs * 2, opts.maxBytes ?? 3_000_000);
+}
 
 /** GET a public page, following redirects (each hop checked again). */
 export async function safeGet(input: string | URL, opts: { ua?: string; timeoutMs?: number; maxBytes?: number } = {}): Promise<Fetched> {

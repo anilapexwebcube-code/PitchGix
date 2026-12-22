@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget";
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -47,6 +47,10 @@ export const TOOLS: Tool[] = [
   {
     key: "gmb_audit_widget", label: "Audit widget", group: "GMB", href: "/gmb/audit-widget", icon: "code", status: "live",
     description: "A free audit form for your own website: visitors pick their business and get a short report, and every request reaches you as a lead.",
+  },
+  {
+    key: "gmb_site_audit", label: "Site audit", group: "GMB", href: "/gmb/site-audit", icon: "globe", status: "live",
+    description: "Crawl a client's website the way a search engine does: every page, every technical and on-page issue with the evidence, a health score, nine grades and a fix plan you can share.",
   },
   {
     key: "gmb_suspension_check", label: "Suspension check", group: "GMB", href: "/gmb/suspension-check", icon: "shieldAlert", status: "live",

@@ -40,7 +40,8 @@ async function withPage<T>(target: string | { html: string }, work: (page: impor
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 900, height: 1270, deviceScaleFactor: 1 });
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    // reduced motion: count-ups and other effects show their final state instead of a frame mid-animation
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: "reduce" }]);
     if (typeof target !== "string") {
       // our own HTML with system fonts and no pictures: nothing to wait for once it is in
       await page.setJavaScriptEnabled(false);

@@ -7,6 +7,7 @@ import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gm
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
+import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -662,7 +663,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -674,3 +675,71 @@ export const notifications = pgTable("notifications", {
   readAt: ts("read_at"),
   createdAt: createdAt(),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+// ---------- Site audit ----------
+
+/** A website a user audits. Settings hold the business name, service area and page limit. */
+export const siteProjects = pgTable("site_projects", {
+  id: id(),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** the host name as typed and cleaned, e.g. "example.com" */
+  domain: text("domain").notNull(),
+  /** where the site answers after redirects, e.g. "https://www.example.com/" */
+  startUrl: text("start_url").notNull(),
+  settings: jsonb("settings").$type<SiteSettings>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("site_projects_owner_idx").on(t.createdBy, t.createdAt)]);
+
+/** One crawl of a project: queued, read page by page in the background, then analysed. */
+export const siteRuns = pgTable("site_runs", {
+  id: id(),
+  projectId: uuid("project_id").notNull().references(() => siteProjects.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: text("status").$type<RunStatus>().notNull().default("queued"),
+  /** which part of the analysis is next while status is "analysing" */
+  phase: text("phase").notNull().default(""),
+  maxPages: integer("max_pages").notNull(),
+  pagesCrawled: integer("pages_crawled").notNull().default(0),
+  pagesQueued: integer("pages_queued").notNull().default(0),
+  /** the crawl stopped at the page limit before it ran out of pages */
+  truncated: boolean("truncated").notNull().default(false),
+  /** health: the share of read pages with no error on them; null until done */
+  score: integer("score"),
+  findings: jsonb("findings").$type<Finding[]>().notNull().default([]),
+  summary: jsonb("summary").$type<RunSummary>(),
+  extras: jsonb("extras").$type<RunExtras>().notNull().default({}),
+  delta: jsonb("delta").$type<RunDelta>(),
+  /** the read-only client report: /r/site/<token> */
+  shareToken: text("share_token").unique(),
+  error: text("error").notNull().default(""),
+  leaseUntil: ts("lease_until"),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+}, (t) => [index("site_runs_project_idx").on(t.projectId, t.createdAt), index("site_runs_status_idx").on(t.status)]);
+
+/** Every address a run found: queued until read, then what it gave back. */
+export const sitePages = pgTable("site_pages", {
+  id: id(),
+  runId: uuid("run_id").notNull().references(() => siteRuns.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  hash: text("hash").notNull(),
+  /** clicks from the home page; null = only in the sitemap so far */
+  depth: integer("depth"),
+  inSitemap: boolean("in_sitemap").notNull().default(false),
+  /** the first page that linked here */
+  foundOn: text("found_on").notNull().default(""),
+  done: boolean("done").notNull().default(false),
+  data: jsonb("data").$type<PageData>(),
+}, (t) => [uniqueIndex("site_pages_run_hash_uq").on(t.runId, t.hash), index("site_pages_queue_idx").on(t.runId, t.done, t.depth)]);
+
+/** A finding someone chose to hide on one page (urlHash) or the whole site (null), with their reason. */
+export const siteIgnores = pgTable("site_ignores", {
+  id: id(),
+  projectId: uuid("project_id").notNull().references(() => siteProjects.id, { onDelete: "cascade" }),
+  code: text("code").notNull(),
+  urlHash: text("url_hash"),
+  url: text("url").notNull().default(""),
+  note: text("note").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("site_ignores_project_idx").on(t.projectId)]);
