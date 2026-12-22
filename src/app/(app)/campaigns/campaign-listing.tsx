@@ -15,6 +15,7 @@ import { deleteCampaign, setCampaignStatus } from "./actions";
 import { linkCampaign } from "./link/client";
 import { CampaignStatusBadge } from "./link/steps";
 import { parseDraft, readDraft, watchDraft, writeDraft } from "./new/wizard-data";
+import { Progress, ViewSwitch, useView } from "./view";
 
 type AnyStatus = CampaignStatus | LinkCampaignStatus;
 export type CampaignRow = {
@@ -32,28 +33,8 @@ const FILTERS: { value: AnyStatus | ""; label: string }[] = [{ value: "", label:
 /** The way of a Link Building campaign to its start. Shown only while there are campaigns in it. */
 const WAITING = (["submitted", "review", "approved", "rejected"] as const).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
-/** Cards or a table, remembered in this browser. */
-type View = "cards" | "list";
-const VIEW_KEY = "pgx-campaign-view";
-const readView = (): View => { try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards"; } catch { return "cards"; } };
-const watchView = (cb: () => void) => { window.addEventListener(VIEW_KEY, cb); return () => window.removeEventListener(VIEW_KEY, cb); };
-const saveView = (v: View) => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* the view stays as it is */ } window.dispatchEvent(new Event(VIEW_KEY)); };
-
 const MENU = { id: "pgx-campaign-menu", width: 176, height: 198 };
 const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left disabled:pointer-events-none disabled:opacity-40";
-
-function Progress({ c, unit }: { c: CampaignRow; unit: string }) {
-  if (!c.total) return <span className="text-xs text-slate-500">No {unit} yet</span>;
-  const p = Math.floor((c.done / c.total) * 100);
-  return (
-    <div className="min-w-40">
-      <div className="flex justify-between gap-3 text-xs tabular-nums"><span className="font-medium text-slate-700">{p}%</span><span className="text-slate-500">{c.done} of {c.total} {unit}</span></div>
-      <div role="progressbar" aria-label={`Progress of ${c.name}`} aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--pgx-track)]">
-        <div className="pgx-bar h-full rounded-full bg-[var(--pgx-chart)]" style={{ width: `${p}%` }} />
-      </div>
-    </div>
-  );
-}
 
 /** A draft from before drafts were kept in the database. It lives in this browser until it is saved again. */
 function WizardDraft() {
@@ -87,7 +68,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<AnyStatus | "">("");
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
-  const view = useSyncExternalStore(watchView, readView, (): View => "cards");
+  const [view, setView] = useView("pgx-campaign-view", "cards");
   const pop = useRef<HTMLDivElement>(null);
 
   // the menu is fixed on the screen, so it must not stay behind when the page moves
@@ -182,12 +163,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
             );
           })}
         </div>
-        <div role="group" aria-label="View" className="ml-auto flex rounded-[10px] border border-slate-300 bg-surface p-0.5">
-          {([["cards", "grid", "Cards"], ["list", "lists", "List"]] as const).map(([v, icon, label]) => (
-            <button key={v} type="button" aria-pressed={view === v} aria-label={label} title={label} onClick={() => saveView(v)}
-              className={cx("grid h-8 w-9 place-items-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", view === v ? "bg-selected text-brand-700" : "text-slate-600 hover:text-slate-900")}><Icon name={icon} size={16} /></button>
-          ))}
-        </div>
+        <ViewSwitch view={view} onChange={setView} className="ml-auto" />
       </div>
       <p role="status" className="sr-only">{rows.length} campaign{rows.length === 1 ? "" : "s"} shown</p>
 

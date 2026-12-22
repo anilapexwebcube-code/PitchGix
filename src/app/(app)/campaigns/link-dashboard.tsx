@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { readSort, sortRows } from "@/lib/sort";
 import { Stat, pct } from "@/components/ui";
 import { CampaignListing } from "./campaign-listing";
+import { LinkCampaignRefresh } from "./link-campaign-refresh";
 import { AllCampaigns } from "./link/all/all-campaigns";
 
 const ALL = "/campaigns/link/all";
@@ -42,6 +43,7 @@ export async function LinkDashboard() {
   const { rows, day, balance } = await load(user);
   return (
     <>
+      <LinkCampaignRefresh />
       <Statistics rows={rows} balance={balance} />
       <CampaignListing campaigns={rows.map((r) => ({
         id: r.id, name: r.name, status: r.status, total: r.links, done: r.posted, date: day(r.createdAt),
@@ -65,7 +67,7 @@ export async function AdminDashboard({ searchParams }: { searchParams: Promise<R
     <>
       <Statistics rows={rows} balance={balance} />
       <AllCampaigns sort={sort} campaigns={sortRows(rows, SORT[sort.key as keyof typeof SORT], sort.dir).map((r) => ({
-        id: r.id, code: campaignCode(r.number), name: r.name, business: r.businessName, status: r.status, links: r.links, left: r.links - r.posted, credits: r.credits, months: r.durationMonths,
+        id: r.id, code: campaignCode(r.number), name: r.name, business: r.businessName, status: r.status, links: r.links, left: r.links - r.posted, late: r.status === "active" ? r.overdue : 0, credits: r.credits, months: r.durationMonths,
         submitted: r.submittedAt && day(r.submittedAt), creator: r.creator ?? null, owner: r.creator?.name ?? null,
       }))} />
     </>

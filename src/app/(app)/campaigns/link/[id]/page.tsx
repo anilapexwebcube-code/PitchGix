@@ -16,6 +16,7 @@ import { CampaignStatusBadge } from "../steps";
 import { Reports } from "./reports";
 import { BusinessDetails, Keywords, ModuleText } from "./submitted";
 import { CampaignActions, LinkTable } from "./tracking";
+import { LinkCampaignRefresh } from "../../link-campaign-refresh";
 
 export const metadata = { title: "Link Building campaign" };
 
@@ -56,6 +57,7 @@ async function Body({ params, searchParams }: Props) {
   const live = admin ? await listLinks(user, readFilters({ campaign: id })) : null;
   return (
     <>
+      {!admin && <LinkCampaignRefresh />}
       <PageHeader back={{ href: home, label: admin ? "All Campaigns" : "Link Building" }} title={c.name}
         description={<span className="inline-flex flex-wrap items-center gap-2"><CampaignStatusBadge status={c.status} /> {campaignCode(c.number)}, {plural(c.links, "link")} over {plural(months.length, "month")}</span>}
         actions={<CampaignActions campaign={{ id, name: c.name, status: c.status, left: links.length - posted, credits: c.credits, owner: admin ? c.creator?.name ?? null : undefined }} admin={admin} home={home} />} />
