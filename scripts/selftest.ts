@@ -289,6 +289,23 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.equal(one?.scans.length, 1);
       assert.equal(one?.map.score, 25);
     });
+
+    await check("business profiles: Google connections and invite links stay with their owner", async () => {
+      const { listConnections, loadConnection, inviteLink, readInvite } = await import("../src/lib/gmb/gbp");
+      const { encrypt } = await import("../src/lib/crypto");
+      const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
+      const [c] = await db.insert(t.gbpConnections).values({ ownerId: owner.id, googleEmail: `gbp@${D}`, refreshEnc: encrypt("selftest-not-a-token") }).returning();
+      assert.deepEqual((await listConnections(m)).map((x) => x.id), [c.id], "the owner sees their connection");
+      assert.equal((await listConnections(r)).some((x) => x.id === c.id), false, "the rival does not see it");
+      assert.equal(await loadConnection(r, c.id), null, "the rival cannot open it by id");
+      assert.ok((await listConnections(admin)).some((x) => x.id === c.id), "an admin sees it");
+      const first = await inviteLink(owner.id);
+      const token = first.url.split("/r/connect/")[1];
+      assert.equal((await readInvite(token))?.ownerId, owner.id, "the invite link names its owner");
+      assert.equal(await readInvite(token.slice(0, -2) + "xx"), null, "a changed link is refused");
+      await inviteLink(owner.id, true);
+      assert.equal(await readInvite(token), null, "a new link ends the old one");
+    });
   } finally {
     await cleanup();
     await dropMailbox();

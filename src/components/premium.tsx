@@ -69,11 +69,11 @@ export function GlowButton({ children, className = "", ...rest }: Omit<Component
   );
 }
 
-/** GlowButton as a link, for a page's main call to action. */
-export function GlowLink({ children, className = "", href }: { children: ReactNode; className?: string; href: string }) {
+/** GlowButton as a link, for a page's main call to action. `external`: a plain link (a sign-in route, not a page). */
+export function GlowLink({ children, className = "", href, external = false }: { children: ReactNode; className?: string; href: string; external?: boolean }) {
   return (
     <StarBorder
-      as={Link}
+      as={external ? "a" : Link}
       href={href}
       theme="dark"
       color="#bfdbfe"

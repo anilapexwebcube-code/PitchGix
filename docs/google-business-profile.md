@@ -11,8 +11,12 @@ Phase 2 lets a user connect the Google account that manages a profile. That brin
 - **Reviews:** every review of the profile, and replies posted to Google after the user presses Send.
 - **Client invite link:** a client can connect their own profile without sharing a password.
 
-The API code is ready in `src/lib/gmb/gbp-api.ts`, with tests in `gbp-api.test.ts`. Nothing in the
-app calls it yet. Google refuses every call until it approves the project.
+**Built so far (December 2026):** the **Business profiles** page (`/gmb/businesses/google`). It connects
+Google accounts, lists their locations, adds ticked ones to Businesses, removes them again, and has the
+client invite link (`/r/connect/<link>`). The study it is based on is in `docs/business-profiles-study.md`.
+It stays switched off until `GBP_API_ENABLED=1` is set, because Google refuses every call until it
+approves the project. Google numbers, the customer-actions half of the score and review replies come
+later; their API calls are ready in `src/lib/gmb/gbp-api.ts`.
 
 ---
 
@@ -68,8 +72,11 @@ That is enough for your own team.
 In **Credentials → your OAuth client → Authorised redirect URIs**, add:
 
 ```
-https://<your app address>/api/oauth/gbp/callback
+https://<your app address>/api/oauth/google/callback
 ```
+
+This is the same address Gmail and the site audit's Search Console use, so it is probably there already.
+One address serves every Google sign-in in PitchGix; a signed value in the sign-in says which one it is.
 
 ---
 
@@ -156,6 +163,7 @@ An admin sees everything.
 - [ ] Quota shows 300 per minute
 - [ ] `business.manage` added to the consent screen; your team added as test users
 - [ ] Privacy page updated, app verification sent
-- [ ] Redirect URI `/api/oauth/gbp/callback` added
-- [ ] Phase 2 code built and migration run
+- [ ] Redirect URI `/api/oauth/google/callback` present
+- [x] Business profiles page built (migration 0018: run `npm run db:migrate`)
+- [ ] Google numbers, score and review replies built
 - [ ] `GBP_API_ENABLED=1` set in Vercel

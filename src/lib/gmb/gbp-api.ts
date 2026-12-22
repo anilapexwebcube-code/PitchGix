@@ -1,8 +1,8 @@
 // Phase 2 of the Businesses hub: Google Business Profile APIs, for profiles a user connects with Google.
 //
-// NOT WIRED IN YET. Nothing in the app calls this file until Google approves the project for
-// Business Profile API access (see docs/google-business-profile.md). Until then every call fails
-// with 403 / quota 0, so keep GBP_API_ENABLED unset.
+// Business profiles (/gmb/businesses/google) reads accounts and locations through this file. It is
+// switched on by GBP_API_ENABLED=1, set only after Google approves the project for Business Profile
+// API access (see docs/google-business-profile.md): before that every call fails with 403 / quota 0.
 //
 // Every function takes a Google access token for the user who connected the profile; this file
 // never stores, logs or returns tokens. Errors carry Google's status and reason, never the token.
@@ -83,9 +83,13 @@ export type GbpLocation = {
   phoneNumbers?: { primaryPhone?: string };
   categories?: { primaryCategory?: { displayName?: string } };
   metadata?: { placeId?: string; mapsUri?: string; newReviewUri?: string; hasVoiceOfMerchant?: boolean };
+  /** OPEN, CLOSED_TEMPORARILY or CLOSED_PERMANENTLY */
+  openInfo?: { status?: string };
+  /** set for a business that serves customers at their place; such a profile may hide its address */
+  serviceArea?: { businessType?: string };
 };
 
-const READ_MASK = "name,title,storefrontAddress,websiteUri,phoneNumbers,categories.primaryCategory,metadata";
+const READ_MASK = "name,title,storefrontAddress,websiteUri,phoneNumbers,categories.primaryCategory,metadata,openInfo,serviceArea";
 
 /** Every location in one account ("accounts/123"), with the Place ID that joins it to a PitchGix business. */
 export async function listLocations(token: string, account: string, f?: Fetch): Promise<GbpLocation[]> {
@@ -99,6 +103,12 @@ export async function listLocations(token: string, account: string, f?: Fetch): 
     pageToken = r.nextPageToken ?? "";
   } while (pageToken && out.length < 5000);
   return out;
+}
+
+/** One location ("locations/123"), read again from Google when the user adds it. */
+export async function getLocation(token: string, location: string, f?: Fetch): Promise<GbpLocation> {
+  if (!/^locations\/\d+$/.test(location)) throw new Error("Not a Business Profile location name.");
+  return call<GbpLocation>(token, `${INFO}/${location}?readMask=${encodeURIComponent(READ_MASK)}`, {}, f);
 }
 
 // ---------- performance ----------

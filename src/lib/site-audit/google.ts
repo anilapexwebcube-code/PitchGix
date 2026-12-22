@@ -221,3 +221,6 @@ export async function googleOptions(linkId: string, ownerId: string | null, doma
   ]);
   return { email: link.email, lastError: link.lastError, hasGsc, hasGa, gsc, ga, gscErr, gaErr };
 }
+
+/** The workspace's Google OAuth client, its token call and the shared redirect address, for the Business Profile sign-in. */
+export { client as googleClient, token as googleToken, REDIRECT as googleRedirect };

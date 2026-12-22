@@ -6,8 +6,9 @@ import { widgetCsp } from "@/lib/gmb/widget/frame";
 // /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
 // The free GMB tools (pages and their /api/gmb/* routes) work without an account: each route limits itself
 // per person, per network and per day (src/lib/gmb/tool-allowance.ts).
+// The Google sign-in callback checks the session itself (a client using a Business Profile invite link has none).
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv|deep-pdf|deep-docx|site-pdf|site-docx)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/, /^\/(robots\.txt|sitemap\.xml|llms\.txt)$/, /^\/embed\/audit\/[\w-]+$/, /^\/api\/embed\/audit$/];
+const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/oauth\/google\/callback$/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv|deep-pdf|deep-docx|site-pdf|site-docx)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/, /^\/(robots\.txt|sitemap\.xml|llms\.txt)$/, /^\/embed\/audit\/[\w-]+$/, /^\/api\/embed\/audit$/];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

@@ -8,7 +8,7 @@ import { GMB_TOOLS, hasBusinesses, type ToolKey } from "@/lib/tools";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `section`: the category it is listed under inside its menu. */
-type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string };
+type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string; not?: string };
 const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "dashboard", section: "Overview" },
   { href: "/campaigns", label: "Campaigns", icon: "campaigns", section: "Outreach" },
@@ -47,7 +47,7 @@ function sections(items: Item[]) {
   return out;
 }
 
-const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
+const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : (path === n.href || path.startsWith(n.href + "/")) && !(n.not && (path === n.not || path.startsWith(n.not + "/"))));
 
 /** The menus this user may open. */
 function groupsFor(access: Access): Group[] {
@@ -58,7 +58,11 @@ function groupsFor(access: Access): Group[] {
     ...(access.tools.includes("outreach") ? [{ key: "sales", label: "Sales Engagement", icon: "megaphone" as const, items: NAV }] : []),
     ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [
       { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true, section: "Overview" },
-      ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "building" as const, section: "Overview" }] : []),
+      ...(hasBusinesses(access.tools) ? [
+        // not lit on /gmb/businesses/google, which has its own item
+        { href: "/gmb/businesses", label: "Businesses", icon: "building" as const, section: "Overview", not: "/gmb/businesses/google" },
+        { href: "/gmb/businesses/google", label: "Business profiles", icon: "store" as const, section: "Overview" },
+      ] : []),
       ...gmb,
     ] }] : []),
   ];

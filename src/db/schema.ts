@@ -663,7 +663,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -755,3 +755,46 @@ export const googleLinks = pgTable("google_links", {
   lastError: text("last_error"),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("google_links_owner_email_idx").on(t.ownerId, t.email)]);
+
+/**
+ * A Google account a user connected to manage Google Business Profiles (scope business.manage).
+ * `invited`: the client connected it through the user's invite link, not the user.
+ */
+export const gbpConnections = pgTable("gbp_connections", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  googleEmail: text("google_email").notNull(),
+  /** encrypted refresh token */
+  refreshEnc: text("refresh_enc").notNull(),
+  scopes: text("scopes").notNull().default(""),
+  invited: boolean("invited").notNull().default(false),
+  /** the last time Google refused the sign-in: the account must be connected again */
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("gbp_connections_owner_email_idx").on(t.ownerId, t.googleEmail)]);
+
+/** A Business Profile location the user ticked: joined to a business (gmb_clients) by its Place ID. */
+export const gbpLocations = pgTable("gbp_locations", {
+  id: id(),
+  connectionId: uuid("connection_id").notNull().references(() => gbpConnections.id, { onDelete: "cascade" }),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** accounts/123 */
+  accountName: text("account_name").notNull(),
+  /** locations/456 */
+  locationName: text("location_name").notNull(),
+  clientId: uuid("client_id").references(() => gmbClients.id, { onDelete: "set null" }),
+  placeId: text("place_id").notNull().default(""),
+  title: text("title").notNull(),
+  /** unticked: kept so the list can say "Removed" and offer Add back */
+  removedAt: ts("removed_at"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("gbp_locations_owner_location_idx").on(t.ownerId, t.locationName), index("gbp_locations_client_idx").on(t.clientId)]);
+
+/** A user's client invite link: the link carries this nonce, so making a new link ends the old one. */
+export const gbpInvites = pgTable("gbp_invites", {
+  ownerId: uuid("owner_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  nonce: text("nonce").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: createdAt(),
+});
