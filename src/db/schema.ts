@@ -6,6 +6,7 @@ import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types"
 import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
+import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -513,6 +514,8 @@ export const gmbDeepAudits = pgTable("gmb_deep_audits", {
   goal: text("goal").$type<DeepGoal>().notNull().default("visibility"),
   notes: text("notes").notNull().default(""),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  /** set when the report is shared with the client (for example from the audit widget): /r/deep/<token> */
+  shareToken: text("share_token").unique(),
   createdAt: createdAt(),
   finishedAt: ts("finished_at"),
 }, (t) => [index("gmb_deep_audits_owner_idx").on(t.createdBy, t.createdAt), index("gmb_deep_audits_client_idx").on(t.clientId, t.createdAt)]);
@@ -529,27 +532,28 @@ export const auditWidgets = pgTable("audit_widgets", {
   name: text("name").notNull(),
   publicKey: text("public_key").notNull().unique(),
   active: boolean("active").notNull().default(true),
-  /** instant = the visitor sees the short report at once; review = the owner checks each request first */
-  mode: text("mode").$type<"instant" | "review">().notNull().default("instant"),
-  /** requests a day, counted over the last 24 hours */
-  dailyLimit: integer("daily_limit").notNull().default(20),
+  /** what each request gets: free = the free report at once; manual = waits for approval; auto = the full audit on its own */
+  approvalMode: text("approval_mode").$type<WidgetMode>().notNull().default("manual"),
+  /** requests a day, counted over the last 24 hours; past it, requests are saved but nothing runs until approved */
+  dailyLimit: integer("daily_limit").notNull().default(50),
+  /** full audits a day that start without approval (auto mode) */
+  autoDailyMax: integer("auto_daily_max").notNull().default(10),
+  /** a finished report is emailed to the visitor at once; off = it waits for the owner to send it */
+  autoSendReport: boolean("auto_send_report").notNull().default(true),
+  /** the owner gets an email for every new request */
+  notifyOwner: boolean("notify_owner").notNull().default(true),
   brandName: text("brand_name").notNull().default(""),
-  brandColor: text("brand_color").notNull().default("#006cd9"),
+  brandColor: text("brand_color").notNull().default("#7c3aed"),
   logoUrl: text("logo_url").notNull().default(""),
-  heading: text("heading").notNull().default(""),
-  intro: text("intro").notNull().default(""),
-  buttonText: text("button_text").notNull().default(""),
-  thanksText: text("thanks_text").notNull().default(""),
-  askPhone: boolean("ask_phone").notNull().default(false),
   /** websites allowed to show the form, e.g. https://agency.com; empty = any website */
   allowedSites: jsonb("allowed_sites").$type<string[]>().notNull().default([]),
-  /** the owner's mailbox the report email goes out from; null = no email, the report shows on screen only */
+  /** the owner's mailbox every email of this form goes out from */
   mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [index("audit_widgets_owner_idx").on(t.ownerId, t.createdAt)]);
 
-/** One visitor's request from an audit widget: the lead, and the short audit made for it. */
+/** One visitor's request from an audit widget: the lead, what they asked for, and the report made for it. */
 export const auditRequests = pgTable("audit_requests", {
   id: id(),
   widgetId: uuid("widget_id").notNull().references(() => auditWidgets.id, { onDelete: "cascade" }),
@@ -558,25 +562,38 @@ export const auditRequests = pgTable("audit_requests", {
   email: text("email").notNull(),
   phone: text("phone").notNull().default(""),
   business: jsonb("business").$type<GridBusiness>().notNull(),
-  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
-  /** checking = the short audit is running; ready = done; failed = it could not be made */
-  status: text("status").$type<"checking" | "ready" | "failed">().notNull().default("checking"),
-  /** new = not handled yet; sent = the report went to the visitor; rejected = dropped by the owner */
-  decision: text("decision").$type<"new" | "sent" | "rejected">().notNull().default("new"),
+  /** the searches, area, competitors, goal and notes the visitor picked */
+  options: jsonb("options").$type<WidgetOptions>().notNull(),
+  stage: text("stage").$type<LeadStage>().notNull().default("pending"),
+  /** the report being made or made: the free report or the full (deep) audit */
+  tier: text("tier").$type<"free" | "full">().notNull().default("free"),
+  /** the full audit started without the owner approving it */
+  autoRun: boolean("auto_run").notNull().default(false),
+  /** why it was held or blocked (cap, burst, auto_cap, bot, throwaway, no_credits, sent_free) */
+  reason: text("reason").notNull().default(""),
   clientId: uuid("client_id").references(() => gmbClients.id, { onDelete: "set null" }),
   auditId: uuid("audit_id").references(() => gmbAudits.id, { onDelete: "set null" }),
   deepId: uuid("deep_id").references(() => gmbDeepAudits.id, { onDelete: "set null" }),
+  /** the profile audit's score (the quick score) and the full audit's */
   score: integer("score"),
+  auditScore: integer("audit_score"),
   /** the page the form was on, as the visitor's browser reported it */
-  source: text("source").notNull().default(""),
+  referrer: text("referrer").notNull().default(""),
   /** keyed hash of the visitor's network address (never the address itself) */
   ipHash: text("ip_hash").notNull().default(""),
-  /** keyed hash of the secret the visitor's browser holds to follow its own request */
-  tokenHash: text("token_hash").notNull(),
+  /** when the "we have your request" email, the owner's lead email and the report went out */
+  receivedMailAt: ts("received_mail_at"),
+  ownerMailAt: ts("owner_mail_at"),
   emailedAt: ts("emailed_at"),
   error: text("error").notNull().default(""),
+  /** one runner at a time: the request is worked on until this time */
+  leaseUntil: ts("lease_until"),
   createdAt: createdAt(),
-}, (t) => [index("audit_requests_owner_idx").on(t.ownerId, t.createdAt), index("audit_requests_widget_idx").on(t.widgetId, t.createdAt)]);
+}, (t) => [
+  index("audit_requests_owner_idx").on(t.ownerId, t.createdAt),
+  index("audit_requests_widget_idx").on(t.widgetId, t.createdAt),
+  index("audit_requests_stage_idx").on(t.stage),
+]);
 
 /** A problem found by an audit, and the team's work on it. */
 export const gmbIssues = pgTable("gmb_issues", {

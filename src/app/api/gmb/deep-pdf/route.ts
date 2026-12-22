@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   await connection();
   const url = new URL(req.url);
   const l = await deepForDownload(url);
-  if (!l) return Response.json({ error: "This audit is not finished, or it is not yours." }, { status: 404 });
+  if (!l) return Response.json({ error: "This audit is not finished, or this link does not open it." }, { status: 404 });
   try {
     const pdf = await pdfFromUrl(deepPrintLink(url.origin, l.deep.id), `Deep GBP audit · ${l.deep.name || l.client.name}`);
     return new Response(Buffer.from(pdf), { headers: { "content-type": "application/pdf", "content-disposition": deepFile(l, "pdf"), "cache-control": "private, no-store" } });

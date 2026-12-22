@@ -1,12 +1,24 @@
 import "server-only";
-// Which deep audit a download may fetch (its owner or an admin), and the short-lived signed address
+// Which deep audit a download may fetch (its owner or an admin, or anyone with its report link), and the short-lived signed address
 // headless Chrome opens to make the PDF or the map pictures of the Word file.
+import { eq } from "drizzle-orm";
+import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { sign, verify } from "@/lib/crypto";
 import { UUID } from "@/lib/gmb/grid/access";
 import { deepProgress, loadDeep, type LoadedDeep } from "./run";
 
 export async function deepForDownload(url: URL): Promise<LoadedDeep | null> {
+  // the report link the audit widget emails (?token=): that one audit, a few files an hour
+  const token = url.searchParams.get("token");
+  if (token) {
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+    const [row] = await db.select({ id: t.gmbDeepAudits.id }).from(t.gmbDeepAudits).where(eq(t.gmbDeepAudits.shareToken, token)).limit(1);
+    if (!row || !(await consumeRateLimit(`deep-share-file:${row.id}`, { max: 20, windowMin: 60, lockMin: 60 }))) return null;
+    const l = await loadDeep(row.id, null);
+    return l && l.scan && deepProgress(l).done ? l : null;
+  }
   const u = await requireTool("gmb_deep_audit");
   const id = url.searchParams.get("deep") ?? "";
   const l = UUID.test(id) ? await loadDeep(id, u) : null;

@@ -1,5 +1,5 @@
 {
-  "id": "7855542e-2d34-4c99-940f-56ffcb2eda44",
+  "id": "70c4a882-997c-4417-9b14-f8951adde87a",
   "prevId": "da3c1c15-bae6-42f4-a8e6-87d2754e1f5a",
   "version": "7",
   "dialect": "postgresql",
@@ -315,26 +315,39 @@
           "primaryKey": false,
           "notNull": true
         },
-        "keywords": {
-          "name": "keywords",
+        "options": {
+          "name": "options",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
+          "notNull": true
         },
-        "status": {
-          "name": "status",
+        "stage": {
+          "name": "stage",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'checking'"
+          "default": "'pending'"
         },
-        "decision": {
-          "name": "decision",
+        "tier": {
+          "name": "tier",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'new'"
+          "default": "'free'"
+        },
+        "auto_run": {
+          "name": "auto_run",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
         },
         "client_id": {
           "name": "client_id",
@@ -360,8 +373,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "source": {
-          "name": "source",
+        "audit_score": {
+          "name": "audit_score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "referrer": {
+          "name": "referrer",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -374,11 +393,17 @@
           "notNull": true,
           "default": "''"
         },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
+        "received_mail_at": {
+          "name": "received_mail_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "owner_mail_at": {
+          "name": "owner_mail_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "emailed_at": {
           "name": "emailed_at",
@@ -392,6 +417,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -434,6 +465,21 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_requests_stage_idx": {
+          "name": "audit_requests_stage_idx",
+          "columns": [
+            {
+              "expression": "stage",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -554,19 +600,40 @@
           "notNull": true,
           "default": true
         },
-        "mode": {
-          "name": "mode",
+        "approval_mode": {
+          "name": "approval_mode",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'instant'"
+          "default": "'manual'"
         },
         "daily_limit": {
           "name": "daily_limit",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": 20
+          "default": 50
+        },
+        "auto_daily_max": {
+          "name": "auto_daily_max",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
+        "auto_send_report": {
+          "name": "auto_send_report",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "notify_owner": {
+          "name": "notify_owner",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "brand_name": {
           "name": "brand_name",
@@ -580,7 +647,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'#006cd9'"
+          "default": "'#7c3aed'"
         },
         "logo_url": {
           "name": "logo_url",
@@ -588,41 +655,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
-        },
-        "heading": {
-          "name": "heading",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "intro": {
-          "name": "intro",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "button_text": {
-          "name": "button_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "thanks_text": {
-          "name": "thanks_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "ask_phone": {
-          "name": "ask_phone",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "allowed_sites": {
           "name": "allowed_sites",
@@ -2347,6 +2379,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "share_token": {
+          "name": "share_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2460,7 +2498,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "gmb_deep_audits_share_token_unique": {
+          "name": "gmb_deep_audits_share_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "share_token"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

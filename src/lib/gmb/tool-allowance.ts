@@ -78,6 +78,24 @@ export const ALLOWANCES = {
     memberMessage: "You’ve downloaded 60 reports in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool makes up to 10 downloads every 15 minutes from your network. Please try again later.",
   },
+  /** Audit widget: reading the picked business and the competitors near it (keyless Google Maps searches) */
+  widgetLookup: {
+    tools: ["gmb_audit_widget"], name: "widget-lookup", member: every15(120), visitor: every15(20), visitorsPerDay: 1500,
+    memberMessage: "You’ve looked up 120 businesses in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "Too many lookups from your network. Please wait a few minutes and try again.",
+  },
+  /** Audit widget: search term ideas (OpenAI when it is set up) */
+  widgetIdeas: {
+    tools: ["gmb_audit_widget"], name: "widget-ideas", member: every15(60), visitor: every15(8), visitorsPerDay: 400,
+    memberMessage: "Ideas are paused for a few minutes. Type your own search terms instead.",
+    visitorMessage: "Ideas are paused for a few minutes. Type your own search terms instead.",
+  },
+  /** Audit widget: a request (it starts an audit and sends emails) */
+  widgetRequest: {
+    tools: ["gmb_audit_widget"], name: "widget-request", member: every15(30), visitor: { max: 10, windowMin: DAY, lockMin: 60 }, visitorsPerDay: 1000,
+    memberMessage: "You’ve sent 30 requests in 15 minutes. Wait a few minutes and try again.",
+    visitorMessage: "We already have several requests from your network today. Please try again tomorrow.",
+  },
 } satisfies Record<string, Allowance>;
 
 export const DAILY_LIMIT_MESSAGE =

@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   await connection();
   const url = new URL(req.url);
   const l = await deepForDownload(url);
-  if (!l) return Response.json({ error: "This audit is not finished, or it is not yours." }, { status: 404 });
+  if (!l) return Response.json({ error: "This audit is not finished, or this link does not open it." }, { status: 404 });
   // the map pictures are a bonus: the file is still made without them
   let maps: (Uint8Array | null)[] = [];
   try {

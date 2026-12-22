@@ -18,9 +18,9 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
   const id = typeof sp.request === "string" && UUID.test(sp.request) ? sp.request : null;
   const [c, [lead]] = await Promise.all([
     credits(),
-    id ? db.select({ business: t.auditRequests.business, keywords: t.auditRequests.keywords }).from(t.auditRequests).where(and(eq(t.auditRequests.id, id), owned(u, t.auditRequests.ownerId))) : Promise.resolve([]),
+    id ? db.select({ business: t.auditRequests.business, options: t.auditRequests.options }).from(t.auditRequests).where(and(eq(t.auditRequests.id, id), owned(u, t.auditRequests.ownerId))) : Promise.resolve([]),
   ]);
-  return <DeepWizard creditsLeft={c.left} initial={lead?.business ?? null} initialKeywords={lead?.keywords ?? []} />;
+  return <DeepWizard creditsLeft={c.left} initial={lead?.business ?? null} initialKeywords={lead?.options.keywords ?? []} />;
 }
 
 export default function Page({ searchParams }: PageProps<"/gmb/deep-audit/new">) {

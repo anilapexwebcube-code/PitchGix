@@ -1,50 +1,64 @@
 "use client";
 // The audit form visitors see on an agency's website (inside a frame), and its live preview in the settings.
-// Three steps: the business, the searches it wants to be found for, and how to reach the person. Then the
-// short audit runs step by step while the visitor watches, and ends with the score and the report link.
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+// Six steps: the business, its search terms, the service area, competitors, the goal, and the person's
+// details. Then "we have your request": the report is built in the background and emailed.
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePlaceSuggest, type PlaceSuggestion } from "@/components/gmb/place-suggest";
 import { BizPhoto } from "@/components/gmb/grid/parts";
-import { MAX_WIDGET_KEYWORDS, lookText, onColor, safeColor, type WidgetLook } from "@/lib/gmb/widget/types";
+import {
+  AREAS, MAX_WIDGET_KEYWORDS, MAX_WIDGET_RIVALS, WIDGET_GOALS, onColor, safeColor,
+  type WidgetGoal, type WidgetLook, type WidgetRival,
+} from "@/lib/gmb/widget/types";
 
-type Phase =
-  | { kind: "form" }
-  | { kind: "running"; done: number; total: number; now: string }
-  | { kind: "ready"; score: number | null; reportUrl: string | null; thanks: string }
-  | { kind: "failed"; message: string };
+const STEPS = ["Business", "Search terms", "Service area", "Competitors", "Goal", "Your details"];
 
-const STEPS = ["Your business", "Searches", "Your details"];
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Place = { placeId: string; cid: string; name: string; address: string; category: string; website: string; phone: string; lat: number | null; lng: number | null; country: string; photo?: string };
+type Rival = WidgetRival & { position: number };
 
-async function call(body: object): Promise<Record<string, unknown>> {
+const SAMPLE: Place = { placeId: "ChIJ_preview_business_0000", cid: "", name: "Your business", address: "12 High Street, Your city", category: "Dentist", website: "https://example.com", phone: "", lat: 0, lng: 0, country: "" };
+const SAMPLE_RIVALS: Rival[] = ["Bright Smile Dental", "City Dental Care", "Family Dentists"].map((name, i) => ({
+  name, placeId: `sample-${i}`, cid: "", address: "Your city", category: "Dentist", rating: 4.6 - i / 10, reviews: 210 - i * 60, position: i + 1,
+}));
+
+async function call<T>(body: object): Promise<T> {
   const res = await fetch("/api/embed/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) throw new Error(typeof data.message === "string" ? data.message : "Something went wrong. Please try again.");
-  return data;
+  return data as T;
 }
 
-export function AuditWidgetForm({ widgetKey, look, preview = false, emails = false }: {
+const usesMiles = (country: string) => ["US", "GB", "LR", "MM"].includes(country.toUpperCase());
+
+export function AuditWidgetForm({ widgetKey, look, preview = false }: {
   widgetKey: string; look: WidgetLook;
-  /** the owner's live preview: nothing is sent */
+  /** the owner's live preview: sample data, nothing is sent */
   preview?: boolean;
-  /** the report is also emailed to the visitor */
-  emails?: boolean;
 }) {
-  const text = lookText(look);
   const brand = safeColor(look.brandColor);
   const vars = { "--w-brand": brand, "--w-on": onColor(brand) } as CSSProperties;
   const [step, setStep] = useState(0);
   const [query, setQuery] = useState("");
-  const [place, setPlace] = useState<PlaceSuggestion | null>(null);
+  const [place, setPlace] = useState<Place | null>(preview ? SAMPLE : null);
+  const [loadingPlace, setLoadingPlace] = useState(false);
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [ideasFor, setIdeasFor] = useState("");
   const [keywords, setKeywords] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
+  const [unit, setUnit] = useState<"km" | "mi">("km");
+  const [spacingKm, setSpacingKm] = useState<number>(AREAS.km[1].km);
+  const [rivals, setRivals] = useState<{ keyword: string; items: Rival[]; note: string } | null>(null);
+  const [loadingRivals, setLoadingRivals] = useState(false);
+  const [picked, setPicked] = useState<Rival[]>([]);
+  const [beat, setBeat] = useState<string | null>(null);
+  const [goal, setGoal] = useState<WidgetGoal>("basics");
+  const [notes, setNotes] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [company, setCompany] = useState("");
+  const [hp, setHp] = useState("");
   const [error, setError] = useState("");
-  const [phase, setPhase] = useState<Phase>({ kind: "form" });
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const opened = useRef(0);
   const root = useRef<HTMLDivElement>(null);
 
@@ -55,7 +69,6 @@ export function AuditWidgetForm({ widgetKey, look, preview = false, emails = fal
     if (preview) return;
     let last = 0;
     const send = () => {
-      // the form's own bottom edge: the page itself is never shorter than the frame, so it cannot shrink it
       const el = root.current;
       if (!el) return;
       const h = Math.ceil(el.getBoundingClientRect().bottom + window.scrollY + 6);
@@ -66,53 +79,97 @@ export function AuditWidgetForm({ widgetKey, look, preview = false, emails = fal
     return () => clearInterval(timer);
   }, [preview, widgetKey]);
 
-  const suggest = usePlaceSuggest({ term: query, enabled: !preview && !place, onPick: (p) => { setPlace(p); setQuery(p.name); setError(""); } });
+  async function pick(p: PlaceSuggestion) {
+    setError(""); setQuery(p.name); setLoadingPlace(true);
+    try {
+      const full = await call<Place>({ action: "place", key: widgetKey, placeId: p.placeId, name: p.name, address: p.address });
+      setPlace({ ...full, photo: p.photo });
+      const miles = usesMiles(full.country);
+      setUnit(miles ? "mi" : "km");
+      setSpacingKm(AREAS[miles ? "mi" : "km"][1].km);
+      setKeywords([]); setIdeas([]); setIdeasFor(""); setRivals(null); setPicked([]); setBeat(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "We couldn’t read that listing. Please try again.");
+    } finally { setLoadingPlace(false); }
+  }
+  const suggest = usePlaceSuggest({ term: query, enabled: !preview && !place && !loadingPlace, onPick: pick });
 
-  function addKeyword() {
-    const k = typed.trim().replace(/\s+/g, " ");
-    if (k.length < 2 || keywords.length >= MAX_WIDGET_KEYWORDS) return;
-    if (!keywords.some((x) => x.toLowerCase() === k.toLowerCase())) setKeywords([...keywords, k]);
+  // search term ideas for the picked business; the first one is picked for them
+  function loadIdeas(p: Place) {
+    if (ideasFor === p.placeId) return;
+    const fill = (list: string[]) => { setIdeas(list); setIdeasFor(p.placeId); setKeywords((k) => (k.length || !list[0] ? k : [list[0]])); };
+    if (preview) return fill(["dentist near me", "emergency dentist", "teeth whitening"]);
+    call<{ keywords: string[] }>({ action: "ideas", key: widgetKey, name: p.name, category: p.category, country: p.country })
+      .then((r) => fill(r.keywords)).catch(() => fill(p.category ? [p.category.toLowerCase()] : []));
+  }
+
+  // nearby businesses for the first search term
+  function loadRivals(p: Place, first: string) {
+    if (!first || rivals?.keyword === first) return;
+    const done = (r: { items: Rival[]; note: string }) => { setRivals({ keyword: first, ...r }); setPicked([]); setBeat(null); setLoadingRivals(false); };
+    if (preview) return done({ items: SAMPLE_RIVALS, note: "" });
+    if (p.lat == null || p.lng == null) return done({ items: [], note: "Google gave no location for this business, so you can skip this step." });
+    setLoadingRivals(true);
+    call<{ items: Rival[]; note: string }>({ action: "rivals", key: widgetKey, placeId: p.placeId, cid: p.cid, name: p.name, lat: p.lat, lng: p.lng, keyword: first, country: p.country })
+      .then(done).catch((e) => done({ items: [], note: e instanceof Error ? e.message : "We could not load nearby businesses." }));
+  }
+
+  function addKeyword(raw: string) {
+    const k = raw.trim().replace(/\s+/g, " ").toLowerCase();
+    if (k.length < 2 || keywords.length >= MAX_WIDGET_KEYWORDS || keywords.includes(k)) return;
+    setKeywords([...keywords, k]);
     setTyped("");
+  }
+  function toggleRival(r: Rival) {
+    if (picked.some((x) => x.placeId === r.placeId)) {
+      setPicked(picked.filter((x) => x.placeId !== r.placeId));
+      if (beat === r.placeId) setBeat(null);
+    } else if (picked.length < MAX_WIDGET_RIVALS) setPicked([...picked, r]);
   }
 
   function next() {
     setError("");
-    if (step === 0 && !place) return setError("Pick your business from the list.");
-    if (step === 1 && typed.trim()) addKeyword();
-    setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    if (step === 0 && !place) return setError("Search for your business and pick it from the list.");
+    let kws = keywords;
+    if (step === 1) {
+      const k = typed.trim().replace(/\s+/g, " ").toLowerCase();
+      if (k.length >= 2 && kws.length < MAX_WIDGET_KEYWORDS && !kws.includes(k)) { kws = [...kws, k]; setKeywords(kws); setTyped(""); }
+      if (!kws.length) return setError("Add at least one search term.");
+    }
+    const to = Math.min(step + 1, STEPS.length - 1);
+    if (to === 1 && place) loadIdeas(place);
+    if (to === 3 && place) loadRivals(place, kws[0]);
+    setStep(to);
   }
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setError("");
     if (preview) return setError("This is a preview: requests are not sent from here.");
-    if (!place) { setStep(0); return setError("Pick your business from the list."); }
-    if (!consent) return setError("Tick the box to agree to be contacted about your audit.");
-    setPhase({ kind: "running", done: 0, total: 1, now: "Reading your Google listing" });
+    if (!place) { setStep(0); return setError("Search for your business and pick it from the list."); }
+    if (name.trim().length < 2) return setError("Enter your name.");
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a valid email address.");
+    setSending(true);
     try {
-      const start = await call({
-        action: "start", key: widgetKey, placeId: place.placeId, placeName: place.name, placeAddress: place.address, keywords, name, email, phone, consent, company,
-        source: document.referrer.slice(0, 500), startedAt: opened.current,
+      await call({
+        action: "start", key: widgetKey, placeId: place.placeId, placeName: place.name, placeAddress: place.address,
+        keywords, unit, spacingKm,
+        competitors: picked.map((r) => ({ name: r.name, placeId: r.placeId, cid: r.cid, address: r.address, category: r.category, rating: r.rating, reviews: r.reviews, ...(r.photo ? { photo: r.photo } : {}) })),
+        beat, goal, notes: notes.trim(),
+        name: name.trim(), email: email.trim(), phone: phone.trim(), referrer: document.referrer.slice(0, 500), startedAt: opened.current, hp,
       });
-      if (start.ignored) return setPhase({ kind: "ready", score: null, reportUrl: null, thanks: text.thanksText });
-      const id = String(start.id), token = String(start.token);
-      for (let i = 0; i < 40; i++) {
-        const v = await call({ action: "step", id, token });
-        if (v.state === "checking") setPhase({ kind: "running", done: Number(v.done), total: Number(v.total), now: String(v.now) });
-        else if (v.state === "ready") return setPhase({ kind: "ready", score: typeof v.score === "number" ? v.score : null, reportUrl: typeof v.reportUrl === "string" ? v.reportUrl : null, thanks: String(v.thanks) });
-        else return setPhase({ kind: "failed", message: String(v.message) });
-        await sleep(300);
-      }
-      setPhase({ kind: "ready", score: null, reportUrl: null, thanks: text.thanksText });
-    } catch (err) {
-      setPhase({ kind: "form" });
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-    }
+      setSent(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    } finally { setSending(false); }
   }
 
   const input = "block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[var(--w-brand)] focus:ring-3 focus:ring-[color-mix(in_srgb,var(--w-brand)_18%,transparent)]";
   const primary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--w-brand)] px-5 text-[15px] font-semibold text-[var(--w-on)] transition hover:brightness-110 disabled:opacity-60";
-  const secondary = "inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50";
+  const secondary = "inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+  const option = (on: boolean) => `rounded-xl border p-3 text-left transition ${on ? "border-[var(--w-brand)] bg-[color-mix(in_srgb,var(--w-brand)_8%,white)] ring-1 ring-[var(--w-brand)]" : "border-slate-300 bg-white hover:border-slate-400"}`;
+  const areaIndex = Math.max(0, AREAS[unit].findIndex((a) => Math.abs(a.km - spacingKm) < 0.01));
+  const area = AREAS[unit][areaIndex];
+  const goalLabel = WIDGET_GOALS.find((g) => g.id === goal)?.label ?? "";
 
   return (
     <div ref={root} style={vars} className="w-full rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 shadow-sm sm:p-7">
@@ -124,74 +181,166 @@ export function AuditWidgetForm({ widgetKey, look, preview = false, emails = fal
         </div>
       )}
 
-      {phase.kind === "form" && (
-        <form onSubmit={submit} noValidate>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{text.heading}</h1>
-          <p className="mt-1.5 text-sm leading-6 text-slate-600">{text.intro}</p>
+      {sent ? (
+        <div className="py-6 text-center" aria-live="polite">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-[color-mix(in_srgb,var(--w-brand)_14%,white)] text-xl text-[var(--w-brand)]">✓</span>
+          <h2 className="mt-4 text-xl font-bold text-slate-900">Thanks, we have your request</h2>
+          <p className="mx-auto mt-2 max-w-md text-[15px] leading-6 text-slate-600">
+            We will email the audit of <b className="text-slate-800">{place?.name}</b> to <b className="text-slate-800">{email}</b>
+            {look.mode === "free" ? " in a few minutes" : " shortly"}. If it does not show up, check your spam folder.
+          </p>
+        </div>
+      ) : (
+        <>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Get a free Google Business Profile audit</h1>
+          <p className="mt-1.5 text-sm leading-6 text-slate-600">See how your listing, website and rankings compare, and what to fix first. The report is emailed to you.</p>
 
-          <ol className="mt-5 flex gap-2" aria-label="Steps">
+          <ol className="mt-5 grid grid-cols-6 gap-1.5" aria-label="Steps">
             {STEPS.map((s, i) => (
-              <li key={s} aria-current={i === step ? "step" : undefined} className="flex flex-1 flex-col gap-1.5">
+              <li key={s} aria-current={i === step ? "step" : undefined} title={s} className="flex flex-col gap-1.5">
                 <span className={`h-1.5 rounded-full ${i <= step ? "bg-[var(--w-brand)]" : "bg-slate-200"}`} />
-                <span className={`text-xs ${i === step ? "font-semibold text-slate-900" : "text-slate-500"}`}>{i + 1}. {s}</span>
+                <span className={`hidden truncate text-[11px] sm:block ${i === step ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s}</span>
               </li>
             ))}
           </ol>
+          <p className="mt-2 text-xs text-slate-500 sm:hidden">Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
 
-          <div className="mt-5 min-h-36">
+          <div className="mt-5">
             {step === 0 && (
-              <Label text="Which business should we audit?" hint="Type its name and city, then pick it from Google’s list.">
+              <Group text="Find your business" hint="Type its name and city, then pick it from Google’s list.">
                 {place ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-300 bg-slate-50 p-3">
-                    <BizPhoto name={place.name} photo={place.photo} size={40} />
+                  <div className="flex items-start gap-3 rounded-xl border border-slate-300 bg-slate-50 p-3">
+                    <BizPhoto name={place.name} photo={place.photo} size={44} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-slate-900">{place.name}</p>
-                      <p className="truncate text-xs text-slate-500">{[place.category, place.address].filter(Boolean).join(" · ")}</p>
+                      <p className="text-xs leading-5 text-slate-600">{[place.category, place.address].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-xs text-slate-500">{place.website ? place.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : "No website on the listing"}</p>
                     </div>
-                    <button type="button" onClick={() => { setPlace(null); setQuery(""); }} className="text-sm font-medium text-[var(--w-brand)] hover:underline">Change</button>
+                    {!preview && <button type="button" onClick={() => { setPlace(null); setQuery(""); }} className="text-sm font-medium text-[var(--w-brand)] hover:underline">Change</button>}
                   </div>
                 ) : (
                   <div className="relative">
-                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={preview ? "e.g. Sharma Sweets, Jaipur" : "e.g. Sharma Sweets, Jaipur"} autoComplete="off" className={input} {...suggest.inputProps} />
+                    <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Business name and city" placeholder="e.g. Sharma Sweets, Jaipur" autoComplete="off" disabled={loadingPlace} className={input} {...suggest.inputProps} />
                     {suggest.list}
+                    {loadingPlace && <p className="mt-2 text-xs text-slate-500">Reading the listing…</p>}
                   </div>
                 )}
-              </Label>
+              </Group>
             )}
 
             {step === 1 && (
-              <Label text="Which searches should customers find you for?" hint={`Up to ${MAX_WIDGET_KEYWORDS}, such as “dentist near me”. You can skip this.`}>
+              <Group text="Which searches should customers find you for?" hint={`Pick up to ${MAX_WIDGET_KEYWORDS}. We check where you rank for each one.`}>
                 <div className="flex gap-2">
-                  <input value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={80} disabled={keywords.length >= MAX_WIDGET_KEYWORDS}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addKeyword(); } }} placeholder={keywords.length >= MAX_WIDGET_KEYWORDS ? "All searches added" : "e.g. best bakery near me"} className={input} />
-                  <button type="button" onClick={addKeyword} disabled={!typed.trim() || keywords.length >= MAX_WIDGET_KEYWORDS} className={secondary}>Add</button>
+                  <input value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={80} disabled={keywords.length >= MAX_WIDGET_KEYWORDS} aria-label="Search term"
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addKeyword(typed); } }}
+                    placeholder={keywords.length >= MAX_WIDGET_KEYWORDS ? "All search terms added" : "Type a search term"} className={input} />
+                  <button type="button" onClick={() => addKeyword(typed)} disabled={!typed.trim() || keywords.length >= MAX_WIDGET_KEYWORDS} className={secondary}>Add</button>
                 </div>
                 {keywords.length > 0 && (
                   <ul className="mt-3 flex flex-wrap gap-2">
-                    {keywords.map((k) => (
-                      <li key={k} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-50 py-1 pl-3 pr-1.5 text-sm text-slate-800">
-                        {k}
+                    {keywords.map((k, i) => (
+                      <li key={k} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--w-brand)] bg-[color-mix(in_srgb,var(--w-brand)_8%,white)] py-1 pl-3 pr-1.5 text-sm text-slate-800">
+                        <span className="text-xs font-semibold text-[var(--w-brand)]">{i + 1}</span>{k}
                         <button type="button" aria-label={`Remove ${k}`} onClick={() => setKeywords(keywords.filter((x) => x !== k))} className="grid size-5 place-items-center rounded-full text-slate-500 hover:bg-slate-200">×</button>
                       </li>
                     ))}
                   </ul>
                 )}
-              </Label>
+                <div className="mt-4">
+                  <p className="text-xs font-medium text-slate-600">{ideasFor ? "Ideas for your business" : "Loading ideas…"}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {ideas.filter((k) => !keywords.includes(k)).map((k) => (
+                      <button key={k} type="button" disabled={keywords.length >= MAX_WIDGET_KEYWORDS} onClick={() => addKeyword(k)}
+                        className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:border-[var(--w-brand)] disabled:opacity-50">+ {k}</button>
+                    ))}
+                  </div>
+                </div>
+              </Group>
             )}
 
             {step === 2 && (
+              <Group text="How far do your customers come from?" hint="The full audit checks your rank at 49 points across this area.">
+                <div className="mb-3 inline-flex rounded-lg border border-slate-300 p-0.5 text-sm">
+                  {(["km", "mi"] as const).map((u) => (
+                    <button key={u} type="button" aria-pressed={unit === u} onClick={() => { setUnit(u); setSpacingKm(AREAS[u][areaIndex].km); }}
+                      className={`rounded-md px-3 py-1 ${unit === u ? "bg-[var(--w-brand)] text-[var(--w-on)]" : "text-slate-600"}`}>{u === "km" ? "Kilometres" : "Miles"}</button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {AREAS[unit].map((a, i) => (
+                    <button key={a.label} type="button" aria-pressed={i === areaIndex} onClick={() => setSpacingKm(a.km)} className={option(i === areaIndex)}>
+                      <span className="block text-sm font-semibold text-slate-900">{a.label}</span>
+                      <span className="block text-xs text-slate-500">{a.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </Group>
+            )}
+
+            {step === 3 && (
+              <Group text="Who are your competitors?" hint={`Optional. Pick up to ${MAX_WIDGET_RIVALS} and mark the one to beat. These show up for “${keywords[0] ?? ""}” near you.`}>
+                {loadingRivals ? <p className="py-6 text-center text-sm text-slate-500">Finding businesses near you…</p> : (
+                  <>
+                    {rivals?.note && <p className="mb-2 text-sm text-slate-600">{rivals.note}</p>}
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {rivals?.items.map((r) => {
+                        const on = picked.some((x) => x.placeId === r.placeId);
+                        return (
+                          <li key={r.placeId || r.name} className={`${option(on)} flex items-start gap-2.5`}>
+                            <button type="button" onClick={() => toggleRival(r)} aria-pressed={on} disabled={!on && picked.length >= MAX_WIDGET_RIVALS}
+                              className="flex min-w-0 flex-1 items-start gap-2.5 text-left disabled:opacity-50">
+                              <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded border text-xs ${on ? "border-[var(--w-brand)] bg-[var(--w-brand)] text-[var(--w-on)]" : "border-slate-400"}`}>{on ? "✓" : ""}</span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-slate-900">{r.name}</span>
+                                <span className="block truncate text-xs text-slate-500">#{r.position} in Maps{r.rating != null ? ` · ${r.rating.toFixed(1)}★` : ""}{r.reviews != null ? ` (${r.reviews})` : ""}</span>
+                              </span>
+                            </button>
+                            {on && (
+                              <button type="button" aria-pressed={beat === r.placeId} onClick={() => setBeat(beat === r.placeId ? null : r.placeId)}
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${beat === r.placeId ? "bg-[var(--w-brand)] text-[var(--w-on)]" : "border border-slate-300 text-slate-600"}`}>
+                                {beat === r.placeId ? "To beat" : "Beat this one"}
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </Group>
+            )}
+
+            {step === 4 && (
+              <Group text="What matters most to you?" hint="Optional. The fix plan starts with this.">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {WIDGET_GOALS.map((g) => (
+                    <button key={g.id} type="button" aria-pressed={goal === g.id} onClick={() => setGoal(g.id)} className={`${option(goal === g.id)} text-sm font-semibold text-slate-900`}>{g.label}</button>
+                  ))}
+                </div>
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={3} aria-label="Notes" placeholder="Anything we should know? (optional)"
+                  className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[15px] text-slate-900 outline-none placeholder:text-slate-400 focus:border-[var(--w-brand)]" />
+              </Group>
+            )}
+
+            {step === 5 && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Label text="Your name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" required className={input} /></Label>
-                <Label text="Email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" required className={input} /></Label>
-                {look.askPhone && <Label text="Phone (optional)"><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} autoComplete="tel" className={input} /></Label>}
+                <div className="grid content-start gap-3">
+                  <Label text="Your name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" className={input} /></Label>
+                  <Label text="Email (the report goes here)"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" className={input} /></Label>
+                  <Label text="Phone (optional)"><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} autoComplete="tel" className={input} /></Label>
+                </div>
                 {/* only bots fill this in */}
                 <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
-                  <label>Company<input tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} /></label>
+                  <label>Website<input tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
                 </div>
-                <label className="flex items-start gap-2.5 text-sm leading-5 text-slate-600 sm:col-span-2">
-                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--w-brand)]" />
-                  <span>Send me the audit, and {look.brandName || "the team"} may contact me about it.</span>
-                </label>
+                <dl className="grid content-start gap-1.5 rounded-xl border border-slate-300 bg-slate-50 p-3.5 text-xs leading-5">
+                  <p className="mb-1 text-sm font-semibold text-slate-900">Your request</p>
+                  <Sum k="Business" v={place?.name ?? ""} />
+                  <Sum k="Searches" v={keywords.join(", ")} />
+                  <Sum k="Area" v={`${area.label} (${area.sub})`} />
+                  <Sum k="Competitors" v={picked.length ? picked.map((r) => r.name + (r.placeId === beat ? " (to beat)" : "")).join(", ") : "None picked"} />
+                  <Sum k="Goal" v={goalLabel} />
+                </dl>
               </div>
             )}
           </div>
@@ -200,74 +349,33 @@ export function AuditWidgetForm({ widgetKey, look, preview = false, emails = fal
 
           <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-200 pt-4">
             {step > 0 ? <button type="button" onClick={() => { setError(""); setStep(step - 1); }} className={secondary}>Back</button> : <span />}
-            {step < STEPS.length - 1
-              ? <button type="button" onClick={next} className={primary}>Continue</button>
-              : <button type="submit" className={primary}>{text.buttonText}</button>}
+            <div className="flex items-center gap-2">
+              {(step === 3 || step === 4) && <button type="button" onClick={() => { setError(""); setStep(step + 1); }} className="px-2 text-sm font-medium text-slate-500 hover:text-slate-800">Skip</button>}
+              {step < STEPS.length - 1
+                ? <button type="button" onClick={next} disabled={loadingPlace} className={primary}>Continue</button>
+                : <button type="button" onClick={submit} disabled={sending} className={primary}>{sending ? "Sending…" : "Get my free audit"}</button>}
+            </div>
           </div>
-        </form>
+        </>
       )}
-
-      {phase.kind === "running" && (
-        <div aria-live="polite" className="py-6">
-          <h2 className="text-lg font-semibold text-slate-900">Auditing {place?.name ?? "your business"}…</h2>
-          <p className="mt-1 text-sm text-slate-600">{phase.now}. Please keep this page open, it takes about a minute.</p>
-          <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-200">
-            <div className="h-full rounded-full bg-[var(--w-brand)] transition-all duration-500" style={{ width: `${Math.max(6, Math.round((phase.done / Math.max(1, phase.total)) * 100))}%` }} />
-          </div>
-          <p className="mt-2 text-xs tabular-nums text-slate-500">{phase.done} of {phase.total} checks</p>
-        </div>
-      )}
-
-      {phase.kind === "ready" && (
-        <div className="py-4 text-center" aria-live="polite">
-          {phase.reportUrl && phase.score != null ? (
-            <>
-              <Score value={phase.score} />
-              <h2 className="mt-4 text-xl font-bold text-slate-900">Your audit is ready</h2>
-              <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-                {place?.name} scored {phase.score} out of 100. The report shows every check and what to fix first.{emails ? " We have emailed it to you too." : ""}
-              </p>
-              <a href={phase.reportUrl} target="_blank" rel="noopener" className={`${primary} mt-5`}>Open your report</a>
-            </>
-          ) : (
-            <Done>{phase.thanks}</Done>
-          )}
-        </div>
-      )}
-
-      {phase.kind === "failed" && <Done>{phase.message}</Done>}
     </div>
   );
 }
 
-function Label({ text, hint, children }: { text: string; hint?: string; children: ReactNode }) {
+function Group({ text, hint, children }: { text: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-slate-800">{text}</span>
+    <fieldset>
+      <legend className="mb-1 text-sm font-medium text-slate-800">{text}</legend>
+      {hint && <p className="mb-2.5 text-xs text-slate-500">{hint}</p>}
       {children}
-      {hint && <span className="mt-1.5 block text-xs text-slate-500">{hint}</span>}
-    </label>
+    </fieldset>
   );
 }
 
-function Done({ children }: { children: ReactNode }) {
-  return (
-    <div className="py-6 text-center">
-      <span className="mx-auto grid size-12 place-items-center rounded-full bg-[color-mix(in_srgb,var(--w-brand)_14%,white)] text-xl text-[var(--w-brand)]">✓</span>
-      <p className="mx-auto mt-4 max-w-md text-[15px] leading-6 text-slate-700">{children}</p>
-    </div>
-  );
+function Label({ text, children }: { text: string; children: ReactNode }) {
+  return <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-800">{text}</span>{children}</label>;
 }
 
-function Score({ value }: { value: number }) {
-  const r = 42, c = 2 * Math.PI * r, color = value >= 75 ? "#059669" : value >= 50 ? "#d97706" : "#dc2626";
-  return (
-    <div className="relative mx-auto grid size-28 place-items-center">
-      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle cx="50" cy="50" r={r} fill="none" stroke="#e2e8f0" strokeWidth="9" />
-        <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
-      </svg>
-      <span className="text-3xl font-bold tabular-nums text-slate-900">{value}<span className="block text-xs font-medium text-slate-500">of 100</span></span>
-    </div>
-  );
+function Sum({ k, v }: { k: string; v: string }) {
+  return <div className="flex gap-2"><dt className="w-24 shrink-0 font-medium text-slate-500">{k}</dt><dd className="min-w-0 text-slate-800">{v}</dd></div>;
 }

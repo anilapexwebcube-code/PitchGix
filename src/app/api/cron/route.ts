@@ -5,6 +5,7 @@ import { after, connection } from "next/server";
 import { env } from "@/lib/env";
 import { runTick } from "@/lib/engine/tick";
 import { gridTick } from "@/lib/gmb/grid/run";
+import { widgetTick } from "@/lib/gmb/widget/run";
 
 export const maxDuration = 60;
 
@@ -27,7 +28,11 @@ async function handle(req: Request) {
   const started = Date.now();
   const r = await runTick({ source: "cron", budgetMs: 25_000 });
   // grid scans work in what is left of the minute, after the cron service has its answer
-  after(() => gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e)));
+  after(async () => {
+    await gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e));
+    // audit widget requests: free reports and full audits move on, and are emailed when done
+    await widgetTick(started + 52_000).catch((e) => console.error("[audit widget] tick", e));
+  });
   return Response.json({ ok: !r.error, ...r }, { headers: { "Cache-Control": "no-store" } });
 }
 
