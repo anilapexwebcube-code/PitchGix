@@ -33,7 +33,7 @@ export async function loadDeep(id: string, viewer: Viewer | null) {
 export type LoadedDeep = NonNullable<Awaited<ReturnType<typeof loadDeep>>>;
 
 /** A profile entry with only what Google showed; everything else "not measured" (the listing step fills the rest). */
-function mapsProfile(b: GridConfig["business"]): ProfileEntry {
+export function mapsProfile(b: GridConfig["business"]): ProfileEntry {
   return {
     source: "maps", hasProfile: "yes", verified: "unknown", businessName: b.name, primaryCategory: b.category, additionalCategories: null,
     description: "", phone: "", websiteLink: b.website, address: b.address, hoursSet: "unknown", photos: null,

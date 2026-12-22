@@ -27,12 +27,12 @@ const toBusiness = (p: PlaceDetails): GridBusiness => ({
 });
 const n0 = (n: number) => n.toLocaleString("en-IN");
 
-export function DeepWizard({ creditsLeft, initial }: { creditsLeft: number | null; initial: GridBusiness | null }) {
+export function DeepWizard({ creditsLeft, initial, initialKeywords = [] }: { creditsLeft: number | null; initial: GridBusiness | null; initialKeywords?: string[] }) {
   const router = useRouter();
   const [step, setStep] = useState(initial ? 1 : 0);
   const [business, setBusiness] = useState<GridBusiness | null>(initial);
   const [name, setName] = useState("");
-  const [keywords, setKeywords] = useState<string[]>([]);
+  const [keywords, setKeywords] = useState<string[]>(initialKeywords.slice(0, MAX_KEYWORDS));
   const [typed, setTyped] = useState("");
   const [size, setSize] = useState<number>(5);
   const [spacing, setSpacing] = useState("city");

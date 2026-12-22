@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
 import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
+import type { GridBusiness } from "../lib/gmb/grid/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -516,6 +517,67 @@ export const gmbDeepAudits = pgTable("gmb_deep_audits", {
   finishedAt: ts("finished_at"),
 }, (t) => [index("gmb_deep_audits_owner_idx").on(t.createdBy, t.createdAt), index("gmb_deep_audits_client_idx").on(t.clientId, t.createdAt)]);
 
+/**
+ * An audit form a user puts on their own website (in a frame). Visitors pick their business and get a
+ * short audit; every request reaches the owner as a lead. The public key in the embed code only lets a
+ * visitor send a request to this form.
+ */
+export const auditWidgets = pgTable("audit_widgets", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** where it sits, e.g. "Home page" (only the owner sees it) */
+  name: text("name").notNull(),
+  publicKey: text("public_key").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  /** instant = the visitor sees the short report at once; review = the owner checks each request first */
+  mode: text("mode").$type<"instant" | "review">().notNull().default("instant"),
+  /** requests a day, counted over the last 24 hours */
+  dailyLimit: integer("daily_limit").notNull().default(20),
+  brandName: text("brand_name").notNull().default(""),
+  brandColor: text("brand_color").notNull().default("#006cd9"),
+  logoUrl: text("logo_url").notNull().default(""),
+  heading: text("heading").notNull().default(""),
+  intro: text("intro").notNull().default(""),
+  buttonText: text("button_text").notNull().default(""),
+  thanksText: text("thanks_text").notNull().default(""),
+  askPhone: boolean("ask_phone").notNull().default(false),
+  /** websites allowed to show the form, e.g. https://agency.com; empty = any website */
+  allowedSites: jsonb("allowed_sites").$type<string[]>().notNull().default([]),
+  /** the owner's mailbox the report email goes out from; null = no email, the report shows on screen only */
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("audit_widgets_owner_idx").on(t.ownerId, t.createdAt)]);
+
+/** One visitor's request from an audit widget: the lead, and the short audit made for it. */
+export const auditRequests = pgTable("audit_requests", {
+  id: id(),
+  widgetId: uuid("widget_id").notNull().references(() => auditWidgets.id, { onDelete: "cascade" }),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone").notNull().default(""),
+  business: jsonb("business").$type<GridBusiness>().notNull(),
+  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+  /** checking = the short audit is running; ready = done; failed = it could not be made */
+  status: text("status").$type<"checking" | "ready" | "failed">().notNull().default("checking"),
+  /** new = not handled yet; sent = the report went to the visitor; rejected = dropped by the owner */
+  decision: text("decision").$type<"new" | "sent" | "rejected">().notNull().default("new"),
+  clientId: uuid("client_id").references(() => gmbClients.id, { onDelete: "set null" }),
+  auditId: uuid("audit_id").references(() => gmbAudits.id, { onDelete: "set null" }),
+  deepId: uuid("deep_id").references(() => gmbDeepAudits.id, { onDelete: "set null" }),
+  score: integer("score"),
+  /** the page the form was on, as the visitor's browser reported it */
+  source: text("source").notNull().default(""),
+  /** keyed hash of the visitor's network address (never the address itself) */
+  ipHash: text("ip_hash").notNull().default(""),
+  /** keyed hash of the secret the visitor's browser holds to follow its own request */
+  tokenHash: text("token_hash").notNull(),
+  emailedAt: ts("emailed_at"),
+  error: text("error").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("audit_requests_owner_idx").on(t.ownerId, t.createdAt), index("audit_requests_widget_idx").on(t.widgetId, t.createdAt)]);
+
 /** A problem found by an audit, and the team's work on it. */
 export const gmbIssues = pgTable("gmb_issues", {
   id: id(),
@@ -583,7 +645,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

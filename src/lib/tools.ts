@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit";
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -43,6 +43,10 @@ export const TOOLS: Tool[] = [
   {
     key: "gmb_deep_audit", label: "Deep GBP audit", group: "GMB", href: "/gmb/deep-audit", icon: "target", status: "live",
     description: "A full audit against nearby competitors: a rank grid for up to five keywords, share of the map pack, a head-to-head with the rivals you pick, review and category gaps, and a fix plan with the points each fix adds.",
+  },
+  {
+    key: "gmb_audit_widget", label: "Audit widget", group: "GMB", href: "/gmb/audit-widget", icon: "megaphone", status: "live",
+    description: "A free audit form for your own website: visitors pick their business and get a short report, and every request reaches you as a lead.",
   },
   {
     key: "gmb_suspension_check", label: "Suspension check", group: "GMB", href: "/gmb/suspension-check", icon: "shield", status: "live",

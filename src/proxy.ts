@@ -1,15 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PATH_HEADER, SESSION_COOKIE } from "@/lib/session-cookie";
+import { widgetCsp } from "@/lib/gmb/widget/frame";
 
 // Fast cookie-presence check. Real session validation happens on the server for every page and action.
 // /api/ext/* is for the browser extension: it signs in with a personal access token instead of the cookie.
 // The free GMB tools (pages and their /api/gmb/* routes) work without an account: each route limits itself
 // per person, per network and per day (src/lib/gmb/tool-allowance.ts).
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/];
+const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/, /^\/embed\/audit\/[\w-]+$/, /^\/api\/embed\/audit$/];
 
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  // the audit widget: other websites show it in a frame, but only the websites its owner allowed
+  const widget = /^\/embed\/audit\/([\w-]+)$/.exec(pathname);
+  if (widget) {
+    const res = NextResponse.next();
+    res.headers.set("Content-Security-Policy", await widgetCsp(widget[1]));
+    return res;
+  }
   if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
   // A button pressed in a tab that was signed out elsewhere: the server action checks the session itself and
   // answers with a redirect. A redirect from here would break it: the browser shows "This page couldn't load".

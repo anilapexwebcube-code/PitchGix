@@ -23,7 +23,7 @@ const NAV: Item[] = [
 ];
 /** The category of each GMB tool in its menu. */
 const GMB_SECTION: Record<string, string> = {
-  gmb_grid_scan: "Rankings", gmb_audit: "GBP Audits", gmb_deep_audit: "GBP Audits", gmb_suspension_check: "GBP Audits",
+  gmb_grid_scan: "Rankings", gmb_audit: "GBP Audits", gmb_deep_audit: "GBP Audits", gmb_audit_widget: "GBP Audits", gmb_suspension_check: "GBP Audits",
   gmb_review_reply: "Reviews", gmb_review_link: "Reviews", gmb_meta_tags: "Website",
 };
 const GMB_ORDER = ["Overview", "Rankings", "GBP Audits", "Reviews", "Website"];

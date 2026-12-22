@@ -1,26 +1,6 @@
 import type { NextConfig } from "next";
+import { makeCsp } from "./src/lib/csp";
 
-const isDev = process.env.NODE_ENV !== "production";
-
-// Content Security Policy. Next.js needs inline scripts for page data, so script-src allows
-// 'unsafe-inline' but no other origin; everything that renders untrusted HTML (email previews)
-// is in a sandboxed frame. Images may come from any https host (images inside emails).
-const makeCsp = (extra: { connect?: string; worker?: string } = {}) => [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  `connect-src 'self'${extra.connect ? " " + extra.connect : ""}${isDev ? " ws: wss:" : ""}`,
-  ...(extra.worker ? [`worker-src ${extra.worker}`] : []),
-  "frame-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self' https://accounts.google.com https://login.microsoftonline.com",
-  "manifest-src 'self'",
-  ...(isDev ? [] : ["upgrade-insecure-requests"]),
-].join("; ");
 const csp = makeCsp();
 const PERMISSIONS = (geo: string) => `camera=(), microphone=(), geolocation=${geo}, payment=(), usb=()`;
 
@@ -52,7 +32,12 @@ const nextConfig: NextConfig = {
   // Landing page photos (Unsplash License: free to use).
   images: { remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" }] },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }, { source: "/home", headers: landingHeaders }];
+    return [
+      // every page but the audit widget, which other websites show in a frame (src/proxy.ts sends its CSP)
+      { source: "/:path((?!embed/).*)", headers: securityHeaders },
+      { source: "/embed/:path*", headers: securityHeaders.filter((h) => h.key !== "Content-Security-Policy" && h.key !== "X-Frame-Options") },
+      { source: "/home", headers: landingHeaders },
+    ];
   },
   // the two old extension pages became one
   async redirects() {
