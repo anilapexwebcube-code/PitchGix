@@ -1,4 +1,4 @@
-// The statistics and the campaign listing, shared by the Link Building and the email Campaign dashboards.
+// The statistics and the listing of the email campaigns.
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
@@ -7,7 +7,7 @@ import { Stat, pct } from "@/components/ui";
 import type { CampaignStatus } from "@/db/schema";
 import { CampaignListing } from "./campaign-listing";
 
-export async function CampaignDashboard({ email = false }: { email?: boolean }) {
+export async function CampaignDashboard() {
   await requireTool("outreach");
   const [rows, dates, settings] = await Promise.all([
     campaignTable(),
@@ -27,8 +27,8 @@ export async function CampaignDashboard({ email = false }: { email?: boolean }) 
           <Stat label="Replies" value={replied.toLocaleString("en")} sub={contacts ? `${pct(replied, contacts)} of contacts` : "No contacts yet"} ring={contacts ? replied / contacts : 0} ringColor="amber" />
         </section>
       )}
-      <CampaignListing email={email} campaigns={rows.map((r) => ({
-        id: r.id, name: r.name, status: r.status as CampaignStatus, total: r.enrolled, done: r.enrolled - r.active, sent: r.sent, opened: r.opened, replied: r.replied, date: created.get(r.id) ?? "",
+      <CampaignListing email campaigns={rows.map((r) => ({
+        id: r.id, name: r.name, status: r.status as CampaignStatus, total: r.enrolled, done: r.enrolled - r.active, figures: [r.sent.toLocaleString("en"), pct(r.opened, r.sent), pct(r.replied, r.enrolled)], date: created.get(r.id) ?? "",
       }))} />
     </>
   );

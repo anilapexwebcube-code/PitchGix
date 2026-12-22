@@ -5,7 +5,7 @@ import { useConfirm } from "@/components/confirm";
 import { Icon, type IconName } from "@/components/icons";
 import { Badge, Button, Field, Input, Notice, Select, cx } from "@/components/ui";
 import { Err, Section, Tags, bad } from "./business-setup";
-import { ANCHORS, KINDS, MAX_MONTHS, MODULES, MONTH_DAYS, RECOMMENDED_MIX, TOP_UPS, addLine, addMonth, addPage, anchorAdvice, blogLinks, cityOpen, generateKeywords, liveLines, mixText, mixTotal, postingDays, removeMonth, removePage, splitAnchors, summarise, used, type ModuleKind, type ModuleLine, type Month, type Summary, type Target } from "./strategy-data";
+import { ANCHORS, KINDS, MAX_MONTHS, MODULES, MONTH_DAYS, RECOMMENDED_MIX, TOP_UPS, addLine, addMonth, addPage, anchorAdvice, blogLinks, generateKeywords, liveLines, mixText, mixTotal, postingDays, removeMonth, removePage, splitAnchors, summarise, used, type ModuleKind, type ModuleLine, type Month, type Summary, type Target } from "./strategy-data";
 import { useWizard } from "./wizard";
 
 export const ICONS: Record<ModuleKind, IconName> = { citation: "tag", niche: "templates", city: "pin" };
@@ -44,7 +44,7 @@ export function Popup({ title, onClose, children }: { title: string; onClose: ()
 }
 
 function Timeline() {
-  const { strategy: s, setStrategy, business, strategyIssues } = useWizard();
+  const { strategy: s, setStrategy, open, strategyIssues } = useWizard();
   const last = s.months[s.months.length - 1], full = s.months.length >= MAX_MONTHS;
   const onKey = (e: KeyboardEvent, i: number) => {
     const n = s.months.length, to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
@@ -62,7 +62,7 @@ function Timeline() {
       <div className="flex flex-wrap gap-2.5">
         <div role="tablist" aria-label="Months" className="contents">
           {s.months.map((m, i) => {
-            const on = m.id === s.active, links = liveLines(m, business.city).reduce((n, l) => n + l.quantity, 0), wrong = strategyIssues.some((x) => x.month === m.id);
+            const on = m.id === s.active, links = liveLines(m, open).reduce((n, l) => n + l.quantity, 0), wrong = strategyIssues.some((x) => x.month === m.id);
             return (
               <button key={m.id} type="button" role="tab" id={`tab-${m.id}`} aria-selected={on} aria-controls="month-panel" tabIndex={on ? 0 : -1} onKeyDown={(e) => onKey(e, i)} onClick={() => setStrategy((x) => ({ ...x, active: m.id }))}
                 className={cx("relative w-[76px] rounded-xl border py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", on ? "border-brand-500 bg-selected text-brand-700" : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400")}>
@@ -83,9 +83,9 @@ function Timeline() {
 }
 
 function ModuleRow({ line, month, change }: { line: ModuleLine; month: Month; change: (to: Partial<ModuleLine> | null) => void }) {
-  const { strategy: s, business } = useWizard();
-  const { label, limit, credits } = MODULES[line.kind], days = postingDays(line, month.drip), over = days.last - MONTH_DAYS;
-  const locked = line.kind === "city" && !cityOpen(business.city);
+  const { strategy: s, business, terms, open } = useWizard();
+  const { limit, credits } = terms.modules[line.kind], { label } = MODULES[line.kind], days = postingDays(line, month.drip), over = days.last - MONTH_DAYS;
+  const locked = line.kind === "city" && !open;
   const cell = "mb-1 block text-xs font-medium text-slate-600";
   return (
     <li className={cx(box, "grid grid-cols-2 items-start gap-x-4 gap-y-3 p-4 md:grid-cols-[minmax(0,1.2fr)_auto_auto_minmax(0,1.4fr)_auto]", locked && "opacity-70")}>
@@ -110,10 +110,10 @@ function ModuleRow({ line, month, change }: { line: ModuleLine; month: Month; ch
 }
 
 function MonthPanel({ askCity }: { askCity: () => void }) {
-  const { strategy: s, setStrategy, business, strategyIssues } = useWizard();
+  const { strategy: s, setStrategy, business, terms, open, strategyIssues } = useWizard();
   const ask = useConfirm();
   const at = Math.max(0, s.months.findIndex((m) => m.id === s.active)), month = s.months[at], name = `Month ${at + 1}`;
-  const open = cityOpen(business.city), requested = s.cityAnswer?.city === business.city && s.cityAnswer.requested;
+  const requested = s.cityAnswer?.city === business.city && s.cityAnswer.requested;
   const edit = (change: (m: Month) => Month) => setStrategy((x) => ({ ...x, months: x.months.map((m) => (m.id === month.id ? change(m) : m)) }));
   const issue = strategyIssues.find((x) => x.month === month.id && x.field === "modules");
   const days = [...new Set(month.lines.map((l) => l.delay))].sort((a, b) => a - b);
@@ -132,7 +132,7 @@ function MonthPanel({ askCity }: { askCity: () => void }) {
     <div role="tabpanel" id="month-panel" aria-labelledby={`tab-${month.id}`} className="mt-5 rounded-xl border border-[var(--pgx-card-border)] p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-[15px] font-semibold text-slate-900">{name}</h3>
-        <Badge>{count(liveLines(month, business.city).length, "module")}</Badge>
+        <Badge>{count(liveLines(month, open).length, "module")}</Badge>
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm text-slate-800">
           <Icon name="clock" size={15} className="text-brand-600" /><span className="font-medium">Drip window</span>
           <NumberBox label="Drip window in days" value={month.drip} max={MONTH_DAYS} onChange={(drip) => edit((m) => ({ ...m, drip }))} />
@@ -146,16 +146,16 @@ function MonthPanel({ askCity }: { askCity: () => void }) {
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={`Add a module to ${name}`}>
         {KINDS.map((k, i) => {
-          const locked = k === "city" && !open, n = used(month, k), { label, limit } = MODULES[k];
+          const locked = k === "city" && !open, n = used(month, k), { label } = MODULES[k], { limit } = terms.modules[k];
           return (
-            <Button key={k} type="button" variant="secondary" size="sm" data-field={i ? undefined : "modules"} disabled={!locked && n >= limit} onClick={() => (locked ? askCity() : edit((m) => addLine(m, k)))} className={cx(locked && "border-dashed text-slate-500")}>
+            <Button key={k} type="button" variant="secondary" size="sm" data-field={i ? undefined : "modules"} disabled={!locked && n >= limit} onClick={() => (locked ? askCity() : edit((m) => addLine(m, k, limit)))} className={cx(locked && "border-dashed text-slate-500")}>
               <Icon name={locked ? "shield" : ICONS[k]} size={14} className={locked ? "" : "text-brand-600"} />{label} <span className="font-normal text-slate-600">{locked ? (requested ? "requested" : "locked") : `${n}/${limit}`}</span>
             </Button>
           );
         })}
       </div>
       <p className="mt-2 text-xs text-slate-600">
-        {open ? `${business.city} is in the posting network, so City Blog is available.` : `City Blog is locked because ${business.city || "the city"} is not in the posting network.${requested ? " Your request is noted." : ""}`} <span className="text-slate-500">Sample network.</span>
+        {open ? `${business.city} is in the posting network, so City Blog is available.` : `City Blog is locked because ${business.city || "the city"} is not in the posting network.${requested ? " Your request is noted." : ""}`}
       </p>
       {issue && <p role="alert" className="mt-2 text-sm"><Err>{issue.text}</Err></p>}
 
@@ -178,7 +178,7 @@ function MonthPanel({ askCity }: { askCity: () => void }) {
       <div className="mt-6 border-t border-line pt-5">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Icon name="share" size={16} className="text-brand-600" />SEO Backlink Details, {name}</h3>
         <p className="mb-3 mt-0.5 text-xs text-slate-600">Used by the Niche Blog and City Blog links of this month that go to the main page.</p>
-        <TargetEditor key={month.id} prefix="month" target={month.target} links={blogLinks([month], "main", business.city)} subject="" change={(to) => edit((m) => ({ ...m, target: { ...m.target, ...to } }))} />
+        <TargetEditor key={month.id} prefix="month" target={month.target} links={blogLinks([month], "main", open)} subject="" change={(to) => edit((m) => ({ ...m, target: { ...m.target, ...to } }))} />
       </div>
     </div>
   );
@@ -248,7 +248,7 @@ function TargetEditor({ prefix, target: t, links, subject, change }: { prefix: s
 }
 
 function ServicePages() {
-  const { strategy: s, setStrategy, business } = useWizard();
+  const { strategy: s, setStrategy, open } = useWizard();
   const ask = useConfirm();
   async function remove(id: string, name: string, links: number) {
     if (links && !(await ask({ title: `Remove ${name}?`, message: `${count(links, "link")} will go to the main page instead.`, confirmLabel: "Remove page", tone: "danger" }))) return;
@@ -260,7 +260,7 @@ function ServicePages() {
       {s.pages.length ? (
         <ul className="space-y-5">
           {s.pages.map((p, i) => {
-            const name = p.name || `Service page ${i + 1}`, links = blogLinks(s.months, p.id, business.city);
+            const name = p.name || `Service page ${i + 1}`, links = blogLinks(s.months, p.id, open);
             const change = (to: Partial<typeof p>) => setStrategy((x) => ({ ...x, pages: x.pages.map((y) => (y.id === p.id ? { ...y, ...to } : y)) }));
             return (
               <li key={p.id}>
@@ -301,8 +301,8 @@ export function LinkTable({ first, rows, sum }: { first: string; rows: ({ id: st
 }
 
 function Allocation() {
-  const { strategy, business } = useWizard();
-  const sum = summarise(strategy, business);
+  const { strategy, business, terms } = useWizard();
+  const sum = summarise(strategy, business, terms);
   return (
     <Section icon="columns" title="Link Allocation" note="Links per page over the whole campaign.">
       <LinkTable first="Page" rows={sum.pages.map((p) => ({ ...p, sub: p.url || "No URL yet" }))} sum={sum} />
@@ -312,18 +312,26 @@ function Allocation() {
 
 /** The Top Up Credits button and its popup. */
 export function TopUp() {
-  const { strategy: s, setStrategy, business } = useWizard();
+  const { strategy: s, business, terms, topUp } = useWizard();
   const [open, setOpen] = useState(false);
-  const { missing } = summarise(s, business);
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
+  const { missing } = summarise(s, business, terms);
+  async function add(amount: number) {
+    setState({ busy: true });
+    const error = await topUp?.(amount);
+    setState({ error: error || undefined });
+    if (!error) setOpen(false);
+  }
   return (
     <>
       <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}><Icon name="plus" size={14} />Top Up Credits</Button>
       {open && (
         <Popup title="Top Up Credits" onClose={() => setOpen(false)}>
-          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(s.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing} more.`} This is a sample: no payment is taken.</p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {TOP_UPS.map((n) => <Button key={n} type="button" variant="secondary" onClick={() => { setStrategy((x) => ({ ...x, balance: x.balance + n })); setOpen(false); }}>Add {n}</Button>)}
-          </div>
+          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing} more.`} {topUp ? "Credits are added for the whole team. No payment is taken." : "Only an admin can add credits. Ask yours to add them here or in Settings."}</p>
+          {topUp && <div className="mt-4 grid grid-cols-3 gap-2">
+            {TOP_UPS.map((n) => <Button key={n} type="button" variant="secondary" disabled={state.busy} onClick={() => add(n)}>Add {n}</Button>)}
+          </div>}
+          <div role="alert">{state.error && <div className="mt-4"><Notice tone="red">{state.error}</Notice></div>}</div>
           <div className="mt-5 flex justify-end"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close</Button></div>
         </Popup>
       )}
@@ -332,17 +340,17 @@ export function TopUp() {
 }
 
 function CampaignSummary() {
-  const { strategy: s, business } = useWizard();
-  const sum = summarise(s, business);
+  const { strategy: s, business, terms, paid } = useWizard();
+  const sum = summarise(s, business, terms);
   const facts: [string, string, string?][] = [
     ["Total modules", String(sum.modules)],
     ["Campaign duration", count(s.months.length, "month"), sum.lastDay ? `Last link on day ${sum.lastDay}` : undefined],
     ["Total links", sum.links.toLocaleString("en")],
     ["Credits required", sum.credits.toLocaleString("en")],
-    ["Available balance", s.balance.toLocaleString("en"), "Sample balance"],
+    ["Available balance", terms.balance.toLocaleString("en"), paid ? `Includes ${paid} already paid for this campaign` : undefined],
   ];
   return (
-    <Section icon="dollar" title="Campaign Summary" note={`Sample rates per link: ${KINDS.map((k) => `${MODULES[k].label} ${MODULES[k].credits}`).join(", ")} credits.`} action={<TopUp />}>
+    <Section icon="dollar" title="Campaign Summary" note={`Rates per link: ${KINDS.map((k) => `${MODULES[k].label} ${terms.modules[k].credits}`).join(", ")} credits.`} action={<TopUp />}>
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {facts.map(([label, value, sub]) => (
           <div key={label} className={cx(box, "p-4")}><dt className="text-xs text-slate-600">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{value}{sub && <span className="block text-xs font-normal text-slate-600">{sub}</span>}</dd></div>
@@ -350,17 +358,17 @@ function CampaignSummary() {
       </dl>
       <div className="mt-4" role="status">
         {sum.missing > 0 ? <Notice tone="red"><b className="font-semibold">Not enough credits.</b> This campaign needs {count(sum.missing, "more credit")}. You can keep planning and top up before launch.</Notice>
-          : sum.credits > 0 && <p className="text-sm text-slate-600">{count(s.balance - sum.credits, "credit")} left after this campaign.</p>}
+          : sum.credits > 0 && <p className="text-sm text-slate-600">{count(terms.balance - sum.credits, "credit")} left after this campaign.</p>}
       </div>
     </Section>
   );
 }
 
 export function CampaignStrategyStep() {
-  const { strategy: s, setStrategy, business: { city } } = useWizard();
+  const { strategy: s, setStrategy, open, business: { city } } = useWizard();
   const [again, setAgain] = useState(false);
   // asked once for each city that is not covered, and again from the locked City Blog button
-  const asking = !!city.trim() && !cityOpen(city) && (again || s.cityAnswer?.city !== city);
+  const asking = !!city.trim() && !open && (again || s.cityAnswer?.city !== city);
   const answer = (requested: boolean) => { setAgain(false); setStrategy((x) => ({ ...x, cityAnswer: { city, requested } })); };
   const already = s.cityAnswer?.city === city && s.cityAnswer.requested;
   return (
@@ -375,7 +383,7 @@ export function CampaignStrategyStep() {
       {asking && (
         <Popup title="Limited Posting Available" onClose={() => answer(already)}>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{city} is not in our posting network yet, so City Blog is locked. Citations and Niche Blog work as usual.</p>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">{already ? "You have already asked for this city." : "You can ask for the city to be added."} This is a sample: the request is kept with the campaign and is not sent to anyone yet.</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">{already ? "You have already asked for this city." : "You can ask for the city to be added."} The request is saved with the campaign, and admins see it in Settings.</p>
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => answer(already)}>Continue Without Requesting</Button>
             <Button type="button" disabled={already} onClick={() => answer(true)}>{already ? "Request noted" : "Send Request"}</Button>

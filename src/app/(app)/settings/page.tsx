@@ -10,6 +10,7 @@ import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
 import { saveAi, saveGeneral, saveGridCredits, saveOAuth, savePagespeed, saveSecurity, saveTracking } from "./actions";
+import { LinkBuildingCard } from "./link-building-card";
 import { ScrollToHash } from "./scroll-to-hash";
 import { AI_MODEL, AI_PRICE, aiCost } from "@/lib/ai";
 
@@ -207,6 +208,7 @@ async function Body() {
           </Field>
         </ActionForm>
       </Card>
+      <LinkBuildingCard rates={s.linkRates} cities={s.linkCities} />
       <div id="pagespeed" className="scroll-mt-20" />
       <Card title="Google PageSpeed (Business Profile audit)" description="The audit measures mobile and desktop speed with Google PageSpeed Insights, which is free. Without a key Google allows a small shared number of tests; a free key from your own Google Cloud project gives the audit its own limit."
           actions={s.pagespeedKeyEnc ? <Badge tone="green" dot>Key saved</Badge> : <Badge tone="gray" dot>No key</Badge>}>

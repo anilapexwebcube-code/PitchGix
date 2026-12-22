@@ -7,8 +7,9 @@ import { Icon, type IconName } from "./icons";
 import { GMB_TOOLS, type ToolKey } from "@/lib/tools";
 
 type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; /** decides when the row is lit, where `href` alone cannot */ on?: (path: string) => boolean };
-/** Below /campaigns only the wizard is Link Building; the dashboard, form and pages of email campaigns are Campaign. */
-const isEmailCampaign = (path: string) => path.startsWith("/campaigns/") && path !== "/campaigns/new";
+/** Link Building has the wizard and /campaigns/link/*; everything else below /campaigns is about email campaigns. */
+const isLinkBuilding = (path: string) => path === "/campaigns" || path === "/campaigns/new" || path.startsWith("/campaigns/link/");
+const isEmailCampaign = (path: string) => path.startsWith("/campaigns/") && !isLinkBuilding(path);
 const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
   { href: "/campaigns/email", label: "Campaign", icon: "campaigns", on: isEmailCampaign },
@@ -22,7 +23,7 @@ const NAV: Item[] = [
   { href: "/suppression", label: "Do-not-contact", icon: "block" },
 ];
 /** A row of the main menu, below GMB Tools. */
-const LINK_BUILDING: Item = { href: "/campaigns", label: "Link Building", icon: "campaigns", on: (path) => path === "/campaigns" || path === "/campaigns/new" };
+const LINK_BUILDING: Item = { href: "/campaigns", label: "Link Building", icon: "campaigns", on: isLinkBuilding };
 const ADMIN: Item[] = [
   { href: "/team", label: "Team", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },

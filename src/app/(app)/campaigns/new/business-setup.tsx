@@ -212,7 +212,7 @@ function useUpload(kind: keyof MediaSet, linked = 0) {
     const good = files.filter((f) => k.accept.includes(f.type) && f.size <= k.max * MB);
     const room = many ? Math.max(0, k.count - taken) : 1;
     setProblem(good.length < files.length ? `Some files were skipped. Use ${k.types} files of up to ${k.max} MB.` : good.length > room ? `Only the first ${room} were added. The limit is ${k.count}.` : "");
-    const fresh = good.slice(0, room).map((f): Media => ({ id: crypto.randomUUID(), url: URL.createObjectURL(f), name: f.name, size: f.size }));
+    const fresh = good.slice(0, room).map((f): Media => ({ id: crypto.randomUUID(), url: URL.createObjectURL(f), name: f.name, size: f.size, file: f }));
     if (fresh.length) setMedia(kind, many ? [...items, ...fresh] : fresh);
   };
   const full = many && taken >= k.count;

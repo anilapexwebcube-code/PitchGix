@@ -6,6 +6,7 @@ import { encrypt } from "@/lib/crypto";
 import { isValidTimezone } from "@/lib/schedule";
 import { getSettings, saveSettings } from "@/lib/settings";
 import { checkKey } from "@/lib/ai";
+import { addCredits } from "@/lib/link-building/store";
 import type { ActionResult } from "@/components/forms";
 
 export async function saveGeneral(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -109,6 +110,33 @@ export async function saveGridCredits(_p: ActionResult, f: FormData): Promise<Ac
     await saveSettings({ gridMonthlyCredits: n });
     await audit(u.id, "settings.gridCredits", { limit: n });
     return n ? `Saved. The team can use ${n.toLocaleString("en-IN")} grid credits a month.` : "Saved. Grid scans have no monthly limit.";
+  });
+}
+
+export async function saveLinkRates(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    const whole = (k: string, label: string, max: number) => {
+      const n = Number(str(f, k) || NaN);
+      if (!Number.isInteger(n) || n < 0 || n > max) throw new Error(`${label}: use a whole number from 0 to ${max.toLocaleString("en-IN")}.`);
+      return n;
+    };
+    const of = (kind: string, label: string) => ({ credits: whole(`${kind}Credits`, `${label} credits`, 10_000), limit: whole(`${kind}Limit`, `${label} limit`, 1_000) });
+    const linkRates = { citation: of("citation", "Citations"), niche: of("niche", "Niche Blog"), city: of("city", "City Blog") };
+    const names = str(f, "linkCities").split(/[\n,]+/).map((x) => x.trim().slice(0, 100)).filter(Boolean);
+    const linkCities = names.filter((x, i) => names.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).slice(0, 2_000);
+    await saveSettings({ linkRates, linkCities });
+    await audit(u.id, "settings.linkBuilding", { linkRates, cities: linkCities.length });
+    return "Saved. Drafts and new campaigns use the new values. Launched campaigns keep the rates they started with.";
+  });
+}
+
+export async function changeLinkCredits(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAdmin();
+  return run(async () => {
+    const n = Number(str(f, "amount"));
+    if (!Number.isInteger(n) || !n || Math.abs(n) > 1_000_000) throw new Error("Use a whole number, such as 500 or -100.");
+    return `Saved. The team now has ${(await addCredits(u, n)).toLocaleString("en-IN")} credits.`;
   });
 }
 
