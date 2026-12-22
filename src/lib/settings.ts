@@ -1,6 +1,7 @@
 // Workspace settings - one JSON row per key, all editable from the Settings page.
 import { eq } from "drizzle-orm";
 import { db, t } from "@/db";
+import type { LinkRates } from "@/db/schema";
 
 export type WorkspaceSettings = {
   appName: string;
@@ -31,6 +32,9 @@ export type WorkspaceSettings = {
   pagespeedKeyEnc: string;
   /** map rank grid scan: searches allowed per month (1 credit = 1 point for 1 keyword); 0 = no limit */
   gridMonthlyCredits: number;
+  /** Link Building: links a month and credits per link of each module, and the cities City Blog can post in */
+  linkRates: LinkRates;
+  linkCities: string[];
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -57,6 +61,8 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   openaiKeyEnc: "",
   pagespeedKeyEnc: "",
   gridMonthlyCredits: 5000,
+  linkRates: { citation: { limit: 50, credits: 1 }, niche: { limit: 50, credits: 5 }, city: { limit: 50, credits: 8 } },
+  linkCities: ["Austin", "New York", "Chicago", "Los Angeles", "London", "Manchester", "Sydney", "Melbourne", "Toronto", "Dubai", "Mumbai", "New Delhi", "Bengaluru", "Jaipur"],
 };
 
 const KEY = "workspace";

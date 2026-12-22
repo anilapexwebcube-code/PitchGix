@@ -8,10 +8,13 @@ import { GMB_TOOLS, hasBusinesses, type ToolKey } from "@/lib/tools";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `section`: the category it is listed under inside its menu. */
-type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string };
+type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string; /** decides when the row is lit, where `href` alone cannot */ on?: (path: string) => boolean };
+/** Link Building has the wizard, /campaigns/link/* and /campaigns/links; everything else below /campaigns is about email campaigns. */
+const isLinkBuilding = (path: string) => path === "/campaigns" || path === "/campaigns/new" || /^\/campaigns\/links?\//.test(path + "/");
+const isEmailCampaign = (path: string) => path.startsWith("/campaigns/") && !isLinkBuilding(path);
 const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "dashboard", section: "Overview" },
-  { href: "/campaigns", label: "Campaigns", icon: "campaigns", section: "Outreach" },
+  { href: "/campaigns/email", label: "Campaign", icon: "campaigns", section: "Outreach", on: isEmailCampaign },
   { href: "/contacts", label: "Contacts", icon: "contacts", section: "Outreach" },
   { href: "/lists", label: "Lists", icon: "lists", section: "Outreach" },
   { href: "/templates", label: "Templates", icon: "templates", section: "Outreach" },
@@ -20,6 +23,12 @@ const NAV: Item[] = [
   { href: "/deals", label: "Deals", icon: "deals", section: "Pipeline" },
   { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes", section: "Sending" },
   { href: "/suppression", label: "Do-not-contact", icon: "block", section: "Sending" },
+];
+const isMyLinks = (path: string) => path === "/campaigns/links" || path.startsWith("/campaigns/links/");
+/** The pages of the Link Building menu, listed without a category. */
+const LINK_BUILDING: Item[] = [
+  { href: "/campaigns", label: "Campaigns", icon: "campaigns", on: (path) => isLinkBuilding(path) && !isMyLinks(path) },
+  { href: "/campaigns/links", label: "My Links", icon: "share", on: isMyLinks },
 ];
 /** The category of each GMB tool in its menu. */
 const GMB_SECTION: Record<string, string> = {
@@ -34,7 +43,7 @@ const ADMIN: Item[] = [
 
 type Access = { tools: readonly ToolKey[]; admin: boolean };
 /** A menu of its own: one row in the main menu, which opens its pages with a back button above them. */
-type Group = { key: string; label: string; icon: IconName; items: Item[] };
+type Group = { key: string; label: string; icon: IconName; items: Item[]; /** its pages stand directly in the menu, without categories */ flat?: boolean };
 
 /** The items of a menu by category, in the order they first appear. */
 function sections(items: Item[]) {
@@ -47,7 +56,7 @@ function sections(items: Item[]) {
   return out;
 }
 
-const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
+const isOn = (n: Item, path: string): boolean => n.on ? n.on(path) : n.href === "/" || n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/");
 
 /** The menus this user may open. */
 function groupsFor(access: Access): Group[] {
@@ -61,6 +70,7 @@ function groupsFor(access: Access): Group[] {
       ...(hasBusinesses(access.tools) ? [{ href: "/gmb/businesses", label: "Businesses", icon: "home" as const, section: "Overview" }] : []),
       ...gmb,
     ] }] : []),
+    ...(access.tools.includes("outreach") ? [{ key: "links", label: "Link Building", icon: "campaigns" as const, items: LINK_BUILDING, flat: true }] : []),
   ];
 }
 
@@ -124,7 +134,7 @@ export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access 
           </button>
           {/* the full menu: categories branching from a line (React Bits BranchedMenu) */}
           <div className="pgx-side-tree">
-            <BranchedMenu items={sections(open.items).map((sec) => ({
+            <BranchedMenu items={(open.flat ? [{ key: "pages", label: "", items: open.items }] : sections(open.items)).map((sec) => ({
               key: `${open.key}-${sec.key}`, label: sec.label,
               children: sec.items.map((n) => {
                 const count = n.count === "inbox" ? inbox : 0;

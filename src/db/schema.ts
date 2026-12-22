@@ -1,7 +1,9 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric,
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, check, customType, date,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { PageCheck } from "../lib/link-building/page-check";
+import type { BusinessSetup } from "../app/(app)/campaigns/new/wizard-data";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
 import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
@@ -11,6 +13,7 @@ import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/typ
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const ts = (name: string) => timestamp(name, { withTimezone: true });
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 // ---------- Team ----------
 
@@ -674,3 +677,185 @@ export const notifications = pgTable("notifications", {
   readAt: ts("read_at"),
   createdAt: createdAt(),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+// ---------- Link Building ----------
+// Campaigns of the Link Building wizard. Kept apart from `campaigns`, which the email sending engine works through.
+export type LinkCampaignStatus = "draft" | "active" | "paused" | "completed";
+export type LinkModuleKind = "citation" | "niche" | "city";
+export type LinkAnchorType = "primary" | "generic" | "branded" | "partial";
+/** Links a month and credits for one link, for each module. */
+export type LinkRates = Record<LinkModuleKind, { limit: number; credits: number }>;
+
+export const linkCampaigns = pgTable("link_campaigns", {
+  id: id(),
+  name: text("name").notNull(),
+  /** false while the name follows the business name */
+  customName: boolean("custom_name").notNull().default(false),
+  status: text("status").$type<LinkCampaignStatus>().notNull().default("draft"),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  businessName: text("business_name").notNull().default(""),
+  website: text("website").notNull().default(""),
+  city: text("city").notNull().default(""),
+  /** everything entered in Business Setup */
+  business: jsonb("business").$type<BusinessSetup>().notNull(),
+  /** the city the "not in our network" question was answered for, and whether it was asked for */
+  cityAsked: text("city_asked"),
+  cityRequested: boolean("city_requested").notNull().default(false),
+  durationMonths: integer("duration_months").notNull().default(1),
+  /** planned links, and their credits: an estimate for a draft, the amount paid after launch */
+  links: integer("links").notNull().default(0),
+  credits: integer("credits").notNull().default(0),
+  /** the rates the campaign was launched with; later changes in Settings do not touch it */
+  rates: jsonb("rates").$type<LinkRates>(),
+  startDate: date("start_date"),
+  launchedAt: ts("launched_at"),
+  completedAt: ts("completed_at"),
+  /** goes up with every save, so two people cannot overwrite each other unseen */
+  revision: integer("revision").notNull().default(1),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("link_campaigns_status_idx").on(t.status, t.createdAt),
+  index("link_campaigns_owner_idx").on(t.ownerId),
+  check("link_campaigns_status_ck", sql`${t.status} in ('draft', 'active', 'paused', 'completed')`),
+  check("link_campaigns_numbers_ck", sql`${t.durationMonths} between 1 and 12 and ${t.links} >= 0 and ${t.credits} >= 0`),
+  check("link_campaigns_launched_ck", sql`${t.status} = 'draft' or (${t.launchedAt} is not null and ${t.startDate} is not null and ${t.rates} is not null)`),
+]);
+
+/** The timeline: one row for each month of a campaign. */
+export const linkMonths = pgTable("link_months", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(), // 1 = first month
+  dripDays: integer("drip_days").notNull().default(0),
+}, (t) => [
+  uniqueIndex("link_months_position_uq").on(t.campaignId, t.position),
+  check("link_months_numbers_ck", sql`${t.position} between 1 and 12 and ${t.dripDays} between 0 and 30`),
+]);
+
+/** A page that blog links go to: the main page as set for one month, or a service page of the whole campaign (no month). */
+export const linkTargets = pgTable("link_targets", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
+  monthId: uuid("month_id").references(() => linkMonths.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  name: text("name").notNull().default(""),
+  /** null = follows the website of the business */
+  url: text("url"),
+  keywordsTyped: boolean("keywords_typed").notNull().default(false),
+  keywordRound: integer("keyword_round").notNull().default(0),
+}, (t) => [
+  index("link_targets_campaign_idx").on(t.campaignId, t.position),
+  uniqueIndex("link_targets_month_uq").on(t.monthId),
+]);
+
+/** Keywords and share of one anchor type of a target. */
+export const linkAnchors = pgTable("link_anchors", {
+  targetId: uuid("target_id").notNull().references(() => linkTargets.id, { onDelete: "cascade" }),
+  type: text("type").$type<LinkAnchorType>().notNull(),
+  percent: integer("percent").notNull(),
+  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+}, (t) => [
+  primaryKey({ columns: [t.targetId, t.type] }),
+  check("link_anchors_type_ck", sql`${t.type} in ('primary', 'generic', 'branded', 'partial')`),
+  check("link_anchors_percent_ck", sql`${t.percent} between 0 and 100`),
+]);
+
+/** A module placed in a month. Citations have no target: they always go to the main website. */
+export const linkModules = pgTable("link_modules", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
+  monthId: uuid("month_id").notNull().references(() => linkMonths.id, { onDelete: "cascade" }),
+  targetId: uuid("target_id").references(() => linkTargets.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  kind: text("kind").$type<LinkModuleKind>().notNull(),
+  quantity: integer("quantity").notNull(),
+  delayDays: integer("delay_days").notNull().default(0),
+}, (t) => [
+  index("link_modules_campaign_idx").on(t.campaignId),
+  uniqueIndex("link_modules_position_uq").on(t.monthId, t.position),
+  index("link_modules_target_idx").on(t.targetId),
+  check("link_modules_kind_ck", sql`${t.kind} in ('citation', 'niche', 'city')`),
+  check("link_modules_numbers_ck", sql`${t.quantity} > 0 and ${t.delayDays} between 0 and 29`),
+  check("link_modules_target_ck", sql`(${t.kind} = 'citation') = (${t.targetId} is null)`),
+]);
+
+/**
+ * Links, one row each. `plan`: written at launch, with the page and anchor text it should use.
+ * `manual`: added by hand on My Links; it costs no credits and does not count towards the campaign's plan.
+ */
+export const linkActivities = pgTable("link_activities", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
+  moduleId: uuid("module_id").references(() => linkModules.id, { onDelete: "set null" }),
+  source: text("source").$type<"plan" | "manual">().notNull().default("plan"),
+  /** month of the plan; manual links have none */
+  month: integer("month"),
+  kind: text("kind").$type<LinkModuleKind>().notNull(),
+  dueOn: date("due_on").notNull(),
+  targetUrl: text("target_url").notNull(),
+  anchorType: text("anchor_type").$type<LinkAnchorType>(),
+  anchorText: text("anchor_text"),
+  status: text("status").$type<"planned" | "posted">().notNull().default("planned"),
+  postedUrl: text("posted_url"),
+  postedAt: ts("posted_at"),
+  postedBy: uuid("posted_by").references(() => users.id, { onDelete: "set null" }),
+  title: text("title").notNull().default(""),
+  imageId: uuid("image_id").references(() => linkMedia.id, { onDelete: "set null" }),
+  /** the last look at the published page: is it there, and does it link to the target? */
+  health: text("health").$type<"ok" | "warning" | "broken">(),
+  pageCheck: jsonb("page_check").$type<PageCheck>(),
+  checkedAt: ts("checked_at"),
+}, (t) => [
+  index("link_activities_campaign_idx").on(t.campaignId, t.month, t.dueOn),
+  index("link_activities_due_idx").on(t.status, t.dueOn),
+  index("link_activities_module_idx").on(t.moduleId),
+  check("link_activities_status_ck", sql`${t.status} in ('planned', 'posted') and (${t.status} = 'posted') = (${t.postedAt} is not null)`),
+  check("link_activities_kind_ck", sql`${t.kind} in ('citation', 'niche', 'city')`),
+  index("link_activities_posted_idx").on(t.status, t.postedAt),
+  index("link_activities_image_idx").on(t.imageId),
+  // hashed, because two long addresses do not fit in an index entry
+  uniqueIndex("link_activities_manual_uq").on(t.campaignId, sql`md5(${t.postedUrl} || ' ' || ${t.targetUrl} || ' ' || coalesce(${t.anchorText}, ''))`).where(sql`${t.source} = 'manual'`),
+  check("link_activities_source_ck", sql`${t.source} = 'manual' or (${t.source} = 'plan' and ${t.month} is not null)`),
+  check("link_activities_health_ck", sql`${t.health} in ('ok', 'warning', 'broken')`),
+]);
+
+/** What happened to a campaign, newest last. */
+export const linkHistory = pgTable("link_history", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").$type<"created" | "saved" | "launched" | "paused" | "resumed" | "posted" | "reopened" | "completed" | "added" | "edited" | "removed">().notNull(),
+  text: text("text").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("link_history_campaign_idx").on(t.campaignId, t.createdAt)]);
+
+/** Credits added (+) and used (-). The balance is the sum. */
+export const linkCredits = pgTable("link_credits", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  amount: integer("amount").notNull(),
+  note: text("note").notNull(),
+  campaignId: uuid("campaign_id").references(() => linkCampaigns.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("link_credits_campaign_idx").on(t.campaignId)]);
+
+/** Uploaded images: the logo and gallery of Business Setup, and images added for links on My Links. */
+export const linkMedia = pgTable("link_media", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<"logo" | "gallery" | "link">().notNull(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  alt: text("alt").notNull().default(""),
+  width: integer("width"),
+  height: integer("height"),
+  /** finds the same image uploaded twice */
+  sha256: text("sha256"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("link_media_campaign_idx").on(t.campaignId, t.createdAt),
+  check("link_media_kind_ck", sql`${t.kind} in ('logo', 'gallery', 'link')`),
+]);

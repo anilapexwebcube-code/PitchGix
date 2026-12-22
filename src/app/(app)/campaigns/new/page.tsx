@@ -1,46 +1,34 @@
 import { Suspense } from "react";
-import { desc, eq } from "drizzle-orm";
-import { db, t } from "@/db";
+import { notFound } from "next/navigation";
+import { z } from "zod";
 import { requireTool } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
-import { mailboxOptions } from "@/lib/campaign-data";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Card, Field, PageHeader, PanelSkeleton, Select } from "@/components/ui";
-import { createCampaign } from "../actions";
-import { CampaignFields } from "../settings-fields";
+import { getCampaign, getTerms, termsOf } from "@/lib/link-building/store";
+import { PageHeader, PanelSkeleton } from "@/components/ui";
+import { CampaignWizard } from "./wizard";
 
-export const metadata = { title: "New campaign" };
+export const metadata = { title: "Create new campaign" };
 
-async function Body() {
-  const user = await requireTool("outreach");
-  // the new campaign is the user's own: only their own mailboxes and templates (also for an admin)
-  const [s, mailboxes, templates] = await Promise.all([
-    getSettings(), mailboxOptions(user.id),
-    db.select({ id: t.templates.id, name: t.templates.name }).from(t.templates).where(eq(t.templates.createdBy, user.id)).orderBy(desc(t.templates.updatedAt)),
-  ]);
-  return (
-    <ActionForm action={createCampaign} className="space-y-6">
-      <Card>
-        <CampaignFields name="" mailboxes={mailboxes} mailboxIds={mailboxes.filter((m) => m.status === "active").map((m) => m.id)} settings={{
-          trackOpens: s.defaultTrackOpens, trackClicks: s.defaultTrackClicks, includeUnsubscribe: s.defaultIncludeUnsubscribe,
-          stopOnReply: true, stopDomainOnReply: false, stopOnAutoReply: false, skipIfInOtherCampaign: true,
-        }} />
-      </Card>
-      <Card title="First email">
-        <Field label="Start from a template (optional)" hint="You can edit everything on the next page.">
-          <Select name="templateId" defaultValue=""><option value="">Blank email</option>{templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
-        </Field>
-      </Card>
-      <SubmitButton>Create campaign & write the emails</SubmitButton>
-    </ActionForm>
-  );
+type SP = Promise<{ id?: string | string[] }>;
+
+/** ?id= opens a saved campaign to edit. */
+async function Body({ searchParams }: { searchParams: SP }) {
+  const user = await requireTool("outreach"), { id } = await searchParams, admin = user.role === "admin";
+  if (!id) return <CampaignWizard key="new" opened={null} terms={await getTerms()} admin={admin} />;
+  const [c, now] = await Promise.all([z.uuid().safeParse(id).success ? getCampaign(user, String(id)) : null, getTerms()]);
+  if (!c) notFound();
+  const { revision, status, business, strategy, media } = c;
+  return <CampaignWizard key={c.id} opened={{ id: c.id, revision, status, paid: status === "draft" ? 0 : c.credits, business, strategy, media }} terms={await termsOf(c, now)} admin={admin} />;
 }
 
-export default function NewCampaignPage() {
+async function Title({ searchParams }: { searchParams: SP }) {
+  return (await searchParams).id ? "Edit Campaign" : "Create New Campaign";
+}
+
+export default function NewCampaignPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="New campaign" back={{ href: "/campaigns", label: "Campaigns" }} description="Nothing is sent until you press Start." />
-      <Suspense fallback={<PanelSkeleton rows={10} />}><Body /></Suspense>
+      <PageHeader title={<Suspense fallback="Create New Campaign"><Title searchParams={searchParams} /></Suspense>} back={{ href: "/campaigns", label: "Campaigns" }} description="Set up the business, plan the campaign, then review and launch it." />
+      <Suspense fallback={<PanelSkeleton rows={10} />}><Body searchParams={searchParams} /></Suspense>
     </>
   );
 }

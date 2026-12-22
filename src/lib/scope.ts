@@ -39,6 +39,7 @@ export const ownerOf = {
   lists: t.lists.createdBy,
   templates: t.templates.createdBy,
   campaigns: t.campaigns.ownerId,
+  linkCampaigns: t.linkCampaigns.ownerId,
   deals: t.deals.ownerId,
   knowledgeFacts: t.knowledgeFacts.createdBy,
   deskQueries: t.deskQueries.userId,

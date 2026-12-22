@@ -3,7 +3,8 @@
 // From React Bits (https://reactbits.dev, BranchedMenu, TS + Tailwind), MIT + Commons Clause.
 // PitchGix: changed for the side menu. Rows are links (real pages, open in a new tab, prefetch), the active
 // row comes from the page instead of a click, icons are any ReactNode (no @hugeicons packages), a row can
-// carry a badge, and the demo items are gone. The trunk, branches, traced line and folding are as before.
+// carry a badge, a section can go without a heading, and the demo items are gone. The trunk, branches, traced
+// line and folding are as before.
 
 import React, { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -21,6 +22,7 @@ export interface BranchedMenuChild {
 
 export interface BranchedMenuItem {
   key: string;
+  /** empty: the rows stand without a heading and cannot be folded */
   label: string;
   children: BranchedMenuChild[];
 }
@@ -145,21 +147,23 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
         const bodyId = `bm-${item.key}`;
         return (
           <div key={item.key} className="group/section flex flex-col" data-open={isOpen ? '' : undefined}>
-            <button
-              ref={el => {
-                heads.current[i] = el;
-              }}
-              type="button"
-              className="m-0 flex cursor-pointer items-center justify-between gap-2 rounded-md border-0 bg-transparent py-2 pr-2 text-left text-[11px] font-semibold uppercase tracking-[0.07em] outline-none [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:3px]"
-              aria-expanded={isOpen}
-              aria-controls={bodyId}
-              onClick={() => toggle(item.key)}
-            >
-              {item.label}
-              <span className="inline-flex opacity-60 group-data-[open]/section:rotate-180 motion-safe:transition-transform motion-safe:duration-200" aria-hidden="true">
-                <Chevron />
-              </span>
-            </button>
+            {item.label ? (
+              <button
+                ref={el => {
+                  heads.current[i] = el;
+                }}
+                type="button"
+                className="m-0 flex cursor-pointer items-center justify-between gap-2 rounded-md border-0 bg-transparent py-2 pr-2 text-left text-[11px] font-semibold uppercase tracking-[0.07em] outline-none [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:3px]"
+                aria-expanded={isOpen}
+                aria-controls={bodyId}
+                onClick={() => toggle(item.key)}
+              >
+                {item.label}
+                <span className="inline-flex opacity-60 group-data-[open]/section:rotate-180 motion-safe:transition-transform motion-safe:duration-200" aria-hidden="true">
+                  <Chevron />
+                </span>
+              </button>
+            ) : null}
             <div className="grid [grid-template-rows:0fr] [transition:grid-template-rows_var(--bm-fold)_cubic-bezier(0.23,1,0.32,1)] group-data-[open]/section:[grid-template-rows:1fr] motion-reduce:transition-none">
               <div className="min-h-0 overflow-hidden">
                 <div id={bodyId} className="relative box-border py-1" style={{ height: bodyH }} inert={!isOpen}>
