@@ -13,7 +13,7 @@ import { BizPhoto } from "@/components/gmb/grid/parts";
 import { dayText } from "@/components/gmb/business-parts";
 import { gradeOf } from "@/lib/gmb/deep/analysis";
 import { MODES, REASONS, STAGES, WIDGET_GOALS, areaLabel } from "@/lib/gmb/widget/types";
-import { deleteLead, deleteWidget, rejectLead, runFullAudit, sendLeadReport, toggleWidget } from "./actions";
+import { deleteLead, deleteWidget, rejectLead, runFullAudit, sendFreeReport, sendLeadReport, toggleWidget } from "./actions";
 
 export const metadata = { title: "Audit widget" };
 
@@ -59,8 +59,8 @@ async function Widgets() {
               <Badge tone={w.notifyOwner ? "blue" : "gray"}>{w.notifyOwner ? "Emails you each request" : "No request emails"}</Badge>
               {!w.mailboxId && <Badge tone="amber">No mailbox picked</Badge>}
             </p>
-            <div className="mt-auto flex flex-wrap gap-2">
-              <Link href={`/gmb/audit-widget/${w.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-btn px-3 text-xs font-semibold text-white hover:bg-btn-hover"><Icon name="settings" size={14} /> Settings and code</Link>
+            <div className="mt-auto flex flex-wrap items-center gap-1.5">
+              <Link href={`/gmb/audit-widget/${w.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-btn px-3 text-xs font-semibold text-white hover:bg-btn-hover"><Icon name="settings" size={14} /> Settings</Link>
               <a href={`/embed/audit/${w.publicKey}?preview=1`} target="_blank" rel="noopener" className={btn}>Preview</a>
               <InlineAction action={toggleWidget} fields={{ id: w.id }} label={w.active ? "Switch off" : "Switch on"} />
               <InlineAction action={deleteWidget} fields={{ id: w.id }} label="Delete" variant="ghost"
@@ -133,9 +133,10 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                       </div>
                     </Td>
                     <Td>
-                      {r.score != null ? <p className="tabular-nums"><span className="text-base font-semibold text-slate-900">{r.score}</span> <span className="text-xs text-slate-500">{gradeOf(r.score)}</span></p> : <span className="text-xs text-slate-400">–</span>}
+                      {r.score != null ? <p className="tabular-nums"><span className="text-base font-semibold text-slate-900">{r.score}</span> <span className="text-xs text-slate-500">{gradeOf(r.score)}</span></p>
+                        : r.auditId && r.tier === "free" && ["pending", "queued", "rejected"].includes(r.stage) ? <span className="text-xs text-slate-500">Scoring…</span> : <span className="text-xs text-slate-400">–</span>}
                       {r.auditScore != null && <p className="text-xs text-slate-500">Full audit {r.auditScore}</p>}
-                      <p className="text-[11px] text-slate-500">{r.tier === "full" ? "Full audit" : "Free report"}</p>
+                      <p className="text-[11px] text-slate-500">{r.tier === "full" ? "Full audit" : ["pending", "queued", "rejected"].includes(r.stage) ? "Quick score" : "Free report"}</p>
                     </Td>
                     <Td>
                       <Badge tone={s.tone} dot title={s.hint}>{s.label}</Badge>
@@ -155,6 +156,8 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                           <InlineAction action={runFullAudit} fields={{ id: r.id }} label={r.stage === "pending" || r.stage === "queued" ? "Approve" : r.stage === "failed" ? "Retry" : "Run the full audit"} variant={r.stage === "pending" ? "primary" : "secondary"}
                             confirm={{ title: `Run the full audit of ${r.business.name}?`, message: `It maps ${o.keywords.length * 49} points (49 for each search) and uses that many grid credits. The report is emailed to ${r.email} when it is done${w?.autoSend ? "" : ", once you press Send the report"}.`, confirmLabel: "Run it" }} />
                         )}
+                        {["pending", "queued", "rejected"].includes(r.stage) && w?.mailbox && <InlineAction action={sendFreeReport} fields={{ id: r.id }} label="Send the free report" variant="secondary"
+                          confirm={{ title: `Send ${r.business.name} the free report?`, message: `The free report (profile, website, speed and the rank of their competitors at their address) is emailed to ${r.email}. No grid credits are used.`, confirmLabel: "Send it" }} />}
                         {(r.stage === "pending" || r.stage === "queued") && <InlineAction action={rejectLead} fields={{ id: r.id }} label="Reject" />}
                         <InlineAction action={deleteLead} fields={{ id: r.id }} label="Delete" variant="ghost"
                           confirm={{ title: "Delete this request?", message: "The request is removed from this list. The business and its audits stay.", confirmLabel: "Delete", tone: "danger" }} />

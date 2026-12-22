@@ -63,7 +63,7 @@ export type WidgetOptions = {
 /** Where a request stands. "ready" shows as "Ready to send" on a form that waits for the owner to send. */
 export type LeadStage = "pending" | "queued" | "rejected" | "running" | "ready" | "delivered" | "failed" | "blocked";
 export const STAGES: Record<LeadStage | "toSend", { label: string; tone: "blue" | "amber" | "gray" | "green" | "red" | "violet"; hint: string }> = {
-  pending: { label: "Waiting for you", tone: "amber", hint: "Approve to run the full audit and email it to them, or reject it. Nothing has been used." },
+  pending: { label: "Waiting for you", tone: "amber", hint: "Approve to run the full audit, send them the free report, or reject it. No grid credits have been used." },
   queued: { label: "No credits left", tone: "red", hint: "The form tried to run the full audit, but there were not enough grid credits. Add credits, then approve it." },
   rejected: { label: "Rejected", tone: "gray", hint: "You chose not to run this one. Approve it if you change your mind." },
   running: { label: "Audit running", tone: "blue", hint: "The report is emailed to them when it finishes." },

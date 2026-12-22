@@ -6,7 +6,7 @@ import "server-only";
 //            report goes out instead.
 // Reports are built in the background (right after the request, then by the cron tick) and emailed:
 // the visitor never has to keep the page open.
-import { and, count, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { env } from "@/lib/env";
 import { randomToken } from "@/lib/crypto";
@@ -16,6 +16,7 @@ import { newMessageId } from "@/lib/mail/compose";
 import { isSuppressed } from "@/lib/suppression";
 import { finishAudit, pendingSteps, runStep } from "../audits";
 import { SEVERITY_ORDER } from "../checks";
+import { gradeOf } from "../deep/analysis";
 import { createDeep, deepStep, loadDeep, mapsProfile, reportOf } from "../deep/run";
 import type { DeepGoal, DeepRival } from "../deep/types";
 import { makePoints } from "../grid/geo";
@@ -87,10 +88,14 @@ export async function takeRequest(w: Widget, inp: StartInput, ipHash: string, ga
     const reused = await reuseReport(lead);
     if (!reused) {
       if (w.approvalMode === "free") await startFree(lead.id);
+      else if (w.approvalMode === "manual") await startQuick(lead.id);
       else if (w.approvalMode === "auto") {
         const [{ n }] = await db.select({ n: count() }).from(t.auditRequests)
           .where(and(eq(t.auditRequests.widgetId, w.id), eq(t.auditRequests.autoRun, true), gte(t.auditRequests.createdAt, sql`now() - interval '1 day'`)));
-        if (n >= w.autoDailyMax) await db.update(t.auditRequests).set({ reason: "auto_cap" }).where(eq(t.auditRequests.id, lead.id));
+        if (n >= w.autoDailyMax) {
+          await db.update(t.auditRequests).set({ reason: "auto_cap" }).where(eq(t.auditRequests.id, lead.id));
+          await startQuick(lead.id);
+        }
         else {
           try { await startFull(lead.id, true); }
           catch (e) {
@@ -121,8 +126,8 @@ async function reuseReport(lead: AuditRequest): Promise<boolean> {
   return true;
 }
 
-/** The free report: the Business Profile audit with its map grid off (it needs grid credits). */
-export async function startFree(id: string, reason = ""): Promise<void> {
+/** A new Business Profile audit of the request's business with its map grid off (the map needs grid credits). */
+async function newFreeAudit(id: string): Promise<string> {
   const [lead] = await db.select().from(t.auditRequests).where(eq(t.auditRequests.id, id)).limit(1);
   if (!lead?.clientId) throw new Error("This request has no business to audit.");
   const [client] = await db.select().from(t.gmbClients).where(eq(t.gmbClients.id, lead.clientId)).limit(1);
@@ -132,7 +137,36 @@ export async function startFree(id: string, reason = ""): Promise<void> {
     profile: mapsProfile(lead.business), createdBy: lead.ownerId,
     results: { grid: { ok: false, at: new Date().toISOString(), error: "The map of the whole area is part of the full audit." } },
   }).returning({ id: t.gmbAudits.id });
-  await db.update(t.auditRequests).set({ tier: "free", auditId: a.id, deepId: null, stage: "running", score: null, auditScore: null, reason, error: "" }).where(eq(t.auditRequests.id, id));
+  return a.id;
+}
+
+/** The free report: built now and emailed when it is done. */
+export async function startFree(id: string, reason = ""): Promise<void> {
+  const auditId = await newFreeAudit(id);
+  await db.update(t.auditRequests).set({ tier: "free", auditId, deepId: null, stage: "running", score: null, auditScore: null, reason, error: "" }).where(eq(t.auditRequests.id, id));
+}
+
+/** The quick score of a request that waits for the owner: the free audit, built but not sent (no grid credits). */
+async function startQuick(id: string): Promise<void> {
+  const auditId = await newFreeAudit(id);
+  await db.update(t.auditRequests).set({ tier: "free", auditId, deepId: null, score: null, auditScore: null }).where(eq(t.auditRequests.id, id));
+}
+
+/** Stages that wait for the owner; their quick score is worked on in the background. */
+const WAITING = ["pending", "queued", "rejected"] as const;
+const needsQuick = (l: AuditRequest) => (WAITING as readonly string[]).includes(l.stage) && l.tier === "free" && !!l.auditId && l.score == null;
+
+/** Owner's choice for a waiting request: send it the free report (its quick audit), using no grid credits. */
+export async function releaseFree(id: string): Promise<void> {
+  const [lead] = await db.select().from(t.auditRequests).where(eq(t.auditRequests.id, id)).limit(1);
+  if (!lead) throw new Error("That request no longer exists.");
+  if (!(WAITING as readonly string[]).includes(lead.stage)) throw new Error("This request is not waiting for you.");
+  if (!lead.auditId || lead.tier !== "free") { await startFree(id); return; }
+  const [a] = await db.select({ status: t.gmbAudits.status, score: t.gmbAudits.score }).from(t.gmbAudits).where(eq(t.gmbAudits.id, lead.auditId)).limit(1);
+  if (!a) { await startFree(id); return; }
+  if (a.status !== "done") { await db.update(t.auditRequests).set({ stage: "running", reason: "", error: "" }).where(eq(t.auditRequests.id, id)); return; }
+  await db.update(t.auditRequests).set({ stage: "ready", score: a.score, reason: "", error: "" }).where(eq(t.auditRequests.id, id));
+  await sendReport(id);
 }
 
 /** The full audit: a deep audit of the visitor's searches on a 7 × 7 grid, against the competitors they picked. Throws NoCreditsError. */
@@ -177,6 +211,11 @@ export async function advance(id: string, deadline: number): Promise<void> {
   if (!(await claim(id, Math.max(30, Math.ceil((deadline - Date.now()) / 1000) + 60)))) return;
   try {
     const [lead] = await db.select().from(t.auditRequests).where(eq(t.auditRequests.id, id)).limit(1);
+    if (lead && needsQuick(lead)) {
+      const score = await runFreeAudit(lead, deadline);
+      if (score !== false) await db.update(t.auditRequests).set({ score }).where(eq(t.auditRequests.id, id));
+      return;
+    }
     if (!lead || lead.stage !== "running") return;
     const finished = lead.tier === "full" ? await advanceFull(lead, deadline) : await advanceFree(lead, deadline);
     if (!finished) return;
@@ -192,22 +231,26 @@ export async function advance(id: string, deadline: number): Promise<void> {
   }
 }
 
-async function advanceFree(lead: AuditRequest, deadline: number): Promise<boolean> {
+/** Runs the request's free audit until `deadline`: its score when it is done, false when there was not time. */
+async function runFreeAudit(lead: AuditRequest, deadline: number): Promise<number | null | false> {
   if (!lead.auditId || !lead.clientId) throw new Error("no audit");
   const [client] = await db.select().from(t.gmbClients).where(eq(t.gmbClients.id, lead.clientId)).limit(1);
   for (;;) {
     const [a] = await db.select().from(t.gmbAudits).where(eq(t.gmbAudits.id, lead.auditId)).limit(1);
     if (!a || !client) throw new Error("no audit");
-    if (a.status !== "done") {
-      const next = pendingSteps(a)[0];
-      if (!next) { await finishAudit(a.id); continue; }
-      if (Date.now() > deadline) return false;
-      await runStep(a, client, next);
-      continue;
-    }
-    await db.update(t.auditRequests).set({ stage: "ready", score: a.score }).where(and(eq(t.auditRequests.id, lead.id), eq(t.auditRequests.stage, "running")));
-    return true;
+    if (a.status === "done") return a.score;
+    const next = pendingSteps(a)[0];
+    if (!next) { await finishAudit(a.id); continue; }
+    if (Date.now() > deadline) return false;
+    await runStep(a, client, next);
   }
+}
+
+async function advanceFree(lead: AuditRequest, deadline: number): Promise<boolean> {
+  const score = await runFreeAudit(lead, deadline);
+  if (score === false) return false;
+  await db.update(t.auditRequests).set({ stage: "ready", score }).where(and(eq(t.auditRequests.id, lead.id), eq(t.auditRequests.stage, "running")));
+  return true;
 }
 
 async function advanceFull(lead: AuditRequest, deadline: number): Promise<boolean> {
@@ -233,7 +276,11 @@ async function advanceFull(lead: AuditRequest, deadline: number): Promise<boolea
 /** Called every minute (cron and worker): moves running requests forward. */
 export async function widgetTick(deadline: number): Promise<void> {
   const rows = await db.select({ id: t.auditRequests.id }).from(t.auditRequests)
-    .where(and(eq(t.auditRequests.stage, "running"), or(isNull(t.auditRequests.leaseUntil), lt(t.auditRequests.leaseUntil, sql`now()`))))
+    .where(and(
+      or(eq(t.auditRequests.stage, "running"), and(inArray(t.auditRequests.stage, [...WAITING]), isNotNull(t.auditRequests.auditId), isNull(t.auditRequests.score),
+        eq(t.auditRequests.tier, "free"), gte(t.auditRequests.createdAt, sql`now() - interval '2 days'`))),
+      or(isNull(t.auditRequests.leaseUntil), lt(t.auditRequests.leaseUntil, sql`now()`)),
+    ))
     .orderBy(t.auditRequests.createdAt).limit(6);
   for (const r of rows) {
     if (Date.now() > deadline) return;
@@ -248,12 +295,14 @@ export async function afterRequest(id: string, deadline: number): Promise<void> 
   const [w] = await db.select().from(t.auditWidgets).where(eq(t.auditWidgets.id, lead.widgetId)).limit(1);
   if (!w) return;
   const mb = await mailboxOf(w);
-  if (mb) {
-    await receivedMail(lead, w, mb).catch((e) => console.error("[audit widget] received mail", e));
-    if (w.notifyOwner) await ownerMail(lead, w, mb).catch((e) => console.error("[audit widget] owner mail", e));
-  }
-  if (lead.stage === "running") await advance(id, deadline);
+  if (mb) await receivedMail(lead, w, mb).catch((e) => console.error("[audit widget] received mail", e));
+  // the quick score or the report first (as much as fits), so the owner's email can carry the score
+  if (lead.stage === "running" || needsQuick(lead)) await advance(id, deadline - 8_000);
   else if (lead.stage === "ready" && w.autoSendReport) await sendReport(id).catch(() => undefined);
+  if (mb && w.notifyOwner) {
+    const [now] = await db.select().from(t.auditRequests).where(eq(t.auditRequests.id, id)).limit(1);
+    if (now) await ownerMail(now, w, mb).catch((e) => console.error("[audit widget] owner mail", e));
+  }
 }
 
 // ---------- emails ----------
@@ -296,14 +345,16 @@ async function ownerMail(lead: AuditRequest, w: Widget, mb: Mailbox) {
   const o = lead.options;
   const rows: [string, string][] = [
     ["Name", lead.name], ["Email", lead.email], ...(lead.phone ? [["Phone", lead.phone] as [string, string]] : []),
-    ["Business", `${lead.business.name}, ${lead.business.address}`], ["Searches", o.keywords.join(", ")],
+    ["Business", `${lead.business.name}, ${lead.business.address}`],
+    ...(lead.score != null ? [["Quick score", `${lead.score} out of 100 (grade ${gradeOf(lead.score)})`] as [string, string]] : []),
+    ["Searches", o.keywords.join(", ")],
     ["Area", areaLabel(o.unit, o.spacingKm)],
     ...(o.competitors.length ? [["Competitors", o.competitors.map((c) => c.name + (c.placeId === o.beat ? " (the one to beat)" : "")).join(", ")] as [string, string]] : []),
     ["Goal", WIDGET_GOALS.find((g) => g.id === o.goal)?.label ?? ""], ...(o.notes ? [["Notes", o.notes] as [string, string]] : []),
     ...(lead.referrer ? [["Page", lead.referrer] as [string, string]] : []),
   ];
   const what = lead.stage === "running" ? (lead.tier === "full" ? "The full audit is running." : "The free report is being built.")
-    : lead.stage === "ready" ? "Its report is ready (the same business was audited this week)." : "It waits for you to approve or reject it.";
+    : lead.stage === "ready" || lead.stage === "delivered" ? "Its report is ready." : "It waits for you: approve the full audit, send the free report, or reject it.";
   const href = `${base()}/gmb/audit-widget`;
   await send(mb, w, { name: u.name, email: u.email }, `New audit request: ${lead.business.name}`,
     wrap(w, mb, `<p>A new request came in from your form “${esc(w.name)}”. ${esc(what)}</p><table style="border-collapse:collapse;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:3px 12px 3px 0;color:#64748b;vertical-align:top">${esc(k)}</td><td style="padding:3px 0">${esc(v)}</td></tr>`).join("")}</table>${button(w, href, "Open the audit requests")}`),

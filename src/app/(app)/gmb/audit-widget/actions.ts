@@ -10,7 +10,7 @@ import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
 import { owned } from "@/lib/scope";
 import { NoCreditsError } from "@/lib/gmb/grid/run";
-import { advance, sendReport, startFull } from "@/lib/gmb/widget/run";
+import { advance, releaseFree, sendReport, startFull } from "@/lib/gmb/widget/run";
 import { HEX, MAX_AUTO_DAILY, MAX_DAILY_LIMIT, siteOrigin } from "@/lib/gmb/widget/types";
 import type { ActionResult } from "@/components/forms";
 
@@ -155,6 +155,24 @@ export async function rejectLead(_p: ActionResult, f: FormData): Promise<ActionR
     if (l.stage !== "pending" && l.stage !== "queued") throw new Error("Only a request that waits for you can be rejected.");
     await db.update(t.auditRequests).set({ stage: "rejected" }).where(eq(t.auditRequests.id, l.id));
     return "Rejected. Nothing was used.";
+  });
+}
+
+/** A request that waits: send it the free report (its quick audit) instead of the full audit. No grid credits. */
+export async function sendFreeReport(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireTool(TOOL);
+  return run(async () => {
+    const l = await myLead(u, f);
+    if (l.stage !== "pending" && l.stage !== "queued" && l.stage !== "rejected") throw new Error("This request is not waiting for you.");
+    await releaseFree(l.id);
+    after(async () => {
+      try {
+        await advance(l.id, Date.now() + 50_000);
+        const [now] = await db.select({ stage: t.auditRequests.stage }).from(t.auditRequests).where(eq(t.auditRequests.id, l.id)).limit(1);
+        if (now?.stage === "ready") await sendReport(l.id); // the owner asked for it, so it goes out even with "Send the report on its own" off
+      } catch (e) { console.error("[audit widget] free report", e); }
+    });
+    return `The free report goes to ${l.email} as soon as it is ready. No grid credits are used.`;
   });
 }
 

@@ -45,8 +45,8 @@ export function WidgetSettingsForm({ id, origin, publicKey, mailboxes, initial }
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <div className="space-y-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <div className="min-w-0 space-y-5">
         <GlowCard className="space-y-4 p-5">
           <h2 className="font-semibold text-slate-900">Name and limits</h2>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -107,7 +107,7 @@ export function WidgetSettingsForm({ id, origin, publicKey, mailboxes, initial }
         <div className="flex justify-end"><Button onClick={save} disabled={busy}>{busy ? "Saving…" : id ? "Save settings" : "Create and get code"}</Button></div>
       </div>
 
-      <div className="space-y-5 xl:sticky xl:top-20 xl:self-start">
+      <div className="min-w-0 space-y-5 xl:sticky xl:top-20 xl:self-start">
         <GlowCard className="p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="font-semibold text-slate-900">Preview</h2>
