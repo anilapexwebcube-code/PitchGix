@@ -3,7 +3,7 @@
 import Form from "next/form";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Icon } from "./icons";
+import { Icon, SIDE_ICON } from "./icons";
 import { cx } from "./ui";
 
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -29,8 +29,8 @@ export function ThemeToggle() {
 export function SideTheme() {
   return (
     <button type="button" onClick={flipTheme} className={cx(sideButton, "md:hidden")}>
-      <span className="dark:hidden"><Icon name="moon" /></span>
-      <span className="hidden dark:inline"><Icon name="sun" /></span>
+      <span className="dark:hidden"><Icon name="moon" size={SIDE_ICON} /></span>
+      <span className="hidden dark:inline"><Icon name="sun" size={SIDE_ICON} /></span>
       <span className="pgx-side-label">Light or dark mode</span>
     </button>
   );
@@ -97,7 +97,7 @@ export function SideToggle() {
   return (
     <button type="button" onClick={flip} aria-label="Collapse or expand the menu" data-tip="Expand menu" data-tip-full="Collapse menu"
       className={cx(sideButton, "max-md:hidden")}>
-      <Icon name="collapse" className="pgx-chevron transition-[rotate] duration-200" />
+      <Icon name="collapse" size={SIDE_ICON} className="pgx-chevron transition-[rotate] duration-200" />
       <span className="pgx-side-label">Collapse</span>
     </button>
   );

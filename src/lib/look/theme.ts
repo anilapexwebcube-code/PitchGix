@@ -45,18 +45,25 @@ export type Look = {
   text: keyof typeof TEXT_SIZES;
   spacing: keyof typeof SPACINGS;
   sidebar: keyof typeof SIDEBARS;
+  /** the side menu's own colours as #rrggbb; "" = made from `sidebar` */
+  sideBg: string;
+  sideText: string;
+  sideOn: string;
 };
 
+/** No colours of its own for the side menu. */
+export const AUTO_SIDE = { sideBg: "", sideText: "", sideOn: "" };
 /** How many themes there are to choose from. */
 export const THEME_COUNT = 3;
 export const DEFAULT_THEMES: Look[] = [
-  { name: "Sorbet", style: "sorbet", radius: "round", accent: "blue", base: "olive", font: "nunito", text: "normal", spacing: "normal", sidebar: "light" },
-  { name: "Classic", style: "classic", radius: "round", accent: "pitchgix", base: "slate", font: "geist", text: "normal", spacing: "normal", sidebar: "dark" },
-  { name: "Grape", style: "sorbet", radius: "extra", accent: "violet", base: "mauve", font: "manrope", text: "normal", spacing: "normal", sidebar: "accent" },
+  { name: "Sorbet", style: "sorbet", radius: "round", accent: "blue", base: "olive", font: "nunito", text: "normal", spacing: "normal", sidebar: "light", ...AUTO_SIDE },
+  { name: "Classic", style: "classic", radius: "round", accent: "pitchgix", base: "slate", font: "geist", text: "normal", spacing: "normal", sidebar: "dark", ...AUTO_SIDE },
+  { name: "Grape", style: "sorbet", radius: "extra", accent: "violet", base: "mauve", font: "manrope", text: "normal", spacing: "normal", sidebar: "accent", ...AUTO_SIDE },
 ];
 
 export const isHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s);
 export const isAccent = (s: string) => Object.hasOwn(ACCENTS, s) || isHex(s);
+export const isSideColour = (s: string) => s === "" || isHex(s);
 export const accentHex = (s: string): string => (Object.hasOwn(ACCENTS, s) ? ACCENTS[s as keyof typeof ACCENTS].hex : isHex(s) ? s.toLowerCase() : ACCENTS.blue.hex);
 
 // ---------- colour math (OKLCH: equal steps of lightness look equal) ----------
@@ -195,7 +202,53 @@ function accents(look: Look, dark: boolean, g: Vars): Vars {
   };
 }
 
+/** White or black, whichever reads on `bg`: one of the two always reaches 4.5. */
+const inkOn = (bg: string) => (contrast("#ffffff", bg) >= 4.5 ? "#ffffff" : "#000000");
+/** The colour itself where it reads on `bg`, else its nearest shade that does, else white or black. */
+function legible({ l, c, h }: Lch, bg: string, ratio: number): string {
+  const hex = readable(l, c, h, [bg], ratio, inkOn(bg) === "#ffffff" ? 1 : -1);
+  return contrast(hex, bg) >= ratio ? hex : inkOn(bg);
+}
+/** A colour picked in light mode, for dark mode: anything lighter than `max` becomes its deep shade. */
+function night(hex: string, max: number, to: number): string {
+  const { l, c, h } = hexToLch(hex);
+  return l > max ? lch(to, c * 0.55, h) : hex;
+}
+/** `rgb(r g b / a)` laid over a background, as the #rrggbb it looks like. */
+export function flat(colour: string, over: string): string {
+  const m = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/.exec(colour);
+  if (!m) return colour;
+  return "#" + [1, 2, 3].map((i) => Math.round(Number(m[i]) * Number(m[4]) + parseInt(over.slice(i * 2 - 1, i * 2 + 1), 16) * (1 - Number(m[4]))).toString(16).padStart(2, "0")).join("");
+}
+
+/** The side menu: made from Light, Dark or Accent, then the admin's own colours over it. Its text always stays readable. */
 function sidebar(look: Look, dark: boolean, g: Vars, a: Vars): Vars {
+  const v = sidebarPreset(look, dark, g, a), own = (s: string) => (isHex(s) ? s.toLowerCase() : "");
+  const pickBg = own(look.sideBg), pickText = own(look.sideText), pickOn = own(look.sideOn), accent = hexToLch(accentHex(look.accent));
+  const bg = pickBg ? (dark ? night(pickBg, 0.32, 0.22) : pickBg) : v["--pgx-side-bg"], ink = inkOn(bg), light = ink === "#ffffff";
+  if (pickBg) {
+    const { l, c, h } = hexToLch(bg), on = lch(l + (light && l < 0.42 ? 0.1 : -0.09), c, h);
+    Object.assign(v, {
+      "--pgx-side-bg": bg, "--pgx-side-line": lch(l + (light && l < 0.42 ? 0.08 : -0.09), c, h),
+      "--pgx-side-fg": legible({ l: light ? 0.98 : 0.2, c: Math.min(c, 0.03), h }, bg, 7), "--pgx-side-muted": legible({ l: light ? 0.84 : 0.42, c: Math.min(c * 0.3, 0.04), h }, bg, 5.2),
+      "--pgx-side-hover": alpha(ink, 0.08), "--pgx-side-branch": alpha(ink, 0.24), "--pgx-side-on": on, "--pgx-side-on-fg": inkOn(on), "--pgx-side-on-icon": inkOn(on),
+      "--pgx-side-name": legible({ l: light ? 0.82 : 0.5, c: accent.c * 0.6, h: accent.h }, bg, 4.5),
+    } satisfies Vars);
+  }
+  if (pickText) {
+    const text = hexToLch(pickText);
+    Object.assign(v, { "--pgx-side-muted": legible(text, bg, 4.5), "--pgx-side-fg": legible(text, bg, 7) } satisfies Vars);
+  }
+  if (pickOn) {
+    const on = dark ? night(pickOn, 0.65, 0.36) : pickOn;
+    Object.assign(v, { "--pgx-side-on": on, "--pgx-side-on-fg": inkOn(on), "--pgx-side-on-icon": inkOn(on), "--pgx-side-name": legible(hexToLch(on), bg, 4.5) } satisfies Vars);
+  }
+  // the count of new replies: the button colour, unless it would vanish into the menu
+  const lost = contrast(a["--pgx-btn"], bg) < 1.6;
+  return { ...v, "--pgx-side-badge": lost ? ink : a["--pgx-btn"], "--pgx-side-badge-fg": lost ? inkOn(ink) : a["--pgx-btn-fg"] };
+}
+
+function sidebarPreset(look: Look, dark: boolean, g: Vars, a: Vars): Vars {
   const hex = accentHex(look.accent), { c, h } = hexToLch(hex), base = BASES[look.base];
   if (look.sidebar === "accent") {
     const bg = lch(dark ? 0.22 : 0.3, c * (dark ? 0.38 : 0.58), h);

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
-import { Icon, type IconName } from "./icons";
+import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
 import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, MENUS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
@@ -43,8 +43,8 @@ const lit = "bg-[var(--pgx-side-on)] font-medium text-[var(--pgx-side-on-fg)]";
 /** Number of replies waiting: a pill on the full menu, a dot on the icon rail. */
 const Count = ({ n }: { n: number }) => n > 0 && (
   <>
-    <span className="pgx-side-label rounded-full bg-btn px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-btn-fg tabular-nums">{n > 99 ? "99+" : n}</span>
-    <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-brand-500 ring-2 ring-[var(--pgx-side-bg)]" />
+    <span className="pgx-side-label rounded-full bg-[var(--pgx-side-badge)] px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-[var(--pgx-side-badge-fg)] tabular-nums">{n > 99 ? "99+" : n}</span>
+    <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-[var(--pgx-side-badge)] ring-2 ring-[var(--pgx-side-bg)]" />
   </>
 );
 const names = (label: string, n: number) => ({ "aria-label": n ? `${label}, ${n} need a reply` : label, "data-tip": n ? `${label} · ${n}` : label });
@@ -77,7 +77,7 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
     const on = isOn(n, path), count = n.count === "inbox" ? inbox : 0;
     return (
       <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} {...names(n.label, count)} className={cx(row, on ? lit : idle)}>
-        <Icon name={n.icon} className={on ? "text-[var(--pgx-side-on-icon)]" : undefined} />
+        <Icon name={n.icon} size={SIDE_ICON} className={on ? "text-[var(--pgx-side-on-icon)]" : undefined} />
         <span className="pgx-side-label flex-1 truncate">{n.label}</span>
         <Count n={count} />
       </Link>
@@ -96,14 +96,14 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
           </button>
           {/* the full menu: categories branching from a line (React Bits BranchedMenu) */}
           <div className="pgx-side-tree">
-            <BranchedMenu color="var(--pgx-side-fg)" accentColor="var(--pgx-side-on-icon)" lineColor="var(--pgx-side-branch)" items={sections(open.items).map((sec) => ({
+            <BranchedMenu color="var(--pgx-side-fg)" mutedColor="var(--pgx-side-muted)" accentColor="var(--pgx-side-name)" activeColor="var(--pgx-side-on-fg)" activeFill="var(--pgx-side-on)" lineColor="var(--pgx-side-branch)" items={sections(open.items).map((sec) => ({
               key: `${open.key}-${sec.key}`, label: sec.label,
               children: sec.items.map((n) => {
                 const count = n.count === "inbox" ? inbox : 0;
                 return {
-                  href: n.href, label: n.label, active: isOn(n, path), icon: <Icon name={n.icon} size={17} />,
+                  href: n.href, label: n.label, active: isOn(n, path), icon: <Icon name={n.icon} size={SIDE_ICON} className={isOn(n, path) ? "text-[var(--pgx-side-on-icon)]" : undefined} />,
                   ariaLabel: count ? `${n.label}, ${count} need a reply` : undefined,
-                  badge: count > 0 ? <span className="rounded-full bg-btn px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-btn-fg tabular-nums">{count > 99 ? "99+" : count}</span> : undefined,
+                  badge: count > 0 ? <span className="rounded-full bg-[var(--pgx-side-badge)] px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-[var(--pgx-side-badge-fg)] tabular-nums">{count > 99 ? "99+" : count}</span> : undefined,
                 };
               }),
             }))} />
@@ -124,11 +124,11 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
                   show(g.key, null);
                 }}
                 className={cx(row, on ? lit : idle)}>
-                <Icon name={g.icon} className={on ? "text-[var(--pgx-side-on-icon)]" : undefined} />
+                <Icon name={g.icon} size={SIDE_ICON} className={on ? "text-[var(--pgx-side-on-icon)]" : undefined} />
                 <span className="pgx-side-label flex-1 truncate">{g.label}</span>
                 {/* a dot, not the number: the name needs the room, and the number is on Inbox inside */}
-                {count > 0 && <span className="pgx-side-label -mr-1 size-2 shrink-0 rounded-full bg-brand-500" />}
-                {count > 0 && <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-brand-500 ring-2 ring-[var(--pgx-side-bg)]" />}
+                {count > 0 && <span className="pgx-side-label -mr-1 size-2 shrink-0 rounded-full bg-[var(--pgx-side-badge)]" />}
+                {count > 0 && <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-[var(--pgx-side-badge)] ring-2 ring-[var(--pgx-side-bg)]" />}
                 <Icon name="chevronRight" size={15} className="pgx-side-label -mr-1 opacity-60" />
               </Link>
             );

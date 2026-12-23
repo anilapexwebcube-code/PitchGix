@@ -73,6 +73,9 @@ const P = {
 
 export type IconName = keyof typeof P;
 
+/** The size of the side menu's icons. */
+export const SIDE_ICON = 20;
+
 export function Icon({ name, size = 18, className, strokeWidth = 2 }: { name: IconName; size?: number; className?: string; strokeWidth?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth}

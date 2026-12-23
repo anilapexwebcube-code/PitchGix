@@ -63,6 +63,8 @@
   --pgx-side-on-icon: #6ea8ff;
   --pgx-side-branch: rgb(255 255 255 / .14);
   --pgx-side-name: #93c5fd;
+  --pgx-side-badge: var(--pgx-btn);
+  --pgx-side-badge-fg: var(--pgx-btn-fg);
   --pgx-r-seg: 0.875rem;
   /* the dark cover of a client report */
   --pgx-cover-1: #0a1730; --pgx-cover-2: #0c2a52; --pgx-cover-3: #0b3a5e; --pgx-cover-light: #0e7490; --pgx-cover-accent: #a5f3fc;

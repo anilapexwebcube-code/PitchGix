@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCENTS, BASES, DEFAULT_THEMES, STYLES, SIDEBARS, colourVars, contrast, hexToLch, isAccent, lch, lookCss, shapeVars, type Look } from "./theme";
+import { ACCENTS, BASES, DEFAULT_THEMES, STYLES, SIDEBARS, colourVars, contrast, flat, hexToLch, isAccent, isSideColour, lch, lookCss, shapeVars, type Look } from "./theme";
 
 const all: Look[] = [];
 for (const style of Object.keys(STYLES)) for (const accent of [...Object.keys(ACCENTS), "#ffff00", "#000000", "#ffffff", "#ff69b4"]) for (const base of Object.keys(BASES)) for (const sidebar of Object.keys(SIDEBARS))
@@ -24,6 +24,18 @@ test("text can be read in every combination, light and dark", () => {
   }
 });
 
+test("the side menu reads in any colours an admin picks", () => {
+  const some = ["", "#ffffff", "#000000", "#808080", "#ffe066", "#155dfc", "#e11d48", "#0f766e", "#f4f6f1"];
+  for (const sidebar of Object.keys(SIDEBARS)) for (const sideBg of some) for (const sideText of some) for (const sideOn of some) for (const accent of ["blue", "mint"]) for (const dark of [false, true]) {
+    const v = colourVars({ ...DEFAULT_THEMES[0], sidebar, accent, sideBg, sideText, sideOn } as Look, dark), bg = v["--pgx-side-bg"], on = flat(v["--pgx-side-on"], bg);
+    const ok = (fg: string, back: string, what: string) => assert.ok(contrast(fg, back) >= 4.5, `${sidebar} ${accent} bg ${sideBg} text ${sideText} on ${sideOn} ${dark ? "dark" : "light"}: ${what} ${contrast(fg, back).toFixed(2)}`);
+    ok(v["--pgx-side-muted"], bg, "text"); ok(v["--pgx-side-fg"], bg, "strong text"); ok(v["--pgx-side-on-fg"], on, "selected"); ok(v["--pgx-side-badge-fg"], v["--pgx-side-badge"], "count");
+    if (sideBg || sideOn) ok(v["--pgx-side-name"], bg, "name");
+    if (sideBg && !dark) assert.equal(bg, sideBg);
+    if (dark) assert.ok(hexToLch(bg).l < 0.35, `${sideBg} stays bright in dark mode`);
+  }
+});
+
 test("Classic with PitchGix blue is exactly the design in globals.css", () => {
   const css = readFileSync("src/app/globals.css", "utf8"), light = css.slice(css.indexOf("@theme {"), css.indexOf("html.dark {")), dark = css.slice(css.indexOf("html.dark {"), css.indexOf("html,\nbody {"));
   const long = (s: string) => s.replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, "#$1$1$2$2$3$3").toLowerCase();
@@ -42,8 +54,8 @@ test("colours survive the trip through OKLCH", () => {
 });
 
 test("free text never reaches the style sheet", () => {
-  for (const bad of ["red;}</style><script>", "#12345", "#1234567", "url(x)", "__proto__", "constructor", ""]) assert.equal(isAccent(bad), false, bad);
-  const css = lookCss([{ ...DEFAULT_THEMES[0], name: "</style><script>alert(1)</script>", accent: "</style>" }, DEFAULT_THEMES[1], DEFAULT_THEMES[2]], 0, "all");
+  for (const bad of ["red;}</style><script>", "#12345", "#1234567", "url(x)", "__proto__", "constructor", ""]) { assert.equal(isAccent(bad), false, bad); if (bad) assert.equal(isSideColour(bad), false, bad); }
+  const css = lookCss([{ ...DEFAULT_THEMES[0], name: "</style><script>alert(1)</script>", accent: "</style>", sideBg: "red;}</style>", sideText: "url(x)", sideOn: "<b>" }, DEFAULT_THEMES[1], DEFAULT_THEMES[2]], 0, "all");
   assert.ok(!/[<>]/.test(css));
   assert.match(css, /^[\w\-:#.%;(){}\[\]"=, /]+$/);
 });

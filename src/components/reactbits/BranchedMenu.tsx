@@ -1,7 +1,7 @@
 'use client';
 
 // From React Bits (https://reactbits.dev, BranchedMenu, TS + Tailwind), MIT + Commons Clause.
-// PitchGix: changed for the side menu. Rows are links (real pages, open in a new tab, prefetch), the active
+// PitchGix: changed for the side menu. The active row has its own text and fill colours. Rows are links (real pages, open in a new tab, prefetch), the active
 // row comes from the page instead of a click, icons are any ReactNode (no @hugeicons packages), a row can
 // carry a badge, and the demo items are gone. No trunk line or trunk marker (PitchGix); branches, traced line and folding as before.
 
@@ -30,6 +30,11 @@ export interface BranchedMenuProps {
   color?: string;
   accentColor?: string;
   lineColor?: string;
+  /** rows that are not active, and the section names (default: a faint `color`) */
+  mutedColor?: string;
+  /** the active row's text and fill */
+  activeColor?: string;
+  activeFill?: string;
   rowHeight?: number;
   indent?: number;
   trunk?: number;
@@ -54,6 +59,9 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
   color = '#e2e8f0',
   accentColor = '#6ea8ff',
   lineColor = 'rgb(255 255 255 / 0.14)',
+  mutedColor = `color-mix(in srgb, ${color} 62%, transparent)`,
+  activeColor = accentColor,
+  activeFill = `color-mix(in srgb, ${accentColor} 12%, transparent)`,
   rowHeight = 34,
   indent = 30,
   trunk = 10,
@@ -94,7 +102,9 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
           '--bm-indent': `${indent}px`,
           '--bm-line-w': lineWidth,
           '--bm-draw': `${drawDuration}ms`,
-          '--bm-muted': `color-mix(in srgb, ${color} 62%, transparent)`,
+          '--bm-muted': mutedColor,
+          '--bm-on': activeColor,
+          '--bm-on-fill': activeFill,
           '--bm-fold': `${foldDuration}ms`
         } as CSSProperties
       }
@@ -154,7 +164,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
                       aria-current={kid.active ? 'page' : undefined}
                       aria-label={kid.ariaLabel}
                       data-active={kid.active ? '' : undefined}
-                      className="relative m-0 box-border flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent py-0 pr-2 text-left no-underline outline-none [height:var(--bm-row)] [padding-left:calc(var(--bm-indent)+8px)] before:absolute before:inset-y-px before:left-[var(--bm-indent)] before:right-0 before:rounded-lg before:bg-current before:opacity-0 before:transition-opacity hover:before:opacity-[0.07] data-[active]:before:opacity-[0.12] motion-safe:active:[&>span]:scale-[0.97] [&>span]:transition-transform [color:var(--bm-muted)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] data-[active]:font-medium data-[active]:[color:var(--bm-accent)] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:-1px]"
+                      className="relative isolate m-0 box-border flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent py-0 pr-2 text-left no-underline outline-none [height:var(--bm-row)] [padding-left:calc(var(--bm-indent)+8px)] before:absolute before:-z-10 before:inset-y-px before:left-[var(--bm-indent)] before:right-0 before:rounded-lg before:bg-current before:opacity-0 before:transition-opacity hover:before:opacity-[0.07] data-[active]:before:opacity-100! data-[active]:before:[background:var(--bm-on-fill)] motion-safe:active:[&>span]:scale-[0.97] [&>span]:transition-transform [color:var(--bm-muted)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] data-[active]:font-medium data-[active]:[color:var(--bm-on)]! focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:-1px]"
                     >
                       {kid.icon ? <span className="inline-flex flex-none" aria-hidden="true">{kid.icon}</span> : null}
                       <span className="min-w-0 flex-1 truncate">{kid.label}</span>

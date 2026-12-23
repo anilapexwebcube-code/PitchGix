@@ -9,7 +9,7 @@ import { LookSync } from "@/components/look/look-sync";
 import { needsReplyCount } from "@/lib/inbox-queries";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { LogoMark, Wordmark } from "@/components/logo";
-import { Icon } from "@/components/icons";
+import { Icon, SIDE_ICON } from "@/components/icons";
 import { MenuButton, MenuClose, RefreshButton, SearchBox, SideTheme, SideTip, SideToggle, ThemeToggle } from "@/components/shell";
 import { buttonClass, cx } from "@/components/ui";
 import { AccountMenu, NotificationBell } from "@/components/top-menus";
@@ -96,7 +96,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="flex flex-col gap-0.5 px-3 pt-2">
           {/* a full page load: the landing page has its own security headers (its map needs them) */}
           <a href="/home" aria-label="Home page" data-tip="Home page" className="pgx-side-item relative flex h-10 items-center gap-3 rounded-[var(--pgx-r-ctl)] px-3 text-sm text-[var(--pgx-side-muted)] transition-colors hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)]">
-            <Icon name="home" />
+            <Icon name="home" size={SIDE_ICON} />
             <span className="pgx-side-label flex-1 truncate">Home page</span>
           </a>
           <SideTheme />

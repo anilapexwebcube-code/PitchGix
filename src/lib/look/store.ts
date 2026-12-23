@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db, t } from "@/db";
 import { LABEL_MAX, RENAMABLE_KEYS, type Labels } from "@/lib/menu";
 import { SETTINGS_DEFAULTS } from "@/lib/settings";
-import { BASES, DEFAULT_THEMES, FONTS, RADII, SIDEBARS, SPACINGS, STYLES, TEXT_SIZES, THEME_COUNT, isAccent, type Look } from "./theme";
+import { BASES, DEFAULT_THEMES, FONTS, RADII, SIDEBARS, SPACINGS, STYLES, TEXT_SIZES, THEME_COUNT, isAccent, isSideColour, type Look } from "./theme";
 
 export const LOOK_TAG = "look";
 const KEY = "look", LOGO = "look:logo", mine = (userId: string) => `look:user:${userId}`;
@@ -14,10 +14,13 @@ const KEY = "look", LOGO = "look:logo", mine = (userId: string) => `look:user:${
 const oneOf = <T extends object>(o: T) => z.enum(Object.keys(o) as [keyof T & string, ...(keyof T & string)[]]);
 // one line, no control or direction-changing characters: a name must not be able to disguise itself
 const plain = (max: number) => z.string().transform((s) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim()).pipe(z.string().max(max));
+// "" = made by the app. Themes saved before these existed have none, so a missing one is "" too
+const sideColour = z.string().max(7).refine(isSideColour, "Type the side menu's colours like #1a73e8.").transform((s) => s.toLowerCase()).default("");
 const lookSchema = z.strictObject({
   name: plain(24).pipe(z.string().min(1, "Give the theme a name.")),
   style: oneOf(STYLES), radius: oneOf(RADII), accent: z.string().max(12).refine(isAccent, "Pick a colour from the list, or one like #1a73e8.").transform((s) => s.toLowerCase()),
   base: oneOf(BASES), font: oneOf(FONTS), text: oneOf(TEXT_SIZES), spacing: oneOf(SPACINGS), sidebar: oneOf(SIDEBARS),
+  sideBg: sideColour, sideText: sideColour, sideOn: sideColour,
 });
 const index = z.number().int().min(0).max(THEME_COUNT - 1);
 export const themesSchema = z.strictObject({ themes: z.array(lookSchema).length(THEME_COUNT), fallback: index, choose: z.boolean() });

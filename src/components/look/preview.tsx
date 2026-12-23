@@ -45,7 +45,7 @@ export function Preview({ look, dark, name }: { look: Look; dark: boolean; name:
           <p className="mb-3 truncate px-2 pt-1 text-base font-bold text-[var(--pgx-side-fg)]">{name}</p>
           {MENU.map(([icon, label], i) => (
             <span key={label} className={cx("flex h-9 items-center gap-2.5 rounded-[var(--pgx-r-ctl)] px-2.5 text-sm", i === 1 ? "bg-[var(--pgx-side-on)] font-medium text-[var(--pgx-side-on-fg)]" : "text-[var(--pgx-side-muted)]")}>
-              <Icon name={icon} size={16} className={i === 1 ? "text-[var(--pgx-side-on-icon)]" : undefined} />{label}
+              <Icon name={icon} size={18} className={i === 1 ? "text-[var(--pgx-side-on-icon)]" : undefined} />{label}
             </span>
           ))}
         </div>
@@ -67,7 +67,9 @@ export function Preview({ look, dark, name }: { look: Look; dark: boolean; name:
             <div className="overflow-hidden rounded-xl border border-line text-sm">
               <div className="flex justify-between bg-[var(--pgx-thead)] px-3 py-2 text-xs font-semibold text-[var(--pgx-thead-fg)]"><span>Name</span><span>Status</span></div>
               <div className="flex items-center justify-between bg-[var(--pgx-selected)] px-3 py-2"><span className="font-medium text-slate-900">City Dental</span><Badge tone="green">Live</Badge></div>
-              <div className="flex items-center justify-between border-t border-line px-3 py-2"><span className="font-medium text-brand-700">Green Cafe</span><Badge>Waiting</Badge></div>
+              {([["Green Cafe", "Waiting"], ["Lake Hotel", "Live"], ["Sun Bakery", "Failed"], ["Hill Gym", "Waiting"]] as const).map(([n, state]) => (
+                <div key={n} className="flex items-center justify-between border-t border-line px-3 py-2"><span className="font-medium text-brand-700">{n}</span><Badge tone={state === "Live" ? "green" : state === "Failed" ? "red" : undefined}>{state}</Badge></div>
+              ))}
             </div>
           </div>
         </div>

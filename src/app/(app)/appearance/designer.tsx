@@ -5,13 +5,16 @@ import { Preview } from "@/components/look/preview";
 import { useDarkMode } from "@/components/premium";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, Input, cx } from "@/components/ui";
-import { ACCENTS, BASES, DEFAULT_THEMES, FONTS, RADII, SIDEBARS, SPACINGS, STYLES, TEXT_SIZES, accentHex, colourVars, isAccent, isHex, lch, type Look } from "@/lib/look/theme";
+import { ACCENTS, AUTO_SIDE, BASES, DEFAULT_THEMES, FONTS, RADII, SIDEBARS, SPACINGS, STYLES, TEXT_SIZES, accentHex, colourVars, flat, isAccent, isHex, isSideColour, lch, type Look } from "@/lib/look/theme";
 import { saveThemes } from "./actions";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** One setting: its name, and its choices side by side on a track. */
-function Choice<K extends string>({ label, value, options, onPick, cols = 3 }: { label: string; value: K; options: [K, ReactNode][]; onPick: (k: K) => void; cols?: 2 | 3 }) {
+/** The side menu's own colours, and the variable that shows each one's present colour. */
+const SIDE = [["sideBg", "Background", "--pgx-side-bg"], ["sideText", "Text and icons", "--pgx-side-muted"], ["sideOn", "Selected item", "--pgx-side-on"]] as const;
+
+function Choice<K extends string>({ label, value, options, onPick, cols = 3 }: { label: string; value: K | ""; options: [K, ReactNode][]; onPick: (k: K) => void; cols?: 2 | 3 }) {
   return (
     <div role="group" aria-label={label}>
       <p className="mb-1.5 text-xs font-semibold text-slate-600">{label}</p>
@@ -35,7 +38,8 @@ export function Designer({ saved, name }: { saved: { themes: Look[]; fallback: n
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   const set = (p: Partial<Look>) => setDraft({ ...draft, themes: draft.themes.map((t, i) => (i === at ? { ...t, ...p } : t)) });
   const own = !Object.hasOwn(ACCENTS, look.accent), badColour = !isAccent(look.accent), badName = !look.name.trim();
-  const ready = draft.themes.every((t) => t.name.trim() && isAccent(t.accent));
+  const ready = draft.themes.every((t) => t.name.trim() && isAccent(t.accent) && SIDE.every(([k]) => isSideColour(t[k])));
+  const customSide = SIDE.some(([k]) => look[k]);
   const shown = badColour ? { ...look, accent: "blue" } : look, btn = colourVars(shown, false);
 
   // leaving with unsaved changes asks first
@@ -123,7 +127,27 @@ export function Designer({ saved, name }: { saved: { themes: Look[]; fallback: n
           </div>
           <Choice label="Grey tint" value={look.base} options={(Object.entries(BASES) as [Look["base"], (typeof BASES)[Look["base"]]][]).map(([k, b]) => [k, <><span key="d" className="size-2.5 rounded-full" style={{ background: lch(0.55, Math.max(b.hi, 0.02) * 1.6, b.h) }} />{b.label}</>])} onPick={(base) => set({ base })} />
           <Choice label="Corners" value={look.radius} options={Object.keys(RADII).map((k) => [k as Look["radius"], cap(k)])} onPick={(radius) => set({ radius })} />
-          <Choice label="Side menu" value={look.sidebar} options={Object.entries(SIDEBARS) as [Look["sidebar"], string][]} onPick={(sidebar) => set({ sidebar })} />
+          <div className="space-y-2.5">
+            <Choice label="Side menu" value={look.sideBg ? "" : look.sidebar} options={Object.entries(SIDEBARS) as [Look["sidebar"], string][]} onPick={(sidebar) => set({ sidebar, ...AUTO_SIDE })} />
+            <div role="group" aria-label="Side menu colours" className="space-y-2 rounded-xl border border-[var(--pgx-card-border)] p-3">
+              {SIDE.map(([k, label, v]) => {
+                const auto = flat(btn[v], btn["--pgx-side-bg"]), bad = !isSideColour(look[k]);
+                return (
+                  <div key={k}>
+                    <div className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 text-[0.8125rem] font-medium text-slate-700">{label}</span>
+                      <input type="color" aria-label={`${label}: pick a colour`} value={isHex(look[k]) ? look[k] : auto} onChange={(e) => set({ [k]: e.target.value })} className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-surface p-1" />
+                      <Input aria-label={`${label}: colour code`} aria-invalid={bad} placeholder="Auto" maxLength={7} value={look[k]} onChange={(e) => set({ [k]: e.target.value.trim() })} className="w-24 font-mono" />
+                      <button type="button" disabled={!look[k]} onClick={() => set({ [k]: "" })} aria-label={`${label}: back to automatic`} title="Back to automatic"
+                        className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--pgx-card-border)] text-slate-600 hover:border-slate-400 hover:text-slate-900 disabled:opacity-35"><Icon name="refresh" size={15} /></button>
+                    </div>
+                    {bad && <p className="mt-1 text-xs text-red-700">Type a colour like #1a73e8.</p>}
+                  </div>
+                );
+              })}
+              <p className="text-xs text-slate-500">{customSide ? "Text that would be hard to read is adjusted. In dark mode a light colour becomes its dark shade." : "Auto takes the colours from Light, Dark or Accent."}</p>
+            </div>
+          </div>
           <Button type="button" variant="secondary" className="w-full" onClick={() => set(DEFAULT_THEMES[at])}><Icon name="refresh" size={15} />Back to the original {DEFAULT_THEMES[at].name}</Button>
         </div>
       </div>
