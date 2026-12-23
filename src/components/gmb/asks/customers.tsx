@@ -2,7 +2,7 @@
 // The customer list with its actions, and the three ways to fill it: one by one, from a file, from another tool.
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Field, Input, Table, Td, Th, cx } from "@/components/ui";
+import { Badge, Button, Field, Input, Notice, Table, Td, Th, cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { useConfirm } from "@/components/confirm";
 import { LocalTime, copyText, useRun } from "@/components/gmb/reviews/shared";
@@ -86,7 +86,7 @@ function AddOne({ clientId, today }: { clientId: string; today: string }) {
   );
 }
 
-function Hook({ clientId, url }: { clientId: string; url: string | null }) {
+function Hook({ clientId, url, reachable }: { clientId: string; url: string | null; reachable: boolean }) {
   const { busy, run } = useRun();
   const ask = useConfirm();
   const sample = `{ "name": "Asha Verma", "email": "asha@example.com", "phone": "+91 98765 43210", "jobDoneAt": "2026-10-20" }`;
@@ -98,6 +98,7 @@ function Hook({ clientId, url }: { clientId: string; url: string | null }) {
   );
   return (
     <div className="space-y-4">
+      {!reachable && <Notice tone="amber">This is a test address on this computer. Zapier runs on the internet and cannot reach it. Copy the address from this same page on your live PitchGix site.</Notice>}
       <div className="flex items-center gap-1.5 rounded-xl border border-line bg-surface-2 p-1.5 pl-3">
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-700">{url}</span>
         <Button type="button" size="sm" variant="secondary" onClick={() => copyText(url, "Address copied.")}><Icon name="copy" size={13} />Copy</Button>
@@ -110,7 +111,7 @@ function Hook({ clientId, url }: { clientId: string; url: string | null }) {
         <li>Test it. The customer shows up in the list here, then switch the Zap on.</li>
       </ol>
       <pre className="overflow-x-auto rounded-xl border border-line bg-surface-2 p-3 font-mono text-xs text-slate-700">{sample}</pre>
-      <p className="text-xs leading-5 text-slate-500">Without jobDoneAt the job counts as done today. The same email twice adds nobody twice. A <code>timezone</code> such as Europe/London makes the email arrive in the customer&apos;s own morning. Keep the address private: anyone who has it can add customers.</p>
+      <p className="text-xs leading-5 text-slate-500">The address is for tools, not a page to open. Without jobDoneAt the job counts as done today. The same email twice adds nobody twice. A <code>timezone</code> such as Europe/London makes the email arrive in the customer&apos;s own morning. Keep the address private: anyone who has it can add customers.</p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={async () => { if (await ask({ title: "Make a new address?", message: "The old address stops working at once. Paste the new one into your Zap.", confirmLabel: "Make a new one" })) await run("hook", () => hookAction(clientId, true), "New address made. The old one stopped."); }}><Icon name="refresh" size={13} />New address</Button>
         <Button type="button" size="sm" variant="danger" disabled={!!busy} onClick={async () => { if (await ask({ title: "Switch the address off?", message: "Other tools can no longer add customers here.", confirmLabel: "Switch it off", tone: "danger" })) await run("hook", () => hookAction(clientId, false), "The address is off."); }}>Switch off</Button>
@@ -122,7 +123,7 @@ function Hook({ clientId, url }: { clientId: string; url: string | null }) {
 const ADD: { key: "one" | "file" | "hook"; label: string; icon: IconName }[] = [{ key: "one", label: "Add one", icon: "plus" }, { key: "file", label: "Import a file", icon: "contacts" }, { key: "hook", label: "Zapier and other tools", icon: "code" }];
 
 /** The buttons above the list; the chosen one opens below them. */
-export function AddCustomers({ clientId, today, timezone, hook, start }: { clientId: string; today: string; timezone: string; hook: string | null; start: boolean }) {
+export function AddCustomers({ clientId, today, timezone, hook, reachable, start }: { clientId: string; today: string; timezone: string; hook: string | null; /** false on localhost: other tools cannot reach the address */ reachable: boolean; start: boolean }) {
   const [open, setOpen] = useState<(typeof ADD)[number]["key"] | null>(start ? "one" : null);
   const router = useRouter();
   return (
@@ -132,7 +133,7 @@ export function AddCustomers({ clientId, today, timezone, hook, start }: { clien
       </div>
       {open && (
         <div id="add-customers" className="mt-4 rounded-xl border border-line p-4">
-          {open === "one" ? <AddOne clientId={clientId} today={today} /> : open === "file" ? <ImportCustomers clientId={clientId} timezone={timezone} onDone={() => { setOpen(null); router.refresh(); }} /> : <Hook clientId={clientId} url={hook} />}
+          {open === "one" ? <AddOne clientId={clientId} today={today} /> : open === "file" ? <ImportCustomers clientId={clientId} timezone={timezone} onDone={() => { setOpen(null); router.refresh(); }} /> : <Hook clientId={clientId} url={hook} reachable={reachable} />}
         </div>
       )}
     </div>

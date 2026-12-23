@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { env } from "@/lib/env";
+import { isPublicBase } from "@/lib/tracking";
 import { loadClient } from "@/lib/gmb/reviews/store";
 import { hoursText, todayIn } from "@/lib/gmb/asks/rules";
 import { askStats, ensureAsk, hookUrlOf, listCustomers, listNotes, listRequests, mailboxOf, pageUrlOf, reviewLinkOf } from "@/lib/gmb/asks/store";
@@ -55,7 +57,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
     c.createdBy ? db.select({ id: t.mailboxes.id, email: t.mailboxes.email }).from(t.mailboxes).where(eq(t.mailboxes.ownerId, c.createdBy)).orderBy(asc(t.mailboxes.email)) : [],
   ]);
   const link = reviewLinkOf(c), path = `/gmb/get-reviews/${c.id}`, from = mailbox?.email ?? null, unread = notes.filter((n) => !n.read).length;
-  const { all, scheduled } = customers.counts;
+  const { all, scheduled } = customers.counts, reachable = isPublicBase(env.appUrl);
 
   return (
     <div>
@@ -70,7 +72,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
 
             <Card padded={false} title="Customers" description={all ? `${all.toLocaleString("en-US")} on the list` : "Put customers here and the automation asks them after their job."}>
               <div className="space-y-4 p-5">
-                <AddCustomers clientId={c.id} today={todayIn(ask.timezone)} timezone={ask.timezone} hook={hookUrlOf(ask)} start={!all} />
+                <AddCustomers clientId={c.id} today={todayIn(ask.timezone)} timezone={ask.timezone} hook={hookUrlOf(ask)} reachable={reachable} start={!all} />
                 {all > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                     <nav aria-label="Filter customers" className="flex flex-wrap gap-1.5">
@@ -96,7 +98,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
           <div className="min-w-0 space-y-5">
             <Automation clientId={c.id} enabled={ask.enabled} error={ask.lastError} saved={{ waitDays: ask.waitDays, reminder: ask.reminder, reminderDays: ask.reminderDays, dailyCap: ask.dailyCap, timezone: ask.timezone, logoUrl: ask.logoUrl, replyTo: ask.replyTo, mailboxId: ask.mailboxId }}
               mailboxes={mailboxes} timezones={Intl.supportedValuesOf("timeZone")} from={from} ownerIsYou={c.createdBy === u.id} scheduled={scheduled} />
-            {link && <ShareLinks business={c.name} link={link} page={pageUrlOf(ask)} designer={u.tools.includes("gmb_review_link")} />}
+            {link && <ShareLinks business={c.name} link={link} page={pageUrlOf(ask)} reachable={reachable} designer={u.tools.includes("gmb_review_link")} />}
             <div id="notes" className="scroll-mt-20">
               <Card padded={!notes.length} title={`Private notes${unread ? ` · ${unread} new` : ""}`} description="From customers who picked a low face on the request page">
                 {notes.length ? <Notes clientId={c.id} rows={notes} /> : <p className="text-sm text-slate-500">None yet. You get a notification and an email for each one.</p>}

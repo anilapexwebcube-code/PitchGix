@@ -2,7 +2,7 @@
 // The links to share: Google's review box, the request page, and a QR code for either of them.
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Button, Card, buttonClass, cx } from "@/components/ui";
+import { Button, Card, Notice, buttonClass, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { DEFAULT_QR_DESIGN, qrSvg } from "@/lib/gmb/qr-design";
@@ -23,7 +23,7 @@ function LinkRow({ title, hint, url }: { title: string; hint: string; url: strin
   );
 }
 
-export function ShareLinks({ business, link, page, designer }: { business: string; link: string; page: string; /** the full QR code designer, when the user has that tool */ designer: boolean }) {
+export function ShareLinks({ business, link, page, reachable, designer }: { business: string; link: string; page: string; /** false on localhost: customers cannot open the request page */ reachable: boolean; /** the full QR code designer, when the user has that tool */ designer: boolean }) {
   const [target, setTarget] = useState<"google" | "page">("google");
   const url = target === "google" ? link : page;
   const svg = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg(url, DEFAULT_QR_DESIGN, null))}`, [url]);
@@ -40,6 +40,7 @@ export function ShareLinks({ business, link, page, designer }: { business: strin
       <div className="space-y-5">
         <LinkRow title="Google review link" hint="Opens Google's review box for this business." url={link} />
         <LinkRow title="Request page" hint="The customer picks a face. Everyone gets the same Google button; a low pick can also leave you a private note." url={page} />
+        {!reachable && <Notice tone="amber">The request page and its QR code point to this computer, so customers cannot open them. Take both from your live PitchGix site. The Google link works everywhere.</Notice>}
         <div className="flex items-center gap-4 border-t border-line pt-5">
           {/* eslint-disable-next-line @next/next/no-img-element -- a picture made in the browser */}
           <img src={svg} alt={`QR code for the ${target === "google" ? "Google review link" : "request page"}`} width={116} height={116} className="size-29 shrink-0 rounded-xl border border-line bg-white" />

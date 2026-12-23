@@ -47,10 +47,12 @@ export async function sendRequest(s: Send): Promise<void> {
   if (!mb) throw new NotSent("Pick the mailbox the requests go out from in the automation settings.", "setup");
   if (mb.status !== "active") throw new NotSent(`${mb.email} is not sending (${mb.status}). Fix it on the Mailboxes page.`, "setup");
   if (await isSuppressed(email)) throw new NotSent("This address is on the do-not-contact list, so it is never emailed.", "never");
-  if (!reminder) {
-    const [last] = await db.select({ at: R.createdAt }).from(R).where(and(eq(R.clientId, client.id), eq(R.channel, "email"), eq(R.email, email), ne(R.status, "failed"), gte(R.createdAt, new Date(Date.now() - ASK_AGAIN_DAYS * DAY)))).orderBy(desc(R.createdAt)).limit(1);
+  const askedLately = async (on: Pick<typeof db, "select">) => {
+    if (reminder) return;
+    const [last] = await on.select({ at: R.createdAt }).from(R).where(and(eq(R.clientId, client.id), eq(R.channel, "email"), eq(R.email, email), ne(R.status, "failed"), gte(R.createdAt, new Date(Date.now() - ASK_AGAIN_DAYS * DAY)))).orderBy(desc(R.createdAt)).limit(1);
     if (last) throw new NotSent(`This address was asked on ${dayText(last.at, ask.timezone)}. One request a month is the limit.`, "again", new Date(last.at.getTime() + ASK_AGAIN_DAYS * DAY));
-  }
+  };
+  await askedLately(db);
   if ((await askedToday(ask)) >= ask.dailyCap) throw new NotSent(`Today's ${ask.dailyCap} emails for this business are used up. The rest can go out tomorrow.`, "wait");
   const limit = effectiveDailyLimit(mb);
   if ((await sentToday(mb)) >= limit) throw new NotSent(`${mb.email} has sent its ${limit} emails for today. That limit is set on the Mailboxes page and shared with campaigns.`, "wait");
@@ -78,6 +80,9 @@ export async function sendRequest(s: Send): Promise<void> {
   let request: string;
   try {
     request = await db.transaction(async (tx) => {
+      // two requests to one address at the same moment wait for each other here, and the second one is refused
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ask:${client.id}:${email}`}, 0))`);
+      await askedLately(tx);
       // in `messages` like every email PitchGix sends: the unsubscribe page, bounces and the mailbox's daily limit work from there
       await tx.insert(t.messages).values({ id, mailboxId: mb.id, stepPosition: REVIEW_REQUEST_STEP, toEmail: email, subject: mail.subject, bodyHtml: mail.html, status: "sending", sentAt: now, messageIdHeader: messageId, sentByUserId: s.by });
       const [r] = await tx.insert(R).values({ clientId: client.id, customerId: customer?.id, sentBy: s.by, channel: "email", reminder, auto: s.auto, name: s.name, email, status: "sending", messageId: id, createdAt: now }).returning({ id: R.id });

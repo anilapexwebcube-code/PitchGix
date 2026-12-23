@@ -38,7 +38,7 @@ const SLASH = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/;
 /** Whether 03/04/2026 means 3 April or March 4: decided by the other dates in the file, else by the time zone. */
 export function dateOrder(values: string[], tz: string): DateOrder {
   for (const v of values) {
-    const m = v.trim().match(SLASH);
+    const m = v.trim().split(/[T ]\d{1,2}:/)[0].trim().match(SLASH);
     if (m && Number(m[1]) > 12) return "dmy";
     if (m && Number(m[2]) > 12) return "mdy";
   }
@@ -95,6 +95,12 @@ const COLUMNS: Record<"name" | "first" | "last" | "email" | "phone" | "jobDate" 
 export function columnsOf(headers: string[]) {
   const find = (k: keyof typeof COLUMNS) => { for (const want of COLUMNS[k]) { const h = headers.find((x) => key(x) === want); if (h !== undefined) return h; } return undefined; };
   return { name: find("name"), first: find("first"), last: find("last"), email: find("email"), phone: find("phone"), jobDate: find("jobDate"), timezone: find("timezone") };
+}
+/** One customer sent by another tool. The fields may be named like the columns of a file: jobDoneAt, job_done_at, "Job date". */
+export function readSent(body: Record<string, unknown>, tz: string, now = new Date()): CustomerInput & { error: string } {
+  const flat = Object.fromEntries(Object.entries(body).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, String(v)]));
+  const c = columnsOf(Object.keys(flat)), at = (h?: string) => (h === undefined ? "" : flat[h]), day = at(c.jobDate);
+  return readCustomer({ name: at(c.name).trim() || `${at(c.first)} ${at(c.last)}`, email: at(c.email), phone: at(c.phone), jobDate: day, timezone: at(c.timezone) }, tz, dateOrder([day], tz), now);
 }
 /** Every line of a file, checked. A second line with the same email is a repeat. Throws when a needed column is missing. */
 export function readRows(headers: string[], rows: Record<string, string>[], tz: string, now = new Date()): FileRow[] {

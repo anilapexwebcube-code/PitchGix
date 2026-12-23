@@ -60,7 +60,7 @@ export function Automation({ clientId, enabled, error, saved, mailboxes, timezon
   const [open, setOpen] = useState(false);
   const { busy, run } = useRun();
   const ask = useConfirm();
-  const steps = [`First email at 10 am, ${waitText(saved.waitDays)}`, saved.reminder ? `One reminder ${saved.reminderDays} ${saved.reminderDays === 1 ? "day" : "days"} later` : "No reminder", `${saved.dailyCap} emails a day at most`, from ? `From ${from}` : "No mailbox picked yet"];
+  const steps = [`First email at 10 am (${saved.timezone.replace(/_/g, " ")} time), ${waitText(saved.waitDays)}`, saved.reminder ? `One reminder ${saved.reminderDays} ${saved.reminderDays === 1 ? "day" : "days"} later` : "No reminder", `${saved.dailyCap} emails a day at most`, from ? `From ${from}` : "No mailbox picked yet"];
   return (
     <Card title={<span className="flex items-center gap-2">Automation <Badge tone={enabled ? "green" : "gray"} dot={enabled}>{enabled ? "On" : "Off"}</Badge></span>} description="Asks each customer on the list after their job, on its own.">
       <div className="space-y-4">

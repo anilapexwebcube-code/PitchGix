@@ -4,7 +4,7 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // Google Tag Manager and the Google Analytics tags in it (src/components/analytics.tsx, public pages only).
 const GTM_SCRIPT = "https://*.googletagmanager.com";
-const GTM_CONNECT = "https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.g.doubleclick.net https://www.google.com";
+const GTM_CONNECT = "https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://*.g.doubleclick.net https://www.google.com";
 
 // Content Security Policy. Next.js needs inline scripts for page data, so script-src allows
 // 'unsafe-inline' and, for Google Tag Manager, Google's tag host only; everything that renders untrusted HTML (email previews)

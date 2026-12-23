@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askMessage, askProblems, dateOrder, firstEmailAt, hoursText, inSendHours, likelySame, nextMorning, pairReviews, parseDay, readCustomer, readRows, reminderAt, smsLink, waDigits, waLink } from "./rules";
+import { askMessage, askProblems, dateOrder, firstEmailAt, hoursText, inSendHours, likelySame, nextMorning, pairReviews, parseDay, readCustomer, readRows, readSent, reminderAt, smsLink, waDigits, waLink } from "./rules";
 
 const IST = "Asia/Kolkata"; // 10:00 there = 04:30 UTC
 const d = (s: string) => new Date(s);
@@ -74,4 +74,14 @@ test("messages, links and times in words", () => {
   assert.equal(waLink("", "a b"), "https://wa.me/?text=a%20b");
   assert.equal(smsLink("+91 98123 45678", "a&b"), "sms:+919812345678?&body=a%26b");
   assert.deepEqual([hoursText(null), hoursText(0.4), hoursText(1), hoursText(30), hoursText(50)], ["–", "Under an hour", "1 hour", "30 hours", "2 days"]);
+});
+
+test("customers sent by other tools: any way of naming the fields, and dates in the business's own order", () => {
+  const now = d("2026-12-20T08:00:00Z"), send = (b: Record<string, unknown>, tz = IST) => readSent(b, tz, now);
+  assert.deepEqual(send({ first_name: "Om", last_name: "Das", "Email Address": "OM@b.com", phone_number: 919812345678, job_done_at: "2026-12-19", extra: { a: 1 } }), { name: "Om Das", email: "om@b.com", phone: "919812345678", jobDate: "2026-12-19", timezone: "", error: "" });
+  assert.equal(send({ name: "A", email: "a@b.com", jobDoneAt: "05/12/2026" }).jobDate, "2026-12-05");
+  assert.equal(send({ name: "A", email: "a@b.com", jobDoneAt: "12/05/2026" }, "America/New_York").jobDate, "2026-12-05");
+  assert.equal(send({ name: "A", email: "a@b.com", jobDoneAt: "12/19/2026 10:30 AM" }).jobDate, "2026-12-19");
+  assert.equal(send({ name: "A", email: "a@b.com" }).jobDate, "2026-12-20");
+  assert.equal(send({ email: "a@b.com" }).error, "The name is missing.");
 });
