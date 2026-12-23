@@ -161,6 +161,7 @@ export const createField = (canvas: HTMLCanvasElement, host: HTMLElement, option
   gl.clearColor(0, 0, 0, 0);
 
   const pale = options.theme === 'light';
+  const text = host.querySelector<HTMLElement>('[data-nf-text]'); // PitchGix: see step()
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const color = rgb(options.accent);
   const lift = color.map(channel => (pale ? channel * 0.7 : channel + (1 - channel) * 0.62)) as [
@@ -428,13 +429,18 @@ export const createField = (canvas: HTMLCanvasElement, host: HTMLElement, option
     const cosPitch = Math.cos(pitch);
     const sinPitch = Math.sin(pitch);
     const narrow = width < 640;
-    const head = narrow ? edge : edge * 0.5;
+    // PitchGix: the number sits centred in the space above the text block ([data-nf-text]), and its
+    // dissolving tail stops short of the text, instead of filling the box from the top-left corner.
+    const head = narrow ? edge * 0.5 : edge * 0.75;
+    const below = text ? text.offsetHeight + edge * 1.4 : edge;
+    const room = Math.max(40, height - head - below);
+    const tail = options.dissolve * Math.min(120, height * 0.16);
     const size = Math.min(
       (width - edge * 2) / (frameRight - frameLeft),
-      (narrow ? height * 0.5 : height - head - edge * 0.6) / (frameBottom - frameTop)
+      Math.max(20, room - tail * 0.5) / (frameBottom - frameTop)
     );
-    const middleX = edge - size * frameLeft;
-    const middleY = head - size * frameTop;
+    const middleX = width / 2 - (size * (frameLeft + frameRight)) / 2;
+    const middleY = head + (room - size * (frameBottom - frameTop)) / 2 - size * frameTop - tail * 0.25;
     const dim = clamp(options.dissolve * 1.22, 0, 1);
     const wave = options.depth;
     const sway = options.drift;

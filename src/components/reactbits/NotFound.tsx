@@ -131,20 +131,21 @@ const NotFound = ({
   return (
     <div
       ref={rootRef}
-      className={`relative box-border flex min-h-full items-end overflow-hidden p-[clamp(24px,6vw,64px)] font-[Geist,Inter,system-ui,sans-serif] text-[color:var(--nf-ink)] ${className}`.trim()}
+      className={`relative box-border flex min-h-full items-end justify-center overflow-hidden p-[clamp(24px,6vw,64px)] font-[Geist,Inter,system-ui,sans-serif] text-[color:var(--nf-ink)] ${className}`.trim()}
       style={{ '--nf-accent': accent, ...THEMES[theme] } as CSSProperties}
     >
       <style>{STYLE}</style>
       <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />
       <span className={plain ? CODE_PLAIN : CODE_HIDDEN}>{code}</span>
-      <div className="relative flex max-w-full flex-col items-start">
+      {/* PitchGix: the text block is centred, and the particle field measures it (data-nf-text) */}
+      <div data-nf-text className="relative flex max-w-full flex-col items-center text-center">
         <h1 className={`${TEXT} text-[color:var(--nf-accent)] ${intro ? RISE.title : ''}`.trim()}>{title}</h1>
         <p
           className={`${TEXT} mt-[0.34em] whitespace-nowrap max-sm:text-balance max-sm:whitespace-normal ${intro ? RISE.message : ''}`.trim()}
         >
           {message}
         </p>
-        <div className={`mt-[22px] flex flex-wrap gap-2 ${intro ? RISE.actions : ''}`.trim()}>
+        <div className={`mt-[22px] flex flex-wrap justify-center gap-2 ${intro ? RISE.actions : ''}`.trim()}>
           <a
             className="inline-flex h-[34px] items-center rounded-full bg-[var(--nf-button)] px-[15px] text-[13px] leading-none font-normal text-[color:var(--nf-ink)] no-underline [transition:background-color_0.2s_ease] hover:bg-[var(--nf-button-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nf-ink)] active:bg-[var(--nf-button-press)]"
             href={homeHref}

@@ -10,6 +10,11 @@ import { widgetCsp } from "@/lib/gmb/widget/frame";
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
 const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/cron/, /^\/api\/oauth\/google\/callback$/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv|deep-pdf|deep-docx|site-pdf|site-docx)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/privacy$/, /^\/terms$/, /^\/(robots\.txt|sitemap\.xml|llms\.txt)$/, /^\/embed\/audit\/[\w-]+$/, /^\/api\/embed\/audit$/];
 
+// The signed-in app's sections (folders of src/app/(app)) and the APIs. A visitor who is not signed in is sent
+// to the sign-in page only for these; any other address (a mistyped or old link) gets the 404 page. Every app
+// page checks the session itself too, so a section missing here still lands on sign-in, just one step later.
+const APP = /^\/(account|activity|campaigns|contacts|deals|extension|gmb|inbox|lists|mailboxes|replies|reply-desk|settings|suppression|team|templates|welcome|api)(\/|$)/;
+
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   // the audit widget: other websites show it in a frame, but only the websites its owner allowed
@@ -26,6 +31,7 @@ export async function proxy(req: NextRequest) {
   if (!req.cookies.get(SESSION_COOKIE)?.value && !isAction) {
     // Visitors who are not signed in see the landing page first.
     if (pathname === "/") return NextResponse.redirect(new URL("/home", req.url));
+    if (!APP.test(pathname)) return NextResponse.next();
     const url = new URL("/login", req.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);

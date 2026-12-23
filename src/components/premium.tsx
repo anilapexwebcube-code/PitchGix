@@ -155,7 +155,7 @@ const bodyFont = () => getComputedStyle(document.body).fontFamily;
 
 /**
  * The 404 scene: the number drawn with thousands of particles that gather on load and flow away from the
- * pointer (React Bits "Animated 404 Page"). Brand blue, follows light and dark mode, draws the number with
+ * pointer (React Bits "Animated 404 Page"), standing straight (no tilt). Brand blue, follows light and dark mode, draws the number with
  * the app's own Geist font. Without WebGL, or with reduced motion, it shows a still number.
  */
 export function ParticleNotFound({ title, message, homeHref, homeLabel, secondary, className = "" }: {
@@ -168,7 +168,7 @@ export function ParticleNotFound({ title, message, homeHref, homeLabel, secondar
     <NotFound
       title={title} message={message} homeHref={homeHref} homeLabel={homeLabel} secondary={secondary}
       accent={dark ? "#5a9dff" : "#006cd9"} theme={dark ? "dark" : "light"}
-      fontFamily={font ?? undefined} fontWeight={600}
+      fontFamily={font ?? undefined} fontWeight={600} tilt={0}
       className={className}
     />
   );
