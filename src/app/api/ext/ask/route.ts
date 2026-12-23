@@ -21,7 +21,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   await connection();
   const user = await userFromToken(req);
-  if (!user) return Response.json({ error: "The token is not valid, was revoked, the account is off, or your team has no outreach access. Create a new one in PitchGix → Reply Desk → Extension." }, { status: 401 });
+  if (!user) return Response.json({ error: "The token is not valid, was revoked, the account is off, or your team has no outreach access. Create a new one in PitchGix, in Reply Desk under Extension." }, { status: 401 });
   let body: z.infer<typeof Body>;
   try {
     body = Body.parse(await req.json());

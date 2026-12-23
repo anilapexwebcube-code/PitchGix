@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const parsed = Body.safeParse(await readJson(request, 4_096));
     if (!parsed.success) throw new ToolRequestError("Enter a webpage URL and a focus keyword under 120 characters.", 400);
     if (!(await aiEnabled())) {
-      throw new ToolRequestError("The meta tag writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings → AI replies.", 503);
+      throw new ToolRequestError("The meta tag writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings, under AI replies.", 503);
     }
     spender = await spendAllowance(ALLOWANCES.metaTags);
     const made = await generateMetaTags({ ...parsed.data, userId: spender.userId });

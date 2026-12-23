@@ -14,8 +14,8 @@ export function detailText(code: string, d?: Record<string, string | number>): s
     case "HOMEPAGE_BLOCKED": return d.status === "robots.txt" ? "robots.txt forbids it" : `HTTP ${d.status}`;
     case "ROBOTS_ERROR": return `robots.txt: HTTP ${d.status}`;
     case "REDIRECT_CHAIN": return `${d.hops} redirects, ends at ${pathOf(String(d.to))}`;
-    case "INTERNAL_LINK_TO_REDIRECT": return `Linked from ${d.linkedFrom} ${Number(d.linkedFrom) === 1 ? "page" : "pages"} → ${pathOf(String(d.to))}`;
-    case "SITEMAP_URL_REDIRECTS": return d.to ? `→ ${pathOf(String(d.to))}` : "";
+    case "INTERNAL_LINK_TO_REDIRECT": return `Linked from ${d.linkedFrom} ${Number(d.linkedFrom) === 1 ? "page" : "pages"}, goes to ${pathOf(String(d.to))}`;
+    case "SITEMAP_URL_REDIRECTS": return d.to ? `Goes to ${pathOf(String(d.to))}` : "";
     case "CANONICAL_TO_BROKEN": case "CANONICAL_TO_REDIRECT": case "CANONICAL_TO_NOINDEX": case "CANONICAL_CROSS_DOMAIN": case "CANONICAL_RELATIVE": return `Canonical: ${d.canonical}`;
     case "DEEP_PAGE": return `${d.depth} clicks from home`;
     case "BROKEN_INTERNAL_LINK": return `${d.count} broken ${Number(d.count) === 1 ? "link" : "links"}`;

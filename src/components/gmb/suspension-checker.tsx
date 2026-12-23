@@ -641,7 +641,7 @@ export function SuspensionChecker({ page = "public", useExtension = false, idle 
                 <button type="button" onClick={() => check(c)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-surface-2">
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon name="store" size={15} /></span>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-900">{c.name}</span><span className="block truncate text-xs text-slate-500">{c.address}</span></span>
-                  <span className="text-brand-700" aria-hidden="true">→</span>
+                  <Icon name="arrowRight" size={16} className="text-brand-700" />
                 </button>
               </li>
             ))}

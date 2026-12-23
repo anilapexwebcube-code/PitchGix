@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const parsed = ReplyRequest.safeParse(await readJson(request, 24_000));
     if (!parsed.success) throw new ToolRequestError(INVALID, 400);
     if (!(await aiEnabled())) {
-      throw new ToolRequestError("The AI reply writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings → AI replies.", 503);
+      throw new ToolRequestError("The AI reply writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings, under AI replies.", 503);
     }
     spender = await spendAllowance(ALLOWANCES.reviewReply);
     const body = parsed.data;

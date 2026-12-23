@@ -206,7 +206,7 @@ function ToolCard({ id, featured = false }: { id: keyof typeof TOOLS; featured?:
       <div className="mt-auto flex items-center justify-between gap-3 pt-5 text-xs">
         <span className="flex items-center gap-1.5 text-slate-500"><Icon name="clock" size={13} />{t.limit}</span>
         <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-brand-700">
-          Open tool<span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+          Open tool<Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-1" />
         </span>
       </div>
       </div>

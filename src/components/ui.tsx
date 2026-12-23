@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { GlowCard } from "./premium";
-import { Icon } from "./icons";
+import { Icon, InlineIcon } from "./icons";
 import { ColumnTable } from "./column-table";
 import { sortHref, type Dir, type SortState } from "@/lib/sort";
 
@@ -111,7 +111,7 @@ export function CollapsibleCard({ title, description, children, defaultOpen = fa
 export function PageHeader({ title, description, actions, back, eyebrow, by }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; eyebrow?: ReactNode; by?: ReactNode }) {
   return (
     <div className="mb-6">
-      {back && <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800">← {back.label}</Link>}
+      {back && <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800"><InlineIcon name="arrowLeft" />{back.label}</Link>}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           {eyebrow && <p className="mb-1 text-[13px] text-slate-500">{eyebrow}</p>}
@@ -209,7 +209,7 @@ export function Ring({ value, color = "brand", size = 56, label }: { value: numb
 /** KPI card: label, big number, a short note; with `ring` a gauge on the left. */
 export function Stat({ label, value, sub, tone, ring, ringColor, ringLabel, delta, className, style }: {
   label: string; value: ReactNode; sub?: ReactNode; tone?: "default" | "good" | "bad";
-  ring?: number; ringColor?: RingColor; ringLabel?: string; delta?: { text: string; good: boolean } | null; className?: string; style?: CSSProperties;
+  ring?: number; ringColor?: RingColor; ringLabel?: string; delta?: { text: string; good: boolean; up?: boolean } | null; className?: string; style?: CSSProperties;
 }) {
   return (
     <GlowCard near={false} style={{ "--spotlight-card-border": "var(--pgx-kpi-border)", "--spotlight-card-shadow": "0 1px 2px rgb(15 23 42 / .04)", ...style } as CSSProperties}
@@ -220,7 +220,7 @@ export function Stat({ label, value, sub, tone, ring, ringColor, ringLabel, delt
         <p className={cx("mt-1 font-mono text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] tabular-nums", tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-red-600" : "text-slate-900")}>{value}</p>
         {(sub || delta) && (
           <p className="mt-1 text-xs text-slate-500">
-            {delta && <span className={cx("mr-1 font-semibold", delta.good ? "text-emerald-700" : "text-red-700")}>{delta.text}</span>}{sub}
+            {delta && <span className={cx("mr-1 font-semibold", delta.good ? "text-emerald-700" : "text-red-700")}>{delta.up !== undefined && <><span className="sr-only">{delta.up ? "Up " : "Down "}</span><InlineIcon name={delta.up ? "sortUp" : "sortDown"} className="mr-0.5" /></>}{delta.text}</span>}{sub}
           </p>
         )}
       </div>

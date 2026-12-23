@@ -2,6 +2,7 @@
 import { bandColor } from "@/lib/gmb/grid/stats";
 import { cx } from "@/components/ui";
 import { CountUp } from "@/components/premium";
+import { InlineIcon } from "@/components/icons";
 
 /** "4.8 ★ (120)" in Google's own colours, or nothing. */
 export function Rating({ rating, reviews, className }: { rating: number | null; reviews: number | null; className?: string }) {
@@ -63,14 +64,14 @@ export function RankSparkline({ values, width = 120, height = 32, label }: { val
 
 /**
  * "+6" in green or "−4" in red; nothing when there is no change to show. With `rank`, a lower number is
- * better, so it reads "↑ 5 places" when the business moved up.
+ * better, so it shows an up arrow and "5 places" when the business moved up.
  */
 export function Delta({ from, to, rank = false }: { from: number | null; to: number | null; rank?: boolean }) {
   if (from == null || to == null) return null;
   const d = Math.round((to - from) * 10) / 10;
   if (d === 0) return <span className="text-xs font-semibold text-slate-500">No change</span>;
   const good = rank ? d < 0 : d > 0, n = Math.abs(d);
-  const text = rank ? `${good ? "↑" : "↓"} ${n} ${n === 1 ? "place" : "places"}` : `${d > 0 ? "+" : "−"}${n}`;
+  const text = rank ? <><span className="sr-only">{good ? "Up " : "Down "}</span><InlineIcon name={good ? "sortUp" : "sortDown"} className="mr-0.5" />{n} {n === 1 ? "place" : "places"}</> : `${d > 0 ? "+" : "−"}${n}`;
   return <span className={cx("whitespace-nowrap text-xs font-semibold", good ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>{text}</span>;
 }
 

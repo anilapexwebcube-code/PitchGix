@@ -3,7 +3,7 @@
 // The team sees everything; a client opening the shared link sees the same without the buttons that change things.
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { Badge, Button, Card, Field, Select, cx } from "@/components/ui";
-import { Icon } from "@/components/icons";
+import { Icon, InlineIcon, Then } from "@/components/icons";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { BANDS, change, mapsLink, myRanks, rankStats, ranksOf, rivals, type RankStats, type Rival } from "@/lib/gmb/grid/stats";
 import type { AiSummary, GridConfig, KeywordData } from "@/lib/gmb/grid/types";
@@ -120,7 +120,7 @@ function MapTab({ grid, date, keywords, earlier, manage, k, at, setAt }: ReportP
 
         {history.length > 0 && (
           <Card title="Compare over time">
-            <Field label="Compare with" hint={changes ? "▲ and ▼ on the map show the places won and lost at each point." : undefined}>
+            <Field label="Compare with" hint={changes ? <><InlineIcon name="sortUp" /><span className="sr-only">Up</span> and <InlineIcon name="sortDown" /><span className="sr-only">down</span> on the map show the places won and lost at each point.</> : undefined}>
               <Select value={versus} onChange={(e) => setVersus(e.target.value)}>
                 <option value="">Nothing</option>
                 {history.map((e) => <option key={e.id} value={e.id}>{e.date}</option>)}
@@ -142,7 +142,7 @@ function MapTab({ grid, date, keywords, earlier, manage, k, at, setAt }: ReportP
 }
 
 const Diff = ({ d, unit = "" }: { d: number | null; unit?: string }) => (!d ? null
-  : <span className={cx("ml-1 text-xs font-semibold", d > 0 ? "text-emerald-700" : "text-red-700")}>{d > 0 ? "▲" : "▼"}{Math.round(Math.abs(d) * 10) / 10}{unit}</span>);
+  : <span className={cx("ml-1 text-xs font-semibold", d > 0 ? "text-emerald-700" : "text-red-700")}><span className="sr-only">{d > 0 ? "Up " : "Down "}</span><InlineIcon name={d > 0 ? "sortUp" : "sortDown"} />{Math.round(Math.abs(d) * 10) / 10}{unit}</span>);
 
 function StatsCard({ stats: s, before: b }: { stats: RankStats; before?: RankStats }) {
   const total = s.measured || 1;
@@ -276,7 +276,7 @@ function AiTab({ k, ai, summarise, aiOn, onDone }: { k: ReportKeyword; ai: AiSum
               <p className="text-xs text-slate-500">It is saved with the scan, so it is written only once. The business name, its ratings and the ranks are sent to OpenAI.</p>
               {button}
             </>
-          ) : <p className="text-sm text-slate-600">AI is off. An admin can add an OpenAI API key in Settings → AI replies.</p>}
+          ) : <p className="text-sm text-slate-600">AI is off. An admin can add an OpenAI API key in Settings <Then /> AI replies.</p>}
           {problem}
         </div>
       </Card>

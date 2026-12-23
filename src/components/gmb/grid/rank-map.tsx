@@ -41,13 +41,13 @@ export function RankMap({ grid, ranks, changes, rivals, selected, onSelect, labe
       const r = ranks[i], c = r === undefined ? { fill: "#94a3b8", text: "#fff" } : bandColor(r);
       const d = changes?.[i];
       const text = r === undefined ? "?" : rankText(r);
-      const note = d ? `${d > 0 ? "▲" : "▼"}${Math.abs(d)}` : "";
+      const note = d ? `${d > 0 ? "up" : "down"} ${Math.abs(d)}` : "";
       const marker = L.marker([p.lat, p.lng], {
         icon: pin(L, { size, fill: c.fill, color: c.text, label: text, ring: i === selected ? "#4f46e5" : undefined }), zIndexOffset: i === selected ? 900 : 0,
         title: `Point ${i + 1}: ${r === undefined ? "not measured" : r == null ? "not in the top 20" : `#${r}`}${note ? ` (${note})` : ""}`,
       }).addTo(g);
       marker.on("click", () => select.current?.(i));
-      if (note) marker.bindTooltip(note, { permanent: true, direction: "bottom", offset: [0, size / 2 - 4], className: d! > 0 ? "pgx-rank-up" : "pgx-rank-down" });
+      if (note) marker.bindTooltip(`<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-1px"><path d="${d! > 0 ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M18 13l-6 6-6-6"}"/></svg>${Math.abs(d!)}`, { permanent: true, direction: "bottom", offset: [0, size / 2 - 4], className: d! > 0 ? "pgx-rank-up" : "pgx-rank-down" });
     });
     for (const { biz, rank } of rivals ?? []) {
       if (biz.lat == null || biz.lng == null) continue;

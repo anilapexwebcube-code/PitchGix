@@ -565,7 +565,7 @@ function duplicateCheck(f: Facts): Draft {
     else if (samePhone && sim < 0.6 && (d == null || d <= 5000)) shared.push(`${quote(n.name, 50)}${d != null ? ` (${(d / 1000).toFixed(1)} km away)` : ""}`);
   }
   if (dupes.length) return c("risk", `Possible duplicate${dupes.length > 1 ? "s" : ""} at the same place: ${dupes.slice(0, 3).join(", ")}.`, [
-    "If it is your listing, don’t delete it: ask Google to merge it (Business Profile → Contact support, or the “Suggest an edit → Duplicate” option on Maps).",
+    "If it is your listing, don’t delete it: ask Google to merge it (Contact support in Business Profile, or “Suggest an edit” and then “Duplicate” on Maps).",
     "If it is a different business, nothing to do, but keep your name different and clear.",
   ]);
   if (shared.length) return c("warn", `The same phone number is on another business: ${shared.slice(0, 3).join(", ")}.`, [

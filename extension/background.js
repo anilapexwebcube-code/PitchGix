@@ -176,7 +176,7 @@ function mapsSearch(q, near, gap) {
 /** A call to the user's PitchGix with their token (from the extension's Settings). */
 async function pitchgix(path, method, body) {
   const { appUrl, token } = await chrome.storage.local.get(["appUrl", "token"]);
-  if (!token) return { ok: false, status: 401, error: "Connect the extension to PitchGix first: click the extension icon → Settings." };
+  if (!token) return { ok: false, status: 401, error: "Connect the extension to PitchGix first: click the extension icon, then Settings." };
   let res;
   try {
     res = await fetch((appUrl || DEFAULT_APP) + path, {

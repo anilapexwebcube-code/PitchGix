@@ -9,7 +9,7 @@ import { toast } from "@/components/toast";
 // Well-known server settings. "Other" leaves everything to fill in.
 const PRESETS = {
   gmail: { label: "Gmail / Google Workspace (App Password)", smtpHost: "smtp.gmail.com", smtpPort: 465, smtpSecure: true, imapHost: "imap.gmail.com", imapPort: 993, imapSecure: true, saveSentCopy: false,
-    note: "Turn on 2-Step Verification on the Google account, then create an App Password (Google Account → Security → App passwords) and paste it below. Gmail saves sent mail by itself." },
+    note: "Turn on 2-Step Verification on the Google account, then create an App Password (in the Google Account under Security, App passwords) and paste it below. Gmail saves sent mail by itself." },
   zoho: { label: "Zoho Mail (zoho.com)", smtpHost: "smtp.zoho.com", smtpPort: 465, smtpSecure: true, imapHost: "imap.zoho.com", imapPort: 993, imapSecure: true, saveSentCopy: true,
     note: "IMAP access must be enabled in Zoho Mail settings. Accounts on the India data centre use smtp.zoho.in / imap.zoho.in." },
   zohoin: { label: "Zoho Mail (zoho.in, India)", smtpHost: "smtp.zoho.in", smtpPort: 465, smtpSecure: true, imapHost: "imap.zoho.in", imapPort: 993, imapSecure: true, saveSentCopy: true,

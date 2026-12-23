@@ -18,7 +18,7 @@ export function ClientForm({ client }: { client?: ClientValues }) {
         <Field label="Business name"><Input name="name" required maxLength={200} defaultValue={client?.name} /></Field>
         <Field label="City" hint="Used to check the website title names the city."><Input name="city" maxLength={80} defaultValue={client?.city} placeholder="Jaipur" /></Field>
         <Field label="Website" hint="Leave empty if the business has no website."><Input name="website" maxLength={500} defaultValue={client?.website} placeholder="example.com" /></Field>
-        <Field label="Google Maps link" hint="Share → Copy link on the listing. Empty if there is no profile yet."><Input name="mapsUrl" maxLength={2000} defaultValue={client?.mapsUrl} placeholder="https://maps.app.goo.gl/…" /></Field>
+        <Field label="Google Maps link" hint="On the listing press Share, then Copy link. Empty if there is no profile yet."><Input name="mapsUrl" maxLength={2000} defaultValue={client?.mapsUrl} placeholder="https://maps.app.goo.gl/…" /></Field>
         <Field label="Phone"><Input name="phone" maxLength={40} defaultValue={client?.phone} /></Field>
         <Field label="Address"><Input name="address" maxLength={400} defaultValue={client?.address} /></Field>
         <Field label="Search terms (up to 3)" hint="One per line or separated by commas: what customers type to find this business." className="md:col-span-2">

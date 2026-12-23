@@ -78,7 +78,7 @@ function ptsDelta(cur: number, curD: number, prev: number, prevD: number, higher
   if (!curD || !prevD) return null;
   const d = (rate(cur, curD) - rate(prev, prevD)) * 100;
   if (Math.abs(d) < 0.05) return { text: "±0 pts", good: true };
-  return { text: `${d > 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(1)} pts`, good: d > 0 === higherIsGood };
+  return { up: d > 0, text: `${Math.abs(d).toFixed(1)} pts`, good: d > 0 === higherIsGood };
 }
 const minus = (a: Totals, b: Totals) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k as keyof Totals] - b[k as keyof Totals]])) as Totals;
 
@@ -99,7 +99,7 @@ async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }
     <section aria-label="Key numbers" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Stat style={delay(0)} label="Sent today" ring={cap ? sentToday / cap : 0} ringLabel={`${sentToday} of ${cap} sent today`}
         value={<>{sentToday}<span className="text-[15px] text-slate-500"> / {cap}</span></>}
-        delta={sentDelta === null ? null : { text: `${sentDelta >= 0 ? "▲" : "▼"} ${Math.abs(sentDelta)}%`, good: sentDelta >= 0 }}
+        delta={sentDelta === null ? null : { up: sentDelta >= 0, text: `${Math.abs(sentDelta)}%`, good: sentDelta >= 0 }}
         sub={`${cur.sent} in ${range} days`} />
       <Stat style={delay(1)} label="Open rate" ring={rate(cur.opened, cur.sent)} ringColor="violet" value={pct(cur.opened, cur.sent)}
         delta={ptsDelta(cur.opened, cur.sent, prev.opened, prev.sent, true)} sub={`${cur.opened} opened · bots not counted`} />

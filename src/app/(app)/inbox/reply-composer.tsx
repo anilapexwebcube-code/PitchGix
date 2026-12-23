@@ -8,6 +8,7 @@ import { MISSING_RE, fillReply, rankReplies, type PickerReply } from "@/lib/save
 import { replyToContact } from "./actions";
 import { saveSentAsReply } from "./ai-actions";
 import { AiAssist, type AiProps } from "./ai-assist";
+import { InlineIcon } from "@/components/icons";
 
 type Mailbox = { id: string; email: string; status: string; fromName: string };
 type Picker = { mode: "slash"; start: number } | { mode: "button" };
@@ -167,7 +168,7 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
             </ul>
           )}
           <p className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-1.5 text-[11px] text-slate-400">
-            <span>↑ ↓ to move · Enter to insert · Esc to close</span>
+            <span><InlineIcon name="sortUp" /><InlineIcon name="sortDown" /><span className="sr-only">Up and down keys</span> to move · Enter to insert · Esc to close</span>
             <Link href="/reply-desk" className="hover:text-slate-700">Manage saved replies</Link>
           </p>
         </div>

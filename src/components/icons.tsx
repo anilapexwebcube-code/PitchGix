@@ -22,6 +22,8 @@ const P = {
   menu: "M4 7h16M4 12h16M4 17h16",
   collapse: "m11 17-5-5 5-5M18 17l-5-5 5-5",
   arrowRight: "M5 12h14M13 6l6 6-6 6",
+  arrowLeft: "M19 12H5M11 6l-6 6 6 6",
+  upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12",
   reply: "M9 17 4 12l5-5M20 18v-2a4 4 0 0 0-4-4H4",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
   eyeOff: "M9.9 4.2A9.7 9.7 0 0 1 12 4c6.5 0 10 8 10 8a17.6 17.6 0 0 1-2.2 3.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20",
@@ -77,4 +79,19 @@ export function Icon({ name, size = 18, className, strokeWidth = 2 }: { name: Ic
       <path d={P[name]} />
     </svg>
   );
+}
+
+/** An icon in a line of text: it follows the size of the words. Use it (never a typed arrow such as "→") in text. */
+export function InlineIcon({ name, className = "" }: { name: IconName; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      className={`inline-block size-[1.05em] shrink-0 align-[-0.17em] ${className}`}>
+      <path d={P[name]} />
+    </svg>
+  );
+}
+
+/** Between the steps of a path: Settings <Then /> AI replies. Read out and copied as ">". */
+export function Then() {
+  return <><span className="sr-only">&gt;</span><InlineIcon name="chevronRight" className="opacity-60" /></>;
 }

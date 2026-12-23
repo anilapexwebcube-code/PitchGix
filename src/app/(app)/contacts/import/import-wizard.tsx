@@ -6,6 +6,7 @@ import { guessMapping, isFinderExport, mapRows, type Mapping } from "@/lib/impor
 import { Badge, Button, Card, Field, Input, Notice, Select, Table, Td, Th, buttonClass } from "@/components/ui";
 import { importChunk } from "../actions";
 import { toast } from "@/components/toast";
+import { Icon, InlineIcon } from "@/components/icons";
 
 type Parsed = { fileName: string; headers: string[]; rows: Record<string, string>[] };
 const CHUNK = 500;
@@ -111,7 +112,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files[0]); }}
           className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-14 text-center transition ${drag ? "border-brand-500 bg-brand-50" : "border-slate-300 hover:border-slate-400"}`}>
-          <span className="text-3xl">⇪</span>
+          <Icon name="upload" size={30} className="text-brand-700" />
           <span className="mt-2 text-sm font-semibold text-slate-800">Drop a .csv or .xlsx file, or click to choose</span>
           <span className="mt-1 max-w-md text-xs text-slate-500">
             From Contact Details Finder: turn on the <b>Best email</b> (and <b>Emails</b>) export columns first - by default it exports only the Domain column.
@@ -165,7 +166,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={mapping.guessNames} onChange={(e) => set("guessNames", e.target.checked)} />
-              <span><b className="font-medium text-slate-800">Guess first name from the email</b><span className="block text-xs text-slate-500">john.smith@site.com → John. Role addresses (info@, editor@ …) stay empty. Only used when no name column has a value.</span></span></label>
+              <span><b className="font-medium text-slate-800">Guess first name from the email</b><span className="block text-xs text-slate-500">john.smith@site.com <InlineIcon name="arrowRight" /><span className="sr-only">gives</span> John. Role addresses (info@, editor@ …) stay empty. Only used when no name column has a value.</span></span></label>
             <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={mapping.keepOthersAsCustom} onChange={(e) => set("keepOthersAsCustom", e.target.checked)} />
               <span><b className="font-medium text-slate-800">Keep all other columns as custom fields</b><span className="block text-xs text-slate-500">Usable in templates, e.g. {"{{pages_scanned}}"}.</span></span></label>
           </div>

@@ -6,6 +6,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Notice, PageHeader, PanelSkeleton, buttonClass, cx } from "@/components/ui";
 import { createSmtpMailbox } from "../actions";
 import { RulesFields, SmtpFields } from "../mailbox-forms";
+import { Then } from "@/components/icons";
 
 export const metadata = { title: "Add mailbox" };
 
@@ -59,7 +60,7 @@ function OAuthPanel({ provider, configured }: { provider: "gmail" | "microsoft";
       <Card title={`${name} sign-in is not set up yet`}>
         <p className="text-sm text-slate-600">
           To connect {name} accounts with OAuth, an admin first adds your own {name} app&apos;s Client ID and Secret in{" "}
-          <Link href="/settings#oauth" className="font-medium text-brand-700 underline">Settings → OAuth apps</Link>. The steps are shown there.
+          <Link href="/settings#oauth" className="font-medium text-brand-700 underline">Settings <Then /> OAuth apps</Link>. The steps are shown there.
         </p>
         {provider === "gmail" && <p className="mt-3 text-sm text-slate-600">No time for that? A Google mailbox also works through the <Link href="/mailboxes/new?type=smtp" className="font-medium text-brand-700 underline">SMTP / IMAP tab</Link> with an App Password.</p>}
       </Card>

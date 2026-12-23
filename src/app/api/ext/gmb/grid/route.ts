@@ -37,7 +37,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   await connection();
   const user = await userFromToken(req, ["gmb_audit"]);
-  if (!user) return Response.json({ error: "Connect the extension first: PitchGix → Browser extension → create a token, then paste it in the extension's Settings." }, { status: 401 });
+  if (!user) return Response.json({ error: "Connect the extension first: create a token in PitchGix under Browser extension, then paste it in the extension's Settings." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "The scan could not be read." }, { status: 400 });
   const { clientId, scannedAt, grid } = parsed.data;

@@ -6,6 +6,7 @@ import { gridLabel, inUnit } from "@/lib/gmb/grid/geo";
 import { bandColor, insights, type Rival } from "@/lib/gmb/grid/stats";
 import type { GridConfig, KeywordData, Priority } from "@/lib/gmb/grid/types";
 import { BizPhoto, avgText as avg, gradeText } from "./parts";
+import { InlineIcon } from "@/components/icons";
 
 const TONE = { high: "red", medium: "amber", low: "gray" } as const;
 export const PriorityBadge = ({ p }: { p: Priority }) => <Badge tone={TONE[p]}>{p[0].toUpperCase() + p.slice(1)}</Badge>;
@@ -123,7 +124,7 @@ export function InsightsView({ grid, keyword, data, campaignHref, print }: { gri
               <th scope="col" className="px-4 py-2.5 font-semibold">#</th><th scope="col" className="px-4 py-2.5 font-semibold">Business</th>
               {COLUMNS.map(([key, label, first]) => (
                 <th key={key} scope="col" aria-sort={sort.by === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined} className="px-4 py-2.5 text-right font-semibold">
-                  {print ? label : <button type="button" onClick={() => setSort(sort.by === key ? { by: key, dir: sort.dir === 1 ? -1 : 1 } : { by: key, dir: first })} className={cx("whitespace-nowrap hover:text-slate-900", sort.by === key && "text-brand-700")}>{label}{sort.by === key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</button>}
+                  {print ? label : <button type="button" onClick={() => setSort(sort.by === key ? { by: key, dir: sort.dir === 1 ? -1 : 1 } : { by: key, dir: first })} className={cx("whitespace-nowrap hover:text-slate-900", sort.by === key && "text-brand-700")}>{label}{sort.by === key && <InlineIcon name={sort.dir === 1 ? "sortUp" : "sortDown"} className="ml-0.5" />}</button>}
                 </th>
               ))}
             </tr></thead>

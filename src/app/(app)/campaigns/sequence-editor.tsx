@@ -6,6 +6,7 @@ import { RichEditor, type VariableOption } from "@/components/rich-editor";
 import { EmailPreview, type PreviewSample } from "@/components/email-preview";
 import { Button, Card, Field, Input, Select, cx } from "@/components/ui";
 import { saveSequence, sendStepTest } from "./actions";
+import { Icon } from "@/components/icons";
 
 type Step = { uid: string; delayDays: number; delayHours: number; subject: string; bodyHtml: string };
 type Tpl = { id: string; name: string; subject: string; bodyHtml: string };
@@ -43,7 +44,7 @@ export function SequenceEditor({ campaignId, initial, variables, samples, templa
           <div key={s.uid}>
             {i > 0 && (
               <div className="mb-3 flex flex-wrap items-center gap-2 pl-4 text-sm text-slate-600">
-                <span className="text-slate-400">↓</span> If no reply, wait
+                <Icon name="sortDown" size={15} className="text-slate-400" /> If no reply, wait
                 <span className="inline-block w-20"><Input type="number" min={0} max={365} value={s.delayDays} onChange={(e) => upd(i, { delayDays: Math.max(0, Number(e.target.value) || 0) })} className="h-8" aria-label="Days" /></span> days
                 <span className="inline-block w-20"><Input type="number" min={0} max={23} value={s.delayHours} onChange={(e) => upd(i, { delayHours: Math.min(23, Math.max(0, Number(e.target.value) || 0)) })} className="h-8" aria-label="Hours" /></span> hours
                 {s.delayDays === 0 && s.delayHours === 0 && <span className="text-xs text-amber-700">- sends right after the previous email</span>}

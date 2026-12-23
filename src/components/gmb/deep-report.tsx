@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Badge, cx } from "@/components/ui";
 import { CountUp, GlowCard } from "@/components/premium";
-import { Icon } from "@/components/icons";
+import { Icon, InlineIcon } from "@/components/icons";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { StaticRankMap } from "@/components/gmb/grid/static-map";
 import { DeepKeywordMap } from "@/components/gmb/deep-map";
@@ -78,7 +78,7 @@ export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, 
                 <p className={cx("text-4xl font-bold", scoreColor(r.score))}>{r.grade}</p>
                 <p className="mt-1 text-xs text-slate-500">{r.coverage}% of checks measured</p>
                 {r.plan.projected != null && r.score != null && r.plan.projected > r.score && (
-                  <p className="mt-2 text-xs font-medium text-emerald-700">→ {r.plan.projected} once the failed checks are fixed</p>
+                  <p className="mt-2 text-xs font-medium text-emerald-700"><InlineIcon name="arrowRight" /> {r.plan.projected} once the failed checks are fixed</p>
                 )}
               </div>
             </div>
@@ -137,7 +137,7 @@ export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, 
             </div>
           ))}
         </div>
-        {!print && scanHref && <p className="mt-3 text-sm"><Link href={scanHref} className="font-medium text-brand-700 hover:underline">Open the interactive map with every business at every point →</Link></p>}
+        {!print && scanHref && <p className="mt-3 text-sm"><Link href={scanHref} className="font-medium text-brand-700 hover:underline">Open the interactive map with every business at every point <InlineIcon name="arrowRight" /></Link></p>}
       </Section>
 
       {/* 04 where a push wins */}
@@ -264,7 +264,7 @@ export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, 
           {!audit && <p className="p-4 text-sm text-slate-600">The audit checks are still running.</p>}
         </div>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          {auditHref && <Link href={auditHref} className="font-medium text-brand-700 hover:underline">Open the full profile audit, with the fix steps for the team →</Link>}
+          {auditHref && <Link href={auditHref} className="font-medium text-brand-700 hover:underline">Open the full profile audit, with the fix steps for the team <InlineIcon name="arrowRight" /></Link>}
         </div>
         {notes && <p className={cx(card, "mt-4 p-4 text-sm text-slate-700")}><b className="font-semibold">Notes:</b> {notes}</p>}
         <p className="mt-4 text-xs text-slate-500">
@@ -316,7 +316,7 @@ function Plan({ title, items }: { title: string; items: PlanItem[] }) {
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <p className="font-medium text-slate-900">{i.title}{i.points ? <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">+{i.points} pts</span> : null}</p>
                 {i.found && <p className="mt-0.5 text-slate-600">{i.found}</p>}
-                {i.fix && <p className="mt-0.5 text-slate-800">→ {i.fix}</p>}
+                {i.fix && <p className="mt-0.5 text-slate-800"><InlineIcon name="arrowRight" className="text-brand-700" /> {i.fix}</p>}
               </div>
             </li>
           ))}

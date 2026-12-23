@@ -7,6 +7,7 @@ import { cx } from "@/components/ui";
 import { CountUp } from "@/components/premium";
 import { active, pageRows, tasksOf, type PageRow, type Task } from "@/lib/site-audit/rows";
 import { HealthRing, SEV_DOT, SevBadge, detailText, gradeBand, pathOf } from "./parts";
+import { InlineIcon } from "@/components/icons";
 
 export type ReportRun = {
   id: string; score: number | null; findings: Finding[]; summary: RunSummary | null; extras: RunExtras; delta: RunDelta | null;
@@ -16,7 +17,7 @@ export type ReportRun = {
 const card = "rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] print:break-inside-avoid";
 const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
-// "opens in a new tab" mark, drawn so it shows in the PDF too (the print fonts have no ↗)
+// "opens in a new tab" mark, drawn so it shows in the PDF too (the print fonts have no such arrow)
 const Ext = () => <svg aria-hidden="true" viewBox="0 0 12 12" className="ml-0.5 inline-block h-[0.8em] w-[0.8em] align-[-0.05em]" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" /></svg>;
 
 function H2({ eyebrow, title, sub, right }: { eyebrow?: string; title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
@@ -148,7 +149,7 @@ export function TopIssues({ findings, link }: { findings: Finding[]; link?: stri
   if (!list.length) return null;
   return (
     <section className={cx(card, "p-5")}>
-      <H2 title="Top issues" right={link && <a href={link} className="text-sm font-medium text-brand-700 hover:underline">Every issue, page by page →</a>} />
+      <H2 title="Top issues" right={link && <a href={link} className="text-sm font-medium text-brand-700 hover:underline">Every issue, page by page <InlineIcon name="arrowRight" /></a>} />
       <ul className="divide-y divide-[var(--pgx-card-border)]">
         {list.map((f) => (
           <li key={f.code} className="flex items-center gap-3 py-2.5">

@@ -35,7 +35,7 @@ export async function placeFromLink(link: string): Promise<PlaceDetails> {
   const found = await searchPlaces(name).catch(() => [] as PlaceDetails[]);
   const match = found.find((p) => cid && p.cid === cid) ?? (!cid && found.length === 1 ? found[0] : undefined);
   if (match) return match;
-  if (!cid) throw new Error("Google Maps did not return this business. Try the link from Share → Copy link.");
+  if (!cid) throw new Error("Google Maps did not return this business. On the listing press Share, then Copy link, and try that one.");
   return {
     placeId: "", cid, name: name.slice(0, 200), address: "", city: "", phone: "", website: "", mapsUrl: `https://www.google.com/maps?cid=${cid}`,
     category: "", categories: [], additionalCategories: null, rating: null, reviews: null, hoursSet: false, hours: [], hoursPerWeek: null,

@@ -12,6 +12,7 @@ import { Badge, Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Se
 import { saveAi, saveGeneral, saveGridCredits, saveOAuth, savePagespeed, saveSecurity, saveTracking } from "./actions";
 import { ScrollToHash } from "./scroll-to-hash";
 import { AI_MODEL, AI_PRICE, IMAGE_MODEL, aiCost } from "@/lib/ai";
+import { Then } from "@/components/icons";
 
 export const metadata = { title: "Settings" };
 
@@ -52,7 +53,7 @@ async function Body() {
             {databaseTls() === "unverified" && (
               <Notice tone="amber">
                 <b>The database certificate is not checked.</b> The connection is encrypted, but the app cannot tell a fake database server from the real one.
-                In Supabase, download the certificate under Database settings → SSL Configuration. Put its text in the environment variable <code>DATABASE_CA</code> on the host, then redeploy.
+                In Supabase, download the certificate under Database settings <Then /> SSL Configuration. Put its text in the environment variable <code>DATABASE_CA</code> on the host, then redeploy.
               </Notice>
             )}
             <Check name="require2fa" defaultChecked={s.require2fa} label="Require two-step sign-in for everyone"
@@ -130,13 +131,13 @@ async function Body() {
           <input type="hidden" name="which" value="google" />
           <Card title="Google OAuth app" description="Needed only for 'Google (OAuth)' mailboxes." actions={<SubmitButton size="sm">Save</SubmitButton>}>
             <ol className="mb-3 list-decimal space-y-1 pl-5 text-xs text-slate-600">
-              <li>Open <b>console.cloud.google.com</b> (signed in with your Google account) → create a project, e.g. &quot;PitchGix&quot;. No billing account is needed.</li>
-              <li>APIs &amp; Services → Library → <b>Gmail API</b> → Enable.</li>
-              <li>Google Auth Platform (OAuth consent screen) → Get started: app name, support email, Audience <b>External</b> (a free @gmail.com account has no &quot;Internal&quot; option; that is only for Workspace).</li>
-              <li>Data Access → Add or remove scopes → add <code>gmail.send</code> and <code>gmail.readonly</code> (sending, and finding replies and bounces).</li>
-              <li>Audience → <b>Publish app</b> (status &quot;In production&quot;). Do not submit for verification. In &quot;Testing&quot; the login expires every 7 days; in production it does not. Google allows unverified apps for personal use by you and people you know.</li>
-              <li>Clients → Create client → <b>Web application</b> → Authorized redirect URI:<code className="mt-1 block break-all rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("gmail")}</code></li>
-              <li>Paste the Client ID and Client secret below and Save. Then Mailboxes → Add mailbox → Google (OAuth). Google will show &quot;Google hasn&apos;t verified this app&quot;: click <b>Advanced → Go to … (unsafe)</b> → Continue.</li>
+              <li>Open <b>console.cloud.google.com</b> (signed in with your Google account) <Then /> create a project, e.g. &quot;PitchGix&quot;. No billing account is needed.</li>
+              <li>APIs &amp; Services <Then /> Library <Then /> <b>Gmail API</b> <Then /> Enable.</li>
+              <li>Google Auth Platform (OAuth consent screen) <Then /> Get started: app name, support email, Audience <b>External</b> (a free @gmail.com account has no &quot;Internal&quot; option; that is only for Workspace).</li>
+              <li>Data Access <Then /> Add or remove scopes <Then /> add <code>gmail.send</code> and <code>gmail.readonly</code> (sending, and finding replies and bounces).</li>
+              <li>Audience <Then /> <b>Publish app</b> (status &quot;In production&quot;). Do not submit for verification. In &quot;Testing&quot; the login expires every 7 days; in production it does not. Google allows unverified apps for personal use by you and people you know.</li>
+              <li>Clients <Then /> Create client <Then /> <b>Web application</b> <Then /> Authorized redirect URI:<code className="mt-1 block break-all rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("gmail")}</code></li>
+              <li>Paste the Client ID and Client secret below and Save. Then Mailboxes <Then /> Add mailbox <Then /> Google (OAuth). Google will show &quot;Google hasn&apos;t verified this app&quot;: click <b>Advanced <Then /> Go to … (unsafe)</b> <Then /> Continue.</li>
             </ol>
             <p className="mb-4 text-xs text-slate-500">A free Gmail account can send at most 500 emails a day, and Gmail&apos;s policy forbids unsolicited bulk mail - keep volume low and every email personal. If the app address changes (e.g. after deploying), add the new redirect URI in Google Cloud too.</p>
             <div className="space-y-3">
@@ -149,9 +150,9 @@ async function Body() {
           <input type="hidden" name="which" value="microsoft" />
           <Card title="Microsoft OAuth app" description="Needed only for 'Microsoft (OAuth)' mailboxes." actions={<SubmitButton size="sm">Save</SubmitButton>}>
             <ol className="mb-4 list-decimal space-y-1 pl-5 text-xs text-slate-600">
-              <li>Azure portal → Microsoft Entra ID → App registrations → New registration.</li>
+              <li>Azure portal <Then /> Microsoft Entra ID <Then /> App registrations <Then /> New registration.</li>
               <li>Redirect URI, platform <b>Web</b>:<code className="mt-1 block break-all rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("microsoft")}</code></li>
-              <li>Certificates &amp; secrets → new client secret. API permissions → Microsoft Graph, delegated: Mail.Send, Mail.ReadWrite, User.Read, offline_access.</li>
+              <li>Certificates &amp; secrets <Then /> new client secret. API permissions <Then /> Microsoft Graph, delegated: Mail.Send, Mail.ReadWrite, User.Read, offline_access.</li>
             </ol>
             <div className="space-y-3">
               <Field label="Application (client) ID"><Input name="clientId" defaultValue={s.microsoftClientId} /></Field>
@@ -176,7 +177,7 @@ async function Body() {
                 </Field>
               </ActionForm>
               <p className="text-xs text-slate-500">
-                Create a key at <b>platform.openai.com → API keys</b>. The key is checked with OpenAI before it is saved.
+                Create a key at <b>platform.openai.com <Then /> API keys</b>. The key is checked with OpenAI before it is saved.
               </p>
               {s.openaiKeyEnc && (
                 <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-100 bg-red-50/50 px-3 py-2.5">
@@ -221,7 +222,7 @@ async function Body() {
             </Field>
           </ActionForm>
           <div className="space-y-2 text-sm text-slate-600">
-            <p>In Google Cloud Console: create or pick a project, enable <b>PageSpeed Insights API</b>, then <b>APIs &amp; Services → Credentials → Create credentials → API key</b>. Restrict the key to the PageSpeed Insights API.</p>
+            <p>In Google Cloud Console: create or pick a project, enable <b>PageSpeed Insights API</b>, then <b>APIs &amp; Services <Then /> Credentials <Then /> Create credentials <Then /> API key</b>. Restrict the key to the PageSpeed Insights API.</p>
             {s.pagespeedKeyEnc && <InlineAction action={savePagespeed} fields={{ remove: "1" }} variant="danger" label="Remove key" pendingText="Removing…"
               confirm={{ title: "Remove the Google API key?", message: "PageSpeed falls back to Google's keyless limit.", confirmLabel: "Remove key", tone: "danger" }} />}
           </div>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Field, Input, Notice, Textarea } from "@/components/ui";
 import { GlowButton, GlowCard } from "@/components/premium";
-import { Icon } from "@/components/icons";
+import { Icon, Then } from "@/components/icons";
 import { Avatar, ReviewFinder, ReviewList, Stars, type FoundReviews } from "@/components/gmb/review-finder";
 import { pingExtension } from "@/lib/gmb/extension-bridge";
 import { ReplyEditor, ReviewAnalysisCard } from "@/components/gmb/review-reply-result";
@@ -280,7 +280,7 @@ export function ReviewResponseGenerator({ profiles }: { profiles?: ProfileSource
   return (
     <div className="@container mx-auto max-w-6xl space-y-4 sm:space-y-5">
       {aiAvailable === false && (
-        <Notice tone="amber">The AI reply writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings → AI replies.</Notice>
+        <Notice tone="amber">The AI reply writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings <Then /> AI replies.</Notice>
       )}
 
       <div className="grid items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] @6xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">

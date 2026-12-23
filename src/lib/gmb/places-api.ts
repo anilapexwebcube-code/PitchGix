@@ -31,7 +31,7 @@ export async function searchPlacesByText(input: string): Promise<TextSearchPlace
   const key = process.env.GOOGLE_MAPS_API_KEY?.trim() || await googleKey();
   if (!key) {
     throw new PlacesSearchError(
-      "Business search needs a Google API key. Add one in Settings → Google API key, or configure GOOGLE_MAPS_API_KEY on the server.",
+      "Business search needs a Google API key. Add one in Settings, under Google API key, or configure GOOGLE_MAPS_API_KEY on the server.",
       503,
     );
   }

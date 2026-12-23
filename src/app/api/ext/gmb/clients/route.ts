@@ -10,7 +10,7 @@ import { audit } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { owned } from "@/lib/scope";
 
-const unauthorized = () => Response.json({ error: "Connect the extension first: PitchGix → Browser extension → create a token, then paste it in the extension's Settings." }, { status: 401 });
+const unauthorized = () => Response.json({ error: "Connect the extension first: create a token in PitchGix under Browser extension, then paste it in the extension's Settings." }, { status: 401 });
 
 export async function GET(req: Request) {
   await connection();

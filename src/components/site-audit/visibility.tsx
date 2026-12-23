@@ -5,6 +5,7 @@ import type { GaData, GscData, MarketData, RunExtras } from "@/lib/site-audit/ty
 import { competitorsOf } from "@/lib/site-audit/market";
 import { cx } from "@/components/ui";
 import { pathOf } from "./parts";
+import { InlineIcon } from "@/components/icons";
 
 const card = "rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] print:break-inside-avoid";
 const n = (v: number) => Math.round(v).toLocaleString("en-IN");
@@ -62,7 +63,7 @@ export function GscView({ g }: { g: GscData }) {
                   <td className="truncate px-5 py-2 text-slate-800" title={q.key}>{q.key}</td>
                   <td className="px-2 py-2 text-right font-mono tabular-nums">{n(q.clicks)}</td>
                   <td className="px-2 py-2 text-right font-mono tabular-nums">{n(q.impressions)}</td>
-                  <td className="whitespace-nowrap px-5 py-2 text-right font-mono tabular-nums">{q.position}{d ? <span className={cx("ml-1.5 text-xs", d > 0 ? "text-emerald-700" : "text-red-600")}>{d > 0 ? "↑" : "↓"}{Math.abs(d)}</span> : null}</td>
+                  <td className="whitespace-nowrap px-5 py-2 text-right font-mono tabular-nums">{q.position}{d ? <span className={cx("ml-1.5 text-xs", d > 0 ? "text-emerald-700" : "text-red-600")}><span className="sr-only">{d > 0 ? "Up " : "Down "}</span><InlineIcon name={d > 0 ? "sortUp" : "sortDown"} />{Math.abs(d)}</span> : null}</td>
                 </tr>
               );
             })}</tbody>
@@ -75,7 +76,7 @@ export function GscView({ g }: { g: GscData }) {
             <p className="text-xs text-slate-500">Searches whose average position changed by a place or more.</p>
             {movers.length ? <ul className="mt-3 space-y-1.5 text-sm">{movers.map((q) => {
               const d = Math.round((q.prevPosition! - q.position) * 10) / 10;
-              return <li key={q.key} className="flex items-center justify-between gap-3"><span className="truncate text-slate-700">{q.key}</span><span className={cx("shrink-0 font-mono text-xs tabular-nums", d > 0 ? "text-emerald-700" : "text-red-600")}>{q.prevPosition} → {q.position}</span></li>;
+              return <li key={q.key} className="flex items-center justify-between gap-3"><span className="truncate text-slate-700">{q.key}</span><span className={cx("shrink-0 font-mono text-xs tabular-nums", d > 0 ? "text-emerald-700" : "text-red-600")}>{q.prevPosition}<span className="sr-only"> to </span><InlineIcon name="arrowRight" className="mx-1" />{q.position}</span></li>;
             })}</ul> : <p className="mt-3 text-sm text-slate-500">No search moved by a full place.</p>}
           </section>
           <section className={cx(card, "p-5")}>

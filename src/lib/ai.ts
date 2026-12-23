@@ -28,13 +28,13 @@ export async function aiEnabled(): Promise<boolean> {
 
 async function client(): Promise<OpenAI> {
   const enc = (await getSettings()).openaiKeyEnc;
-  if (!enc) throw new Error("AI is off. An admin can add an OpenAI API key in Settings → AI replies.");
+  if (!enc) throw new Error("AI is off. An admin can add an OpenAI API key in Settings, under AI replies.");
   return new OpenAI({ apiKey: decrypt(enc), maxRetries: 1, timeout: 45_000 });
 }
 
 /** Turns SDK errors into messages a teammate can act on. */
 function friendly(e: unknown): Error {
-  if (e instanceof OpenAI.AuthenticationError) return new Error("OpenAI did not accept the API key. An admin can update it in Settings → AI replies.");
+  if (e instanceof OpenAI.AuthenticationError) return new Error("OpenAI did not accept the API key. An admin can update it in Settings, under AI replies.");
   if (e instanceof OpenAI.PermissionDeniedError) return new Error("This OpenAI key may not use the model. Check the key's project permissions on platform.openai.com.");
   if (e instanceof OpenAI.RateLimitError && e.code === "insufficient_quota") return new Error("The OpenAI account has no credit left. Add credit under Billing on platform.openai.com, then try again.");
   if (e instanceof OpenAI.RateLimitError) return new Error("OpenAI is not taking more requests right now. Try again in a minute. If it keeps happening, look at Limits and Billing on platform.openai.com.");

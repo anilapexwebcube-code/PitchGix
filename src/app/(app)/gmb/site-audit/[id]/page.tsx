@@ -12,7 +12,7 @@ import { issue, severityOf, TIER } from "@/lib/site-audit/catalogue";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, cx } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
 import { InlineAction } from "@/components/forms";
-import { Icon } from "@/components/icons";
+import { Icon, InlineIcon } from "@/components/icons";
 import { ago } from "@/components/site-audit/parts";
 import { ActionPlan, ContentView, Glance, Grades, IssueGroup, LinksView, OverviewHero, PassedChecks, SeverityCards, SinceLast, TechnicalView, TopIssues, active, pageRows } from "@/components/site-audit/report";
 import { PagesTable } from "@/components/site-audit/pages-table";
@@ -116,7 +116,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
           ) : <TopIssues findings={run.findings} link={href("issues")} />}
           {run.summary && <Grades summary={run.summary} />}
           <section>
-            <div className="mb-3 flex items-end justify-between"><h2 className="text-lg font-semibold text-slate-900">Start with these</h2><Link href={href("plan")} className="text-sm font-medium text-brand-700 hover:underline">View the full plan →</Link></div>
+            <div className="mb-3 flex items-end justify-between"><h2 className="text-lg font-semibold text-slate-900">Start with these</h2><Link href={href("plan")} className="text-sm font-medium text-brand-700 hover:underline">View the full plan <InlineIcon name="arrowRight" /></Link></div>
             <ActionPlan findings={run.findings} compact open={false} />
           </section>
           <ShareCard runId={run.id} token={run.shareToken} appUrl={appUrl} />

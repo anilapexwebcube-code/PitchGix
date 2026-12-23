@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Input, cx } from "@/components/ui";
 import type { PageRow } from "./report";
+import { InlineIcon } from "@/components/icons";
 
 type Chip = { key: string; label: string; test: (r: PageRow) => boolean };
 const CHIPS: Chip[] = [
@@ -71,7 +72,7 @@ export function PagesTable({ rows, csvHref }: { rows: PageRow[]; csvHref?: strin
               {COLS.map((c) => (
                 <th key={c.k} className="px-3 py-2.5 font-medium first:pl-5" aria-sort={sort.k === c.k ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                   <button type="button" onClick={() => setSort(sort.k === c.k ? { k: c.k, dir: sort.dir === 1 ? -1 : 1 } : { k: c.k, dir: c.k === "url" || c.k === "depth" ? 1 : -1 })} className="inline-flex items-center gap-1 uppercase hover:text-slate-800">
-                    {c.label}{sort.k === c.k && <span aria-hidden>{sort.dir === 1 ? "↑" : "↓"}</span>}
+                    {c.label}{sort.k === c.k && <InlineIcon name={sort.dir === 1 ? "sortUp" : "sortDown"} />}
                   </button>
                 </th>
               ))}
@@ -84,7 +85,7 @@ export function PagesTable({ rows, csvHref }: { rows: PageRow[]; csvHref?: strin
                 <tr onClick={() => setOpen(open === r.hash ? null : r.hash)} className="cursor-pointer border-b border-[var(--pgx-card-border)] align-top hover:bg-slate-50/70">
                   <td className="max-w-[340px] py-2.5 pl-5 pr-3">
                     <span className="block truncate font-medium text-slate-900">{(() => { try { const u = new URL(r.url); return u.pathname + u.search; } catch { return r.url; } })()}</span>
-                    <span className="block truncate text-xs text-slate-500">{r.title || (r.redirectTo ? `→ ${r.redirectTo}` : "")}</span>
+                    <span className="block truncate text-xs text-slate-500">{r.title || (r.redirectTo ? <><span className="sr-only">Goes to </span><InlineIcon name="arrowRight" className="mr-1" />{r.redirectTo}</> : "")}</span>
                   </td>
                   <td className={cx("px-3 py-2.5 font-mono tabular-nums", r.broken ? "text-red-600" : r.status === "200" ? "text-emerald-700" : "text-amber-700")}>{r.status}</td>
                   <td className="px-3 py-2.5">{r.read ? <LenBar n={r.titleLen} max={65} /> : "–"}</td>

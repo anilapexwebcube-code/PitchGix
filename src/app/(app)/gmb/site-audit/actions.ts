@@ -191,7 +191,7 @@ export async function checkAiMentionsAction(_: ActionResult, f: FormData): Promi
   return run(async () => {
     const { u, r, p } = await ownedRun(str(f, "run"));
     if (r.status !== "done") throw new Error("Run this once the crawl has finished.");
-    if (!(await aiEnabled())) throw new Error("AI is off. An admin can add an OpenAI API key in Settings → AI replies.");
+    if (!(await aiEnabled())) throw new Error("AI is off. An admin can add an OpenAI API key in Settings, under AI replies.");
     if (!p.settings.businessName.trim()) throw new Error("Add the business name in this audit's Settings first: that is the name we look for in the answers.");
     if (!(await consumeRateLimit(`site-ai-mentions:${u.id}`, { max: 10, windowMin: 60, lockMin: 60 }))) throw new Error("That is 10 checks this hour. Try again later.");
     const [home] = await db.select({ data: t.sitePages.data }).from(t.sitePages).where(and(eq(t.sitePages.runId, r.id), eq(t.sitePages.depth, 0))).limit(1);

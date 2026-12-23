@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Card, Field, Input, Notice, Textarea, buttonClass, cx } from "@/components/ui";
 import { GlowButton } from "@/components/premium";
-import { Icon, type IconName } from "@/components/icons";
+import { Icon, type IconName, Then } from "@/components/icons";
 import { ProblemList, copyText, useRun } from "@/components/gmb/reviews/shared";
 import { askMessage, askProblems, smsLink, waDigits, waLink } from "@/lib/gmb/asks/rules";
 import { askByEmailAction, shareAction } from "@/app/(app)/gmb/get-reviews/actions";
@@ -40,7 +40,7 @@ export function AskNow({ clientId, business, link, from, today, cap }: { clientI
       <div id="ask-panel" role="tabpanel" aria-labelledby={`ask-tab-${way}`} className="mt-5">
         {way === "email" ? (
           <form onSubmit={send} className="space-y-4">
-            {!from && <Notice tone="amber">Pick the mailbox the emails go out from under Automation → Settings first.</Notice>}
+            {!from && <Notice tone="amber">Pick the mailbox the emails go out from under Automation <Then /> Settings first.</Notice>}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Customer's name"><Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="off" placeholder="Asha Verma" /></Field>
               <Field label="Email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="off" placeholder="asha@example.com" /></Field>

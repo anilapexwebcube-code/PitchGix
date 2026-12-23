@@ -11,6 +11,7 @@ import manifest from "../../../../extension/manifest.json";
 import { revokeToken } from "./actions";
 import { ExtensionStatus } from "./status";
 import { TokenMaker } from "./token-maker";
+import { Then } from "@/components/icons";
 
 export const metadata = { title: "Browser extension" };
 
@@ -30,7 +31,7 @@ async function Body() {
             <li><a href="/pitchgix-extension.zip" download className="font-medium text-brand-700 hover:underline">Download the extension (zip)</a> and unzip it to a folder you will keep.</li>
             <li>Open <code className={code}>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
             <li>Click <b>Load unpacked</b> and choose the unzipped <b>pitchgix-extension</b> folder.</li>
-            <li>Pin it: puzzle icon in the toolbar → pin <b>PitchGix</b>.</li>
+            <li>Pin it: puzzle icon in the toolbar <Then /> pin <b>PitchGix</b>.</li>
             <li>Already have an older PitchGix extension? Replace its folder with the new one and click its reload icon, then refresh your PitchGix and Google Maps tabs.</li>
           </ol>
           <p className="mt-3 text-xs text-slate-500">It is not in the Chrome Web Store, so Chrome may show a &quot;developer mode extensions&quot; notice. When a new version comes out, this page says so.</p>
@@ -39,7 +40,7 @@ async function Body() {
         <Card title="2. Connect it to your account" description="Needed for Reply Desk and to send Google Maps data to PitchGix. The Google Maps panel itself works without it.">
           <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
             <li>Create a token below and copy it.</li>
-            <li>Click the extension icon → <b>Settings</b>. App address: <code className={code}>{env.appUrl}</code>, paste the token, <b>Save</b>.</li>
+            <li>Click the extension icon <Then /> <b>Settings</b>. App address: <code className={code}>{env.appUrl}</code>, paste the token, <b>Save</b>.</li>
           </ol>
           <TokenMaker />
         </Card>
@@ -80,7 +81,7 @@ async function Body() {
           <Card title="In the Business Profile audit">
             <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
               <li>Sign in to your Google account in this browser. Google shows every review, and sorts them newest first, only to signed-in people.</li>
-              <li>Open <Link href="/gmb/audit" className="font-medium text-brand-700 hover:underline">Business Profile audit</Link> → the client → <b>Run the audit</b> → <b>Fetch with extension</b>.</li>
+              <li>Open <Link href="/gmb/audit" className="font-medium text-brand-700 hover:underline">Business Profile audit</Link> <Then /> the client <Then /> <b>Run the audit</b> <Then /> <b>Fetch with extension</b>.</li>
               <li>A small Google Maps window opens, reads the listing and the reviews, and closes by itself. Keep it open until it closes.</li>
             </ol>
             <p className="mt-3 text-sm text-slate-700">It fills the name, category, phone, website link, address, hours, rating, reviews, star breakdown, new reviews in the last 30 days and reviews without a reply, and lists the 1–2 star reviews that still need an answer.</p>
@@ -92,7 +93,7 @@ async function Body() {
       {desk && (
         <Card title="Reply Desk">
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
-            <li>On WhatsApp Web, LinkedIn or any page: select the client&apos;s message, right-click → <b>Find a reply in PitchGix</b>.</li>
+            <li>On WhatsApp Web, LinkedIn or any page: select the client&apos;s message, right-click <Then /> <b>Find a reply in PitchGix</b>.</li>
             <li>Or click the extension icon and paste the message. It shows the best saved replies and, when AI is on, a fresh draft.</li>
           </ul>
         </Card>
