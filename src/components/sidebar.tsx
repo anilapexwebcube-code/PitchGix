@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
-import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, MENUS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
+import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, MENUS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `themes`: this person may pick a theme. */
@@ -24,7 +24,7 @@ function sections(items: Item[]) {
   return out;
 }
 
-const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : (path === n.href || path.startsWith(n.href + "/")) && !(n.not && (path === n.not || path.startsWith(n.not + "/"))));
+const isOn = (n: Item, path: string) => (n.exact ? path === n.href : (path === n.href || path.startsWith(n.href + "/")) && !(n.not && (path === n.not || path.startsWith(n.not + "/"))));
 
 /** The menus this user may open, with the names an admin gave them. */
 function groupsFor(access: Access, labels: Labels): Group[] {
@@ -113,6 +113,7 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
         </div>
       ) : (
         <div key="main" className={cx("flex flex-col gap-0.5", presses > 0 && "pgx-nav-back")}>
+          {groups.length > 0 && item({ ...HOME, label: labels[HOME.href] ?? HOME.label })}
           {groups.map((g) => {
             const on = g === current, count = g.items.some((n) => n.count === "inbox") ? inbox : 0;
             return (

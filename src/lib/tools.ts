@@ -17,7 +17,7 @@ export type Tool = {
 
 export const TOOLS: Tool[] = [
   {
-    key: "outreach", label: "Sales Engagement", group: "Outreach", href: "/", icon: "campaigns", status: "live",
+    key: "outreach", label: "Sales Engagement", group: "Outreach", href: "/sales", icon: "campaigns", status: "live",
     description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
   },
   {
@@ -80,9 +80,5 @@ export const GMB_TOOLS = TOOLS.filter((x) => x.group === "GMB");
 export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit", "gmb_reviews", "gmb_get_reviews", "gmb_posts"];
 export const hasBusinesses = (tools: readonly ToolKey[]) => BUSINESS_TOOLS.some((k) => tools.includes(k));
 
-/** Where a user lands: the outreach dashboard, else the GMB tools page, else the "no tools yet" page. */
-export function homeFor(tools: readonly ToolKey[]): string {
-  if (tools.includes("outreach")) return "/";
-  if (tools.some((k) => toolOf(k).group === "GMB")) return "/gmb";
-  return "/welcome";
-}
+/** Where a user lands: the main dashboard, or the "no tools yet" page. */
+export const homeFor = (tools: readonly ToolKey[]): string => (tools.length ? "/" : "/welcome");

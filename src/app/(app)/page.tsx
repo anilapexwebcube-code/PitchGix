@@ -1,337 +1,461 @@
+// The main dashboard: every tool the user has on one page. What needs a person, the key numbers, what runs next,
+// the businesses and the tools. The sales numbers have a page of their own, /sales.
 import { Suspense, cache } from "react";
 import Link from "next/link";
-import { sql } from "drizzle-orm";
-import { db, t } from "@/db";
-import { requireTool } from "@/lib/auth";
-import { isAdmin, owned, ownerOf } from "@/lib/scope";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { campaignTable, dailySeries, recentActivity, totals, type Totals } from "@/lib/stats";
-import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
-import { engineHealthy, engineState } from "@/lib/engine/tick";
-import { waitingReplies } from "@/lib/inbox-queries";
-import { stageInfo } from "@/lib/deal-stages";
-import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Ring, Skeleton, Stat, StatusBadge, Table, Td, Th, cx, pct } from "@/components/ui";
-import { Icon, type IconName } from "@/components/icons";
+import { getLook } from "@/lib/look/store";
+import { totals } from "@/lib/stats";
+import { needsReplyCount } from "@/lib/inbox-queries";
+import { recentWork, workPerDay, workPerUser } from "@/lib/activity";
+import { comingUp, dashboardCounts, POOR_SITE, type Counts, type Upcoming } from "@/lib/dashboard";
+import { listBusinesses } from "@/lib/gmb/businesses";
+import { showTime } from "@/lib/gmb/posts/rules";
+import { hasBusinesses, TOOLS, type ToolKey } from "@/lib/tools";
+import type { Viewer } from "@/lib/scope";
+import { GMB_MENU, MENUS } from "@/lib/menu";
+import { Card, EmptyState, LinkButton, PanelSkeleton, Skeleton, Table, Td, Th, buttonClass, cx } from "@/components/ui";
+import { Icon, InlineIcon, type IconName } from "@/components/icons";
+import { AuroraBackdrop, BrandGradient, CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { DailyBars } from "@/components/bar-chart";
+import { Initials } from "@/components/owner";
+import { BizPhoto } from "@/components/gmb/grid/parts";
+import { Rating, ScoreRing } from "@/components/gmb/business-parts";
 
 export const metadata = { title: "Dashboard" };
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
+type Props = { searchParams: Search };
 const RANGES = [7, 30, 90];
-const daysAgo = (days: number) => new Date(Date.now() - days * 86400_000);
-const rangeOf = (v?: string) => (RANGES.includes(Number(v)) ? Number(v) : 30);
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+const fmt = (n: number) => n.toLocaleString("en-US");
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-/** "12m", "3h", "2d" (with "ago" when asked), else a date. */
-function ago(d: Date | string, suffix = false) {
-  const s = (Date.now() - new Date(d).getTime()) / 1000;
-  const unit = s < 3600 ? `${Math.max(1, Math.round(s / 60))}m` : s < 86400 ? `${Math.round(s / 3600)}h` : s < 7 * 86400 ? `${Math.round(s / 86400)}d` : null;
-  if (unit) return suffix ? `${unit} ago` : unit;
-  return new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+// ---------- who is looking, at what ----------
+
+/** The user, the days and whose data: an admin starts with everyone's and can pick only their own (?by=me). */
+async function view(searchParams: Search) {
+  const u = await requireUser();
+  if (!u.tools.length) redirect("/welcome");
+  const sp = await searchParams;
+  const range = RANGES.includes(Number(sp.range)) ? Number(sp.range) : 30;
+  const admin = u.role === "admin", mine = admin && sp.by === "me";
+  const viewer: Viewer = { id: u.id, role: admin && !mine ? "admin" : "member" };
+  /** The same choice on the page a link opens. */
+  const to = (path: string) => (mine ? `${path}${path.includes("?") ? "&" : "?"}by=me` : path);
+  return { u, tools: u.tools, admin, mine, everyone: admin && !mine, viewer, range, to, has: (k: ToolKey) => u.tools.includes(k) };
+}
+type View = Awaited<ReturnType<typeof view>>;
+
+// one query for the page, however many parts ask for it
+const countsFor = cache((id: string, role: Viewer["role"], tools: string, range: number) =>
+  dashboardCounts({ id, role }, tools.split(",") as ToolKey[], daysAgo(range), daysAgo(2 * range)));
+const counts = (v: View) => countsFor(v.viewer.id, v.viewer.role, v.tools.join(), v.range);
+const waitingFor = cache((id: string, role: Viewer["role"]) => needsReplyCount({ id, role }));
+const zone = cache(async () => (await getSettings()).timezone || "UTC");
+
+// ---------- what needs a person ----------
+
+type Todo = { n: number; text: string; note: string; icon: IconName; href: string; urgent?: boolean };
+
+async function todos(v: View): Promise<Todo[]> {
+  const [c, replies] = await Promise.all([counts(v), v.has("outreach") ? waitingFor(v.viewer.id, v.viewer.role) : 0]);
+  const all: Todo[] = [
+    { n: c.mailboxesBroken, text: plural(c.mailboxesBroken, "mailbox has stopped", "mailboxes have stopped"), note: "No email goes out from it until it is fixed", icon: "mailboxes", href: v.to("/mailboxes"), urgent: true },
+    { n: c.googleBroken, text: plural(c.googleBroken, "Google account to connect again", "Google accounts to connect again"), note: "Google refused the sign-in", icon: "store", href: "/gmb/businesses/google", urgent: true },
+    { n: c.leadsWaiting, text: plural(c.leadsWaiting, "audit request waits", "audit requests wait"), note: "From the audit form on your website", icon: "code", href: v.to("/gmb/audit-widget") },
+    { n: replies, text: plural(replies, "email reply to answer", "email replies to answer"), note: "From your campaigns", icon: "inbox", href: v.to("/inbox") },
+    { n: c.toAnswer, text: plural(c.toAnswer, "review without a reply", "reviews without a reply"), note: c.lowToAnswer ? `${fmt(c.lowToAnswer)} with 3 stars or less` : "None with 3 stars or less", icon: "reviews", href: v.to("/gmb/reviews?show=needs"), urgent: c.lowToAnswer > 0 },
+    { n: c.drafts, text: plural(c.drafts, "review reply to approve", "review replies to approve"), note: "Written by the autopilot", icon: "check", href: v.to("/gmb/reviews") },
+    { n: c.postsAttention, text: plural(c.postsAttention, "post needs you", "posts need you"), note: "Sent back, failed, or to put up by hand", icon: "alert", href: v.to("/gmb/posts"), urgent: true },
+    { n: c.postsWaiting, text: plural(c.postsWaiting, "planned post to approve", "planned posts to approve"), note: "Written by the auto posting plan", icon: "calendar", href: v.to("/gmb/posts") },
+    { n: c.notes, text: plural(c.notes, "private note to read", "private notes to read"), note: "From customers, not shown on Google", icon: "megaphone", href: v.to("/gmb/get-reviews") },
+    { n: c.sitesPoor, text: plural(c.sitesPoor, `website below ${POOR_SITE} health`, `websites below ${POOR_SITE} health`), note: "In the newest Site audit", icon: "globe", href: v.to("/gmb/site-audit") },
+  ];
+  return all.filter((x) => x.n > 0);
 }
 
-const AVATAR = ["bg-brand-50 text-brand-700", "bg-violet-50 text-violet-700", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-800", "bg-sky-50 text-sky-700", "bg-red-50 text-red-700"];
-const avatarTone = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length];
+// ---------- top of the page ----------
 
-/** Each of the viewer's mailboxes (an admin: all) with emails sent today against today's limit (one query set per request). */
-const mailboxesToday = cache(async (userId: string, admin: boolean) => {
-  const mbs = await db.select().from(t.mailboxes).where(owned({ id: userId, role: admin ? "admin" : "member" }, ownerOf.mailboxes)).orderBy(t.mailboxes.email);
-  return Promise.all(mbs.map(async (mb) => {
-    const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
-      .where(sql`${t.messages.mailboxId} = ${mb.id} AND ${t.messages.status} = 'sent' AND ${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`);
-    return { mb, sent: r[0]?.n ?? 0, limit: mb.status === "active" ? effectiveDailyLimit(mb) : 0 };
-  }));
-});
+const ACTIONS: { tool: ToolKey; label: string; href: string; icon: IconName }[] = [
+  { tool: "gmb_grid_scan", label: "New map scan", href: "/gmb/grid-scan/new", icon: "pin" },
+  { tool: "gmb_deep_audit", label: "New deep audit", href: "/gmb/deep-audit/new", icon: "layers" },
+  { tool: "gmb_site_audit", label: "Audit a website", href: "/gmb/site-audit/new", icon: "globe" },
+  { tool: "gmb_posts", label: "Plan a post", href: "/gmb/posts", icon: "calendar" },
+  { tool: "gmb_audit", label: "Audit a business", href: "/gmb/audit/new", icon: "audit" },
+  { tool: "gmb_get_reviews", label: "Ask for reviews", href: "/gmb/get-reviews", icon: "megaphone" },
+  { tool: "gmb_review_reply", label: "Reply to a review", href: "/gmb/review-replies", icon: "star" },
+  { tool: "gmb_meta_tags", label: "Write meta tags", href: "/gmb/meta-tags", icon: "tag" },
+  { tool: "gmb_review_link", label: "Make a review link", href: "/gmb/review-link", icon: "qr" },
+  { tool: "gmb_suspension_check", label: "Check a profile", href: "/gmb/suspension-check", icon: "shieldAlert" },
+  { tool: "outreach", label: "New campaign", href: "/campaigns/new", icon: "campaigns" },
+];
 
-// ---------- header ----------
+async function Summary({ searchParams }: Props) {
+  const v = await view(searchParams), n = (await todos(v)).reduce((a, x) => a + x.n, 0);
+  return <>{n ? <><strong className="font-semibold text-slate-900">{fmt(n)} {plural(n, "thing needs", "things need")} you</strong> right now.</> : "Nothing is waiting for you right now."}{v.everyone && " You see every user's data."}</>;
+}
 
-async function Greeting() {
-  const u = await requireTool("outreach");
-  const tz = (await getSettings()).timezone || "UTC";
-  const now = new Date();
+async function Hero({ searchParams }: Props) {
+  const v = await view(searchParams), tz = await zone(), now = new Date();
   const hour = Number(now.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: tz }));
-  const part = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const day = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: tz });
-  return <>{part}, {u.name.split(/\s+/)[0]} · {day}</>;
-}
-
-function RangeTabs({ range }: { range: number }) {
-  return (
-    <nav aria-label="Time range" className="pgx-seg">
-      {RANGES.map((r) => (
-        <Link key={r} href={`/?range=${r}`} aria-current={r === range ? "true" : undefined}>
-          {r} days
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-async function Range({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  return <RangeTabs range={rangeOf((await searchParams).range)} />;
-}
-
-// ---------- KPIs ----------
-
-const rate = (n: number, d: number) => (d > 0 ? n / d : 0);
-/** Change against the previous period of the same length, in percentage points. */
-function ptsDelta(cur: number, curD: number, prev: number, prevD: number, higherIsGood: boolean) {
-  if (!curD || !prevD) return null;
-  const d = (rate(cur, curD) - rate(prev, prevD)) * 100;
-  if (Math.abs(d) < 0.05) return { text: "±0 pts", good: true };
-  return { up: d > 0, text: `${Math.abs(d).toFixed(1)} pts`, good: d > 0 === higherIsGood };
-}
-const minus = (a: Totals, b: Totals) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k as keyof Totals] - b[k as keyof Totals]])) as Totals;
-
-async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const user = await requireTool("outreach");
-  const range = rangeOf((await searchParams).range);
-  // the viewer's own numbers (an admin: everyone's)
-  const [cur, both, boxes] = await Promise.all([
-    totals({ since: daysAgo(range), viewer: user }), totals({ since: daysAgo(range * 2), viewer: user }), mailboxesToday(user.id, isAdmin(user)),
-  ]);
-  const prev = minus(both, cur);
-  const sentToday = boxes.reduce((a, b) => a + b.sent, 0);
-  const cap = boxes.reduce((a, b) => a + b.limit, 0);
-  const sentDelta = prev.sent > 0 ? Math.round(((cur.sent - prev.sent) / prev.sent) * 100) : null;
-  const bounce = rate(cur.bounced, cur.sent);
-  const delay = (i: number) => ({ animationDelay: `${i * 0.06}s` });
-  return (
-    <section aria-label="Key numbers" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Stat style={delay(0)} label="Sent today" ring={cap ? sentToday / cap : 0} ringLabel={`${sentToday} of ${cap} sent today`}
-        value={<>{sentToday}<span className="text-[0.9375rem] text-slate-500"> / {cap}</span></>}
-        delta={sentDelta === null ? null : { up: sentDelta >= 0, text: `${Math.abs(sentDelta)}%`, good: sentDelta >= 0 }}
-        sub={`${cur.sent} in ${range} days`} />
-      <Stat style={delay(1)} label="Open rate" ring={rate(cur.opened, cur.sent)} ringColor="violet" value={pct(cur.opened, cur.sent)}
-        delta={ptsDelta(cur.opened, cur.sent, prev.opened, prev.sent, true)} sub={`${cur.opened} opened · bots not counted`} />
-      <Stat style={delay(2)} label="Reply rate" ring={rate(cur.replied, cur.sent)} ringColor="green" value={pct(cur.replied, cur.sent)}
-        delta={ptsDelta(cur.replied, cur.sent, prev.replied, prev.sent, true)} sub={`${cur.replied} replies`} />
-      <Stat style={delay(3)} label="Bounce rate" ring={bounce} ringColor={bounce > 0.03 ? "red" : "amber"} value={pct(cur.bounced, cur.sent)}
-        tone={bounce > 0.03 ? "bad" : "default"}
-        delta={ptsDelta(cur.bounced, cur.sent, prev.bounced, prev.sent, false)} sub={`${cur.unsubscribed} unsubscribed`} />
-    </section>
-  );
-}
-
-function KpiSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-4 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]">
-          <Skeleton className="size-14 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-7 w-24" /><Skeleton className="h-3 w-28" /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ---------- replies waiting ----------
-
-const WAIT = 6;
-async function Waiting() {
-  const user = await requireTool("outreach");
-  const rows = await waitingReplies(user, WAIT + 1);
-  if (!rows.length) return <EmptyState title="You're all caught up" description="Replies to your campaigns that need an answer show up here." />;
+  const [main, ...more] = ACTIONS.filter((a) => v.has(a.tool)).slice(0, 4);
   return (
     <>
-      <Table>
-        <thead><tr><Th className="w-[34%] pl-5">Contact</Th><Th>Last message</Th><Th>Stage</Th><Th className="text-right">Price</Th><Th className="pr-5 text-right">When</Th></tr></thead>
-        <tbody>
-          {rows.slice(0, WAIT).map((r) => {
-            const name = [r.first_name, r.last_name].join(" ").trim();
-            const st = r.stage ? stageInfo(r.stage) : null;
-            return (
-              <tr key={r.contact_id}>
-                <Td className="pl-5">
-                  <Link href={`/inbox/${r.contact_id}`} className="flex items-center gap-3">
-                    <span className={cx("grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold", avatarTone(r.email))}>
-                      {(name || r.email).slice(0, 2).toUpperCase()}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 truncate font-semibold text-slate-900">
-                        {name || r.email.split("@")[0]}{r.unread > 0 && <span className="size-1.5 rounded-full bg-brand-500" aria-label="Unread" />}
-                      </span>
-                      <span className="block truncate text-xs text-slate-500">{r.domain || r.email}</span>
-                    </span>
-                  </Link>
-                </Td>
-                <Td><p className="max-w-[230px] truncate text-slate-500">{r.snippet}</p></Td>
-                <Td>{st && <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}</Td>
-                <Td className="text-right font-semibold tabular-nums text-slate-900">{r.price || <span className="font-normal text-slate-400">-</span>}</Td>
-                <Td className="whitespace-nowrap pr-5 text-right text-slate-500">
-                  <Link href={`/inbox/${r.contact_id}`} className="pgx-row-actions mr-2 inline-flex h-7 items-center rounded-lg bg-btn px-2.5 text-xs font-semibold text-btn-fg hover:bg-btn-hover">Reply</Link>
-                  <span className="tabular-nums">{ago(r.last_in)}</span>
-                </Td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </Table>
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-3 text-[0.8125rem] text-slate-500">
-        <span>{rows.length > WAIT ? `Newest ${WAIT} shown` : `${rows.length} waiting`}</span>
-        <Link href="/inbox" className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:text-brand-700">Open inbox <Icon name="arrowRight" size={14} /></Link>
+      <p className="text-[0.8125rem] font-medium text-slate-600">{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: tz })}</p>
+      <h1 className="mt-1 text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[2rem]">{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, <BrandGradient>{v.u.name.split(/\s+/)[0]}</BrandGradient></h1>
+      {/* a div: the loading bar is one too, and a <p> cannot hold it */}
+      <div className="mt-1.5 min-h-6 text-[0.9375rem] text-slate-600"><Suspense fallback={<Skeleton className="inline-block h-4 w-56 align-middle" />}><Summary searchParams={searchParams} /></Suspense></div>
+      <div className="mt-5 flex flex-wrap items-center gap-2.5">
+        {main && <GlowLink href={main.href} className="h-10 px-4 text-sm"><span className="flex items-center gap-2"><Icon name={main.icon} size={17} />{main.label}</span></GlowLink>}
+        {more.map((a) => <Link key={a.href} href={a.href} className={cx(buttonClass("secondary"), "h-10 px-4")}><Icon name={a.icon} size={16} />{a.label}</Link>)}
       </div>
     </>
   );
 }
 
-// ---------- engine and mailboxes ----------
-
-async function Engine() {
-  const user = await requireTool("outreach");
-  const [s, boxes, tz] = await Promise.all([engineState(), mailboxesToday(user.id, isAdmin(user)), getSettings().then((x) => x.timezone || "UTC")]);
-  const ok = engineHealthy(s);
-  const sent = boxes.reduce((a, b) => a + b.sent, 0);
-  const cap = boxes.reduce((a, b) => a + b.limit, 0);
+async function Filters({ searchParams }: Props) {
+  const v = await view(searchParams);
+  const href = (p: { range?: number; mine?: boolean }) => {
+    const q = new URLSearchParams(), range = p.range ?? v.range;
+    if (range !== 30) q.set("range", String(range));
+    if (p.mine ?? v.mine) q.set("by", "me");
+    return q.size ? `/?${q}` : "/";
+  };
   return (
-    <div className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[0.9375rem] font-semibold text-slate-900">Sending engine</h2>
-        <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
-          <span className={cx("size-1.5 rounded-full", ok ? "pgx-glow bg-emerald-500" : "bg-amber-500")} />{ok ? "Running" : "Not running"}
-        </span>
-      </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Last run {s.lastTickAt ? new Date(s.lastTickAt).toLocaleString("en-GB", { timeZone: tz, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"}
-        {!ok && <> · <Link href="/settings" className="underline">check the cron job</Link></>}
-      </p>
-      {!boxes.length ? (
-        <p className="mt-4 text-sm text-slate-500">No mailbox yet. <Link href="/mailboxes/new" className="font-medium text-brand-600 hover:text-brand-700">Add one</Link> to start sending.</p>
-      ) : (
-        <>
-          <div className="my-4 flex items-center gap-3.5">
-            <Ring value={cap ? sent / cap : 0} label={`${sent} of ${cap} sent today`} />
-            <div>
-              <p className="font-mono text-2xl font-semibold tracking-[-0.03em] tabular-nums text-slate-900">{sent}<span className="text-sm text-slate-500"> / {cap}</span></p>
-              <p className="text-xs text-slate-500">sent today, all mailboxes</p>
-            </div>
-          </div>
-          <ul className="space-y-3.5 text-[0.8125rem]">
-            {boxes.map(({ mb, sent, limit }) => {
-              const warm = mb.warmupEnabled && limit < mb.dailyLimit;
-              return (
-                <li key={mb.id}>
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <Link href={`/mailboxes/${mb.id}`} className="truncate font-medium text-slate-800 hover:text-brand-700">{mb.email}</Link>
-                    {mb.status === "active"
-                      ? <span className={cx("shrink-0 tabular-nums", warm ? "text-amber-700" : "text-slate-500")}>{warm ? "Warming up · " : ""}{sent} / {limit}</span>
-                      : <StatusBadge status={mb.status} title={mb.lastError || undefined} />}
-                  </div>
-                  <div className="h-1.5 rounded-full" style={{ background: "var(--pgx-track)" }}>
-                    <div className={cx("pgx-bar h-1.5 rounded-full", warm ? "bg-amber-500" : "bg-brand-500")} style={{ width: `${Math.min(100, (sent / Math.max(1, limit)) * 100)}%` }} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </>
+    <>
+      {v.admin && (
+        <nav aria-label="Whose data" className="pgx-seg">
+          <Link href={href({ mine: false })} scroll={false} aria-current={v.mine ? undefined : "true"}>All users</Link>
+          <Link href={href({ mine: true })} scroll={false} aria-current={v.mine ? "true" : undefined}>Only mine</Link>
+        </nav>
       )}
-    </div>
+      <nav aria-label="Time range" className="pgx-seg">
+        {RANGES.map((r) => <Link key={r} href={href({ range: r })} scroll={false} aria-current={r === v.range ? "true" : undefined}>{r} days</Link>)}
+      </nav>
+    </>
   );
 }
 
-// ---------- activity ----------
+// ---------- key numbers ----------
 
-const ACT: Record<string, { icon: IconName; tint: string; text: string }> = {
-  reply: { icon: "reply", tint: "bg-emerald-50 text-emerald-700", text: "replied" },
-  auto_reply: { icon: "reply", tint: "bg-slate-100 text-slate-600", text: "sent an auto-reply" },
-  open: { icon: "eye", tint: "bg-sky-50 text-sky-700", text: "opened" },
-  click: { icon: "click", tint: "bg-violet-50 text-violet-700", text: "clicked a link" },
-  bounce: { icon: "alert", tint: "bg-red-50 text-red-700", text: "bounced" },
-  failed: { icon: "alert", tint: "bg-red-50 text-red-700", text: "send failed" },
-  unsubscribe: { icon: "block", tint: "bg-amber-50 text-amber-800", text: "unsubscribed" },
-};
-
-async function Activity() {
-  const user = await requireTool("outreach");
-  const rows = (await recentActivity(12, undefined, user)).filter((r) => !r.is_bot).slice(0, 6);
-  if (!rows.length) return <p className="px-5 pb-5 text-sm text-slate-500">Opens, clicks and replies appear here as they happen.</p>;
+function Tile({ icon, tone, label, value, decimals, sub, before, href }: { icon: IconName; tone: string; label: string; value: number | null; decimals?: number; sub: string; before?: number; href: string }) {
+  const change = value != null && before ? Math.round(((value - before) / before) * 100) : null;
   return (
-    <ol className="space-y-3.5 px-5 pb-5 text-[0.8125rem] leading-snug">
-      {rows.map((r) => {
-        const a = ACT[r.type] || { icon: "sparkle" as IconName, tint: "bg-slate-100 text-slate-600", text: r.type };
-        return (
-          <li key={r.id} className="flex gap-3">
-            <span className={cx("grid size-8 shrink-0 place-items-center rounded-[var(--pgx-r-ctl)]", a.tint)}><Icon name={a.icon} size={15} strokeWidth={2.2} /></span>
-            <div className="min-w-0">
-              <p className="truncate">
-                {r.contact_id ? <Link href={`/contacts/${r.contact_id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.email}</Link> : <b>Someone</b>} {a.text}
-              </p>
-              <p className="truncate text-xs text-slate-500">{ago(r.created_at, true)}{r.campaign ? ` · ${r.campaign}` : ""}</p>
-            </div>
+    <Link href={href} className="pgx-press block h-full rounded-2xl">
+      <GlowCard className="flex h-full items-start gap-3.5 p-5 transition-colors hover:border-brand-400">
+        <span className={cx("grid size-11 shrink-0 place-items-center rounded-xl", tone)}><Icon name={icon} size={21} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.8125rem] font-medium text-slate-500">{label}</span>
+          <span className="flex flex-wrap items-baseline gap-x-2.5">
+            <span className="font-mono text-[1.75rem] font-semibold leading-tight tracking-[-0.03em] tabular-nums text-slate-900">{value == null ? "–" : <CountUp to={value} decimals={decimals} separator="," duration={0.9} />}</span>
+            {change !== null && change !== 0 && (
+              <span className={cx("whitespace-nowrap text-xs font-semibold", change > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-slate-600")} title="Against the same number of days before">
+                <span className="sr-only">{change > 0 ? "Up" : "Down"} </span><InlineIcon name={change > 0 ? "sortUp" : "sortDown"} className="mr-0.5" />{fmt(Math.abs(change))}%
+              </span>
+            )}
+          </span>
+          <span className="mt-0.5 block text-xs text-slate-500">{sub}</span>
+        </span>
+      </GlowCard>
+    </Link>
+  );
+}
+
+const AUDIT_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit", "gmb_site_audit"];
+
+async function Numbers({ searchParams }: Props) {
+  const v = await view(searchParams);
+  const [c, sent, both] = await Promise.all([
+    counts(v),
+    v.has("outreach") ? totals({ since: daysAgo(v.range), viewer: v.viewer }) : null,
+    v.has("outreach") ? totals({ since: daysAgo(v.range * 2), viewer: v.viewer }) : null,
+  ]);
+  const audits = c.audits + c.scans + c.deeps + c.crawls;
+  const auditTool = TOOLS.find((x) => x.key === [...AUDIT_TOOLS].sort((a, b) => auditCount(c, b) - auditCount(c, a)).find((k) => v.has(k)));
+  const tiles = [
+    hasBusinesses(v.tools) && <Tile key="b" icon="building" tone="bg-brand-50 text-brand-700" label="Businesses" value={c.businesses} sub={c.businessesNew ? `${fmt(c.businessesNew)} added in ${v.range} days` : `None added in ${v.range} days`} href={v.to("/gmb/businesses")} />,
+    v.has("gmb_reviews") && <Tile key="r" icon="reviews" tone="bg-amber-50 text-amber-800" label="Average rating" value={c.reviews ? c.rating : null} decimals={1} sub={c.reviews ? `${fmt(c.reviews)} reviews saved, ${fmt(c.reviewsNew)} new` : "No reviews read yet"} href={v.to("/gmb/reviews")} />,
+    auditTool && <Tile key="a" icon="audit" tone="bg-violet-50 text-violet-700" label="Audits and scans" value={audits} before={c.auditsBefore + c.scansBefore + c.deepsBefore + c.crawlsBefore} sub={`In ${v.range} days`} href={v.to(auditTool.href)} />,
+    sent && both && <Tile key="s" icon="send" tone="bg-sky-50 text-sky-700" label="Emails sent" value={sent.sent} before={both.sent - sent.sent} sub={sent.sent ? `${((sent.replied / sent.sent) * 100).toFixed(1)}% replied, in ${v.range} days` : `None in ${v.range} days`} href="/sales" />,
+    v.has("gmb_posts") && <Tile key="p" icon="calendar" tone="bg-emerald-50 text-emerald-700" label="Posts on Google" value={c.posted} sub={`In ${v.range} days, ${fmt(c.postsPlanned)} planned`} href={v.to("/gmb/posts")} />,
+    v.has("gmb_get_reviews") && <Tile key="g" icon="megaphone" tone="bg-sky-50 text-sky-700" label="Reviews asked for" value={c.asked} sub={`In ${v.range} days`} href={v.to("/gmb/get-reviews")} />,
+    // seen by people who have few other tools
+    sent && both && <Tile key="rr" icon="reply" tone="bg-emerald-50 text-emerald-700" label="Replies received" value={sent.replied} before={both.replied - sent.replied} sub={`In ${v.range} days`} href="/inbox" />,
+    sent && <Tile key="c" icon="campaigns" tone="bg-violet-50 text-violet-700" label="Active campaigns" value={c.campaigns} sub="Sending now" href="/campaigns" />,
+  ].filter(Boolean).slice(0, 4);
+  if (!tiles.length) return null;
+  return <section aria-label="Key numbers" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-4">{tiles}</section>;
+}
+const auditCount = (c: Counts, k: ToolKey) => ({ gmb_audit: c.audits, gmb_grid_scan: c.scans, gmb_deep_audit: c.deeps, gmb_site_audit: c.crawls } as Partial<Record<ToolKey, number>>)[k] ?? 0;
+
+// ---------- needs you ----------
+
+async function NeedsYou({ searchParams }: Props) {
+  const list = await todos(await view(searchParams));
+  if (!list.length) {
+    return (
+      <Card>
+        <p className="flex items-center gap-3 text-sm text-slate-600"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Icon name="check" size={18} /></span><span><b className="font-semibold text-slate-900">You are all caught up.</b> Reviews, replies, requests and posts that need you show up here.</span></p>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Needs you" description="Everything that waits for a person, from every tool.">
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,270px),1fr))] gap-3">
+        {list.map((x) => (
+          <li key={x.text}>
+            <Link href={x.href} className="pgx-press group flex h-full items-center gap-3 rounded-[var(--pgx-r-ctl)] border border-line p-3 transition-colors hover:border-brand-400 hover:bg-surface-2">
+              <span className={cx("grid size-10 shrink-0 place-items-center rounded-[var(--pgx-r-ctl)]", x.urgent ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800")}><Icon name={x.icon} size={19} /></span>
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block font-semibold text-slate-900"><span className="tabular-nums">{fmt(x.n)}</span> {x.text}</span>
+                <span className="block text-xs text-slate-500">{x.note}</span>
+              </span>
+              <Icon name="chevronRight" size={16} className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600" />
+            </Link>
           </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-// ---------- chart and campaigns ----------
-
-async function SentChart({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const user = await requireTool("outreach");
-  const range = rangeOf((await searchParams).range);
-  const series = await dailySeries(range, undefined, user);
-  return (
-    <Card title="Emails sent per day" description={`Last ${range} days. Opens are an estimate: some mail apps block or pre-load images.`}>
-      <DailyBars label="Emails sent" data={series.map((d) => ({ day: d.day, value: d.sent }))} />
+        ))}
+      </ul>
     </Card>
   );
 }
 
-async function Campaigns() {
-  const user = await requireTool("outreach");
-  const rows = (await campaignTable(user)).slice(0, 8), admin = user.role === "admin";
-  if (!rows.length) return <EmptyState title="No campaigns yet" action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />;
+// ---------- work per day, coming up ----------
+
+async function Work({ searchParams }: Props) {
+  const v = await view(searchParams), series = await workPerDay(v.viewer, v.range, await zone());
+  const n = series.reduce((a, d) => a + d.value, 0);
   return (
-    <Table>
-      <thead><tr><Th className="pl-5">Campaign</Th><Th>Status</Th><Th className="text-right">Sent</Th><Th className="text-right">Opened</Th><Th className="pr-5 text-right">Replied</Th></tr></thead>
-      <tbody>
-        {rows.map((c) => (
-          <tr key={c.id}>
-            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link>{admin && <span className="block text-xs text-slate-500">Added by {c.owner_id === user.id ? "you" : c.owner_name ?? "a removed user"}</span>}</Td>
-            <Td><StatusBadge status={c.status} /></Td>
-            <Td className="text-right tabular-nums">{c.sent}</Td>
-            <Td className="text-right tabular-nums">{pct(c.opened, c.sent)}</Td>
-            <Td className="pr-5 text-right tabular-nums">{pct(c.replied, c.enrolled)}</Td>
-          </tr>
+    <Card title="Work per day" className="h-full" description={`${fmt(n)} ${plural(n, "thing", "things")} done in ${v.range} days${v.everyone ? " by all users" : ""}: audits, scans, replies, posts, campaigns and more.`}
+      actions={v.admin && <More href={v.to("/activity")}>All activity</More>}>
+      <DailyBars label="Things done" data={series} />
+    </Card>
+  );
+}
+
+const More = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="inline-flex items-center gap-1 whitespace-nowrap text-[0.8125rem] font-medium text-brand-600 hover:text-brand-700">{children} <Icon name="arrowRight" size={14} /></Link>;
+
+const NEXT: Record<Upcoming["kind"], { icon: IconName; tone: string }> = {
+  post: { icon: "calendar", tone: "bg-emerald-50 text-emerald-700" }, scan: { icon: "pin", tone: "bg-brand-50 text-brand-700" }, ask: { icon: "megaphone", tone: "bg-sky-50 text-sky-700" },
+};
+
+const PLAN_MORE: { tool: ToolKey; label: string; note: string; href: string }[] = [
+  { tool: "gmb_posts", label: "Plan a Google post", note: "Write it now, pick the day it goes up", href: "/gmb/posts" },
+  { tool: "gmb_grid_scan", label: "Schedule a map scan", note: "Repeat a scan every week or month", href: "/gmb/grid-scan?tab=scheduled" },
+  { tool: "gmb_get_reviews", label: "Ask for reviews on its own", note: "An email the day after the job is done", href: "/gmb/get-reviews" },
+];
+
+async function ComingUp({ searchParams }: Props) {
+  const v = await view(searchParams), tz = await zone(), list = await comingUp(v.viewer, v.tools, 4);
+  const more = PLAN_MORE.filter((x) => v.has(x.tool)).slice(0, 4 - list.length);
+  const row = "flex h-full items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-surface-2";
+  return (
+    <Card title="Coming up" className="flex h-full flex-col [&>:last-child]:flex-1" padded={false} description={`What runs on its own next. Times are for ${tz}.`}>
+      {/* the rows share the height of the card, so few of them leave no gap */}
+      <ul className="grid h-full auto-rows-fr divide-y divide-line">
+        {list.map((x) => (
+          <li key={x.kind + x.id}>
+            <Link href={x.href} className={row}>
+              <span className={cx("grid size-9 shrink-0 place-items-center rounded-[var(--pgx-r-ctl)]", NEXT[x.kind].tone)}><Icon name={NEXT[x.kind].icon} size={17} /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium text-slate-900">{x.business || "A business"}</span><span className="block truncate text-xs text-slate-500">{x.text}</span></span>
+              <span className="shrink-0 text-right text-xs tabular-nums text-slate-600">{showTime(x.at, tz)}</span>
+            </Link>
+          </li>
         ))}
-      </tbody>
-    </Table>
+        {more.map((x) => (
+          <li key={x.tool}>
+            <Link href={x.href} className={row}>
+              <span className="grid size-9 shrink-0 place-items-center rounded-[var(--pgx-r-ctl)] border border-dashed border-line text-slate-500"><Icon name="plus" size={17} /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium text-brand-700">{x.label}</span><span className="block truncate text-xs text-slate-500">{x.note}</span></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+// ---------- businesses, people, recent work ----------
+
+async function Businesses({ searchParams }: Props) {
+  const v = await view(searchParams);
+  const { businesses } = await listBusinesses(v.viewer), rows = businesses.slice(0, 6);
+  return (
+    <Card title={v.everyone ? "Businesses" : "Your businesses"} padded={false} description="The ones worked on last, with the score of the newest scan and audit."
+      actions={<More href={v.to("/gmb/businesses")}>{businesses.length > rows.length ? `All ${fmt(businesses.length)}` : "View all"}</More>}>
+      {rows.length ? (
+        <Table>
+          <thead><tr><Th className="pl-5">Business</Th><Th>Google rating</Th><Th>Map score</Th><Th>Profile audit</Th>{v.everyone && <Th>Added by</Th>}<Th className="pr-5 text-right">Last work</Th></tr></thead>
+          <tbody>
+            {rows.map((b) => (
+              <tr key={b.id}>
+                <Td className="pl-5">
+                  <Link href={`/gmb/businesses/${b.id}`} className="flex min-w-[210px] items-center gap-3">
+                    <BizPhoto name={b.name} photo={b.photo} size={38} />
+                    <span className="min-w-0">
+                      <span className="line-clamp-1 font-semibold text-slate-900">{b.name}</span>
+                      <span className="line-clamp-1 text-xs text-slate-500">{[b.category, b.city].filter(Boolean).join(", ")}</span>
+                    </span>
+                  </Link>
+                </Td>
+                <Td className="whitespace-nowrap">{b.rating != null ? <Rating rating={b.rating} reviews={b.reviews} /> : <span className="text-xs text-slate-500">No rating yet</span>}</Td>
+                <Td>{b.map?.score != null ? <ScoreRing score={b.map.score} size={42} label={`Map score ${b.map.score} of 50`} /> : <span className="text-xs text-slate-500">No scan yet</span>}</Td>
+                <Td>{b.audit?.score != null ? <ScoreRing score={b.audit.score} max={100} size={42} label={`Profile audit score ${b.audit.score} of 100`} /> : <span className="text-xs text-slate-500">No audit yet</span>}</Td>
+                {v.everyone && <Td className="whitespace-nowrap text-[0.8125rem] text-slate-600">{b.ownerId === v.u.id ? "You" : b.ownerName ?? "A removed user"}</Td>}
+                <Td className="whitespace-nowrap pr-5 text-right text-xs tabular-nums text-slate-500">{ago(b.lastActivity)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : <EmptyState title="Add your first business" description="Its map score, audits, reviews and posts then sit together on one page." action={<LinkButton href="/gmb/businesses">Open Businesses</LinkButton>} />}
+    </Card>
+  );
+}
+
+/** "12m ago", "3h ago", "2d ago", else a date. */
+function ago(d: Date) {
+  const s = (Date.now() - d.getTime()) / 1000;
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  if (s < 7 * 86400) return `${Math.round(s / 86400)}d ago`;
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+}
+
+/** Admins, when they look at everyone: who did how much. */
+async function People({ searchParams }: Props) {
+  const v = await view(searchParams);
+  if (!v.everyone) return null;
+  const users = await workPerUser(daysAgo(v.range)), top = Math.max(1, users[0]?.n ?? 1);
+  if (users.length < 2) return null;
+  return (
+    <Card title="Who did what" className="h-full" description={`Things done per user in ${v.range} days.`} actions={<More href="/activity">Details</More>}>
+      <ul className="space-y-3.5">
+        {users.slice(0, 5).map((u) => (
+          <li key={u.id}>
+            <Link href={`/activity?by=${u.id === v.u.id ? "me" : u.id}`} className="group flex items-center gap-3 text-sm">
+              <Initials name={u.name} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="mb-1 flex items-baseline justify-between gap-3"><span className="truncate font-medium text-slate-900 group-hover:text-brand-700">{u.name}{u.id === v.u.id && <span className="font-normal text-slate-500"> (you)</span>}</span><span className="shrink-0 text-xs text-slate-500"><b className="font-semibold tabular-nums text-slate-900">{fmt(u.n)}</b>{u.last ? ` · ${ago(u.last)}` : ""}</span></span>
+                <span className="block h-1.5 rounded-full bg-[var(--pgx-track)]"><span className="pgx-bar block h-1.5 rounded-full bg-[var(--pgx-chart)]" style={{ width: `${(u.n / top) * 100}%` }} /></span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+async function Recent({ searchParams, narrow = false }: Props & { narrow?: boolean }) {
+  const v = await view(searchParams), items = await recentWork(v.viewer, narrow ? 4 : v.everyone ? 5 : 8);
+  return (
+    <Card title={v.everyone ? "Latest work" : "Your latest work"} padded={false} className="h-full">
+      {items.length ? (
+        <ol className={v.everyone || narrow ? "divide-y divide-line" : "grid grid-cols-1 gap-x-6 py-1.5 lg:grid-cols-2"}>
+          {items.map((i) => (
+            <li key={i.id} className="flex min-w-0 items-start gap-3 px-5 py-3 text-[0.8125rem] leading-snug">
+              {v.everyone && <Initials name={i.userName ?? "Removed user"} size={28} />}
+              <span className="min-w-0 flex-1 text-slate-600">
+                <span className="line-clamp-2 break-words">{i.text}{i.what && <>: {i.href ? <Link href={i.href} className="font-medium text-brand-700 hover:underline">{i.what}</Link> : <span className="font-medium text-slate-900">{i.what}</span>}</>}</span>
+                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : i.userName ?? "A removed user"}</span>}
+              </span>
+              <span className="shrink-0 text-xs tabular-nums text-slate-500">{ago(i.at)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : <EmptyState title="No work yet" description="Audits, scans, replies and posts show here as you make them." />}
+    </Card>
+  );
+}
+
+// ---------- tools ----------
+
+/** One live line per tool; a tool that saves nothing says what it is for. */
+const lineOf = (c: Counts, range: number): Record<ToolKey, string> => ({
+  outreach: `${fmt(c.campaigns)} active ${plural(c.campaigns, "campaign", "campaigns")}`,
+  gmb_reviews: `${fmt(c.reviews)} saved, ${fmt(c.toAnswer)} to answer`,
+  gmb_get_reviews: `${fmt(c.customers)} ${plural(c.customers, "customer", "customers")}, ${fmt(c.asked)} asked in ${range} days`,
+  gmb_posts: `${fmt(c.postsPlanned)} planned, ${fmt(c.posted)} posted in ${range} days`,
+  gmb_audit: `${fmt(c.auditsAll)} ${plural(c.auditsAll, "audit", "audits")} so far`,
+  gmb_grid_scan: `${fmt(c.scansAll)} ${plural(c.scansAll, "scan", "scans")} so far`,
+  gmb_deep_audit: `${fmt(c.deepsAll)} ${plural(c.deepsAll, "audit", "audits")} so far`,
+  gmb_audit_widget: `${fmt(c.leadsNew)} ${plural(c.leadsNew, "request", "requests")} in ${range} days`,
+  gmb_site_audit: `${fmt(c.sites)} ${plural(c.sites, "website", "websites")}`,
+  gmb_suspension_check: "Check a profile against Google's rules",
+  gmb_review_link: "Link and QR code to print",
+  gmb_meta_tags: "Titles and descriptions for a page",
+  gmb_review_reply: "Write a reply to one review",
+});
+
+async function Tools({ searchParams }: Props) {
+  const v = await view(searchParams), [c, { labels }] = await Promise.all([counts(v), getLook()]);
+  const line = lineOf(c, v.range), order = Object.keys(GMB_MENU);
+  const mine = TOOLS.filter((x) => v.has(x.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  const name = (x: (typeof TOOLS)[number]) => (x.key === "outreach" ? labels["menu:sales"] ?? MENUS.sales : labels[x.href] ?? GMB_MENU[x.key]?.label ?? x.label);
+  return (
+    <section aria-labelledby="tools">
+      <h2 id="tools" className="mb-3 text-base font-semibold text-slate-900">Your tools</h2>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-3">
+        {mine.map((x) => (
+          <li key={x.key}>
+            <Link href={x.href} className="pgx-press group flex h-full items-center gap-3 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-4 transition-colors hover:border-brand-400">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 transition-colors group-hover:bg-btn group-hover:text-btn-fg"><Icon name={x.icon} size={19} /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-900">{name(x)}</span><span className="line-clamp-2 text-xs text-slate-500">{line[x.key]}</span></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ---------- the page ----------
+
+const PLANS: ToolKey[] = ["gmb_posts", "gmb_grid_scan", "gmb_get_reviews"];
+
+/** Beside the chart: what comes next, or the latest work of people whose tools do not plan ahead. */
+async function Middle({ searchParams }: Props) {
+  const v = await view(searchParams), plans = PLANS.some(v.has);
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0"><Suspense fallback={<PanelSkeleton rows={6} />}><Work searchParams={searchParams} /></Suspense></div>
+      <div className="min-w-0"><Suspense fallback={<PanelSkeleton rows={6} />}>{plans ? <ComingUp searchParams={searchParams} /> : <Recent searchParams={searchParams} narrow />}</Suspense></div>
+    </div>
+  );
+}
+
+/** Businesses are shown only to people with a tool that keeps them. */
+async function Lower({ searchParams }: Props) {
+  const v = await view(searchParams);
+  return (
+    <>
+      {hasBusinesses(v.tools) && <Suspense fallback={<PanelSkeleton rows={7} />}><Businesses searchParams={searchParams} /></Suspense>}
+      <div className={cx("grid grid-cols-1 gap-4", v.everyone && "xl:grid-cols-[repeat(auto-fit,minmax(400px,1fr))]")}>
+        <Suspense fallback={<PanelSkeleton rows={4} />}><People searchParams={searchParams} /></Suspense>
+        {(v.everyone || PLANS.some(v.has)) && <Suspense fallback={<PanelSkeleton rows={5} />}><Recent searchParams={searchParams} /></Suspense>}
+      </div>
+    </>
   );
 }
 
 export default function DashboardPage({ searchParams }: PageProps<"/">) {
-  const sp = searchParams as Promise<{ range?: string }>;
+  const p = { searchParams: searchParams as Search };
   return (
-    <>
-      <PageHeader title="Dashboard" eyebrow={<Suspense fallback={<span className="invisible">.</span>}><Greeting /></Suspense>}
-        actions={<Suspense fallback={<RangeTabs range={30} />}><Range searchParams={sp} /></Suspense>} />
-      <Suspense fallback={<KpiSkeleton />}><Kpis searchParams={sp} /></Suspense>
-
-      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="pgx-rise flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.2s]">
-          <header className="px-5 pb-3.5 pt-5">
-            <h2 className="text-[0.9375rem] font-semibold text-slate-900">Replies waiting for you</h2>
-            <p className="mt-0.5 text-[0.8125rem] text-slate-500">Prices found in replies are filled in for you.</p>
-          </header>
-          <Suspense fallback={<div className="px-5 pb-5"><PanelSkeleton rows={5} /></div>}><Waiting /></Suspense>
-        </section>
-        <div className="flex flex-col gap-4">
-          <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.25s]">
-            <Suspense fallback={<div className="p-5"><Skeleton className="h-40" /></div>}><Engine /></Suspense>
-          </section>
-          <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.3s]">
-            <h2 className="px-5 pb-3.5 pt-5 text-[0.9375rem] font-semibold text-slate-900">Live activity</h2>
-            <Suspense fallback={<div className="px-5 pb-5"><Skeleton className="h-32" /></div>}><Activity /></Suspense>
-          </section>
-        </div>
+    <div className="space-y-5">
+      <section className="pgx-rise relative isolate overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)] sm:p-7">
+        <AuroraBackdrop fill />
+        <Suspense fallback={<div className="space-y-3"><Skeleton className="h-4 w-40" /><Skeleton className="h-9 w-72 max-w-full" /><Skeleton className="h-4 w-56" /><Skeleton className="h-10 w-80 max-w-full" /></div>}><Hero {...p} /></Suspense>
+      </section>
+      <Suspense fallback={<PanelSkeleton rows={3} />}><NeedsYou {...p} /></Suspense>
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-900">How it is going</h2>
+        <div className="flex flex-wrap items-center gap-2"><Suspense><Filters {...p} /></Suspense></div>
       </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Suspense fallback={<PanelSkeleton rows={6} />}><SentChart searchParams={sp} /></Suspense>
-        <Card title="Campaigns" padded={false} className="overflow-hidden"
-          actions={<Link href="/campaigns" className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-brand-600 hover:text-brand-700">View all <Icon name="arrowRight" size={14} /></Link>}>
-          <Suspense fallback={<div className="p-5"><PanelSkeleton /></div>}><Campaigns /></Suspense>
-        </Card>
-      </div>
-    </>
+      <Suspense fallback={<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>}><Numbers {...p} /></Suspense>
+      <Suspense fallback={<PanelSkeleton rows={6} />}><Middle {...p} /></Suspense>
+      <Suspense fallback={<PanelSkeleton rows={7} />}><Lower {...p} /></Suspense>
+      <Suspense fallback={<PanelSkeleton rows={4} />}><Tools {...p} /></Suspense>
+    </div>
   );
 }

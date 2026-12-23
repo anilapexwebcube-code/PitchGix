@@ -2,11 +2,12 @@
 // table and the owner columns. The tools that keep no result (meta tags, review link, review replies,
 // suspension check) leave one entry per run here: who, when, and the business or page. Never the text itself.
 import "server-only";
-import { and, desc, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql, type AnyColumn } from "drizzle-orm";
 import { db, t } from "@/db";
 import type { Spender } from "@/lib/gmb/tool-allowance";
 import { byOwner, ownersOf } from "./owners";
 import type { CurrentUser } from "./auth";
+import { owned, type Viewer } from "./scope";
 
 export type ToolRun = "tool.meta_tags" | "tool.review_link" | "tool.review_reply" | "tool.suspension_check";
 
@@ -131,6 +132,36 @@ export async function listActivity(viewer: CurrentUser, o: { by: unknown; kind?:
   const names = await namesFor(rows);
   const items: ActivityItem[] = rows.map((r) => ({ id: r.id, at: r.createdAt, userId: r.userId, text: ACTIONS[r.action]?.[1] ?? r.action, ...describe(r.action, (r.details ?? {}) as D, names) }));
   return { owners: owners!, items, total };
+}
+
+/** The viewer's own entries of a list (an admin: everyone's). Used by the main dashboard. */
+const workOf = (viewer: Viewer, since?: Date) => and(inArray(t.auditLog.action, Object.keys(ACTIONS)), owned(viewer, t.auditLog.userId), since ? gte(t.auditLog.createdAt, since) : undefined);
+
+/** The newest entries, with who did each. */
+export async function recentWork(viewer: Viewer, limit: number): Promise<(ActivityItem & { userName: string | null })[]> {
+  const rows = await db.select({ l: t.auditLog, userName: t.users.name }).from(t.auditLog).leftJoin(t.users, eq(t.users.id, t.auditLog.userId))
+    .where(workOf(viewer)).orderBy(desc(t.auditLog.id)).limit(limit);
+  const names = await namesFor(rows.map((r) => r.l));
+  return rows.map(({ l, userName }) => ({ id: l.id, at: l.createdAt, userId: l.userId, userName, text: ACTIONS[l.action]?.[1] ?? l.action, ...describe(l.action, (l.details ?? {}) as D, names) }));
+}
+
+/** Entries per day, oldest first, with days cut in the workspace time zone. */
+export async function workPerDay(viewer: Viewer, days: number, tz: string): Promise<{ day: string; value: number }[]> {
+  // one day more than asked, so the first day is whole in every time zone
+  const r = await db.execute<{ day: string; value: number }>(sql`
+    SELECT to_char(d.day, 'DD Mon') AS day, coalesce(w.n, 0)::int AS value
+    FROM generate_series((now() AT TIME ZONE ${tz})::date - ${days - 1}::int, (now() AT TIME ZONE ${tz})::date, interval '1 day') AS d(day)
+    LEFT JOIN (SELECT (${t.auditLog.createdAt} AT TIME ZONE ${tz})::date AS day, count(*) AS n FROM ${t.auditLog}
+      WHERE ${workOf(viewer, new Date(Date.now() - (days + 1) * 86_400_000))} GROUP BY 1) w ON w.day = d.day::date
+    ORDER BY d.day`);
+  return r.rows;
+}
+
+/** Admins: how much each active user did since a day, the busiest first. */
+export async function workPerUser(since: Date): Promise<{ id: string; name: string; n: number; last: Date | null }[]> {
+  return db.select({ id: t.users.id, name: t.users.name, n: sql<number>`count(${t.auditLog.id})::int`, last: sql<Date | null>`max(${t.auditLog.createdAt})`.mapWith(t.auditLog.createdAt) })
+    .from(t.users).leftJoin(t.auditLog, and(eq(t.auditLog.userId, t.users.id), inArray(t.auditLog.action, Object.keys(ACTIONS)), gte(t.auditLog.createdAt, since)))
+    .where(eq(t.users.active, true)).groupBy(t.users.id, t.users.name).orderBy(sql`3 desc`, t.users.name);
 }
 
 /** How much each user has now, per kind of data. `path` opens that list for the user. */

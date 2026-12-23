@@ -5,8 +5,11 @@ import { GMB_TOOLS } from "./tools";
 /** `section`: the category it is listed under inside its menu. */
 export type MenuItem = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string; not?: string };
 
+/** The main dashboard: the first row of the main menu, above the two menus. */
+export const HOME: MenuItem = { href: "/", label: "Dashboard", icon: "dashboard", exact: true };
+
 export const OUTREACH_MENU: MenuItem[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard", section: "Overview" },
+  { href: "/sales", label: "Sales dashboard", icon: "dashboard", section: "Overview" },
   { href: "/campaigns", label: "Campaigns", icon: "campaigns", section: "Outreach" },
   { href: "/contacts", label: "Contacts", icon: "contacts", section: "Outreach" },
   { href: "/lists", label: "Lists", icon: "lists", section: "Outreach" },
@@ -60,7 +63,7 @@ const gmbItems = [GMB_ALL, ...GMB_BUSINESSES, ...GMB_TOOL_ITEMS];
 
 /** Everything that can be renamed, in groups, for the Appearance page. */
 export const RENAMABLE: { title: string; items: { key: string; label: string; icon?: IconName }[] }[] = [
-  { title: "Menus", items: Object.entries(MENUS).map(([k, label]) => ({ key: `menu:${k}`, label, icon: k === "sales" ? "megaphone" as const : "store" as const })) },
+  { title: "Menus", items: [{ key: HOME.href, label: HOME.label, icon: HOME.icon }, ...Object.entries(MENUS).map(([k, label]) => ({ key: `menu:${k}`, label, icon: k === "sales" ? "megaphone" as const : "store" as const }))] },
   { title: MENUS.sales, items: OUTREACH_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
   { title: MENUS.gmb, items: gmbItems.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
   { title: "Admin", items: ADMIN_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
