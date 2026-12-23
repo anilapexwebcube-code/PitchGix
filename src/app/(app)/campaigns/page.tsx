@@ -6,7 +6,7 @@ import { LinkDashboard } from "./link-dashboard";
 
 export const metadata = { title: "Campaigns" };
 
-/** Admins manage campaigns but do not create them. */
+/** Admins create campaigns from the All Campaigns section. */
 async function CreateButton() {
   const user = await requireTool("outreach");
   return user.role === "admin" ? null : <LinkButton href="/campaigns/new"><Icon name="plus" size={16} />Create New Campaign</LinkButton>;

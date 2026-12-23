@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireTool } from "@/lib/auth";
 import { launched } from "@/lib/link-building/status";
@@ -15,7 +15,6 @@ type SP = Promise<{ id?: string | string[] }>;
 /** ?id= opens a saved campaign to edit. */
 async function Body({ searchParams }: { searchParams: SP }) {
   const user = await requireTool("outreach"), { id } = await searchParams, admin = user.role === "admin", home = dashboardOf(user);
-  if (!id && admin) redirect(home); // admins manage campaigns but do not create them
   if (!id) return <CampaignWizard key="new" opened={null} terms={await getTerms()} admin={admin} home={home} />;
   const [c, now] = await Promise.all([z.uuid().safeParse(id).success ? getCampaign(user, String(id)) : null, getTerms()]);
   if (!c) notFound();

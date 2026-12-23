@@ -254,7 +254,7 @@ export function SubmitPopup({ onClose, onSubmit }: { onClose: () => void; /** gi
 }
 
 const NEXT: [IconName, string][] = [["clock", "An admin reviews the campaign. You get a notification when it is approved or needs changes."], ["check", "After it is approved, the admin starts it and every link gets its date."]];
-export function SubmitDone({ id, restart }: { id: string; /** null for an admin, who does not create campaigns */ restart: (() => void) | null }) {
+export function SubmitDone({ id, restart }: { id: string; restart: () => void }) {
   const { strategy: s, business: b, terms } = useWizard();
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
@@ -265,7 +265,7 @@ export function SubmitDone({ id, restart }: { id: string; /** null for an admin,
       <p className="mb-5 mt-1 break-words text-center text-sm text-slate-600">{campaignName(s, b)}</p>
       <Facts items={facts(s, b, terms)} />
       <ul className="mt-4 space-y-2 text-sm text-slate-700">{NEXT.map(([icon, text]) => <li key={text} className="flex gap-2.5"><Icon name={icon} size={16} className="mt-0.5 shrink-0 text-brand-600" />{text}</li>)}</ul>
-      <div className="mt-6 flex flex-wrap justify-center gap-2.5">{restart && <Button type="button" variant="secondary" onClick={restart}>Create Another Campaign</Button>}<LinkButton href={`/campaigns/link/${id}`}>View Campaign</LinkButton></div>
+      <div className="mt-6 flex flex-wrap justify-center gap-2.5"><Button type="button" variant="secondary" onClick={restart}>Create Another Campaign</Button><LinkButton href={`/campaigns/link/${id}`}>View Campaign</LinkButton></div>
     </div>
   );
 }

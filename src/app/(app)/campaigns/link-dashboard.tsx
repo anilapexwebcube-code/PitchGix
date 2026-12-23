@@ -11,7 +11,7 @@ import { LinkCampaignRefresh } from "./link-campaign-refresh";
 import { AllCampaigns } from "./link/all/all-campaigns";
 
 const ALL = "/campaigns/link/all";
-/** Users work on their own campaigns; admins manage everyone's and do not create any. */
+/** Users work on their own campaigns; admins manage everyone's campaigns. */
 export const dashboardOf = (user: Pick<CurrentUser, "role">) => (user.role === "admin" ? ALL : "/campaigns");
 
 async function load(user: CurrentUser) {
@@ -65,6 +65,7 @@ export async function AdminDashboard({ searchParams }: { searchParams: Promise<R
   const sort = readSort(ALL, params, Object.keys(SORT), "submitted");
   return (
     <>
+      <LinkCampaignRefresh />
       <Statistics rows={rows} balance={balance} />
       <AllCampaigns sort={sort} campaigns={sortRows(rows, SORT[sort.key as keyof typeof SORT], sort.dir).map((r) => ({
         id: r.id, code: campaignCode(r.number), name: r.name, business: r.businessName, status: r.status, links: r.links, left: r.links - r.posted, late: r.status === "active" ? r.overdue : 0, credits: r.credits, months: r.durationMonths,

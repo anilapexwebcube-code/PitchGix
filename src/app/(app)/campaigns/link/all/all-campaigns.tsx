@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { Button, Card, EmptyState, Input, LinkButton, Select, SortTh, Table, Td, Th, cx } from "@/components/ui";
-import { STATUSES, STATUS_LABEL, STEPS, stepsFor } from "@/lib/link-building/status";
+import { toast } from "@/components/toast";
+import { Button, Card, EmptyState, Input, Select, SortTh, Table, Td, Th, cx } from "@/components/ui";
+import { STATUSES, STATUS_LABEL, STEPS, stepsFor, unsent, type Step } from "@/lib/link-building/status";
 import type { Creator } from "@/lib/link-building/store";
 import type { SortState } from "@/lib/sort";
 import { Progress, ViewSwitch, useView } from "../../view";
@@ -12,7 +13,11 @@ import { CampaignStatusBadge, useSteps, type Moving } from "../steps";
 
 export type AnyCampaign = Moving & { /** LB-12 */ code: string; business: string; links: number; /** past their date, not posted */ late: number; months: number; /** ready to show; null for a draft */ submitted: string | null; /** null when that user no longer exists */ creator: Creator | null };
 /** Stands for the campaigns whose user no longer exists. */
-const NOBODY = "none", MENU = { id: "pgx-all-campaigns-menu", width: 176 };
+const NOBODY = "none", MENU = { id: "pgx-all-campaigns-menu", width: 192 };
+/** The steps in the menu, in order. All of them can always be clicked; one the status does not allow says why instead. */
+const MENU_STEPS: [Step, string][] = [["review", "Review"], ["approve", "Approve"], ["start", "Start Campaign"], ["pause", "Pause"], ["resume", "Resume"], ["complete", "Mark as Completed"], ["reject", "Reject"]];
+const whyNot = (c: AnyCampaign, step: Step, label: string) => step === "resume" && c.status === "completed" ? `Every planned link of ${c.code} is posted, so there is nothing to resume.`
+  : `${c.code} is ${STATUS_LABEL[c.status].toLowerCase()}. "${label}" works when a campaign is ${STEPS[step].from.map((s) => STATUS_LABEL[s].toLowerCase()).join(" or ")}.`;
 const userOf = (c: AnyCampaign) => c.creator?.id ?? NOBODY;
 const months = (c: AnyCampaign) => `${c.months} month${c.months === 1 ? "" : "s"}`;
 const item = "flex w-full rounded-lg px-2.5 py-2 text-left hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40";
@@ -34,24 +39,23 @@ export function AllCampaigns({ campaigns, sort }: { campaigns: AnyCampaign[]; so
     window.addEventListener("resize", hide);
     return () => { window.removeEventListener("scroll", hide, true); window.removeEventListener("resize", hide); };
   }, []);
-  const chosen = campaigns.find((c) => c.id === menu?.id), more = (c: AnyCampaign) => stepsFor(c.status, true, c.left).slice(1);
+  const chosen = campaigns.find((c) => c.id === menu?.id);
+  const allowed = (c: AnyCampaign, step: Step) => stepsFor(c.status, true, c.left).includes(step);
+  const choose = (c: AnyCampaign, step: Step, label: string) => {
+    pop.current?.hidePopover();
+    if (allowed(c, step)) move(c, step); else toast.info(whyNot(c, step, label), "Not possible now");
+  };
   const place = (c: AnyCampaign, button: HTMLButtonElement) => {
-    const r = button.getBoundingClientRect(), height = 14 + 36 * (more(c).length + 2);
+    const r = button.getBoundingClientRect(), height = 14 + 36 * (MENU_STEPS.length + 3); // with View, Edit and Delete
     setMenu({ id: c.id, top: r.bottom + 6 + height > window.innerHeight ? Math.max(8, r.top - height - 6) : r.bottom + 6, left: Math.max(8, r.right - MENU.width) });
   };
 
-  /** View Details, the next step and the menu with the rest. `wide`: over the full width of a card. */
-  const actions = (c: AnyCampaign, wide = false) => {
-    const [next] = stepsFor(c.status, true, c.left), size = wide ? "md" : "sm";
-    return (
-      <div className={cx("flex items-center", wide ? "gap-2" : "gap-1")}>
-        <LinkButton href={`/campaigns/link/${c.id}`} size={size} variant="secondary" className={cx("whitespace-nowrap", wide && "flex-1")} aria-label={`View details of ${c.code}`}>View Details</LinkButton>
-        {next && <Button size={size} variant={!wide ? "ghost" : next === "pause" ? "secondary" : "primary"} className={cx(wide && "flex-1")} disabled={pending} onClick={() => move(c, next)} aria-label={`${STEPS[next].label} ${c.code}`}>{STEPS[next].label}</Button>}
-        <button type="button" disabled={pending} popoverTarget={MENU.id} onClick={(e) => place(c, e.currentTarget)} aria-label={`More actions for ${c.code}`}
-          className="pgx-press ml-auto grid size-8 shrink-0 place-items-center rounded-lg text-lg leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"><span aria-hidden>⋮</span></button>
-      </div>
-    );
-  };
+  /** One button that opens the menu with every action; those the campaign's status allows stand out. `wide`: over the full width of a card. */
+  const actions = (c: AnyCampaign, wide = false) => (
+    <Button type="button" size={wide ? "md" : "sm"} variant="secondary" className={cx(wide && "w-full")} disabled={pending} popoverTarget={MENU.id} onClick={(e) => place(c, e.currentTarget)} aria-label={`Actions for ${c.code}`}>
+      Actions<Icon name="chevronRight" size={14} className="rotate-90" />
+    </Button>
+  );
 
   if (!campaigns.length) return <Card padded={false}><EmptyState title="No campaigns yet" description="Campaigns appear here as soon as a user creates one." /></Card>;
   return (
@@ -124,8 +128,9 @@ export function AllCampaigns({ campaigns, sort }: { campaigns: AnyCampaign[]; so
         className="fixed inset-auto m-0 rounded-xl border border-[var(--pgx-card-border)] bg-surface p-1.5 text-sm text-slate-700 shadow-[0_18px_40px_-12px_rgb(15_23_42/.35)]">
         {chosen && (
           <>
-            {more(chosen).map((k) => <button key={k} type="button" className={item} onClick={() => { pop.current?.hidePopover(); move(chosen, k); }}>{STEPS[k].label}</button>)}
-            <Link href={`/campaigns/new?id=${chosen.id}`} className={item}>Edit</Link>
+            <Link href={`/campaigns/link/${chosen.id}`} className={item}>View</Link>
+            {MENU_STEPS.map(([k, label]) => <button key={k} type="button" className={cx(item, allowed(chosen, k) && "font-semibold text-slate-900")} onClick={() => choose(chosen, k, label)}>{label}</button>)}
+            <Link href={`/campaigns/new?id=${chosen.id}`} className={item}>{chosen.status === "draft" ? "Continue Setup" : unsent(chosen.status) ? "Fix and Resubmit" : "Edit"}</Link>
             <button type="button" className={cx(item, "text-red-600")} onClick={() => { pop.current?.hidePopover(); remove(chosen); }}>Delete</button>
           </>
         )}

@@ -1,19 +1,20 @@
 "use client";
-// The parts of a Link Building campaign's page that change it: its actions, and marking links as posted.
+// The parts of a Link Building campaign's page that change it: its actions, and marking links as posted. A user only views the links.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, EmptyState, Input, LinkButton, Table, Td, Th } from "@/components/ui";
-import { STEPS, stepsFor, unsent } from "@/lib/link-building/status";
+import { STEPS, canChange, stepsFor, unsent } from "@/lib/link-building/status";
 import type { LinkItem } from "@/lib/link-building/store";
 import { ANCHORS, MODULES } from "../../new/strategy-data";
 import { parseUrl } from "../../new/wizard-data";
 import { linkCampaign } from "../client";
 import { useAct, useSteps, type Moving } from "../steps";
 
-/** What can be done with the campaign now: its next steps, editing and deleting. */
+/** What the viewer can do with the campaign now: its next steps, editing and deleting. Nothing for its user once it is submitted. */
 export function CampaignActions({ campaign: c, admin, home }: { campaign: Moving; admin: boolean; home: string }) {
   const router = useRouter(), { pending, move, remove, popup } = useSteps(() => router.push(home));
   const open = unsent(c.status);
+  if (!canChange(c.status, admin)) return null;
   return (
     <>
       {stepsFor(c.status, admin, c.left).map((k, i) => <Button key={k} variant={k === "reject" ? "danger" : i || k === "pause" ? "secondary" : "primary"} disabled={pending} onClick={() => move(c, k)}>{STEPS[k].label}</Button>)}
@@ -24,7 +25,7 @@ export function CampaignActions({ campaign: c, admin, home }: { campaign: Moving
   );
 }
 
-export function LinkTable({ id, links }: { id: string; links: (LinkItem & { day: string; late: boolean })[] }) {
+export function LinkTable({ id, admin, links }: { id: string; admin: boolean; links: (LinkItem & { day: string; late: boolean })[] }) {
   const { pending, act } = useAct();
   /** The link being marked, and the address typed for it. */
   const [open, setOpen] = useState<{ id: string; url: string } | null>(null);
@@ -32,7 +33,7 @@ export function LinkTable({ id, links }: { id: string; links: (LinkItem & { day:
   const wrong = !!open?.url.trim() && !parseUrl(open.url);
   return (
     <Table>
-      <thead><tr><Th>Planned for</Th><Th>Module</Th><Th>Links to</Th><Th>Anchor text</Th><Th>Status</Th><Th>Action</Th></tr></thead>
+      <thead><tr><Th>Planned for</Th><Th>Module</Th><Th>Links to</Th><Th>Anchor text</Th><Th>Status</Th>{admin && <Th>Action</Th>}</tr></thead>
       <tbody>
         {links.map((l) => (
           <tr key={l.id}>
@@ -41,7 +42,7 @@ export function LinkTable({ id, links }: { id: string; links: (LinkItem & { day:
             <Td className="max-w-56"><span className="block truncate" title={l.targetUrl}>{l.targetUrl}</span></Td>
             <Td>{l.anchorText ? <>{l.anchorText}<span className="block text-xs text-slate-500">{ANCHORS.find((a) => a.key === l.anchorType)?.label}</span></> : <span className="text-slate-500">None</span>}</Td>
             <Td><Badge dot tone={l.lost ? "red" : l.status === "posted" ? "green" : l.late ? "amber" : "gray"}>{l.lost ? "Lost" : l.status === "posted" ? "Posted" : l.late ? "Late" : "Planned"}</Badge>{l.postedUrl && <a href={l.postedUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs text-brand-700 hover:underline">Open post</a>}</Td>
-            <Td>
+            {admin && <Td>
               {l.status === "posted" ? <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(() => linkCampaign.post(id, l.id, false))}>Undo</Button>
                 : open?.id === l.id ? (
                   <form className="flex min-w-64 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!wrong) act(async () => { const r = await linkCampaign.post(id, l.id, true, open.url.trim()); if (r?.ok) setOpen(null); return r; }); }}>
@@ -50,7 +51,7 @@ export function LinkTable({ id, links }: { id: string; links: (LinkItem & { day:
                     <Button type="submit" size="sm" disabled={pending || wrong}>Save</Button><Button type="button" size="sm" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
                   </form>
                 ) : <Button size="sm" variant="secondary" disabled={pending} onClick={() => setOpen({ id: l.id, url: "" })}>Mark as posted</Button>}
-            </Td>
+            </Td>}
           </tr>
         ))}
       </tbody>

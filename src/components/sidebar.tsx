@@ -28,7 +28,7 @@ const isMyLinks = (path: string) => path === "/campaigns/links" || path.startsWi
 /** The pages of the Link Building menu, listed without a category. */
 const LINK_BUILDING: Item[] = [
   { href: "/campaigns", label: "Campaigns", icon: "campaigns", on: (path) => isLinkBuilding(path) && !isMyLinks(path) },
-  { href: "/campaigns/links", label: "My Links", icon: "share", on: isMyLinks },
+  { href: "/campaigns/links", label: "My Links", icon: "link", on: isMyLinks },
 ];
 /** The category of each GMB tool in its menu. */
 const GMB_SECTION: Record<string, string> = {

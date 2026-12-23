@@ -12,14 +12,14 @@ export const GET = (request: Request, { params }: Props) => api(request, async (
   return new Response(new Uint8Array(m.data), { headers: { "Content-Type": m.mime, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
 });
 
-/** Saves the alt text. */
+/** Saves the alt text. Admins only. */
 export const PATCH = (request: Request, { params }: Props) => api(request, async (user) => {
   const { id, mediaId } = await params, { alt } = await body(request, z.object({ alt: z.string().trim().max(300) }), 5_000);
   await setImageAlt(user, uuid(id), uuid(mediaId), alt);
-});
+}, { admin: true });
 
-/** Removes an image that was added for links. */
+/** Removes an image that was added for links. Admins only. */
 export const DELETE = (request: Request, { params }: Props) => api(request, async (user) => {
   const { id, mediaId } = await params;
   await removeImage(user, uuid(id), uuid(mediaId));
-});
+}, { admin: true });

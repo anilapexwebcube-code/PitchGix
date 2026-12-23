@@ -4,12 +4,12 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { sendJson, uploadImage, type Failed } from "../link/client";
-import { launched, unsent } from "@/lib/link-building/status";
+import { canChange, launched, unsent } from "@/lib/link-building/status";
 import type { Saved, SavedMedia } from "@/lib/link-building/store";
 import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
 import { Icon } from "@/components/icons";
-import { Button, Card, Notice, cx } from "@/components/ui";
+import { Button, Card, EmptyState, LinkButton, Notice, cx } from "@/components/ui";
 import { BusinessSetupStep } from "./business-setup";
 import { CampaignStrategyStep } from "./campaign-strategy";
 import type { Listing } from "./lookup";
@@ -224,7 +224,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     setCleanMedia({ ...next, logo: next.logo.filter((m) => m.kept), gallery: next.gallery.filter((m) => m.kept) });
     router.refresh();
     if (failed) return { error: `Saved, but an image was not. ${failed}` };
-    return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}${!editable && saved.status !== status ? " and sent for approval again" : ""}${media.video.length ? ", without the video file. Add a video link to keep one." : "."}` };
+    return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}${media.video.length ? ", without the video file. Add a video link to keep one." : "."}` };
   }
   async function topUp(amount: number): Promise<string | null> {
     const r = await sendJson<{ balance: number }>("POST", "/api/link-campaigns/credits", { amount });
@@ -319,11 +319,15 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     window.scrollTo({ top: 0 });
   }
 
+  // submitted, and not just now: its user can only view it
+  if (record && !sent && !canChange(status, admin)) {
+    return <Card padded={false}><EmptyState title="This campaign was submitted" description="Only an admin can change it now. You can still follow its progress." action={<LinkButton href={`/campaigns/link/${record.id}`}>View Campaign</LinkButton>} /></Card>;
+  }
+
   return (
     <Ctx.Provider value={{ business, update: (change) => setBusiness((b) => ({ ...b, ...change })), fill, media, setMedia, errors, strategy, setStrategy, terms, open, status, paid, topUp: admin ? topUp : null, strategyIssues, goTo, clear, blank, fillAgain: picked && (() => void fill(picked)) }}>
       <Stepper step={step} reached={reached} wrong={[!!Object.keys(checkBusiness(business)).length, !!checkStrategy(strategy, business, terms).length]} sent={sent} go={go} />
       {!sent && opened && status === "rejected" && <div className="mb-6"><Notice tone="red"><b className="font-semibold">This campaign was rejected.</b> <span className="whitespace-pre-line break-words">{opened.rejectReason}</span></Notice></div>}
-      {!sent && !admin && (status === "review" || status === "approved") && <div className="mb-6"><Notice tone="amber">{status === "approved" ? "This campaign is approved." : "An admin is reviewing this campaign."} If you save changes, it needs approval again.</Notice></div>}
       {draft && blank && !record && step === 0 && (
         <div className="mb-6">
           <Notice>
@@ -339,7 +343,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
       )}
 
       <Card padded={false}>
-        {sent && record ? <SubmitDone id={record.id} restart={admin ? null : restart} /> : step === 0 ? <BusinessSetupStep /> : step === 1 ? <CampaignStrategyStep /> : <ReviewStep />}
+        {sent && record ? <SubmitDone id={record.id} restart={restart} /> : step === 0 ? <BusinessSetupStep /> : step === 1 ? <CampaignStrategyStep /> : <ReviewStep />}
 
         {!sent && <div className="sticky bottom-0 z-10 border-t border-line bg-surface px-5 py-4">
           <p role="status" className={cx("text-sm", message && "mb-3", message?.bad ? "text-red-700" : "text-slate-600")}>{message?.text}</p>

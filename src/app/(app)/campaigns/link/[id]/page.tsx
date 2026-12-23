@@ -54,7 +54,7 @@ async function Body({ params, searchParams }: Props) {
   if (admin && s.cityAnswer?.requested) details.push(["City Blog request", s.cityAnswer.city]);
   const home = dashboardOf(user);
   // links added by hand are not part of the plan, so an admin gets everything that was published in one list
-  const live = admin ? await listLinks(user, readFilters({ campaign: id })) : null;
+  const live = admin ? await listLinks(user, readFilters({ campaign: id, status: "published" })) : null;
   return (
     <>
       {!admin && <LinkCampaignRefresh />}
@@ -72,18 +72,18 @@ async function Body({ params, searchParams }: Props) {
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="min-w-0 space-y-6 xl:col-span-2">
           {started && (
-            <Card title="Planned links" description="Mark a link as posted once it is live." padded={false} actions={<LinkButton href={`/campaigns/links?campaign=${id}`} size="sm" variant="secondary">Open in My Links</LinkButton>}>
+            <Card title="Planned links" description={admin ? "Mark a link as posted once it is live." : "An admin marks each link as posted once it is live."} padded={false} actions={<LinkButton href={`/campaigns/links?campaign=${id}`} size="sm" variant="secondary">Open in My Links</LinkButton>}>
               <nav aria-label="Months" className="flex flex-wrap gap-1 border-b border-line px-5 py-3">
                 {months.map((m, i) => {
                   const of = links.filter((l) => l.month === i + 1), on = month === i + 1;
                   return <Link key={m.id} href={`/campaigns/link/${id}?month=${i + 1}`} scroll={false} aria-current={on ? "page" : undefined} className={cx("rounded-[10px] px-3 py-2 text-sm font-medium", on ? "bg-selected text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>Month {i + 1} <span className="text-xs font-normal tabular-nums">{of.filter((l) => l.status === "posted").length}/{of.length}</span></Link>;
                 })}
               </nav>
-              <LinkTable key={month} id={id} links={links.filter((l) => l.month === month).map((l) => ({ ...l, day: showDay(l.dueOn), late: c.status === "active" && l.status === "planned" && l.dueOn < day }))} />
+              <LinkTable key={month} id={id} admin={admin} links={links.filter((l) => l.month === month).map((l) => ({ ...l, day: showDay(l.dueOn), late: c.status === "active" && l.status === "planned" && l.dueOn < day }))} />
             </Card>
           )}
           {live && (started || live.total > 0) && (
-            <Card title="Published links" description={`${plural(live.total, "link")}, from the plan and added by hand`} padded={false} actions={live.total > 0 && <LinkButton href={`/campaigns/links?campaign=${id}`} size="sm" variant="secondary">Manage in My Links</LinkButton>}>
+            <Card title="Published links" description={`${plural(live.total, "link")}, from the plan and added by hand`} padded={false} actions={live.total > 0 && <LinkButton href={`/campaigns/links?campaign=${id}&status=published`} size="sm" variant="secondary">Manage in My Links</LinkButton>}>
               {!live.total ? <p className="px-5 py-4 text-sm text-slate-600">No links are published yet.</p> : (
                 <ul className="divide-y divide-line">
                   {live.links.slice(0, 10).map((l) => (

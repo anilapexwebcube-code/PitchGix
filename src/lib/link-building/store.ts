@@ -13,13 +13,13 @@ import { checkBusiness, type BusinessSetup } from "@/app/(app)/campaigns/new/wiz
 import type { CampaignInput } from "./input";
 import { imageType, measure } from "./images";
 import { planLinks } from "./plan";
-import { STATUS_LABEL, STEPS, campaignCode, launched, unsent, type Step } from "./status";
+import { STATUS_LABEL, STEPS, campaignCode, canChange, launched, unsent, type Step } from "./status";
 
 /** Something the person can act on, with the HTTP status that fits. */
 export class LinkError extends Error {
   constructor(message: string, readonly status: number, readonly problems?: string[]) { super(message); this.name = "LinkError"; }
 }
-/** Who asks. A member sees and changes only their own campaigns; an admin sees everyone's. */
+/** Who asks. A member sees only their own campaigns, and changes them only until they are submitted; an admin sees and changes everyone's. */
 export type Actor = Viewer;
 type Row = typeof t.linkCampaigns.$inferSelect;
 /** The user a campaign belongs to: whoever created it. */
@@ -73,6 +73,11 @@ export async function lock(tx: Executor, id: string, user: Actor): Promise<Row> 
   const [c] = await tx.select().from(t.linkCampaigns).where(visible(user, id)).for("update");
   if (!c) throw new LinkError("This campaign no longer exists.", 404);
   return c;
+}
+export const adminOnly = (user: Actor) => { if (!isAdmin(user)) throw new LinkError("Only an admin can do this.", 403); };
+/** Its user sets a campaign up; once it is submitted only an admin changes it. */
+function mayChange(user: Actor, c: Row) {
+  if (!canChange(c.status, isAdmin(user))) throw new LinkError("This campaign was submitted, so only an admin can change it now.", 403);
 }
 function mustBeComplete(b: BusinessSetup, s: Strategy, terms: Terms) {
   const problems = [...(campaignName(s, b) ? [] : ["Enter a campaign name."]), ...Object.values(checkBusiness(b)), ...checkStrategy(s, b, terms).map((i) => i.text)];
@@ -133,9 +138,8 @@ const columns = (b: BusinessSetup, s: Strategy, terms: Terms) => {
 export type Saved = { id: string; revision: number; status: LinkCampaignStatus; paid: number; balance: number };
 const saved = async (tx: Executor, c: Row): Promise<Saved> => ({ id: c.id, revision: c.revision, status: c.status, paid: launched(c.status) ? c.credits : 0, balance: await creditBalance(tx) });
 
-/** For users only: an admin manages their campaigns, but does not create any. */
+/** Creates a draft owned by the teammate who created it, including an admin. */
 export async function createCampaign(user: Actor, { business: b, strategy: s }: CampaignInput): Promise<Saved> {
-  if (isAdmin(user)) throw new LinkError("Admins manage campaigns but do not create them. Sign in as a user to create one.", 403);
   const terms = await getTerms();
   return db.transaction(async (tx) => {
     const [c] = await tx.insert(t.linkCampaigns).values({ ...columns(b, s, terms), ownerId: user.id }).returning();
@@ -158,19 +162,19 @@ async function tell(user: Actor, to: (string | null)[], c: Row, title: string, b
 const askAdmins = async (user: Actor, c: Row) => tell(user, await adminIds(), c, `"${c.name}" is waiting for approval`, `${campaignCode(c.number)}, ${links(c.links)} over ${c.durationMonths} month${c.durationMonths === 1 ? "" : "s"}`);
 
 /**
- * Saves a draft as it is. Once submitted, a campaign must stay complete, and changes its user makes after an admin
- * looked at it need approval again. Once started, the credits of links added or taken away are settled.
+ * Saves a draft as it is. Once submitted, only an admin changes a campaign, and it must stay complete. Once started, the
+ * credits of links added or taken away are settled.
  */
 export async function updateCampaign(user: Actor, id: string, { business: b, strategy: s, media }: CampaignInput, revision: number): Promise<Saved> {
   const now = await getTerms();
-  const [done, again] = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
+    mayChange(user, c);
     if (c.revision !== revision) throw new LinkError("Someone saved this campaign after you opened it. Reload the page to get the latest version.", 409);
     const terms = await termsOf(c, now, tx), next = columns(b, s, terms);
     let status = c.status, text = c.status === "draft" ? "Draft saved" : "Changes saved";
     if (!unsent(c.status)) mustBeComplete(b, s, terms);
-    const lines = await writePlan(tx, id, s), again = !isAdmin(user) && (c.status === "review" || c.status === "approved");
-    if (again) { status = "submitted"; text = "Changes saved, sent for approval again"; }
+    const lines = await writePlan(tx, id, s);
     if (launched(c.status)) {
       const before = await tx.$count(t.linkActivities, and(planOf(id), eq(t.linkActivities.status, "planned")));
       const left = await replan(tx, id, s, b, terms, c.startDate!, lines), more = next.credits - c.credits;
@@ -180,13 +184,11 @@ export async function updateCampaign(user: Actor, id: string, { business: b, str
       text = `Changes saved${next.links !== c.links ? `: ${links(next.links)} instead of ${c.links}` : ""}`;
     }
     if (media) await tx.delete(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), media.length ? notInArray(t.linkMedia.id, media) : undefined, inArray(t.linkMedia.kind, ["logo", "gallery"])));
-    const [row] = await tx.update(t.linkCampaigns).set({ ...next, status, ...(again && { submittedAt: new Date() }), completedAt: status === "completed" ? c.completedAt ?? new Date() : null, revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
+    const [row] = await tx.update(t.linkCampaigns).set({ ...next, status, completedAt: status === "completed" ? c.completedAt ?? new Date() : null, revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, "saved", text);
     if (c.ownerId !== user.id) await log(tx, user, "link.edit", row);
-    return [await saved(tx, row), again ? row : null] as const;
+    return saved(tx, row);
   });
-  if (again) await askAdmins(user, again);
-  return done;
 }
 
 // ---------- Approval and status ----------
@@ -210,14 +212,14 @@ const PAST: Record<Exclude<Step, "start">, { kind: Parameters<typeof note>[3]; t
   review: { kind: "review", text: "Review started", told: "is being reviewed" }, approve: { kind: "approved", text: "Approved", told: "was approved" }, reject: { kind: "rejected", text: "Rejected", told: "was rejected" },
   pause: { kind: "paused", text: "Paused", told: "was paused" }, resume: { kind: "resumed", text: "Resumed", told: "is active again" }, complete: { kind: "completed", text: "Completed", told: "was completed" },
 };
-/** Takes a campaign one step further: review, approve, reject, pause, resume or complete. Starting it is launchCampaign(). */
+/** Takes a campaign one step further: review, approve, reject, pause, resume or complete. Admins only. Starting it is launchCampaign(). */
 export async function moveCampaign(user: Actor, id: string, step: Exclude<Step, "start">, reason = "") {
+  adminOnly(user);
   const rule = STEPS[step], now = await getTerms();
-  if (!rule.owner && !isAdmin(user)) throw new LinkError("Only an admin can do this.", 403);
   if (step === "reject" && !reason) throw new LinkError("Enter the reason. The user needs it to fix the campaign.", 400);
   const [row, why] = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user), left = await tx.$count(t.linkActivities, and(planOf(id), eq(t.linkActivities.status, "planned")));
-    if (!rule.from.includes(c.status) || (c.status === "completed" && (!left || !isAdmin(user)))) throw new LinkError(`A campaign that is ${STATUS_LABEL[c.status].toLowerCase()} cannot be changed like that. Reload the page.`, 409);
+    if (!rule.from.includes(c.status) || (c.status === "completed" && !left)) throw new LinkError(`A campaign that is ${STATUS_LABEL[c.status].toLowerCase()} cannot be changed like that. Reload the page.`, 409);
     if (step === "approve") mustBeComplete(c.business, await readPlan(tx, c), now);
     const judged = step === "review" || step === "approve" || step === "reject", early = step === "complete" && left ? ` with ${links(left)} not posted` : "", text = `${PAST[step].text}${early}${reason ? `: ${reason}` : ""}`;
     const [row] = await tx.update(t.linkCampaigns).set({ status: rule.to, updatedAt: new Date(), ...(judged && { reviewedBy: user.id, reviewedAt: new Date(), rejectReason: reason }), completedAt: step === "complete" ? new Date() : null }).where(eq(t.linkCampaigns.id, id)).returning();
@@ -258,8 +260,9 @@ export async function noDuplicate(tx: Executor, campaignId: string, x: { url: st
 export const NOT_POSTED = { status: "planned" as const, postedUrl: null, postedAt: null, postedBy: null, health: null, pageCheck: null, checkedAt: null, lostAt: null, proofId: null };
 /** Deletes the proof image of a link: it shows a page that no longer counts. */
 export const dropProof = async (tx: Executor, link: { proofId: string | null }) => { if (link.proofId) await tx.delete(t.linkMedia).where(eq(t.linkMedia.id, link.proofId)); };
-/** Marks a link as posted, or takes that back. The last one completes the campaign. */
+/** Marks a link as posted, or takes that back. Admins only. The last one completes the campaign. */
 export async function setLinkPosted(user: Actor, id: string, linkId: string, posted: boolean, url: string | null) {
+  adminOnly(user);
   const finished = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
     const mine = and(eq(t.linkActivities.id, linkId), planOf(id));
@@ -292,6 +295,7 @@ export async function settle(tx: Executor, c: Row, user: Actor, link: { kind: Mo
 export async function deleteCampaign(user: Actor, id: string): Promise<{ returned: number }> {
   return db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
+    mayChange(user, c);
     const left = await tx.select({ kind: t.linkActivities.kind, n: count() }).from(t.linkActivities).where(and(planOf(id), eq(t.linkActivities.status, "planned"))).groupBy(t.linkActivities.kind);
     const returned = left.reduce((n, x) => n + x.n * (c.rates?.[x.kind].credits ?? 0), 0);
     await moveCredits(tx, returned, `Links not posted in "${c.name}", which was deleted`, user.id, id);
@@ -397,10 +401,12 @@ export function readImage(name: string, data: Buffer) {
   return { name: name.slice(0, 200) || "image", mime, size: data.length, data, ...measure(data) };
 }
 export const IMAGE_MAX = 5 * MB;
+/** Stores an image of the business setup, or one for links, which only admins add. */
 export async function addMedia(user: Actor, id: string, kind: SavedMedia["kind"], name: string, data: Buffer): Promise<SavedMedia> {
+  if (kind === "link") adminOnly(user);
   const image = readImage(name, data);
   return db.transaction(async (tx) => {
-    await lock(tx, id, user);
+    mayChange(user, await lock(tx, id, user));
     const mine = and(eq(t.linkMedia.campaignId, id), eq(t.linkMedia.kind, kind));
     if (kind === "logo") await tx.delete(t.linkMedia).where(mine);
     else if ((await tx.$count(t.linkMedia, mine)) >= MOST[kind]) throw new LinkError(kind === "gallery" ? `The gallery can have up to ${MOST.gallery} images.` : `A campaign can have up to ${MOST.link} images for links.`, 409);

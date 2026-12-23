@@ -1,4 +1,4 @@
-// The life of a Link Building campaign: its statuses, and the steps an admin or its user can take. Shared by the server and the pages.
+// The life of a Link Building campaign: its statuses, and the steps an admin can take. Shared by the server and the pages.
 import type { LinkCampaignStatus } from "@/db/schema";
 
 export const STATUS_LABEL: Record<LinkCampaignStatus, string> = {
@@ -11,19 +11,22 @@ export const launched = (s: LinkCampaignStatus) => s === "active" || s === "paus
 export const unsent = (s: LinkCampaignStatus) => s === "draft" || s === "rejected";
 
 export type Step = "review" | "approve" | "reject" | "start" | "pause" | "resume" | "complete";
-type Rule = { label: string; from: LinkCampaignStatus[]; to: LinkCampaignStatus; /** the user the campaign belongs to may do it as well */ owner?: true };
+type Rule = { label: string; from: LinkCampaignStatus[]; to: LinkCampaignStatus };
+/** Every step is for admins only. */
 export const STEPS: Record<Step, Rule> = {
   review: { label: "Review", from: ["submitted"], to: "review" },
   approve: { label: "Approve", from: ["submitted", "review"], to: "approved" },
   reject: { label: "Reject", from: ["submitted", "review", "approved"], to: "rejected" },
   start: { label: "Start", from: ["approved"], to: "active" },
-  resume: { label: "Resume", from: ["paused", "completed"], to: "active", owner: true },
-  pause: { label: "Pause", from: ["active"], to: "paused", owner: true },
+  resume: { label: "Resume", from: ["paused", "completed"], to: "active" },
+  pause: { label: "Pause", from: ["active"], to: "paused" },
   complete: { label: "Complete", from: ["active", "paused"], to: "completed" },
 };
-/** The steps open to the viewer now, the most likely one first. `left`: planned links not posted yet. */
+/** Whether the viewer may edit or delete the campaign. Its user sets it up and submits it; from then on only an admin changes it. */
+export const canChange = (status: LinkCampaignStatus, admin: boolean) => admin || unsent(status);
+/** The steps open to the viewer now, the most likely one first; none for a user. `left`: planned links not posted yet. */
 export const stepsFor = (status: LinkCampaignStatus, admin: boolean, left: number): Step[] =>
-  (Object.keys(STEPS) as Step[]).filter((k) => STEPS[k].from.includes(status) && (admin || (STEPS[k].owner && status !== "completed")) && (status !== "completed" || left > 0));
+  (Object.keys(STEPS) as Step[]).filter((k) => admin && STEPS[k].from.includes(status) && (status !== "completed" || left > 0));
 
 /** The campaign ID people see. */
 export const campaignCode = (n: number) => `LB-${n}`;

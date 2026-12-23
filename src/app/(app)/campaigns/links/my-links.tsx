@@ -1,35 +1,38 @@
 "use client";
-// The list of links: search, filters, export, page checks, and adding or changing a link.
+// The list of links with its search and filters; for admins also page checks, and adding or changing a link.
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useConfirm } from "@/components/confirm";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
-import { Badge, Button, Card, EmptyState, Input, Select, Table, Td, Th, buttonClass, cx } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Table, Td, Th, cx } from "@/components/ui";
 import type { CampaignChoice, LinkFilters, MyLink, listLinks } from "@/lib/link-building/links";
 import { KINDS, MODULES } from "../new/strategy-data";
+import { KIND, query } from "./shared";
 import { useAct } from "../link/steps";
 import { checkLink, linkCampaign } from "../link/client";
 import { LinkForm } from "./link-form";
 
-const STATUS = [["published", "Published"], ["planned", "Planned"], ["lost", "Lost"], ["attention", "Needs attention"], ["all", "All links"]] as const;
-const HEALTH = { ok: ["green", "OK"], warning: ["amber", "Warning"], broken: ["red", "Broken"] } as const;
-const plain = "text-slate-600 hover:text-brand-700 hover:underline disabled:opacity-50";
+const STATUS = [["all", "All statuses"], ["published", "Published"], ["planned", "Planned"], ["lost", "Lost"], ["attention", "Needs attention"]] as const;
+const HEALTH = { ok: ["green", "Verified"], warning: ["amber", "Warning"], broken: ["red", "Broken"] } as const;
+const MENU = { id: "pgx-link-menu", width: 176 };
+const item = "flex w-full rounded-lg px-2.5 py-2 text-left hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40";
 const showDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
-const query = (f: LinkFilters) => {
-  const p = new URLSearchParams();
-  if (f.q) p.set("q", f.q);
-  if (f.campaign) p.set("campaign", f.campaign);
-  if (f.creator) p.set("creator", f.creator);
-  if (f.type) p.set("type", f.type);
-  if (f.status !== "published") p.set("status", f.status);
-  if (f.page > 1) p.set("page", String(f.page));
-  return p.size ? `?${p}` : "";
-};
-const nameOf = (l: MyLink) => l.title || l.check?.title || (l.url ? l.url.replace(/^https?:\/\/(www\.)?/, "") : "Not published yet");
+/** The title of the page, or what is known of a link that has none yet. */
+const nameOf = (l: MyLink) => l.title || l.check?.title || (l.url ? l.url.replace(/^https?:\/\/(www\.)?/, "") : `${KIND[l.kind].label} link`);
 
-export function MyLinks({ list, filters, campaigns, today, everyone }: { list: Awaited<ReturnType<typeof listLinks>>; filters: LinkFilters; campaigns: CampaignChoice[]; today: string; everyone: boolean }) {
+type Option = "Verify" | "Edit" | "Mark live" | "Mark lost" | "Upload proof" | "Replace proof" | "Remove proof" | "Delete";
+/** What an admin can do with a link now. */
+const optionsOf = (l: MyLink): Option[] => {
+  const all: [Option, boolean][] = [
+    ["Verify", !!l.url], ["Edit", true], ["Mark live", l.status === "planned" || l.lost], ["Mark lost", l.status === "posted" && !l.lost],
+    ["Upload proof", l.status === "posted" && !l.proofId], ["Replace proof", !!l.proofId], ["Remove proof", !!l.proofId], ["Delete", l.source === "manual"],
+  ];
+  return all.filter(([, on]) => on).map(([o]) => o);
+};
+
+export function MyLinks({ list, filters, campaigns, today, admin }: { list: Awaited<ReturnType<typeof listLinks>>; filters: LinkFilters; campaigns: CampaignChoice[]; today: string; /** sees the links of every user, and is the only one who can change them */ admin: boolean }) {
   const router = useRouter(), path = usePathname(), ask = useConfirm(), { pending, act } = useAct();
   const [loading, start] = useTransition();
   const [q, setQ] = useState(filters.q), [shown, setShown] = useState(filters.q);
@@ -78,102 +81,125 @@ export function MyLinks({ list, filters, campaigns, today, everyone }: { list: A
   };
   const uploadProof = (id: string) => { proofFor.current = id; files.current?.click(); };
 
-  const filtered = !!(filters.q || filters.campaign || filters.creator || filters.type), { counts, links } = list, withPage = links.filter((l) => l.url);
+  // the menu is fixed on the screen, so it must not stay behind when the page moves
+  const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null), pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const hide = () => pop.current?.hidePopover();
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => { window.removeEventListener("scroll", hide, true); window.removeEventListener("resize", hide); };
+  }, []);
+  const choose = (l: MyLink, option: Option) => {
+    pop.current?.hidePopover();
+    if (option === "Verify") check([l]);
+    else if (option === "Edit") setForm({ link: l });
+    else if (option === "Mark lost") markLost(l);
+    else if (option === "Remove proof") removeProof(l);
+    else if (option === "Delete") remove(l);
+    else if (option !== "Mark live") uploadProof(l.id);
+    else if (l.status === "planned") setForm({ link: l, publish: true });
+    else act(() => linkCampaign.markLost(l.id, false));
+  };
+  const place = (l: MyLink, button: HTMLButtonElement) => {
+    const r = button.getBoundingClientRect(), height = 14 + 36 * optionsOf(l).length;
+    setMenu({ id: l.id, top: r.bottom + 6 + height > window.innerHeight ? Math.max(8, r.top - height - 6) : r.bottom + 6, left: Math.max(8, Math.min(r.right, window.innerWidth - 8) - MENU.width) });
+  };
+
+  const filtered = !!(filters.q || filters.campaign || filters.creator || filters.type) || filters.status !== "all", { counts, links } = list, chosen = links.find((l) => l.id === menu?.id);
   // an admin sees the links of every user
-  const creators = everyone ? [...new Map(campaigns.map((c) => [c.creator?.id ?? "none", c.creator?.name ?? "No owner"]))].sort((a, b) => a[1].localeCompare(b[1])) : [];
+  const creators = admin ? [...new Map(campaigns.map((c) => [c.creator?.id ?? "none", c.creator?.name ?? "No owner"]))].sort((a, b) => a[1].localeCompare(b[1])) : [];
   const theirs = filters.creator ? campaigns.filter((c) => (c.creator?.id ?? "none") === filters.creator) : campaigns;
   return (
-    <Card padded={false}>
-      <div className="space-y-3 border-b border-line px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Input type="search" value={q} onChange={(e) => search(e.target.value)} placeholder="Search links" aria-label="Search links" className="w-full sm:w-64" />
-          {everyone && (
-            <Select value={filters.creator} onChange={(e) => go({ creator: e.target.value, campaign: "" })} aria-label="Creator" className="w-full sm:w-44">
-              <option value="">All creators</option>
-              {creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </Select>
-          )}
-          <Select value={filters.campaign} onChange={(e) => go({ campaign: e.target.value })} aria-label="Campaign" className="w-full sm:w-52">
-            <option value="">All campaigns</option>
-            {theirs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-          <Select value={filters.status} onChange={(e) => go({ status: e.target.value as LinkFilters["status"] })} aria-label="Status" className="w-full sm:w-44">
-            {STATUS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </Select>
-          <div className="flex flex-wrap gap-2 sm:ml-auto">
-            {withPage.length > 0 && <Button variant="secondary" disabled={!!checking.length} onClick={() => check(links)}><Icon name="search" size={16} />{checking.length ? `Verifying, ${checking.length} left` : "Verify links"}</Button>}
-            {list.total > 0
-              ? <a href={`/api/link-campaigns/links/export${query({ ...filters, page: 1 })}`} download className={buttonClass("secondary")}><Icon name="download" size={16} />Export CSV</a>
-              : <Button variant="secondary" disabled title="There are no links to export"><Icon name="download" size={16} />Export CSV</Button>}
-            <Button onClick={() => setForm({ link: null })} disabled={!campaigns.length} title={campaigns.length ? undefined : everyone ? "There are no campaigns yet" : "Create a campaign first"}><Icon name="plus" size={16} />Add Link</Button>
-          </div>
+    <>
+      <div role="search" className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:w-80">
+          <Icon name="search" size={16} className="pointer-events-none absolute left-3.5 top-2.5 text-slate-500" />
+          <Input type="search" value={q} onChange={(e) => search(e.target.value)} placeholder="Search by title, domain…" aria-label="Search links" style={{ paddingLeft: "2.5rem" }} />
         </div>
         <div role="group" aria-label="Link type" className="flex flex-wrap gap-1">
           {(["", ...KINDS] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={filters.type === k} onClick={() => go({ type: k })} className={cx("rounded-[10px] px-3 py-1.5 text-sm font-medium", filters.type === k ? "bg-selected text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
-              {k ? MODULES[k].label : "All types"} <span className="text-xs font-normal tabular-nums">{counts[k || "all"].toLocaleString("en")}</span>
+            <button key={k} type="button" aria-pressed={filters.type === k} onClick={() => go({ type: k })}
+              className={cx("inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", filters.type === k ? "bg-selected text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
+              {k && <span aria-hidden className={cx("size-1.5 rounded-full", KIND[k].dot)} />}{k ? MODULES[k].label : "All"} <span className="text-xs font-normal tabular-nums">{counts[k || "all"].toLocaleString("en")}</span>
             </button>
           ))}
         </div>
+        <Select value={filters.campaign} onChange={(e) => go({ campaign: e.target.value })} aria-label="Campaign" className="w-full sm:w-52">
+          <option value="">All campaigns</option>
+          {theirs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select value={filters.status} onChange={(e) => go({ status: e.target.value as LinkFilters["status"] })} aria-label="Status" className="w-full sm:w-44">
+          {STATUS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        </Select>
+        {admin && <>
+          <Select value={filters.creator} onChange={(e) => go({ creator: e.target.value, campaign: "" })} aria-label="Creator" className="w-full sm:w-44">
+            <option value="">All creators</option>
+            {creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </Select>
+          <div className="flex flex-wrap gap-2 sm:ml-auto">
+            {links.some((l) => l.url) && <Button variant="secondary" disabled={!!checking.length} onClick={() => check(links)}><Icon name="check" size={16} />{checking.length ? `Verifying, ${checking.length} left` : "Verify links"}</Button>}
+            <Button onClick={() => setForm({ link: null })} disabled={!campaigns.length} title={campaigns.length ? undefined : "There are no campaigns yet"}><Icon name="plus" size={16} />Add Link</Button>
+          </div>
+        </>}
       </div>
-      <div aria-busy={loading} className={cx("transition-opacity", loading && "opacity-60")}>
-        {!links.length ? (
-          <EmptyState title={filtered || filters.status !== "published" ? "No links match" : "No published links yet"}
-            description={`${filtered || filters.status !== "published" ? "Try another search or filter." : campaigns.length ? "Links appear here once they are marked as posted in a campaign. You can also add one yourself." : everyone ? "No user has created a campaign yet." : "Create a campaign first. Every link belongs to one."} You can export to CSV once a link is listed.`}
-            action={filtered || filters.status !== "published" ? <Button variant="secondary" onClick={() => { setQ(""); go({ q: "", campaign: "", creator: "", type: "", status: "published" }); }}>Clear filters</Button> : undefined} />
-        ) : (
-          <Table>
-            <thead><tr><Th>Page</Th><Th>Campaign</Th><Th>Links to</Th><Th>Status</Th><Th>Verification</Th><Th>Action</Th></tr></thead>
-            <tbody>
-              {links.map((l) => (
-                <tr key={l.id}>
-                  <Td>
-                    <div className="flex w-52 items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- a private image from the database */}
-                      {l.image && <img src={`/api/link-campaigns/${l.campaignId}/media/${l.image.id}`} alt={l.image.alt} loading="lazy" className="size-10 shrink-0 rounded-lg border border-line object-cover" />}
-                      <div className="min-w-0">
-                        {l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" title={l.url} className="block truncate font-medium text-slate-900 hover:text-brand-700 hover:underline">{nameOf(l)}</a> : <span className="block truncate font-medium text-slate-700">{nameOf(l)}</span>}
-                        <span className="block truncate text-xs text-slate-500">{l.domain ?? (l.status === "posted" ? "No address saved" : MODULES[l.kind].label)}</span>
+      <Card padded={false}>
+        <div aria-busy={loading} className={cx("transition-opacity", loading && "opacity-60")}>
+          {!links.length ? (
+            <EmptyState title={filtered ? "No links match" : "No links yet"}
+              description={filtered ? "Try another search or filter." : campaigns.length ? `Links appear here on their own once ${admin ? "a submitted campaign is started. You can also add one yourself." : "an admin starts your submitted campaign."}` : admin ? "No user has created a campaign yet." : "Create a campaign and submit it. Its links appear here once an admin starts it."}
+              action={filtered ? <Button variant="secondary" onClick={() => { setQ(""); go({ q: "", campaign: "", creator: "", type: "", status: "all" }); }}>Clear filters</Button> : undefined} />
+          ) : (
+            <Table>
+              <thead><tr><Th>Title</Th><Th>Type</Th><Th>Campaign</Th><Th>Domain</Th><Th>Published</Th><Th>Status</Th>{admin && <Th className="!sticky right-0 border-l">Action</Th>}</tr></thead>
+              <tbody>
+                {links.map((l) => (
+                  <tr key={l.id} className="hover:bg-slate-50/60">
+                    <Td>
+                      <div className="flex w-64 items-center gap-3 2xl:w-80">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a private image from the database */}
+                        {l.image ? <img src={`/api/link-campaigns/${l.campaignId}/media/${l.image.id}`} alt={l.image.alt} loading="lazy" className="size-8 shrink-0 rounded-lg border border-line object-cover" />
+                          : <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-slate-500"><Icon name="globe" size={16} /></span>}
+                        <div className="min-w-0">
+                          {l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" title={l.url} className="flex items-center gap-1.5 font-medium text-slate-900 hover:text-brand-700 hover:underline"><span className="truncate">{nameOf(l)}</span><Icon name="external" size={13} className="text-slate-500" /></a>
+                            : <span className="block truncate font-medium text-slate-700">{nameOf(l)}</span>}
+                          <span className="block truncate text-xs text-slate-500" title={`Links to ${l.targetUrl}${l.anchorText ? `, anchor: ${l.anchorText}` : ""}`}>Links to {l.targetUrl.replace(/^https?:\/\/(www\.)?/, "")}{l.anchorText && `, anchor: ${l.anchorText}`}</span>
+                        </div>
                       </div>
-                    </div>
-                  </Td>
-                  <Td><Link href={`/campaigns/link/${l.campaignId}`} className="block max-w-40 truncate hover:text-brand-700 hover:underline" title={l.campaign}>{l.campaign}</Link><span className="block whitespace-nowrap text-xs text-slate-500">{MODULES[l.kind].label}{l.source === "manual" && ", added by hand"}</span>{everyone && <span className="block max-w-40 truncate text-xs text-slate-500" title={l.creator?.email}>{l.creator ? `By ${l.creator.name}` : "No owner"}</span>}</Td>
-                  <Td><span className="block max-w-44 truncate" title={l.targetUrl}>{l.targetUrl}</span><span className="block max-w-44 truncate text-xs text-slate-500" title={l.anchorText ?? undefined}>{l.anchorText ? `Anchor: ${l.anchorText}` : "No anchor text"}</span></Td>
-                  <Td className="whitespace-nowrap">
-                    <Badge dot tone={l.lost ? "red" : l.status === "posted" ? "green" : l.late ? "amber" : "gray"}>{l.lost ? "Lost" : l.status === "posted" ? "Live" : l.late ? "Late" : "Planned"}</Badge><span className="mt-1 block text-xs text-slate-500">{showDay(l.date)}</span>{l.proofId && <a href={`/api/link-campaigns/${l.campaignId}/media/${l.proofId}`} target="_blank" rel="noopener noreferrer" title={l.proofName ?? undefined} className="mt-1 block text-xs text-brand-700 hover:underline">View proof</a>}
-                    {everyone && l.status === "posted" && <span className="mt-1 flex gap-2.5 text-xs">{l.proofId ? <><button type="button" className={plain} disabled={pending} onClick={() => uploadProof(l.id)}>Replace</button><button type="button" className={plain} disabled={pending} onClick={() => removeProof(l)}>Remove</button></> : <button type="button" className={plain} disabled={pending} onClick={() => uploadProof(l.id)}>Upload proof</button>}</span>}
-                  </Td>
-                  <Td>
-                    <div className="w-48">
-                      {checking.includes(l.id) ? <span className="text-xs text-slate-500">Verifying…</span>
-                        : l.health ? <><Badge dot tone={HEALTH[l.health][0]}>{HEALTH[l.health][1]}</Badge>{!!l.check?.notes.length && <ul className="mt-1 space-y-0.5 break-words text-xs text-slate-600">{l.check.notes.map((x) => <li key={x}>{x}</li>)}</ul>}</>
-                          : <span className="text-xs text-slate-500">{l.url ? "Not verified" : l.status === "posted" ? "Add the address to verify it" : "After it is published"}</span>}
-                    </div>
-                  </Td>
-                  <Td>
-                    <div className={cx(everyone ? "grid w-max grid-cols-2 justify-items-start" : "flex flex-col items-start")}>
-                      {l.url && <Button size="sm" variant="ghost" disabled={!!checking.length} onClick={() => check([l])}>Verify</Button>}
-                      <Button size="sm" variant="ghost" onClick={() => setForm({ link: l })}>Edit</Button>
-                      {everyone && (l.status === "planned" ? <Button size="sm" variant="ghost" onClick={() => setForm({ link: l, publish: true })}>Mark live</Button>
-                        : l.lost ? <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(() => linkCampaign.markLost(l.id, false))}>Mark live</Button>
-                          : <Button size="sm" variant="ghost" disabled={pending} onClick={() => markLost(l)}>Mark lost</Button>)}
-                      {l.source === "manual" && <Button size="sm" variant="ghost" className="text-red-600" disabled={pending} onClick={() => remove(l)}>Delete</Button>}
-                    </div>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+                    </Td>
+                    <Td><Badge tone={KIND[l.kind].tone}>{KIND[l.kind].label}</Badge>{l.source === "manual" && <span className="mt-1 block whitespace-nowrap text-xs text-slate-500">Added by hand</span>}</Td>
+                    <Td><Link href={`/campaigns/link/${l.campaignId}`} className="block max-w-44 truncate hover:text-brand-700 hover:underline" title={l.campaign}>{l.campaign}</Link>{admin && <span className="block max-w-44 truncate text-xs text-slate-500" title={l.creator?.email}>{l.creator ? `By ${l.creator.name}` : "No owner"}</span>}</Td>
+                    <Td>{l.domain ? <span className="block max-w-48 truncate" title={l.domain}>{l.domain}</span> : <span className="whitespace-nowrap text-slate-500">{l.status === "posted" ? "No address saved" : "Not published"}</span>}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{l.status === "posted" ? showDay(l.date) : <span className="text-slate-500">Planned {showDay(l.date)}</span>}</Td>
+                    <Td>
+                      <div className="flex w-40 flex-wrap items-center gap-1.5">
+                        <Badge dot tone={l.lost ? "red" : l.status === "posted" ? "green" : l.late ? "amber" : "gray"}>{l.lost ? "Lost" : l.status === "posted" ? "Live" : l.late ? "Late" : "Planned"}</Badge>
+                        {checking.includes(l.id) ? <span className="text-xs text-slate-500">Verifying…</span> : l.health ? <Badge tone={HEALTH[l.health][0]}>{HEALTH[l.health][1]}</Badge> : l.url && <span className="text-xs text-slate-500">Not verified</span>}
+                        {l.proofId && <a href={`/api/link-campaigns/${l.campaignId}/media/${l.proofId}`} target="_blank" rel="noopener noreferrer" title={l.proofName ?? undefined} className="text-xs text-brand-700 hover:underline">View proof</a>}
+                        {!!l.check?.notes.length && !checking.includes(l.id) && <ul className="w-full space-y-0.5 break-words text-xs text-slate-600">{l.check.notes.map((x) => <li key={x}>{x}</li>)}</ul>}
+                      </div>
+                    </Td>
+                    {admin && <Td className="sticky right-0 border-l bg-surface"><Button type="button" size="sm" variant="secondary" disabled={pending || !!checking.length} popoverTarget={MENU.id} onClick={(e) => place(l, e.currentTarget)} aria-label={`Actions for ${nameOf(l)}`}>Actions<Icon name="chevronRight" size={14} className="rotate-90" /></Button></Td>}
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </div>
+        {list.pages > 1 && (
+          <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm text-slate-600">
+            <span>Page {list.page} of {list.pages}, {list.total.toLocaleString("en")} links</span>
+            <span className="flex gap-2"><Button size="sm" variant="secondary" disabled={list.page === 1} onClick={() => go({ page: list.page - 1 })}>Previous</Button><Button size="sm" variant="secondary" disabled={list.page === list.pages} onClick={() => go({ page: list.page + 1 })}>Next</Button></span>
+          </nav>
         )}
-      </div>
-      {list.pages > 1 && (
-        <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm text-slate-600">
-          <span>Page {list.page} of {list.pages}, {list.total.toLocaleString("en")} links</span>
-          <span className="flex gap-2"><Button size="sm" variant="secondary" disabled={list.page === 1} onClick={() => go({ page: list.page - 1 })}>Previous</Button><Button size="sm" variant="secondary" disabled={list.page === list.pages} onClick={() => go({ page: list.page + 1 })}>Next</Button></span>
-        </nav>
-      )}
-      {everyone && <input ref={files} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Proof image" onChange={(e) => { const file = e.target.files?.[0], id = proofFor.current; e.target.value = ""; if (file) act(() => linkCampaign.uploadProof(id, file)); }} />}
+      </Card>
+      {admin && <>
+        <div ref={pop} id={MENU.id} popover="auto" style={menu ? { top: menu.top, left: menu.left, width: MENU.width } : undefined}
+          className="fixed inset-auto m-0 rounded-xl border border-[var(--pgx-card-border)] bg-surface p-1.5 text-sm text-slate-700 shadow-[0_18px_40px_-12px_rgb(15_23_42/.35)]">
+          {chosen && optionsOf(chosen).map((o) => <button key={o} type="button" className={cx(item, o === "Delete" && "text-red-600")} onClick={() => choose(chosen, o)}>{o}</button>)}
+        </div>
+        <input ref={files} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Proof image" onChange={(e) => { const file = e.target.files?.[0], id = proofFor.current; e.target.value = ""; if (file) act(() => linkCampaign.uploadProof(id, file)); }} />
+      </>}
       {form && <LinkForm link={form.link} publish={form.publish} campaigns={campaigns} campaign={filters.campaign} today={today} onClose={() => setForm(null)} />}
-    </Card>
+    </>
   );
 }

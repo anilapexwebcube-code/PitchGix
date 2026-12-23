@@ -1,6 +1,7 @@
 "use client";
 // Campaign listing: search, status filter, cards or a table, and a menu of actions for each campaign.
-// It shows the email campaigns, or the Link Building ones: their actions, pages and figures differ.
+// It shows the email campaigns, or a user's Link Building ones: their actions, pages and figures differ. A Link Building
+// campaign is only viewed here once it is submitted; admins manage it on All Campaigns.
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { unstable_isUnrecognizedActionError as isOldVersion, useRouter } from "next/navigation";
@@ -10,7 +11,7 @@ import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Button, Card, EmptyState, Input, LinkButton, StatusBadge, Table, Td, Th, cx } from "@/components/ui";
 import type { CampaignStatus, LinkCampaignStatus } from "@/db/schema";
-import { STATUS_LABEL, launched } from "@/lib/link-building/status";
+import { STATUS_LABEL, canChange } from "@/lib/link-building/status";
 import { deleteCampaign, setCampaignStatus } from "./actions";
 import { linkCampaign } from "./link/client";
 import { CampaignStatusBadge } from "./link/steps";
@@ -33,7 +34,7 @@ const FILTERS: { value: AnyStatus | ""; label: string }[] = [{ value: "", label:
 /** The way of a Link Building campaign to its start. Shown only while there are campaigns in it. */
 const WAITING = (["submitted", "review", "approved", "rejected"] as const).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
-const MENU = { id: "pgx-campaign-menu", width: 176, height: 198 };
+const MENU = { id: "pgx-campaign-menu", width: 176 };
 const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left disabled:pointer-events-none disabled:opacity-40";
 
 /** A draft from before drafts were kept in the database. It lives in this browser until it is saved again. */
@@ -64,6 +65,8 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
   const unit = email ? "contacts" : "links", headings = email ? ["Sent", "Opened", "Replied"] : ["Posted", "Late", "Credits"];
   const pageOf = (c: CampaignRow) => (email ? `/campaigns/${c.id}` : `/campaigns/link/${c.id}`);
   const editOf = (c: CampaignRow) => (email ? `/campaigns/${c.id}?tab=settings` : `/campaigns/new?id=${c.id}`);
+  /** Can more be done with it than view it? */
+  const open = (c: CampaignRow) => email || canChange(c.status as LinkCampaignStatus, false);
   const [pending, start] = useTransition();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<AnyStatus | "">("");
@@ -86,8 +89,8 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
 
   const place = (id: string, button: HTMLButtonElement) => {
     const r = button.getBoundingClientRect();
-    const below = r.bottom + 6;
-    setMenu({ id, top: below + MENU.height > window.innerHeight ? Math.max(8, r.top - MENU.height - 6) : below, left: Math.max(8, r.right - MENU.width) });
+    const below = r.bottom + 6, height = email ? 198 : 126; // five options, or three
+    setMenu({ id, top: below + height > window.innerHeight ? Math.max(8, r.top - height - 6) : below, left: Math.max(8, r.right - MENU.width) });
   };
 
   const formOf = (fields: Record<string, string>) => {
@@ -111,12 +114,12 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
       }
     });
   }
-  const pause = (c: CampaignRow) => act(() => (email ? setCampaignStatus(null, formOf({ id: c.id, status: "paused" })) : linkCampaign.move(c.id, "pause")),
-    { title: `Pause "${c.name}"?`, message: email ? "No more emails or follow-ups go out from this campaign until you resume it." : "The campaign is marked as paused. Its plan and dates stay as they are.", confirmLabel: "Pause campaign", tone: "danger" });
-  const resume = (c: CampaignRow) => act(() => (email ? setCampaignStatus(null, formOf({ id: c.id, status: "active" })) : linkCampaign.move(c.id, "resume")),
-    { title: `Resume "${c.name}"?`, message: email ? "Emails start going out again to the contacts in progress." : "The campaign becomes active again. Its planned dates do not move.", confirmLabel: "Resume campaign" });
+  const pause = (c: CampaignRow) => act(() => setCampaignStatus(null, formOf({ id: c.id, status: "paused" })),
+    { title: `Pause "${c.name}"?`, message: "No more emails or follow-ups go out from this campaign until you resume it.", confirmLabel: "Pause campaign", tone: "danger" });
+  const resume = (c: CampaignRow) => act(() => setCampaignStatus(null, formOf({ id: c.id, status: "active" })),
+    { title: `Resume "${c.name}"?`, message: "Emails start going out again to the contacts in progress.", confirmLabel: "Resume campaign" });
   const remove = (c: CampaignRow) => act(() => (email ? deleteCampaign(null, formOf({ id: c.id, from: "email" })) : linkCampaign.remove(c.id)),
-    { title: `Delete "${c.name}"?`, message: email ? "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone." : `Its details, plan, links, reports and history are removed.${!launched(c.status) ? "" : " Credits of links that were not posted come back."} This cannot be undone.`, confirmLabel: "Delete campaign", tone: "danger" });
+    { title: `Delete "${c.name}"?`, message: email ? "Its queue of unsent emails is removed. Sent-email history and stats stay on the contacts. This cannot be undone." : "Its details, plan and history are removed. This cannot be undone.", confirmLabel: "Delete campaign", tone: "danger" });
 
   const badge = (c: CampaignRow) => (email ? <StatusBadge status={c.status} /> : <CampaignStatusBadge status={c.status as LinkCampaignStatus} />);
   const menuButton = (c: CampaignRow) => (
@@ -125,10 +128,10 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
   );
   /** The one thing most likely wanted next; the menu has the rest. */
   const mainAction = (c: CampaignRow) => {
+    if (!open(c)) return <LinkButton href={pageOf(c)} variant="secondary" className="flex-1">View Campaign</LinkButton>;
     if (c.status === "paused") return <Button className="flex-1" disabled={pending} onClick={() => resume(c)}><Icon name="send" size={15} />Resume</Button>;
     if (c.status === "active") return <Button variant="secondary" className="flex-1" disabled={pending} onClick={() => pause(c)}><Icon name="clock" size={15} />Pause</Button>;
     if (c.status === "rejected") return <LinkButton href={editOf(c)} className="flex-1">Fix and Resubmit</LinkButton>;
-    if (!email && !launched(c.status) && c.status !== "draft") return <LinkButton href={pageOf(c)} variant="secondary" className="flex-1">View Campaign</LinkButton>;
     return <LinkButton href={c.status === "draft" && !email ? editOf(c) : pageOf(c)} variant={c.status === "draft" ? "primary" : "secondary"} className="flex-1">{c.status === "draft" ? "Continue Setup" : "View Results"}</LinkButton>;
   };
 
@@ -187,7 +190,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
                   <div key={label}><dt className="text-xs text-slate-600">{label}</dt><dd className="text-sm font-semibold tabular-nums text-slate-900">{c.figures[i]}</dd></div>
                 ))}
               </dl>
-              <div className="flex items-center gap-2">{mainAction(c)}{menuButton(c)}</div>
+              <div className="flex items-center gap-2">{mainAction(c)}{open(c) && menuButton(c)}</div>
             </li>
           ))}
         </ul>
@@ -203,7 +206,7 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
                   <Td><Progress c={c} unit={unit} /></Td>
                   {c.figures.map((f, i) => <Td key={headings[i]} className="text-right tabular-nums">{f}</Td>)}
                   <Td className="whitespace-nowrap text-slate-600">{c.date}</Td>
-                  <Td>{menuButton(c)}</Td>
+                  <Td>{open(c) ? menuButton(c) : <LinkButton href={pageOf(c)} size="sm" variant="secondary">View</LinkButton>}</Td>
                 </tr>
               ))}
             </tbody>
@@ -216,9 +219,9 @@ export function CampaignListing({ campaigns, email = false }: { campaigns: Campa
         {chosen && (
           <>
             <Link href={pageOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="eye" size={15} />View</Link>
-            <Link href={editOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="settings" size={15} />Edit</Link>
-            <button type="button" disabled={chosen.status !== "active"} onClick={() => pause(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="clock" size={15} />Pause</button>
-            <button type="button" disabled={chosen.status !== "paused"} onClick={() => resume(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="send" size={15} />Resume</button>
+            <Link href={editOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="settings" size={15} />{email ? "Edit" : chosen.status === "draft" ? "Continue Setup" : "Fix and Resubmit"}</Link>
+            {email && <button type="button" disabled={chosen.status !== "active"} onClick={() => pause(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="clock" size={15} />Pause</button>}
+            {email && <button type="button" disabled={chosen.status !== "paused"} onClick={() => resume(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="send" size={15} />Resume</button>}
             <button type="button" onClick={() => remove(chosen)} className={cx(menuItem, "text-red-600 hover:bg-red-50")}><Icon name="x" size={15} />Delete</button>
           </>
         )}

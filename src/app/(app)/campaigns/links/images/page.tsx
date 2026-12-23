@@ -21,11 +21,11 @@ async function Body({ searchParams }: Props) {
         <section aria-label="Statistics" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Images" value={images.length.toLocaleString("en")} sub={`${size.toFixed(1)} MB in total`} />
           <Stat label="Used by links" value={images.filter((i) => i.links.length).length.toLocaleString("en")} sub="Attached to at least one link" />
-          <Stat label="Without alt text" value={noAlt.toLocaleString("en")} sub="Describe these images" />
+          <Stat label="Without alt text" value={noAlt.toLocaleString("en")} sub={user.role === "admin" ? "Describe these images" : "Not described yet"} />
           <Stat label="Ready to use" value={pct(good, images.length)} ring={good / images.length} ringColor="green" sub={`${good} of ${images.length} have nothing to improve`} />
         </section>
       )}
-      <ImageGrid images={images} campaigns={campaigns} campaign={campaign} />
+      <ImageGrid images={images} campaigns={campaigns} campaign={campaign} admin={user.role === "admin"} />
     </>
   );
 }

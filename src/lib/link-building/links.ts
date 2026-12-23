@@ -11,7 +11,7 @@ import { MODULES, type ModuleKind } from "@/app/(app)/campaigns/new/strategy-dat
 import { parseUrl } from "@/app/(app)/campaigns/new/wizard-data";
 import { imageAdvice, measure } from "./images";
 import { checkPage, type Health, type PageCheck } from "./page-check";
-import { LinkError, NOT_POSTED, dropProof, imageKind, lock, noDuplicate, note, readImage, settle, tellFinished, today, visible, type Actor, type Creator, type SavedMedia } from "./store";
+import { LinkError, NOT_POSTED, adminOnly, dropProof, imageKind, lock, noDuplicate, note, readImage, settle, tellFinished, today, visible, type Actor, type Creator, type SavedMedia } from "./store";
 
 const a = t.linkActivities, c = t.linkCampaigns, m = t.linkMedia, proof = alias(t.linkMedia, "proof");
 
@@ -22,7 +22,7 @@ const Filters = z.object({
   /** a user, or "none" for campaigns whose user no longer exists. A member only ever gets their own. */
   creator: z.guid().or(z.enum(["", "none"])).catch(""),
   type: z.enum(["", "citation", "niche", "city"]).catch(""),
-  status: z.enum(["published", "planned", "lost", "attention", "all"]).catch("published"),
+  status: z.enum(["published", "planned", "lost", "attention", "all"]).catch("all"),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
 });
 export type LinkFilters = z.infer<typeof Filters>;
@@ -30,7 +30,7 @@ export type LinkFilters = z.infer<typeof Filters>;
 export const readFilters = (p: Record<string, unknown>): LinkFilters => Filters.parse({ q: p.q, campaign: p.campaign, creator: p.creator, type: p.type, status: p.status, page: p.page });
 
 const domainOf = sql<string>`lower(substring(${a.postedUrl} from '^[a-zA-Z]+://(?:www\\.)?([^/:?#]+)'))`;
-const published = eq(a.status, "posted");
+const published = eq(a.status, "posted"), live = and(published, isNull(a.lostAt));
 const attention = and(published, or(inArray(a.health, ["warning", "broken"]), isNull(a.postedUrl), isNotNull(a.lostAt)));
 
 function matching(user: Actor, f: LinkFilters, leave: { type?: boolean; status?: boolean } = {}): SQL | undefined {
@@ -76,7 +76,8 @@ async function rows(user: Actor, f: LinkFilters, limit: number, offset = 0): Pro
   }));
 }
 
-export type LinkStats = { published: number; lost: number; domains: number; thisMonth: number; checked: number; ok: number; attention: number };
+/** `live`: published and not lost; `domains`: the different websites of those. */
+export type LinkStats = { live: number; lost: number; domains: number; thisMonth: number; checked: number; ok: number; attention: number };
 export async function listLinks(user: Actor, f: LinkFilters) {
   const tz = (await getSettings()).timezone || "UTC", month = `${today(tz).slice(0, 7)}-01`;
   const n = (where: SQL | undefined) => sql<number>`count(*) filter (where ${where})`.mapWith(Number);
@@ -84,7 +85,7 @@ export async function listLinks(user: Actor, f: LinkFilters) {
     db.select({ kind: a.kind, n: count() }).from(a).innerJoin(c, eq(c.id, a.campaignId)).where(matching(user, f, { type: true })).groupBy(a.kind),
     // the figures follow the search, campaign and type, not the status tab
     db.select({
-      published: n(published), lost: n(isNotNull(a.lostAt)), domains: sql<number>`count(distinct ${domainOf}) filter (where ${published})`.mapWith(Number),
+      live: n(live), lost: n(isNotNull(a.lostAt)), domains: sql<number>`count(distinct ${domainOf}) filter (where ${live})`.mapWith(Number),
       thisMonth: n(and(published, sql`${a.postedAt} >= (${month}::date::timestamp at time zone ${tz})`)),
       checked: n(isNotNull(a.health)), ok: n(eq(a.health, "ok")), attention: n(attention),
     }).from(a).innerJoin(c, eq(c.id, a.campaignId)).where(matching(user, f, { status: true })),
@@ -127,7 +128,7 @@ export async function reportRows(user: Actor, campaign: { id: string; code: stri
   ])];
 }
 
-// ---------- Add and change ----------
+// ---------- Add and change, for admins only ----------
 /** A link of a campaign the viewer may see. */
 async function findLink(user: Actor, id: string) {
   const [x] = await db.select({ link: a }).from(a).innerJoin(c, eq(c.id, a.campaignId)).where(and(eq(a.id, id), owned(user, c.ownerId)));
@@ -147,6 +148,7 @@ export const NewLink = LinkInput.extend({ campaignId: z.uuid() });
  * day, because those are set in the campaign.
  */
 export async function saveLink(user: Actor, x: LinkInput, where: { campaignId: string } | { id: string }): Promise<{ id: string }> {
+  adminOnly(user);
   const tz = (await getSettings()).timezone || "UTC";
   if (x.posted && !x.url) throw new LinkError("Enter the address of the published page.", 400);
   if (x.posted && x.date > today(tz)) throw new LinkError("A published link cannot have a date in the future.", 400);
@@ -186,6 +188,7 @@ export async function saveLink(user: Actor, x: LinkInput, where: { campaignId: s
 }
 
 export async function removeLink(user: Actor, id: string) {
+  adminOnly(user);
   const link = await findLink(user, id);
   if (link.source === "plan") throw new LinkError("This link belongs to the campaign's plan. Set it back to planned, or change the plan in the campaign.", 409);
   await db.transaction(async (tx) => {
@@ -196,7 +199,6 @@ export async function removeLink(user: Actor, id: string) {
   });
 }
 
-const adminOnly = (user: Actor) => { if (!isAdmin(user)) throw new LinkError("Only an admin can do this.", 403); };
 /** Marks a published link as lost, or as live again. It keeps its place in the campaign's progress. */
 export async function setLinkLost(user: Actor, id: string, lost: boolean) {
   adminOnly(user);
@@ -227,6 +229,7 @@ export async function setLinkProof(user: Actor, id: string, file: { name: string
 
 /** Opens the published page and stores what it found. */
 export async function checkLink(user: Actor, id: string): Promise<{ health: Health; notes: string[] }> {
+  adminOnly(user);
   const link = await findLink(user, id);
   if (!link.postedUrl) throw new LinkError("Add the address of the published page first.", 409);
   const { check, health } = await checkPage(link.postedUrl, link.targetUrl, link.anchorText, link.kind);
@@ -260,17 +263,19 @@ export async function listImages(user: Actor, campaign = ""): Promise<CampaignIm
     return { ...i, ...size, links, advice: imageAdvice({ ...i, ...size, copies: same.get(`${i.campaignId} ${sha256}`)!.length - 1, links: links.length }) };
   });
 }
-/** The campaign, if the viewer may change it. */
+/** The campaign, if the viewer may see it. */
 const mine = (user: Actor, id: string) => inArray(m.campaignId, db.select({ id: c.id }).from(c).where(visible(user, id)));
 /** The images a link of this campaign can use. */
 export const campaignImages = (user: Actor, id: string) => db.select({ id: m.id, kind: imageKind, name: m.name, size: m.size, alt: m.alt }).from(m).innerJoin(c, eq(c.id, m.campaignId)).where(and(visible(user, id), ne(m.kind, "proof"))).orderBy(asc(m.createdAt), asc(m.id));
 
 export async function setImageAlt(user: Actor, id: string, mediaId: string, alt: string) {
+  adminOnly(user);
   const r = await db.update(m).set({ alt }).where(and(eq(m.id, mediaId), mine(user, id))).returning({ id: m.id });
   if (!r.length) throw new LinkError("This image no longer exists. Reload the page.", 404);
 }
 /** Removes an image added on My Links. The logo and gallery are changed in the campaign's Business Setup. */
 export async function removeImage(user: Actor, id: string, mediaId: string) {
+  adminOnly(user);
   const r = await db.delete(m).where(and(eq(m.id, mediaId), mine(user, id), eq(m.kind, "link"))).returning({ id: m.id });
   if (r.length) return;
   if (await db.$count(m, and(eq(m.id, mediaId), mine(user, id), inArray(m.kind, ["logo", "gallery"])))) throw new LinkError("Change the logo and gallery in the campaign's Business Setup.", 409);
