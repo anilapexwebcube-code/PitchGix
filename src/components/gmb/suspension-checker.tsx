@@ -192,16 +192,15 @@ function Checks({ report }: { report: SuspensionReport }) {
   const shown = report.checks.filter((c) => filter === "all" ? true : filter === "attention" ? c.verdict === "risk" || c.verdict === "warn" : filter === "pass" ? c.verdict === "pass" : c.verdict === "unknown" || c.verdict === "info");
   const areas = [...new Set(shown.map((c) => c.area))];
   const chip = (key: Filter, label: string, n: number) => (
-    <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key}
-      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${filter === key ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
-      {label} · {n}
+    <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key}>
+      {label} <span className="pgx-seg-n">{n}</span>
     </button>
   );
   return (
     <section aria-labelledby="checks-title" className="overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
         <h2 id="checks-title" className="text-[0.9375rem] font-semibold text-slate-900">{report.checks.length} checks against Google’s rules</h2>
-        <div className="flex gap-1.5 overflow-x-auto print:hidden" role="group" aria-label="Show checks">
+        <div className="pgx-seg print:hidden" role="group" aria-label="Show checks">
           {chip("attention", "Needs attention", attention.length)}
           {chip("all", "All", report.checks.length)}
           {chip("pass", "OK", report.counts.pass)}

@@ -356,7 +356,7 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
         <div className="space-y-3">
           <div>
             <p className="mb-1 text-sm font-medium text-slate-700">When</p>
-            <Segmented label="When to run" value={runMode} onChange={setRunMode} options={[{ value: "now", label: "Run once" }, { value: "scheduled", label: "On a schedule" }]} />
+            <Segmented className="pgx-seg-fill" label="When to run" value={runMode} onChange={setRunMode} options={[{ value: "now", label: "Run once" }, { value: "scheduled", label: "On a schedule" }]} />
           </div>
           {runMode === "scheduled" && (
             <>

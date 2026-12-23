@@ -86,12 +86,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Filter" className="flex flex-wrap gap-1.5">
+        <nav aria-label="Filter" className="pgx-seg">
           {(Object.keys(TABS) as Tab[]).map((k) => (
-            <Link key={k} href={href({ tab: k })} aria-current={k === tab ? "true" : undefined}
-              className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-medium",
-                k === tab ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>
-              {TABS[k]} <span className="tabular-nums opacity-70">{cnt[k]}</span>
+            <Link key={k} href={href({ tab: k })} aria-current={k === tab ? "true" : undefined}>
+              {TABS[k]} <span className="pgx-seg-n">{cnt[k]}</span>
             </Link>
           ))}
         </nav>
@@ -105,18 +103,19 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8125rem]">
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className="text-slate-500">Priority:</span>
+          <span id="by-priority" className="text-slate-500">Priority</span>
+          <span role="group" aria-labelledby="by-priority" className="pgx-seg pgx-seg-sm">
           {[["", "Any"], ...PRIORITIES.map((p) => [p, PRIORITY_LABEL[p]]), ["none", "Not read by AI"]].map(([k, label]) => (
-            <Link key={k} href={href({ pri: k, page: 1 })} aria-current={pri === k ? "true" : undefined}
-              className={cx("rounded-full px-2.5 py-0.5 font-medium", pri === k ? "bg-ink text-ink-fg" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>{label}</Link>
+            <Link key={k} href={href({ pri: k, page: 1 })} aria-current={pri === k ? "true" : undefined}>{label}</Link>
           ))}
+          </span>
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="text-slate-500">Sort:</span>
-          <Link href={href({ sort: "", page: 1 })} aria-current={!byPriority ? "true" : undefined}
-            className={cx("rounded-full px-2.5 py-0.5 font-medium", !byPriority ? "bg-ink text-ink-fg" : "text-slate-600 hover:bg-slate-100")}>Newest</Link>
-          <Link href={href({ sort: "priority", page: 1 })} aria-current={byPriority ? "true" : undefined}
-            className={cx("rounded-full px-2.5 py-0.5 font-medium", byPriority ? "bg-ink text-ink-fg" : "text-slate-600 hover:bg-slate-100")}>Priority first</Link>
+          <span id="by-sort" className="text-slate-500">Sort</span>
+          <span role="group" aria-labelledby="by-sort" className="pgx-seg pgx-seg-sm">
+          <Link href={href({ sort: "", page: 1 })} aria-current={!byPriority ? "true" : undefined}>Newest</Link>
+          <Link href={href({ sort: "priority", page: 1 })} aria-current={byPriority ? "true" : undefined}>Priority first</Link>
+          </span>
         </span>
         <span className="text-xs text-slate-400">AI reads a reply when someone opens the conversation.</span>
       </div>

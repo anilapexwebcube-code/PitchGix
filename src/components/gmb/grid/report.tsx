@@ -41,19 +41,16 @@ export function GridReport(p: ReportProps) {
   return (
     // pgx-flow: a text page, as long as it needs. The map tabs fill the screen instead.
     <div className={cx("flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-3", (tab === "insights" || tab === "ai") && "pgx-flow")}>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line">
-      <div role="tablist" aria-label="Report" className="-mb-px flex max-w-full gap-1 overflow-x-auto overflow-y-hidden">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div role="tablist" aria-label="Report" className="pgx-seg pgx-seg-scroll">
         {tabs.map(([id, label]) => (
-          <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="grid-panel" onClick={() => setTab(id)}
-            className={cx("whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
-              tab === id ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:text-slate-900")}>{label}</button>
+          <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="grid-panel" onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
       {tab !== "map" && p.keywords.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 pb-1.5" role="group" aria-label="Keyword">
+        <div className="pgx-seg pgx-seg-sm" role="group" aria-label="Keyword">
           {p.keywords.map((x, i) => (
-            <button key={x.id} type="button" aria-pressed={x === k} disabled={!x.done} onClick={() => setAt(i)}
-              className={cx("rounded-full border px-3 py-1 text-xs font-medium disabled:opacity-50", x === k ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-700 hover:border-brand-200 hover:text-brand-700")}>{x.keyword}</button>
+            <button key={x.id} type="button" aria-pressed={x === k} disabled={!x.done} onClick={() => setAt(i)}>{x.keyword}</button>
           ))}
         </div>
       )}
@@ -237,7 +234,7 @@ function Versus({ grid, k }: { grid: GridConfig; k: ReportKeyword }) {
           actions={<Segmented label="Maps" value={view} onChange={(v) => { setOpen(null); setView(v); }} options={[{ value: "single", label: "Single" }, { value: "both", label: "Side by side" }]} />}>
           {view === "both" ? <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:min-h-0 lg:flex-1">{panel("me", me, mine)}{panel("other", other, theirs)}</div> : (
             <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
-              <Segmented label="Business on the map" value={shown} onChange={(v) => { setOpen(null); setShown(v); }} className="w-full max-w-sm" options={[{ value: "me", label: "You" }, { value: "other", label: "The other business" }]} />
+              <Segmented label="Business on the map" value={shown} onChange={(v) => { setOpen(null); setShown(v); }} className="pgx-seg-fill max-w-sm" options={[{ value: "me", label: "You" }, { value: "other", label: "The other business" }]} />
               {shown === "me" ? panel("me", me, mine) : panel("other", other, theirs)}
             </div>
           )}

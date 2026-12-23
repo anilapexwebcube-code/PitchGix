@@ -89,10 +89,9 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   return (
     <>
       {header}
-      <nav aria-label="Report sections" className="sticky top-0 z-10 -mx-1 mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-[var(--pgx-card-border)] bg-surface/90 p-1 shadow-[var(--pgx-card-shadow)] backdrop-blur">
+      <nav aria-label="Report sections" className="pgx-seg pgx-seg-scroll sticky top-0 z-10 mb-6">
         {TABS.map((x) => (
-          <Link key={x.key} href={href(x.key)} aria-current={tab === x.key ? "page" : undefined}
-            className={cx("shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium transition", tab === x.key ? "bg-btn text-btn-fg shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>{x.label}</Link>
+          <Link key={x.key} href={href(x.key)} aria-current={tab === x.key ? "page" : undefined}>{x.label}</Link>
         ))}
       </nav>
       {history.length > 1 && (

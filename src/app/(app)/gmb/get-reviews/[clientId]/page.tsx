@@ -75,8 +75,8 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
                 <AddCustomers clientId={c.id} today={todayIn(ask.timezone)} timezone={ask.timezone} hook={hookUrlOf(ask)} reachable={reachable} start={!all} />
                 {all > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                    <nav aria-label="Filter customers" className="flex flex-wrap gap-1.5">
-                      {GROUPS.map((g) => <Link key={g.key} scroll={false} aria-current={group === g.key ? "page" : undefined} href={{ pathname: path, query: { ...(g.key === "all" ? {} : { group: g.key }), ...(q ? { q } : {}) } }} className={cx("rounded-full border px-3 py-1 text-xs font-medium", group === g.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900")}>{g.label} <span className="tabular-nums opacity-75">{customers.counts[g.key]}</span></Link>)}
+                    <nav aria-label="Filter customers" className="pgx-seg">
+                      {GROUPS.map((g) => <Link key={g.key} scroll={false} aria-current={group === g.key ? "page" : undefined} href={{ pathname: path, query: { ...(g.key === "all" ? {} : { group: g.key }), ...(q ? { q } : {}) } }}>{g.label} <span className="tabular-nums opacity-75">{customers.counts[g.key]}</span></Link>)}
                     </nav>
                     <Form action={path} role="search" scroll={false} className="flex items-center gap-2">
                       {group !== "all" && <input type="hidden" name="group" value={group} />}

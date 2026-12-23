@@ -353,10 +353,10 @@ export function MetaTagGenerator() {
                   <h2 id="suggestions-heading" className="text-[0.9375rem] font-semibold text-slate-900">Your new meta tags</h2>
                   <p className="mt-0.5 text-[0.8125rem] text-slate-500">Three options. Pick one, check the preview, copy it.</p>
                 </div>
-                <div className="flex rounded-xl border border-line bg-surface-2 p-1" role="group" aria-label="Preview device">
+                <div className="pgx-seg" role="group" aria-label="Preview device">
                   {(["desktop", "mobile"] as const).map((value) => (
                     <button key={value} type="button" aria-pressed={device === value} onClick={() => setDevice(value)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${device === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                      className="capitalize">
                       {value}
                     </button>
                   ))}
@@ -364,10 +364,9 @@ export function MetaTagGenerator() {
               </header>
 
               <div className="p-5">
-                <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-surface-2 p-1" role="tablist" aria-label="Options">
+                <div className="pgx-seg pgx-seg-fill" role="tablist" aria-label="Options">
                   {result.options.map((item, index) => (
-                    <button key={`${item.title}-${index}`} type="button" role="tab" aria-selected={selected === index} onClick={() => setSelected(index)}
-                      className={`rounded-lg px-2 py-2 text-sm font-semibold transition-colors ${selected === index ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                    <button key={`${item.title}-${index}`} type="button" role="tab" aria-selected={selected === index} onClick={() => setSelected(index)}>
                       Option {index + 1}
                     </button>
                   ))}

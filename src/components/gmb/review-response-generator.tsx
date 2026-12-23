@@ -272,9 +272,6 @@ export function ReviewResponseGenerator({ profiles }: { profiles?: ProfileSource
     void write();
   }
 
-  const tabClass = (value: Source) =>
-    `flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors @md:flex-none ${source === value ? "bg-surface text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`;
-
   const businessSummary = [businessName.trim(), category.trim()].filter(Boolean).join(" · ");
 
   return (
@@ -285,16 +282,16 @@ export function ReviewResponseGenerator({ profiles }: { profiles?: ProfileSource
 
       <div className="grid items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] @6xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <Step n={1} title="Choose a review" description={hasProfiles ? "Pick a review of a connected profile, find any business on Google, or paste one." : "Find the business and pick a review, or paste one from anywhere."}>
-          <div className="mb-4 flex w-full rounded-xl border border-line bg-surface-2 p-1 @md:w-fit" role="tablist" aria-label="Where the review comes from">
+          <div className="pgx-seg mb-4" role="tablist" aria-label="Where the review comes from">
             {hasProfiles && (
-              <button type="button" role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected={source === "profile"} onClick={() => switchSource("profile")} className={tabClass("profile")}>
+              <button type="button" role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected={source === "profile"} onClick={() => switchSource("profile")}>
                 <Icon name="store" size={14} />Your profiles
               </button>
             )}
-            <button type="button" role="tab" id="tab-google" aria-controls="panel-google" aria-selected={source === "google"} onClick={() => switchSource("google")} className={tabClass("google")}>
+            <button type="button" role="tab" id="tab-google" aria-controls="panel-google" aria-selected={source === "google"} onClick={() => switchSource("google")}>
               <Icon name="search" size={14} />Find on Google
             </button>
-            <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected={source === "paste"} onClick={() => switchSource("paste")} className={tabClass("paste")}>
+            <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected={source === "paste"} onClick={() => switchSource("paste")}>
               <Icon name="templates" size={14} />Paste a review
             </button>
           </div>

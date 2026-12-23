@@ -15,7 +15,7 @@ export function ApproveForm({ token, options, first, reviewer }: { token: string
   if (state === "done") return <p role="status" className="mt-5 flex gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><Icon name="check" size={17} className="mt-0.5 shrink-0" />Sent to Google. It shows under the review once Google has checked it, usually within minutes.</p>;
   return (
     <div className="mt-5">
-      {options.length > 1 && <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Choose a reply">{options.map((o, i) => <button key={i} type="button" aria-pressed={text === o} onClick={() => setText(o)} className={`rounded-full border px-3 py-1 text-xs font-medium ${text === o ? "border-transparent bg-btn text-btn-fg" : "border-line bg-surface text-slate-600 hover:border-slate-400"}`}>Reply {i + 1}</button>)}</div>}
+      {options.length > 1 && <div className="mb-2 pgx-seg pgx-seg-sm" role="group" aria-label="Choose a reply">{options.map((o, i) => <button key={i} type="button" aria-pressed={text === o} onClick={() => setText(o)}>Reply {i + 1}</button>)}</div>}
       <Textarea value={text} rows={6} onChange={(e) => setText(e.target.value)} disabled={state === "busy"} aria-label="Your reply" className="w-full leading-relaxed" />
       <ProblemList problems={problems} className="mt-2" />
       {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}

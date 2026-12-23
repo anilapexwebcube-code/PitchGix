@@ -15,10 +15,9 @@ function Choice<K extends string>({ label, value, options, onPick, cols = 3 }: {
   return (
     <div role="group" aria-label={label}>
       <p className="mb-1.5 text-xs font-semibold text-slate-600">{label}</p>
-      <div className={cx("grid gap-1 rounded-xl border border-line bg-[var(--pgx-track)] p-1", cols === 2 ? "grid-cols-2" : "grid-cols-3")}>
+      <div className={cx("pgx-seg grid w-full [&>button]:min-w-0 [&>button]:px-1.5", cols === 2 ? "grid-cols-2" : "grid-cols-3")}>
         {options.map(([k, text]) => (
-          <button key={k} type="button" aria-pressed={k === value} onClick={() => onPick(k)}
-            className={cx("flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2 text-[0.8125rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", k === value ? "border-brand-600 bg-surface text-slate-900 shadow-sm" : "border-transparent text-slate-600 hover:text-slate-900")}>{text}</button>
+          <button key={k} type="button" aria-pressed={k === value} onClick={() => onPick(k)}>{text}</button>
         ))}
       </div>
     </div>
@@ -72,9 +71,9 @@ export function Designer({ saved, name }: { saved: { themes: Look[]; fallback: n
         <div className="min-w-0 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-slate-900">Preview</p>
-            <div role="group" aria-label="Preview in" className="flex gap-1 rounded-xl border border-line bg-[var(--pgx-track)] p-1">
+            <div role="group" aria-label="Preview in" className="pgx-seg">
               {(["light", "dark"] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={dark === (m === "dark")} onClick={() => setMode(m)} className={cx("inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium", dark === (m === "dark") ? "bg-surface text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")}><Icon name={m === "dark" ? "moon" : "sun"} size={14} />{cap(m)}</button>
+                <button key={m} type="button" aria-pressed={dark === (m === "dark")} onClick={() => setMode(m)}><Icon name={m === "dark" ? "moon" : "sun"} size={14} />{cap(m)}</button>
               ))}
             </div>
           </div>

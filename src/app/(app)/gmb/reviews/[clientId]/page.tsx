@@ -10,7 +10,7 @@ import { gbpEnabled } from "@/lib/gmb/gbp-api";
 import { monthBars } from "@/lib/gmb/reviews/rules";
 import { businessFor, inboxStats, listPosts, listReviewItems, loadClient, loadInbox, waitingDrafts } from "@/lib/gmb/reviews/store";
 import { autoOf, EXTENSION_READS, PAGE_SIZE, SHOW, showOf } from "@/lib/gmb/reviews/types";
-import { Card, EmptyState, Notice, PageHeader, PanelSkeleton, Ring, buttonClass, cx } from "@/components/ui";
+import { Card, EmptyState, Notice, PageHeader, PanelSkeleton, Ring, buttonClass } from "@/components/ui";
 import { CountUp } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { OwnerNote } from "@/components/owner";
@@ -92,9 +92,8 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
             <Queue drafts={drafts} />
             <Posts posts={posts} business={business} />
             <section aria-label="Reviews">
-              {inbox && <nav aria-label="Which reviews" className="mb-3 flex flex-wrap items-center gap-2">
-                {SHOW.map((s) => <Link key={s.key} scroll={false} href={s.key === "all" ? path : `${path}?show=${s.key}`} aria-current={show === s.key ? "page" : undefined}
-                  className={cx("rounded-full border px-3.5 py-1.5 text-sm font-medium", show === s.key ? "border-transparent bg-btn text-btn-fg" : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400")}>{s.label}{s.key === "needs" && stats.saved > stats.replied ? ` (${stats.saved - stats.replied})` : ""}</Link>)}
+              {inbox && <nav aria-label="Which reviews" className="pgx-seg mb-3">
+                {SHOW.map((s) => <Link key={s.key} scroll={false} href={s.key === "all" ? path : `${path}?show=${s.key}`} aria-current={show === s.key ? "page" : undefined}>{s.label}{s.key === "needs" && stats.saved > stats.replied ? ` (${stats.saved - stats.replied})` : ""}</Link>)}
               </nav>}
               {show === "deleted" && inbox && <p className="mb-3 text-sm text-slate-500">Watching for deleted reviews since {dayText(inbox.trackingSince)}. {business.connected ? "" : "Without a connected profile a deleted review is only noticed when Google Maps shows the complete list."}</p>}
               {list.items.length ? <ReviewFeed key={`${show}-${page}`} rows={list.items.map((x) => ({ review: x.review, business: x.business }))} templates={items} fill={fill} bulk={business} />

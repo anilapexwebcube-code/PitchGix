@@ -6,7 +6,7 @@ import { requireTool } from "@/lib/auth";
 import { inMine, isAdmin, myMailboxIds, owned, ownerOf } from "@/lib/scope";
 import { byOwner, ownersFrom } from "@/lib/owners";
 import { Initials, OwnerFilter } from "@/components/owner";
-import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, cx, fmtDate } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Mail log" };
 const PAGE = 50;
@@ -39,12 +39,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const n = counts.find((c) => c.kind === kind)?.n ?? 0;
   return (
     <>
-      <nav aria-label="Filter" className="mb-4 flex flex-wrap gap-1.5">
+      <nav aria-label="Filter" className="pgx-seg mb-4">
         {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
-          <Link key={k} href={`/replies?kind=${k}${by}`} aria-current={k === kind ? "true" : undefined}
-            className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-medium",
-              k === kind ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>
-            {KINDS[k]} <span className="tabular-nums opacity-70">{counts.find((c) => c.kind === k)?.n ?? 0}</span>
+          <Link key={k} href={`/replies?kind=${k}${by}`} aria-current={k === kind ? "true" : undefined}>
+            {KINDS[k]} <span className="pgx-seg-n">{counts.find((c) => c.kind === k)?.n ?? 0}</span>
           </Link>
         ))}
       </nav>

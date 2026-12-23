@@ -29,10 +29,9 @@ export function AskNow({ clientId, business, link, from, today, cap }: { clientI
 
   return (
     <Card title="Ask a customer now" description="Everyone gets the same words and the same link, as Google asks.">
-      <div role="tablist" aria-label="How to ask" className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--pgx-track)] p-1">
+      <div role="tablist" aria-label="How to ask" className="pgx-seg pgx-seg-fill">
         {WAYS.map((w) => (
-          <button key={w.key} id={`ask-tab-${w.key}`} type="button" role="tab" aria-selected={way === w.key} aria-controls="ask-panel" onClick={() => setWay(w.key)}
-            className={cx("flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", way === w.key ? "bg-surface text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")}>
+          <button key={w.key} id={`ask-tab-${w.key}`} type="button" role="tab" aria-selected={way === w.key} aria-controls="ask-panel" onClick={() => setWay(w.key)}>
             <Icon name={w.icon} size={15} className="hidden sm:block" />{w.label}
           </button>
         ))}

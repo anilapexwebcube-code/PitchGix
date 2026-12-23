@@ -257,6 +257,8 @@ export function shapeVars(look: Look): Vars {
   return {
     "--radius-sm": px(0.4), "--radius-md": px(0.6), "--radius-lg": px(0.8), "--radius-xl": px(1.2), "--radius-2xl": px(1.6), "--radius-3xl": px(2.4),
     "--pgx-r-ctl": px(look.style === "sorbet" ? 1.2 : 1),
+    // strips of tabs: fully round in Sorbet (half the height of one row), unless the corners are meant to be square
+    "--pgx-r-seg": look.style === "sorbet" && RADII[look.radius] >= RADII.soft ? "1.25rem" : px(1.4),
     "--pgx-font": FONTS[look.font].css,
     "--spacing": `${SPACINGS[look.spacing].rem}rem`,
   };

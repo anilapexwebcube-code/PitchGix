@@ -113,13 +113,8 @@ function ReviewRow({ review, selected, onSelect }: { review: FetchedReview; sele
   );
 }
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={active}
-      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${active ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
-      {children}
-    </button>
-  );
+function Chip({ active, onClick, n, children }: { active: boolean; onClick: () => void; n: number; children: ReactNode }) {
+  return <button type="button" onClick={onClick} aria-pressed={active}>{children} <span className="pgx-seg-n">{n}</span></button>;
 }
 
 /** The business, filters and a scrolling list of its reviews. */
@@ -161,12 +156,12 @@ export function ReviewList({ found, selectedId, onSelect }: { found: FoundReview
         ? <p className="border-t border-line px-4 py-6 text-center text-sm text-slate-500">Google didn’t share any reviews for this business. Copy the one you want to answer and paste it in the other tab.</p>
         : (
           <>
-            <div className="flex gap-1.5 overflow-x-auto border-y border-line bg-surface px-4 py-2.5" role="group" aria-label="Show reviews">
-              {knowsAnswered && <Chip active={filter === "open"} onClick={() => setFilter("open")}>To answer · {open.length}</Chip>}
-              <Chip active={filter === "all"} onClick={() => setFilter("all")}>All · {reviews.length}</Chip>
-              {knowsAnswered && <Chip active={filter === "answered"} onClick={() => setFilter("answered")}>Answered · {reviews.length - open.length}</Chip>}
-              {low.length > 0 && <Chip active={filter === "low"} onClick={() => setFilter("low")}>3 stars or less · {low.length}</Chip>}
-            </div>
+            <div className="border-y border-line bg-surface px-4 py-2.5"><div className="pgx-seg pgx-seg-sm" role="group" aria-label="Show reviews">
+              {knowsAnswered && <Chip active={filter === "open"} n={open.length} onClick={() => setFilter("open")}>To answer</Chip>}
+              <Chip active={filter === "all"} n={reviews.length} onClick={() => setFilter("all")}>All</Chip>
+              {knowsAnswered && <Chip active={filter === "answered"} n={reviews.length - open.length} onClick={() => setFilter("answered")}>Answered</Chip>}
+              {low.length > 0 && <Chip active={filter === "low"} n={low.length} onClick={() => setFilter("low")}>3 stars or less</Chip>}
+            </div></div>
             {shown.length === 0
               ? <p className="px-4 py-8 text-center text-sm text-slate-500">{filter === "open" ? "Every review here already has your reply. Nice work." : "No reviews match this filter."}</p>
               : (

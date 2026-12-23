@@ -54,11 +54,9 @@ async function Greeting() {
 
 function RangeTabs({ range }: { range: number }) {
   return (
-    <nav aria-label="Time range" className="flex gap-0.5 rounded-[var(--pgx-r-ctl)] bg-slate-100 p-[3px]">
+    <nav aria-label="Time range" className="pgx-seg">
       {RANGES.map((r) => (
-        <Link key={r} href={`/?range=${r}`} aria-current={r === range ? "true" : undefined}
-          className={cx("pgx-press rounded-lg px-3 py-1.5 text-[0.8125rem] font-medium",
-            r === range ? "bg-surface text-slate-900 shadow-[0_1px_3px_rgb(15_23_42/.12)]" : "text-slate-500 hover:text-slate-900")}>
+        <Link key={r} href={`/?range=${r}`} aria-current={r === range ? "true" : undefined}>
           {r} days
         </Link>
       ))}

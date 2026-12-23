@@ -60,8 +60,8 @@ export function Preview({ look, dark, name }: { look: Look; dark: boolean; name:
             ))}
           </div>
           <div className="space-y-3 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-4 shadow-[var(--pgx-card-shadow)]">
-            <div className="flex w-fit gap-1 rounded-[var(--pgx-r-ctl)] bg-[var(--pgx-track)] p-1 text-sm">
-              {["All", "Waiting", "Done"].map((x, i) => <span key={x} className={cx("rounded-[var(--pgx-r-ctl)] px-3 py-1 font-medium", i === 0 ? "bg-surface text-slate-900 shadow-sm" : "text-slate-600")}>{x}</span>)}
+            <div className="pgx-seg">
+              {["All", "Waiting", "Done"].map((x, i) => <button key={x} type="button" aria-pressed={i === 0}>{x}</button>)}
             </div>
             <Input readOnly tabIndex={-1} placeholder="Search a business" />
             <div className="overflow-hidden rounded-xl border border-line text-sm">

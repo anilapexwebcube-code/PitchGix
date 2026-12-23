@@ -13,7 +13,7 @@ import { describe } from "@/lib/gmb/grid/schedule";
 import { bandColor } from "@/lib/gmb/grid/stats";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { InlineAction } from "@/components/forms";
-import { Badge, Card, EmptyState, Input, LinkButton, Notice, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, cx, fmtDate } from "@/components/ui";
+import { Badge, Card, EmptyState, Input, LinkButton, Notice, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { CreditsLine } from "./credits-line";
 import { deleteAction, rerunAction, scheduleAction } from "./actions";
@@ -43,15 +43,15 @@ async function Body({ searchParams }: { searchParams: Search }) {
     db.select({ n: sql<number>`count(*)::int` }).from(t.gridSchedules).where(byOwner(u, owners, t.gridSchedules.createdBy)),
   ]);
   const tab = (href: string, on: boolean, label: string, n: number) => (
-    <Link href={href} aria-current={on ? "page" : undefined} className={cx("-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium", on ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:text-slate-900")}>{label} <span className="tabular-nums text-slate-500">{n}</span></Link>
+    <Link href={href} aria-current={on ? "page" : undefined}>{label} <span className="pgx-seg-n">{n}</span></Link>
   );
 
   return (
     <div className="space-y-4">
       <CreditsLine />
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line">
-        <nav aria-label="Scans" className="flex">{tab(`/gmb/grid-scan${by && `?${by}`}`, !scheduled, "Scans", scans.n)}{tab(`/gmb/grid-scan?tab=scheduled${by && `&${by}`}`, scheduled, "Scheduled", plans.n)}</nav>
-        <Form action="/gmb/grid-scan" className="flex flex-wrap items-center gap-2 pb-2" role="search">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Scans" className="pgx-seg">{tab(`/gmb/grid-scan${by && `?${by}`}`, !scheduled, "Scans", scans.n)}{tab(`/gmb/grid-scan?tab=scheduled${by && `&${by}`}`, scheduled, "Scheduled", plans.n)}</nav>
+        <Form action="/gmb/grid-scan" className="flex flex-wrap items-center gap-2" role="search">
           {scheduled && <input type="hidden" name="tab" value="scheduled" />}
           <OwnerInput owners={owners} />
           <Input name="q" type="search" defaultValue={q} key={q} placeholder="Business or keyword" aria-label="Search by business or keyword" className="w-56 min-w-0" />

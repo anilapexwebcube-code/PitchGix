@@ -61,10 +61,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         <Stat label="Paid this month" value={sumByCurrency(paidMonth) || "-"} tone="good" sub={decided.length ? `win rate ${Math.round((won / decided.length) * 100)}%` : "no closed deals yet"} />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
+        <div role="group" aria-label="Show as" className="pgx-seg">
           {(["board", "table"] as const).map((v) => (
             <Link key={v} href={`/deals?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}${owners?.param ? `&by=${owners.param}` : ""}`}
-              className={cx("rounded-md px-3 py-1 font-medium capitalize", view === v ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{v}</Link>
+              aria-current={view === v ? "true" : undefined} className="capitalize">{v}</Link>
           ))}
         </div>
         <Form action="/deals" className="flex gap-2">

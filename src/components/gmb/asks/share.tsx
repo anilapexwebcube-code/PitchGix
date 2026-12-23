@@ -46,8 +46,8 @@ export function ShareLinks({ business, link, page, reachable, designer }: { busi
           <img src={svg} alt={`QR code for the ${target === "google" ? "Google review link" : "request page"}`} width={116} height={116} className="size-29 shrink-0 rounded-xl border border-line bg-white" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-slate-900">QR code</p>
-            <div role="group" aria-label="What the QR code opens" className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-[var(--pgx-track)] p-1 text-xs font-medium">
-              {(["google", "page"] as const).map((k) => <button key={k} type="button" aria-pressed={target === k} onClick={() => setTarget(k)} className={cx("rounded-md px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-brand-500", target === k ? "bg-surface text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")}>{k === "google" ? "Google" : "Page"}</button>)}
+            <div role="group" aria-label="What the QR code opens" className="pgx-seg pgx-seg-sm pgx-seg-fill mt-2">
+              {(["google", "page"] as const).map((k) => <button key={k} type="button" aria-pressed={target === k} onClick={() => setTarget(k)}>{k === "google" ? "Google" : "Page"}</button>)}
             </div>
             <Button type="button" variant="secondary" size="sm" onClick={download} className="mt-2 w-full"><Icon name="download" size={13} />Download PNG</Button>
             {designer && <Link href="/gmb/review-link" className="mt-2 block text-center text-xs font-medium text-brand-700 hover:underline">Colours, logo and PDF</Link>}

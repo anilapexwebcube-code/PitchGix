@@ -28,12 +28,11 @@ export function OwnerFilter({ owners, path, params = {}, label = "Added by", all
   return (
     <nav aria-label={label} className={cx("flex flex-wrap items-center gap-1.5 text-sm", className)}>
       <span className="mr-1 text-xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
-      {pills.map((p) => (
-        <Link key={p.v || "all"} href={href(p.v)} scroll={false} aria-current={p.on ? "true" : undefined}
-          className={cx("rounded-full border px-3 py-1 font-medium transition-colors", p.on ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900")}>
-          {p.label} <span className={cx("tabular-nums", p.on ? "text-white/80" : "text-slate-500")}>{p.count}</span>
+      <span className="pgx-seg">{pills.map((p) => (
+        <Link key={p.v || "all"} href={href(p.v)} scroll={false} aria-current={p.on ? "true" : undefined}>
+          {p.label} <span className="pgx-seg-n">{p.count}</span>
         </Link>
-      ))}
+      ))}</span>
     </nav>
   );
 }

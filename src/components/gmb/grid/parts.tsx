@@ -56,11 +56,9 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   label: string; value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cx("flex rounded-[var(--pgx-r-ctl)] bg-slate-100 p-1", className)}>
+    <div role="group" aria-label={label} className={cx("pgx-seg", className)}>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}
-          className={cx("flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-            o.value === value ? "bg-btn text-btn-fg shadow-sm" : "text-slate-600 hover:text-slate-900")}>{o.label}</button>
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
     </div>
   );
@@ -97,7 +95,7 @@ export function RuleFields({ rule, onChange, zones }: { rule: ScheduleRule; onCh
   const set = (p: Partial<ScheduleRule>) => onChange({ ...rule, ...p });
   return (
     <div className="space-y-3">
-      <Segmented label="How often" value={rule.frequency} options={FREQ} onChange={(frequency) => set({ frequency })} />
+      <Segmented className="pgx-seg-fill" label="How often" value={rule.frequency} options={FREQ} onChange={(frequency) => set({ frequency })} />
       {(rule.frequency === "weekly" || rule.frequency === "biweekly") && (
         <div>
           <p className="mb-1 text-sm font-medium text-slate-700">Day of the week</p>
