@@ -77,6 +77,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
         actions={<div className="flex flex-wrap items-start gap-2">
           <ReadReviews businesses={reader} label={inbox ? (business.connected ? "Refresh" : "Read again") : "Read reviews"} variant={inbox ? "secondary" : "primary"} />
           {!!list.total && <a href={`/api/gmb/reviews-csv?business=${c.id}&show=${show}`} className={buttonClass("secondary")}><Icon name="download" size={15} />Download CSV</a>}
+          {u.tools.includes("gmb_get_reviews") && <Link href={`/gmb/get-reviews/${c.id}`} className={buttonClass("secondary")}><Icon name="megaphone" size={15} />Get more reviews</Link>}
           {business.googleUrl && <a href={business.googleUrl} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary")}><Icon name="external" size={15} />View on Google</a>}
         </div>} />
       <div className="space-y-5">

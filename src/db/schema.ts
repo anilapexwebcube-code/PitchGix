@@ -1,11 +1,12 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, real,
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, real, date,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
 import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
+import type { AskChannel as ReviewAskChannel, CustomerSource, CustomerStatus } from "../lib/gmb/asks/types";
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
@@ -234,6 +235,8 @@ export const enrollments = pgTable("enrollments", {
 ]);
 
 // One row per email sent. Its id is also the tracking id in pixel / link / unsubscribe URLs.
+/** `step_position` of an email that asks a customer for a review (Get reviews). It belongs to no campaign or contact. */
+export const REVIEW_REQUEST_STEP = -1;
 export const messages = pgTable("messages", {
   id: id(),
   campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
@@ -897,3 +900,89 @@ export const gmbPosts = pgTable("gmb_posts", {
   postedAt: ts("posted_at"),
   createdAt: createdAt(),
 }, (t) => [index("gmb_posts_client_idx").on(t.clientId, t.scheduledAt), index("gmb_posts_due_idx").on(t.status, t.scheduledAt)]);
+
+// ---------- Get reviews (/gmb/get-reviews) ----------
+// Asking a business's customers for a Google review. Everything belongs to the business, so to the user who added it.
+
+/** One business's settings. A row is made the first time its page opens. */
+export const gmbReviewAsks = pgTable("gmb_review_asks", {
+  clientId: uuid("client_id").primaryKey().references(() => gmbClients.id, { onDelete: "cascade" }),
+  /** the automation: emails each customer on its own after the job */
+  enabled: boolean("enabled").notNull().default(false),
+  waitDays: integer("wait_days").notNull().default(1),
+  reminder: boolean("reminder").notNull().default(true),
+  reminderDays: integer("reminder_days").notNull().default(4),
+  dailyCap: integer("daily_cap").notNull().default(50),
+  timezone: text("timezone").notNull(),
+  logoUrl: text("logo_url").notNull().default(""),
+  replyTo: text("reply_to").notNull().default(""),
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  /** the secret part of the address other tools (Zapier) send customers to */
+  hookToken: text("hook_token").unique(),
+  /** the address of the public request page, /r/ask/<token> */
+  pageToken: text("page_token").notNull().unique(),
+  /** why the automation is not sending, for the user */
+  lastError: text("last_error").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+export const gmbReviewCustomers = pgTable("gmb_review_customers", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** lower case */
+  email: text("email").notNull(),
+  phone: text("phone").notNull().default(""),
+  timezone: text("timezone").notNull().default(""),
+  source: text("source").$type<CustomerSource>().notNull(),
+  /** empty: the job is not done yet */
+  jobDate: date("job_date", { mode: "string" }),
+  status: text("status").$type<CustomerStatus>().notNull().default("new"),
+  /** when the automation sends the next email (first or reminder); empty while it is off or nothing is left to send */
+  nextAt: ts("next_at"),
+  attempts: integer("attempts").notNull().default(0),
+  askedAt: ts("asked_at"),
+  remindedAt: ts("reminded_at"),
+  /** the review that is likely theirs */
+  reviewer: text("reviewer").notNull().default(""),
+  reviewedAt: ts("reviewed_at"),
+  error: text("error").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("gmb_review_customers_email_idx").on(t.clientId, t.email), index("gmb_review_customers_due_idx").on(t.nextAt)]);
+
+/** Every request that went out: emails (also in `messages`), and texts and WhatsApp messages opened from the page. */
+export const gmbReviewRequests = pgTable("gmb_review_requests", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  customerId: uuid("customer_id").references(() => gmbReviewCustomers.id, { onDelete: "set null" }),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  channel: text("channel").$type<ReviewAskChannel>().notNull(),
+  reminder: boolean("reminder").notNull().default(false),
+  /** sent by the automation */
+  auto: boolean("auto").notNull().default(false),
+  name: text("name").notNull().default(""),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  status: text("status").$type<"sending" | "sent" | "failed">().notNull(),
+  error: text("error").notNull().default(""),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+  /** the review that is likely theirs; the name and date stay when the saved review is gone */
+  reviewId: uuid("review_id").references(() => gmbReviews.id, { onDelete: "set null" }),
+  reviewer: text("reviewer").notNull().default(""),
+  reviewedAt: ts("reviewed_at"),
+  /** taken off the log by the user; still counts for the limits */
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [index("gmb_review_requests_client_idx").on(t.clientId, t.createdAt), index("gmb_review_requests_message_idx").on(t.messageId)]);
+
+/** Private notes customers left on the request page. */
+export const gmbReviewNotes = pgTable("gmb_review_notes", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+  name: text("name").notNull().default(""),
+  contact: text("contact").notNull().default(""),
+  note: text("note").notNull(),
+  readAt: ts("read_at"),
+  createdAt: createdAt(),
+}, (t) => [index("gmb_review_notes_client_idx").on(t.clientId, t.createdAt)]);

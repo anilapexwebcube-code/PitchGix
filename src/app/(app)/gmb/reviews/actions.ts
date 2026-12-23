@@ -10,8 +10,9 @@ import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { isUuid, owned, type Viewer } from "@/lib/scope";
-import { listingIds, listingIndex, sameListing } from "@/lib/gmb/business-match";
-import { placeDetails } from "@/lib/gmb/places";
+import { addBusiness } from "@/lib/gmb/add-business";
+import { findLikelyReviews } from "@/lib/gmb/asks/work";
+import { listingIds, sameListing } from "@/lib/gmb/business-match";
 import { postImagePath } from "@/lib/gmb/reviews/image-link";
 import { canBePost, dateFromAgo, fillTemplate, firstName, imageOf, originalText, postProblems, replyProblems, serviceNamed } from "@/lib/gmb/reviews/rules";
 import { ensureInbox, loadClient, loadInbox, loadReview, profileOf, saveReviews, syncGoogle, type Client, type SaveResult } from "@/lib/gmb/reviews/store";
@@ -59,16 +60,10 @@ const textOf = (v: unknown, max = 8000) => { if (typeof v !== "string") throw ne
 export async function addBusinessAction(placeId: string, name: string, address: string): Out<{ id: string; already: boolean }> {
   try {
     const u = await requireTool(TOOL);
-    if (typeof placeId !== "string" || !/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) throw new Error("Pick the business from the list.");
     await limit(u, "add", 30, 10, "That is a lot of businesses in a few minutes. Wait a little, then add more.");
-    const p = await placeDetails(placeId, textOf(name, 200), textOf(address, 400));
-    const mine = await db.select({ id: t.gmbClients.id, name: t.gmbClients.name, placeId: t.gmbClients.placeId, mapsUrl: t.gmbClients.mapsUrl }).from(t.gmbClients).where(eq(t.gmbClients.createdBy, u.id)).limit(5000);
-    const hit = listingIndex(mine.map((c) => ({ ...c, ids: listingIds(c) })))(listingIds({ name: p.name, placeId: p.placeId || placeId, mapsUrl: p.mapsUrl, cid: p.cid }));
-    if (hit && (hit.ids.placeId || hit.ids.cid)) return { ok: true, id: hit.id, already: true };
-    const [row] = await db.insert(t.gmbClients).values({ name: p.name.slice(0, 200), placeId: p.placeId || placeId, mapsUrl: p.mapsUrl, website: p.website, phone: p.phone, address: p.address, createdBy: u.id }).returning({ id: t.gmbClients.id });
-    await audit(u.id, "gmb.client.create", { id: row.id });
+    const r = await addBusiness(u, placeId, textOf(name, 200), textOf(address, 400));
     refresh();
-    return { ok: true, id: row.id, already: false };
+    return { ok: true, ...r };
   } catch (e) { return fail(e); }
 }
 
@@ -80,6 +75,8 @@ const summary = (r: SaveResult) => {
 /** After a read: the autopilot looks at what is new, in the background. */
 function thenAutopilot(c: Client) {
   after(async () => {
+    // Get reviews: which of the new reviews likely came from a customer who was asked
+    await findLikelyReviews(c.id).catch((e) => console.error("[get reviews] match", e));
     try {
       const i = await loadInbox(c.id);
       if (!i) return;

@@ -2,6 +2,7 @@
 // sequences accordingly.
 import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, t, type Executor } from "@/db";
+import { REVIEW_REQUEST_STEP } from "@/db/schema";
 import { getSettings } from "../settings";
 import { MailboxAuthError, syncInbox, type InboundMail, type Mailbox } from "../mail";
 import { looksLikeAutoReply, looksLikeBounce, looksLikeUnsubscribe, parseBounce } from "../inbound";
@@ -15,7 +16,7 @@ type Log = (msg: string) => void;
 const MAX_RETRIES = 10;
 type SentRow = {
   id: string; messageIdHeader: string | null; threadId: string | null; toEmail: string;
-  contactId: string | null; campaignId: string | null; enrollmentId: string | null; sentAt: Date;
+  contactId: string | null; campaignId: string | null; enrollmentId: string | null; sentAt: Date; step: number | null;
 };
 
 /** Checks the inboxes that are due, oldest check first. Stops starting new mailboxes after `deadline` (ms epoch). */
@@ -84,7 +85,7 @@ export async function buildMaps(mb: Mailbox): Promise<Maps> {
   const owner = mb.ownerId;
   const sent: SentRow[] = !owner ? [] : await db.select({
     id: t.messages.id, messageIdHeader: t.messages.messageIdHeader, threadId: t.messages.threadId, toEmail: t.messages.toEmail,
-    contactId: t.messages.contactId, campaignId: t.messages.campaignId, enrollmentId: t.messages.enrollmentId, sentAt: t.messages.sentAt,
+    contactId: t.messages.contactId, campaignId: t.messages.campaignId, enrollmentId: t.messages.enrollmentId, sentAt: t.messages.sentAt, step: t.messages.stepPosition,
   }).from(t.messages).where(and(
     eq(t.messages.mailboxId, mb.id), gte(t.messages.sentAt, since), ne(t.messages.status, "failed"),
     or(isNull(t.messages.contactId), sql`EXISTS (SELECT 1 FROM contacts ct WHERE ct.id = ${t.messages.contactId} AND ct.created_by = ${owner})`),
@@ -97,7 +98,9 @@ export async function buildMaps(mb: Mailbox): Promise<Maps> {
   for (const r of sent.sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime())) {
     if (r.messageIdHeader) byMsgId.set(r.messageIdHeader.toLowerCase(), r);
     if (r.threadId) byThread.set(r.threadId, r);
-    byEmail.set(r.toEmail.toLowerCase(), r); // latest wins
+    // latest wins, but a review request never takes the place of an email to the same person as a contact
+    const e = r.toEmail.toLowerCase();
+    if (r.step !== REVIEW_REQUEST_STEP || (byEmail.get(e)?.step ?? REVIEW_REQUEST_STEP) === REVIEW_REQUEST_STEP) byEmail.set(e, r);
   }
   const matchReply = (m: InboundMail): SentRow | undefined => {
     for (const id of m.inReplyTo) { const r = byMsgId.get(id.toLowerCase()); if (r) return r; }
@@ -150,6 +153,8 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
       await suppress("email", target.toEmail, "bounced", info.reason, tx);
       await tx.update(t.enrollments).set({ status: "bounced", statusReason: info.reason, nextSendAt: null })
         .where(and(eq(t.enrollments.contactId, target.contactId), eq(t.enrollments.status, "active")));
+    } else if (info.hard && target.step === REVIEW_REQUEST_STEP) {
+      await suppress("email", target.toEmail, "bounced", info.reason, tx); // Get reviews marks the customer from this list
     }
     return { isNew: true };
   }
@@ -209,6 +214,10 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
         FROM contacts ct
         WHERE ct.id = e.contact_id AND e.campaign_id = ${campaign.id} AND e.status = 'active' AND ct.domain = ${c.domain}`);
     }
+  }
+  if (target.step === REVIEW_REQUEST_STEP) {
+    // a customer answered a review request: there is no contact, so the conversation is read in the mailbox itself
+    return { isNew: true, notice: { to: mb.ownerId, input: { kind: "review", title: `${m.fromName || m.fromEmail} answered your review request`, body: `${m.subject} · Read it in ${mb.email}`, href: "/gmb/get-reviews" } } };
   }
   return {
     isNew: true,

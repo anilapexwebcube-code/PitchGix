@@ -4,6 +4,7 @@
 // Without a viewer, the signed-in user is used (and nothing is counted when nobody is signed in).
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
+import { REVIEW_REQUEST_STEP } from "@/db/schema";
 import { getCurrentUser } from "./auth";
 import { getSettings } from "./settings";
 import { isAdmin, type Viewer } from "./scope";
@@ -24,8 +25,11 @@ function mine(v: Viewer, alias: "m" | "e"): SQL {
     OR ${a}.campaign_id IN (SELECT id FROM campaigns WHERE owner_id = ${v.id}))`;
 }
 
+const NOT_REVIEW = sql.raw(`coalesce(m.step_position, 0) <> ${REVIEW_REQUEST_STEP}`);
+
 function where(v: Viewer, campaignId?: string, since?: Date) {
-  const parts = [sql`m.status <> 'failed'`];
+  // review requests (step -1) go to a client's customers: they are not outreach
+  const parts = [sql`m.status <> 'failed'`, NOT_REVIEW];
   if (campaignId) parts.push(sql`m.campaign_id = ${campaignId}`);
   if (since) parts.push(sql`m.sent_at >= ${since}`);
   return sql`${sql.join(parts, sql` AND `)} ${mine(v, "m")}`;
@@ -61,7 +65,7 @@ export async function dailySeries(days: number, campaignId?: string, viewer?: Vi
       SELECT generate_series((now() AT TIME ZONE ${tz})::date - ${days - 1}::int, (now() AT TIME ZONE ${tz})::date, interval '1 day')::date AS day
     )
     SELECT to_char(d.day, 'DD Mon') AS day,
-      (SELECT count(*) FROM messages m WHERE (m.sent_at AT TIME ZONE ${tz})::date = d.day AND m.status <> 'failed' ${cm})::int AS sent,
+      (SELECT count(*) FROM messages m WHERE (m.sent_at AT TIME ZONE ${tz})::date = d.day AND m.status <> 'failed' AND ${NOT_REVIEW} ${cm})::int AS sent,
       (SELECT count(*) FROM events e WHERE (e.created_at AT TIME ZONE ${tz})::date = d.day AND e.type = 'reply' ${ce})::int AS replied,
       (SELECT count(DISTINCT e.message_id) FROM events e WHERE (e.created_at AT TIME ZONE ${tz})::date = d.day AND e.type = 'open' AND NOT e.is_bot ${ce})::int AS opened
     FROM d ORDER BY d.day`);

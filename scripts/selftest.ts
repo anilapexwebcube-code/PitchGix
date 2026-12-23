@@ -345,6 +345,49 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.deepEqual(readPostImage(pic), image);
       assert.equal(readPostImage(pic.replace(/^./, "x")), null);
     });
+
+    await check("get reviews: private to the business's owner; nobody twice; stops and likely reviews are found", async () => {
+      const a = await import("../src/lib/gmb/asks/store");
+      const w = await import("../src/lib/gmb/asks/work");
+      const { readAskPage } = await import("../src/lib/gmb/asks/page");
+      const { ensureInbox, loadClient, saveReviews } = await import("../src/lib/gmb/reviews/store");
+      const { suppress } = await import("../src/lib/suppression");
+      const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
+      const [biz] = await db.insert(t.gmbClients).values({ name: "Selftest Asks", placeId: "ChIJi66dXhW3bTkRjlG2imORc7c", createdBy: owner.id }).returning();
+      const has = async (v: typeof m | typeof admin) => (await a.listAskBusinesses(v, null)).some((b) => b.id === biz.id);
+      assert.deepEqual([await has(m), await has(r), await has(admin)], [true, false, true]);
+      assert.equal(await loadClient(r, biz.id), null);
+      let ask = await a.ensureAsk(biz.id);
+      assert.equal((await a.ensureAsk(biz.id)).pageToken, ask.pageToken, "made once");
+      assert.equal((await readAskPage(ask.pageToken))?.client.id, biz.id);
+      assert.equal(await readAskPage(ask.pageToken.slice(0, -1) + "_x"), null);
+      const one = (name: string, mail: string) => ({ name, email: `${mail}@${D}`, phone: "", timezone: "", jobDate: "2026-01-05" });
+      assert.deepEqual(await a.addCustomers(ask, [one("Asha Verma", "asha"), one("Ravi Nair", "ravi"), one("Asha V", "asha")], "csv"), { added: 2, skipped: 1 });
+      assert.deepEqual(await a.addCustomers(ask, [one("Asha Verma", "asha")], "hook"), { added: 0, skipped: 1 }, "nobody twice");
+      const list = async () => Object.fromEntries((await a.listCustomers(biz.id, { group: "all", q: "", page: 1 })).rows.map((c) => [c.email.split("@")[0], c]));
+      assert.equal((await list()).asha.nextAt, null, "nothing is planned while the automation is off");
+      [ask] = await db.update(t.gmbReviewAsks).set({ enabled: true }).where(eq(t.gmbReviewAsks.clientId, biz.id)).returning();
+      await a.replan(ask);
+      assert.ok(new Date((await list()).asha.nextAt!) > new Date(), "an old job is planned from the next morning");
+      await assert.rejects(w.sendRequest({ client: biz, ask, customer: null, name: "Asha", email: `asha@${D}`, by: owner.id, auto: false }), /mailbox/, "no mailbox, no email");
+      try {
+        await suppress("email", `ravi@${D}`, "unsubscribed", "selftest");
+        await w.applyStops(biz.id);
+        assert.deepEqual([(await list()).ravi.status, (await list()).ravi.nextAt], ["unsubscribed", null]);
+        assert.deepEqual((await a.knownEmails(biz.id, [`ravi@${D}`])).blocked, [`ravi@${D}`]);
+      } finally { await db.delete(t.suppressions).where(eq(t.suppressions.value, `ravi@${D}`)); }
+      const askedAt = new Date(Date.now() - 5 * 86_400_000), c = (await list()).asha;
+      await db.update(t.gmbReviewCustomers).set({ status: "asked", askedAt }).where(eq(t.gmbReviewCustomers.id, c.id));
+      await db.insert(t.gmbReviewRequests).values({ clientId: biz.id, customerId: c.id, channel: "email", name: c.name, email: c.email, status: "sent", createdAt: askedAt });
+      await ensureInbox(biz.id, "google");
+      const at = new Date(Date.now() - 3 * 86_400_000);
+      await saveReviews(biz.id, "google", [{ key: "x", reviewer: "Asha V.", photo: "", stars: 2, comment: "Slow", at, exact: true, updatedAt: at, reply: "", replyAt: null, replyState: "", replyReason: "", replyUrl: "" }], true);
+      assert.equal(await w.findLikelyReviews(biz.id), 1);
+      assert.equal(await w.findLikelyReviews(biz.id), 0, "a review counts once");
+      assert.equal((await list()).asha.status, "reviewed");
+      const s = await a.askStats(ask);
+      assert.deepEqual([s.asked, s.likely, Math.round(s.medianHours!)], [1, 1, 48]);
+    });
   } finally {
     await cleanup();
     await dropMailbox();

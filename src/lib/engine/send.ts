@@ -37,7 +37,8 @@ const setMailbox = (id: string, v: Partial<typeof t.mailboxes.$inferInsert>) =>
 const setEnrollment = (id: string, v: Partial<typeof t.enrollments.$inferInsert>) =>
   db.update(t.enrollments).set(v).where(eq(t.enrollments.id, id));
 
-async function sentToday(mb: Mailbox) {
+/** What this mailbox sent today, campaigns and review requests together. */
+export async function sentToday(mb: Mailbox) {
   const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
     .where(and(eq(t.messages.mailboxId, mb.id), eq(t.messages.status, "sent"), sql`${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`));
   return r[0]?.n ?? 0;

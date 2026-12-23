@@ -90,11 +90,19 @@ export default function PrivacyPage() {
         <li>PitchGix posts on Google only what a user approved, or what the autopilot they switched on is allowed to answer.</li>
       </ul>
 
+      <H>Get reviews</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>A business can ask its own customers for a Google review through PitchGix. For that, a signed-in user adds the customer&apos;s name, email, phone and job date by hand, from a file, or from another tool they connect. Only that user and the workspace admins can see them.</li>
+        <li>A customer gets at most one request a month from a business and one reminder to it. Every email says how to unsubscribe, and people who unsubscribe are not emailed again.</li>
+        <li>PitchGix compares the names of people who were asked with the names on new Google reviews to show which reviews likely came from a request.</li>
+        <li>A private note left on a review request page is stored for the business that shared the page and emailed to it. It is not published.</li>
+      </ul>
+
       <H>Retention and deletion</H>
       <ul className="list-disc space-y-2 pl-6">
         <li>Deleting a mailbox in PitchGix deletes its stored tokens and the replies and bounces recorded for it.</li>
         <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
-        <li>Removing a business deletes its saved reviews, written replies, templates and planned posts.</li>
+        <li>Removing a business deletes its saved reviews, written replies, templates, planned posts, customer list, review requests and private notes.</li>
         <li>A workspace admin can delete contacts, campaigns and users. Other data is kept while the workspace uses PitchGix.</li>
       </ul>
 

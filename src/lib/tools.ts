@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews";
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews" | "gmb_get_reviews";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -23,6 +23,10 @@ export const TOOLS: Tool[] = [
   {
     key: "gmb_reviews", label: "Reviews", group: "GMB", href: "/gmb/reviews", icon: "reviews", status: "live",
     description: "Every business's Google reviews in one inbox: write and post replies, let the autopilot answer new ones, use templates, and turn a good review into a post.",
+  },
+  {
+    key: "gmb_get_reviews", label: "Get reviews", group: "GMB", href: "/gmb/get-reviews", icon: "megaphone", status: "live",
+    description: "Ask a business's customers for a Google review: automatic emails after the job with one reminder, WhatsApp and text messages, a request page and a QR code. See which reviews likely came from it.",
   },
   {
     key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "live",
@@ -69,7 +73,7 @@ export const toolOf = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
 export const GMB_TOOLS = TOOLS.filter((x) => x.group === "GMB");
 
 /** The Businesses hub (/gmb/businesses) opens for anyone with one of these: it brings their work together. */
-export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit", "gmb_reviews"];
+export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit", "gmb_reviews", "gmb_get_reviews"];
 export const hasBusinesses = (tools: readonly ToolKey[]) => BUSINESS_TOOLS.some((k) => tools.includes(k));
 
 /** Where a user lands: the outreach dashboard, else the GMB tools page, else the "no tools yet" page. */
