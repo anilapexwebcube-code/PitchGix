@@ -16,7 +16,7 @@ async function Users() {
   const users = await totalsPerUser();
   return (
     <section aria-labelledby="per-user" className="mb-8">
-      <h2 id="per-user" className="mb-3 text-[15px] font-semibold text-slate-900">What each user has now</h2>
+      <h2 id="per-user" className="mb-3 text-[0.9375rem] font-semibold text-slate-900">What each user has now</h2>
       <ul className="grid gap-4 lg:grid-cols-2">
         {users.map((u) => (
           <li key={u.id} className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-4 shadow-[var(--pgx-card-shadow)]">
@@ -54,11 +54,11 @@ async function Log({ searchParams }: { searchParams: Search }) {
   };
   return (
     <section aria-labelledby="log">
-      <h2 id="log" className="mb-3 text-[15px] font-semibold text-slate-900">Who did what</h2>
+      <h2 id="log" className="mb-3 text-[0.9375rem] font-semibold text-slate-900">Who did what</h2>
       <nav aria-label="Kind" className="mb-3 flex flex-wrap gap-1.5">
         {["", ...KINDS].map((k) => (
           <Link key={k || "all"} href={href({ kind: k })} scroll={false} aria-current={(kind ?? "") === k ? "true" : undefined}
-            className={cx("pgx-press inline-flex h-8 items-center rounded-full border px-3.5 text-[13px] font-medium", (kind ?? "") === k ? "border-ink bg-ink text-ink-fg" : "border-line bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>{k || "Everything"}</Link>
+            className={cx("pgx-press inline-flex h-8 items-center rounded-full border px-3.5 text-[0.8125rem] font-medium", (kind ?? "") === k ? "border-ink bg-ink text-ink-fg" : "border-line bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>{k || "Everything"}</Link>
         ))}
       </nav>
       <OwnerFilter owners={log.owners} path="/activity" params={{ kind }} label="User" className="mb-4" />

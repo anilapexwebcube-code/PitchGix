@@ -42,7 +42,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       <nav aria-label="Filter" className="mb-4 flex flex-wrap gap-1.5">
         {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
           <Link key={k} href={`/replies?kind=${k}${by}`} aria-current={k === kind ? "true" : undefined}
-            className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium",
+            className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-medium",
               k === kind ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>
             {KINDS[k]} <span className="tabular-nums opacity-70">{counts.find((c) => c.kind === k)?.n ?? 0}</span>
           </Link>

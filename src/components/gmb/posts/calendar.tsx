@@ -15,7 +15,7 @@ const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LEGEND: Look[] = [LOOKS.posted, LOOKS.planned, LOOKS.waiting, LOOKS.draft, LOOKS.due];
 type Entry = { key: string; look: Look; label: string; time: string; title: string; text: string; picture: string; post: CalPost | null };
 
-const TILE = "pgx-tile relative isolate flex min-w-0 flex-col justify-between overflow-hidden rounded-[10px] border p-1.5 text-left sm:rounded-[14px] sm:p-2.5";
+const TILE = "pgx-tile relative isolate flex min-w-0 flex-col justify-between overflow-hidden rounded-[var(--pgx-r-ctl)] border p-1.5 text-left sm:rounded-[14px] sm:p-2.5";
 const PRESS = "transition-[transform,border-color,box-shadow] duration-150 active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 const enter = (i: number) => ({ "--i": i }) as CSSProperties;
 
@@ -51,7 +51,7 @@ export function Calendar({ clientId, posts, google, tz, connected, onNew, onEdit
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 px-3 pb-4 pt-3 sm:px-4">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500"><Icon name="calendar" size={14} />{here.length ? `${here.length} ${here.length === 1 ? "post" : "posts"} this month` : "No posts this month"}</p>
-          <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-[28px] sm:leading-9" aria-live="polite">{showMonth(month)}</h2>
+          <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-[1.75rem] sm:leading-9" aria-live="polite">{showMonth(month)}</h2>
           <p className="mt-0.5 text-sm text-slate-500">Press a day to write a post for it.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -70,7 +70,7 @@ export function Calendar({ clientId, posts, google, tz, connected, onNew, onEdit
           <Count n={count(LOOKS.planned)} look={LOOKS.planned} text="Planned" i={2} className="col-span-2 sm:col-span-1" />
           <Count n={count(LOOKS.waiting, LOOKS.due, LOOKS.failed, LOOKS.returned)} look={LOOKS.waiting} text="Need you" i={3} className="col-span-3 sm:col-span-1" />
         </div>
-        <div aria-hidden="true" className="grid grid-cols-7 gap-1 py-1.5 text-center text-[11px] font-medium text-slate-600 sm:gap-1.5 sm:py-2 sm:text-xs">{WEEK.map((d) => <span key={d}>{d}</span>)}</div>
+        <div aria-hidden="true" className="grid grid-cols-7 gap-1 py-1.5 text-center text-[0.6875rem] font-medium text-slate-600 sm:gap-1.5 sm:py-2 sm:text-xs">{WEEK.map((d) => <span key={d}>{d}</span>)}</div>
         <div key={month} className="grid grid-cols-7 gap-1 sm:auto-rows-[6.25rem] sm:gap-1.5">
           {before > 0 && <MonthTile month={addMonths(month, -1)} n={inMonth(addMonths(month, -1)).length} span={before} icon="chevronLeft" onClick={() => go(-1)} i={4} />}
           {days.map((d, i) => <Day key={d} day={d} today={today} items={by.get(d) ?? []} i={i + 4} onNew={onNew} onPick={setPicked} />)}
@@ -105,15 +105,15 @@ function Day({ day, today, items, i, onNew, onPick }: { day: string; today: stri
   const number = <span className="text-sm font-semibold leading-none tabular-nums sm:text-xl">{n}</span>;
   if (!first && past) return <div style={enter(i)} className={cx(TILE, "min-h-14 border-transparent bg-surface/45 text-slate-400 sm:min-h-0")}>{number}<span className="sr-only">No posts</span></div>;
   if (!first) return (
-    <button type="button" style={enter(i)} aria-label={`${showDay(day)}${isToday ? ", today" : ""}: write a post`} onClick={() => onNew(day)} className={cx("pgx-tile pgx-door group relative min-h-14 rounded-[10px] text-left sm:min-h-0 sm:rounded-[14px]", PRESS)}>
+    <button type="button" style={enter(i)} aria-label={`${showDay(day)}${isToday ? ", today" : ""}: write a post`} onClick={() => onNew(day)} className={cx("pgx-tile pgx-door group relative min-h-14 rounded-[var(--pgx-r-ctl)] text-left sm:min-h-0 sm:rounded-[14px]", PRESS)}>
       <span className="absolute inset-0 grid place-items-center rounded-[inherit] border border-brand-500 bg-brand-50 text-brand-700"><Icon name="plus" size={20} /></span>
-      <span className={cx("pgx-door-face absolute inset-0 flex flex-col justify-between rounded-[inherit] border p-1.5 sm:p-2.5", isToday ? "border-brand-600 bg-btn text-white" : "border-[var(--pgx-card-border)] bg-surface text-slate-700")}>{number}{isToday && <span className="text-[10px] font-medium leading-none sm:text-xs">Today</span>}</span>
+      <span className={cx("pgx-door-face absolute inset-0 flex flex-col justify-between rounded-[inherit] border p-1.5 sm:p-2.5", isToday ? "border-brand-600 bg-btn text-btn-fg" : "border-[var(--pgx-card-border)] bg-surface text-slate-700")}>{number}{isToday && <span className="text-[0.625rem] font-medium leading-none sm:text-xs">Today</span>}</span>
     </button>
   );
   const light = isToday || !!picture;
   return (
     <button type="button" style={enter(i)} aria-label={`${showDay(day)}${isToday ? ", today" : ""}: ${items.length} ${items.length === 1 ? "post" : "posts"}. ${first.label}: ${first.title.slice(0, 80)}`} onClick={() => onPick(day)}
-      className={cx(TILE, PRESS, "group min-h-14 hover:shadow-[var(--pgx-lift)] sm:min-h-0", isToday ? "border-brand-600 bg-btn ring-2 ring-brand-500/40" : first.look.urgent ? "border-red-400 bg-surface hover:border-red-500" : "border-[var(--pgx-card-border)] bg-surface hover:border-brand-500", light ? "text-white" : "text-slate-900")}>
+      className={cx(TILE, PRESS, "group min-h-14 hover:shadow-[var(--pgx-lift)] sm:min-h-0", isToday ? "border-brand-600 bg-btn ring-2 ring-brand-500/40" : first.look.urgent ? "border-red-400 bg-surface hover:border-red-500" : "border-[var(--pgx-card-border)] bg-surface hover:border-brand-500", picture ? "text-white" : isToday ? "text-btn-fg" : "text-slate-900")}>
       {picture && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element -- our own route or Google's own address, already small */}
@@ -137,7 +137,7 @@ function MonthTile({ month, n, span, icon, onClick, i }: { month: string; n: num
     <button type="button" onClick={onClick} style={{ ...enter(i), gridColumn: `span ${span}` }} aria-label={`${showMonth(month)}: ${n} ${n === 1 ? "post" : "posts"}`}
       className={cx(TILE, PRESS, "group min-h-14 border-line bg-surface-2 text-slate-600 hover:border-brand-500 hover:text-slate-900 sm:min-h-0", !back && "items-end text-right")}>
       <Icon name={icon} size={16} className={cx("transition-transform duration-200 motion-reduce:transition-none", back ? "group-hover:-translate-x-0.5" : "group-hover:translate-x-0.5")} />
-      <span className="max-w-full"><span className={cx("block truncate text-[11px] font-semibold sm:text-sm", span === 1 && "max-sm:hidden")}>{span === 1 ? name.slice(0, 3) : name}</span><span className={cx("block text-[11px] leading-4 text-slate-500", span < 3 && "max-sm:hidden")}>{n ? `${n} ${n === 1 ? "post" : "posts"}` : "No posts"}</span></span>
+      <span className="max-w-full"><span className={cx("block truncate text-[0.6875rem] font-semibold sm:text-sm", span === 1 && "max-sm:hidden")}>{span === 1 ? name.slice(0, 3) : name}</span><span className={cx("block text-[0.6875rem] leading-4 text-slate-500", span < 3 && "max-sm:hidden")}>{n ? `${n} ${n === 1 ? "post" : "posts"}` : "No posts"}</span></span>
     </button>
   );
 }
@@ -163,11 +163,11 @@ function NextPost({ posts, tz, connected, onNew, onOpen }: { posts: CalPost[]; t
   const parts: [number, string][] = [[Math.floor(left / 86400), "d"], [Math.floor(left / 3600) % 24, "h"], [Math.floor(left / 60) % 60, "m"], [left % 60, "s"]];
   return (
     <button type="button" style={enter(0)} onClick={() => (next ? onOpen(next) : onNew())} aria-label={next ? `Next post: ${titleOf(next).slice(0, 80)}, ${showTime(next.scheduledAt!, tz)}` : "Nothing planned. Write a post"}
-      className={cx("pgx-tile group relative col-span-7 flex min-h-24 items-center justify-between gap-3 overflow-hidden rounded-[10px] border border-[var(--pgx-card-border)] bg-surface py-2 pl-4 pr-3 text-left hover:border-brand-500 sm:col-span-4 sm:min-h-0 sm:rounded-[14px]", PRESS)}>
+      className={cx("pgx-tile group relative col-span-7 flex min-h-24 items-center justify-between gap-3 overflow-hidden rounded-[var(--pgx-r-ctl)] border border-[var(--pgx-card-border)] bg-surface py-2 pl-4 pr-3 text-left hover:border-brand-500 sm:col-span-4 sm:min-h-0 sm:rounded-[14px]", PRESS)}>
       <span className="min-w-0">
         <span className="block text-xs font-medium text-slate-500">{next ? (connected ? "Next post goes up in" : "Time to put up the next post in") : "Nothing planned yet"}</span>
         {next ? (
-          <span className="mt-1.5 flex items-baseline gap-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-[26px]">
+          <span className="mt-1.5 flex items-baseline gap-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-[1.625rem]">
             {parts.slice(parts[0][0] ? 0 : 1).map(([n, unit]) => <span key={unit} className="flex items-baseline"><RollingNumber value={n} digits={unit === "d" ? 1 : 2} /><span className="ml-0.5 text-xs font-medium tracking-normal text-slate-500">{unit}</span></span>)}
           </span>
         ) : <span className="mt-1 block text-lg font-semibold text-slate-900">Write the first one</span>}
@@ -175,7 +175,7 @@ function NextPost({ posts, tz, connected, onNew, onOpen }: { posts: CalPost[]; t
       </span>
       <span aria-hidden="true" className="relative mr-1 block h-16 w-20 shrink-0 transition-transform duration-300 group-hover:-rotate-2 motion-reduce:transition-none">
         <span className="absolute inset-0 rotate-6 rounded-lg border border-[var(--pgx-card-border)] bg-brand-100" />
-        <span className="absolute inset-0 grid -rotate-3 place-items-center overflow-hidden rounded-lg border border-[var(--pgx-card-border)] bg-btn text-white shadow-md">
+        <span className="absolute inset-0 grid -rotate-3 place-items-center overflow-hidden rounded-lg border border-[var(--pgx-card-border)] bg-btn text-btn-fg shadow-md">
           {/* eslint-disable-next-line @next/next/no-img-element -- our own route, already the right size */}
           {next?.picture ? <img src={next.picture.path} alt="" className="size-full object-cover" /> : <Icon name={next ? "megaphone" : "plus"} size={26} />}
         </span>

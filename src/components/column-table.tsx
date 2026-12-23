@@ -84,7 +84,7 @@ export function ColumnTable({ id, children }: { id: string; children: ReactNode 
       </button>
       <div ref={pop} id={`pgx-cols-${safeId}`} popover="auto" style={menu ? { top: menu.top, left: menu.left } : undefined}
         className="pgx-colmenu fixed inset-auto m-0 w-56 rounded-xl border border-[var(--pgx-card-border)] bg-surface p-1.5 text-sm text-slate-700 shadow-[0_18px_40px_-12px_rgb(15_23_42/.35)]">
-        <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[.06em] text-slate-500">Show columns</p>
+        <p className="px-2.5 pb-1 pt-1.5 text-[0.6875rem] font-semibold uppercase tracking-[.06em] text-slate-500">Show columns</p>
         {menu?.cols.map((c, n) => (
           <label key={c.i} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 hover:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
             <input type="checkbox" checked={!hide.includes(c.i)} disabled={n === 0} onChange={() => toggle(c.i)} />
@@ -97,7 +97,7 @@ export function ColumnTable({ id, children }: { id: string; children: ReactNode 
           <button type="button" disabled={!hide.length} onClick={() => save({ ...prefs, hide: [] })}
             className="rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-100 disabled:opacity-50">Show all columns</button>
         </div>
-        <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-slate-500">Tip: drag the edge of a heading to resize.</p>
+        <p className="px-2.5 pb-1 pt-1.5 text-[0.6875rem] text-slate-500">Tip: drag the edge of a heading to resize.</p>
       </div>
       <div className="relative overflow-x-auto">{children}</div>
     </div>

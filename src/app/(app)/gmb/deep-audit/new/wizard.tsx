@@ -114,7 +114,7 @@ export function DeepWizard({ creditsLeft, initial, initialKeywords = [] }: { cre
               <button type="button" onClick={() => go(i)} aria-current={on ? "step" : undefined}
                 className={cx("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors", on ? "bg-brand-50 ring-1 ring-brand-200" : "hover:bg-slate-100")}>
                 <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold",
-                  done ? "bg-emerald-600 text-white" : on ? "bg-btn text-white" : "bg-slate-200 text-slate-600")}>
+                  done ? "bg-emerald-600 text-white" : on ? "bg-btn text-btn-fg" : "bg-slate-200 text-slate-600")}>
                   {done ? <Icon name="check" size={14} /> : i + 1}
                 </span>
                 <span className="min-w-0">
@@ -195,7 +195,7 @@ export function DeepWizard({ creditsLeft, initial, initialKeywords = [] }: { cre
                     const k = keyOf(r), on = picked.includes(k), star = target === k;
                     return (
                       <li key={k} className={cx("flex items-center gap-3 rounded-xl border p-2.5 transition-colors", on ? "border-brand-400 bg-brand-50/70" : "border-[var(--pgx-card-border)] bg-surface")}>
-                        <input type="checkbox" checked={on} onChange={() => toggle(k)} disabled={!on && picked.length >= MAX_RIVALS} aria-label={`Compare ${r.name}`} className="size-4 shrink-0 accent-[#006cd9]" />
+                        <input type="checkbox" checked={on} onChange={() => toggle(k)} disabled={!on && picked.length >= MAX_RIVALS} aria-label={`Compare ${r.name}`} className="size-4 shrink-0 accent-btn" />
                         <BizPhoto name={r.name} photo={r.photo} size={38} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-slate-900">{r.name}</p>

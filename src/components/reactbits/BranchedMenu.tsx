@@ -89,7 +89,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
           '--bm-ink': color,
           '--bm-accent': accentColor,
           '--bm-line': lineColor,
-          '--bm-font': `${fontSize}px`,
+          '--bm-font': `${fontSize / 16}rem`,
           '--bm-row': `${rowHeight}px`,
           '--bm-indent': `${indent}px`,
           '--bm-line-w': lineWidth,
@@ -108,7 +108,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
           <div key={item.key} className="group/section flex flex-col" data-open={isOpen ? '' : undefined}>
             <button
               type="button"
-              className="m-0 flex cursor-pointer items-center justify-between gap-2 rounded-md border-0 bg-transparent py-2 pr-2 text-left text-[11px] font-semibold uppercase tracking-[0.07em] outline-none [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:3px]"
+              className="m-0 flex cursor-pointer items-center justify-between gap-2 rounded-md border-0 bg-transparent py-2 pr-2 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.07em] outline-none [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:3px]"
               aria-expanded={isOpen}
               aria-controls={bodyId}
               onClick={() => toggle(item.key)}

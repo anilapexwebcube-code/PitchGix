@@ -17,7 +17,8 @@ import { BusinessPicker, Keywords } from "./pickers";
 type Base = { centre: LatLng | null; unit: Unit; shape: GridShape; size: number; step: number; byRadius: boolean; radius: number; polygon: LatLng[] };
 type Dot = LatLng & { id: number; on: boolean; /** search it although it is on water or in a park */ keep?: boolean };
 
-const BLUE = "#006cd9";
+// the theme's own colour. The drawn area is an SVG line, which takes it from .pgx-map-area (globals.css).
+const ACCENT = "var(--pgx-btn)";
 const keyOf = (p: LatLng) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
 const r6 = (p: LatLng): LatLng => ({ lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 });
 const spacingOf = (b: Base) => (b.byRadius && b.shape !== "draw" ? (b.radius * METRES[b.unit]) / ((b.size - 1) / 2) : b.step * METRES[b.unit]);
@@ -170,9 +171,9 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
     const { L } = m;
     g.clearLayers();
     if (base.shape === "draw" && base.polygon.length) {
-      const line = base.polygon.map((p) => [p.lat, p.lng] as [number, number]), style = { color: BLUE, weight: 2, fillOpacity: 0.08, interactive: false };
+      const line = base.polygon.map((p) => [p.lat, p.lng] as [number, number]), style = { className: "pgx-map-area", weight: 2, fillOpacity: 0.08, interactive: false };
       (base.polygon.length > 2 ? L.polygon(line, style) : L.polyline(line, style)).addTo(g);
-      if (drawing) for (const p of base.polygon) L.marker([p.lat, p.lng], { icon: pin(L, { size: 12, fill: BLUE }), interactive: false, keyboard: false }).addTo(g);
+      if (drawing) for (const p of base.polygon) L.marker([p.lat, p.lng], { icon: pin(L, { size: 12, fill: ACCENT }), interactive: false, keyboard: false }).addTo(g);
     }
     if (!drawing) {
       const size = Math.round(pinSize(dots.length) * 0.75);
@@ -181,7 +182,7 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
         const marker = L.marker([d.lat, d.lng], {
           draggable: true,
           title: skip ? "On water or in a park: not searched. Click to search it anyway." : off ? "Switched off. Click to switch it on." : "Click to switch off, drag to move",
-          icon: pin(L, skip || off ? { size, fill: "rgb(255 255 255/.75)", border: off ? "2px dashed #94a3b8" : "2px solid #0284c7" } : { size, fill: BLUE }),
+          icon: pin(L, skip || off ? { size, fill: "rgb(255 255 255/.75)", border: off ? "2px dashed #94a3b8" : `2px solid ${ACCENT}` } : { size, fill: ACCENT }),
         });
         marker.on("click", () => on.current.clickDot(d));
         marker.on("dragend", () => on.current.dragDot(d, r6(marker.getLatLng())));

@@ -91,7 +91,7 @@ export function NotificationBell() {
         aria-expanded={open} onClick={() => { setOpen(!open); if (!open) refresh(); }}>
         <Icon name="bell" size={18} />
         {feed.unread > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-semibold text-white ring-2 ring-canvas">
+          <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[0.6875rem] font-semibold text-white ring-2 ring-canvas">
             {feed.unread > 99 ? "99+" : feed.unread}
           </span>
         )}
@@ -119,7 +119,7 @@ export function NotificationBell() {
                   <span className="min-w-0 flex-1">
                     <span className={cx("block text-sm", n.read ? "text-slate-700" : "font-semibold text-slate-900")}>{n.title}</span>
                     {n.body && <span className="mt-0.5 block truncate text-xs text-slate-500">{n.body}</span>}
-                    <span className="mt-1 block text-[11px] text-slate-400">{ago(n.at)}</span>
+                    <span className="mt-1 block text-[0.6875rem] text-slate-400">{ago(n.at)}</span>
                   </span>
                   {!n.read && <span className="mt-2 size-2 shrink-0 rounded-full bg-brand-600" aria-label="Unread" />}
                 </button>
@@ -137,14 +137,14 @@ export function NotificationBell() {
   );
 }
 
-export function AccountMenu({ name, email, role, teamName, twoStep }: { name: string; email: string; role: "admin" | "member"; teamName: string | null; twoStep: boolean }) {
+export function AccountMenu({ name, email, role, teamName, twoStep, themes }: { name: string; email: string; role: "admin" | "member"; teamName: string | null; twoStep: boolean; themes: boolean }) {
   const { open, setOpen, ref } = useDropdown();
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "?";
   const item = "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900";
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Account menu"
-        className="grid size-10 place-items-center rounded-full bg-[#006cd9] text-sm font-semibold text-white ring-2 ring-transparent transition hover:ring-brand-200">
+        className="grid size-10 place-items-center rounded-full bg-btn text-sm font-semibold text-btn-fg ring-2 ring-transparent transition hover:ring-brand-200">
         {initials}
       </button>
       {open && (
@@ -152,10 +152,11 @@ export function AccountMenu({ name, email, role, teamName, twoStep }: { name: st
           <div className="px-3 py-2.5">
             <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
             <p className="truncate text-xs text-slate-500">{email}</p>
-            <p className="mt-1 text-[11px] text-slate-500">{role === "admin" ? "Admin" : teamName ? `${teamName} team` : "No team yet"} · two-step sign-in {twoStep ? "on" : "off"}</p>
+            <p className="mt-1 text-[0.6875rem] text-slate-500">{role === "admin" ? "Admin" : teamName ? `${teamName} team` : "No team yet"} · two-step sign-in {twoStep ? "on" : "off"}</p>
           </div>
           <div className="my-1 border-t border-line" />
           <Link href="/account" className={item} onClick={() => setOpen(false)}><Icon name="user" size={16} />Profile and security</Link>
+          {themes && <Link href="/appearance" className={item} onClick={() => setOpen(false)}><Icon name="palette" size={16} />Appearance</Link>}
           {role === "admin" && <Link href="/settings" className={item} onClick={() => setOpen(false)}><Icon name="settings" size={16} />Workspace settings</Link>}
           {role === "admin" && <Link href="/team" className={item} onClick={() => setOpen(false)}><Icon name="team" size={16} />Team</Link>}
           {/* a full page load: the landing page has its own security headers (its map needs them) */}

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--pgx-font), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   /* Semantic tokens (light values here, dark values under html.dark below) */
   --color-surface: var(--pgx-surface);
@@ -12,8 +12,12 @@
   --color-ink-fg: var(--pgx-ink-fg);
   --color-btn: var(--pgx-btn);
   --color-btn-hover: var(--pgx-btn-hover);
+  --color-btn-fg: var(--pgx-btn-fg);
   --color-selected: var(--pgx-selected);
 }
+
+/* The values below are the "Classic" theme. In the app, sign-in and client reports the chosen theme replaces them
+   (src/lib/look/theme.ts, whose test keeps its Classic equal to these); the public website always uses these. */
 
 /* Vefogix blue: a plain (non-inline) theme block, so html.dark can remap these variables */
 @theme {
@@ -21,14 +25,46 @@
   --color-brand-100: #dbeafe;
   --color-brand-200: #bfdbfe;
   --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
   --color-brand-500: #3b82f6;
   --color-brand-600: #006cd9;
   --color-brand-700: #0057b0;
+  --color-brand-800: #004690;
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  --pgx-font: var(--font-geist-sans);
+  /* buttons and fields; bigger corners come from Tailwind's --radius-* */
+  --pgx-r-ctl: 10px;
+  --pgx-btn-fg: #fff;
+  --pgx-btn-shadow: 0 2px 6px -2px rgb(0 108 217 / .5);
+  --pgx-btn-shadow-hover: 0 6px 16px -6px rgb(0 108 217 / .6);
+  --pgx-btn-glow: rgb(0 108 217 / .7);
+  /* gradient words, shimmering text, the sign-in sky and the light on glowing buttons */
+  --pgx-grad-1: #006cd9;
+  --pgx-grad-2: #6d28d9;
+  --pgx-grad-3: #0284c7;
+  --pgx-shine: #8cc4ff;
+  --pgx-sky-1: #2f7bff;
+  --pgx-sky-2: #818cf8;
+  --pgx-sky-3: #38bdf8;
+  --pgx-glow-1: #bfdbfe;
+  --pgx-glow-2: #60a5fa;
+  /* the side menu */
+  --pgx-side-bg: #0b0b0f;
+  --pgx-side-line: #161a22;
+  --pgx-side-fg: #fff;
+  --pgx-side-muted: #94a3b8;
+  --pgx-side-hover: rgb(255 255 255 / .07);
+  --pgx-side-on: rgb(59 140 255 / .18);
+  --pgx-side-on-fg: #fff;
+  --pgx-side-on-icon: #6ea8ff;
+  --pgx-side-branch: rgb(255 255 255 / .14);
+  --pgx-side-name: #93c5fd;
+  /* the dark cover of a client report */
+  --pgx-cover-1: #0a1730; --pgx-cover-2: #0c2a52; --pgx-cover-3: #0b3a5e; --pgx-cover-light: #0e7490; --pgx-cover-accent: #a5f3fc;
   --pgx-canvas: #eceff5;
   --pgx-surface: #fff;
   --pgx-surface-2: #f5f7fe;
@@ -56,6 +92,13 @@
 /* Dark mode: the app's Tailwind colours are remapped, so every page follows without per-page classes. */
 html.dark {
   color-scheme: dark;
+  --pgx-grad-1: #5a9dff;
+  --pgx-grad-2: #a78bfa;
+  --pgx-grad-3: #38bdf8;
+  --pgx-shine: #fff;
+  --pgx-sky-1: #1d4ed8;
+  --pgx-sky-2: #5a9dff;
+  --pgx-sky-3: #7c3aed;
   --pgx-canvas: #07080c;
   --pgx-surface: #0f1218;
   --pgx-surface-2: #141927;
@@ -93,6 +136,7 @@ html.dark {
   --color-brand-500: #3b8cff;
   --color-brand-600: #5a9dff;
   --color-brand-700: #6ea8ff;
+  --color-brand-800: #9cc3ff;
   --color-red-50: #2a1215;
   --color-red-100: #3a1519;
   --color-red-200: #5c1d22;
@@ -515,7 +559,7 @@ tr:focus-within .pgx-row-actions {
 }
 
 .om-editor .ProseMirror a {
-  color: #006cd9;
+  color: var(--color-brand-600);
   text-decoration: underline;
 }
 
@@ -828,7 +872,8 @@ tr:focus-within .pgx-row-actions {
 .pgx-bulk {
   position: sticky;
   border-radius: 0;
-  top: 65px;
+  /* under the top bar: its 4rem of padding and buttons, and its line */
+  top: calc(var(--spacing) * 16 + 1px);
   z-index: 10;
   background: var(--pgx-surface);
   transition: background-color .2s, box-shadow .2s;
@@ -836,7 +881,7 @@ tr:focus-within .pgx-row-actions {
 
 form:has(input[name="ids"]:checked) .pgx-bulk {
   background: var(--pgx-selected);
-  box-shadow: 0 8px 18px -12px rgb(0 108 217 / .55);
+  box-shadow: 0 8px 18px -12px var(--pgx-btn-glow);
 }
 
 /* Resizable columns: a grab strip on each heading's right edge */
@@ -925,6 +970,12 @@ html.pgx-resizing * {
 }
 
 /* grid scan map while a click adds, moves or draws */
+/* the area drawn for a map scan */
+.pgx-map-area {
+  stroke: var(--pgx-btn);
+  fill: var(--pgx-btn);
+}
+
 .pgx-map-aim .leaflet-container,
 .pgx-map-aim .leaflet-grab,
 .pgx-map-aim .leaflet-interactive {

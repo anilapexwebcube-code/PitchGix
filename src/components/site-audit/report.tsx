@@ -48,7 +48,7 @@ export function OverviewHero({ run, history, actions }: { run: ReportRun; histor
       <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">The short version</p>
-          <h2 className="mt-1 text-2xl font-semibold leading-snug text-slate-900 sm:text-[26px]">{s?.headline}</h2>
+          <h2 className="mt-1 text-2xl font-semibold leading-snug text-slate-900 sm:text-[1.625rem]">{s?.headline}</h2>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
             {blocked ? "The site turned our crawler away at the home page. Fix that first; the rest of this report covers only what we could read."
               : list.length ? `${plural(list.length, "kind")} of problem across ${plural(run.pagesCrawled, "page")} read. ${p1 ? `${p1} stop pages being found at all: start there.` : "Nothing stops pages being found; the fix plan is in the order it costs you."}`
@@ -100,7 +100,7 @@ export function Glance({ run, link }: { run: ReportRun; link?: (tab: string) => 
         {tiles.map((x) => {
           const body = (
             <>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{x.label}</p>
+              <p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{x.label}</p>
               <p className={cx("mt-1 font-mono text-2xl font-semibold tabular-nums", x.warn ? "text-red-600" : "text-slate-900")}>{typeof x.value === "number" ? <CountUp to={x.value} duration={1} /> : x.value}</p>
               <p className="mt-0.5 text-xs text-slate-500">{x.sub}</p>
             </>
@@ -224,7 +224,7 @@ export function ActionPlan({ findings, compact, open = true, extra }: { findings
                 <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">How to fix it</p>
                 <ol className="mt-2 space-y-2">
                   {[...d.steps, CLOSING_STEP].map((s, i) => (
-                    <li key={i} className="flex gap-3 text-sm text-slate-700"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200">{i + 1}</span>{s}</li>
+                    <li key={i} className="flex gap-3 text-sm text-slate-700"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.6875rem] font-bold text-brand-700 ring-1 ring-brand-200">{i + 1}</span>{s}</li>
                   ))}
                 </ol>
                 {d.url && <p className="mt-3 text-xs text-slate-500">Source: <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{d.source}<Ext /></a></p>}
@@ -307,7 +307,7 @@ export function IssueGroup({ f, isNew, fixedNote, actions, open }: { f: Finding;
                   <a href={u.url} target="_blank" rel="noopener noreferrer" className="block truncate font-medium text-slate-800 hover:text-brand-700">{d.sitewide ? "Whole site" : pathOf(u.url)}</a>
                   {detailText(f.code, u.detail) && <span className="block truncate text-xs text-slate-500">{detailText(f.code, u.detail)}</span>}
                 </div>
-                {isNew?.has(`${f.code}|${u.hash}`) && <span className="shrink-0 rounded bg-red-50 px-1.5 text-[10px] font-semibold text-red-700">NEW</span>}
+                {isNew?.has(`${f.code}|${u.hash}`) && <span className="shrink-0 rounded bg-red-50 px-1.5 text-[0.625rem] font-semibold text-red-700">NEW</span>}
                 {!d.sitewide && actions?.(u)}
               </li>
             ))}
@@ -358,7 +358,7 @@ export function LinksView({ pages, extras }: { pages: CheckPage[]; extras: RunEx
     <div className="space-y-6">
       <ul className="grid gap-3 sm:grid-cols-4">
         {[["Links between your pages", il?.total ?? 0, "counted once per page"], ["Typical page receives", il?.median ?? 0, "the median: half get fewer"], ["Linked from nowhere", orphans.length, "orphan pages"], ["Nofollowed internal links", il?.nofollowed ?? 0, "should be zero"]].map(([k, v, s]) => (
-          <li key={k as string} className={cx(card, "p-4")}><p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{k}</p><p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900">{v}</p><p className="text-xs text-slate-500">{s}</p></li>
+          <li key={k as string} className={cx(card, "p-4")}><p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{k}</p><p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900">{v}</p><p className="text-xs text-slate-500">{s}</p></li>
         ))}
       </ul>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -411,7 +411,7 @@ export function ContentView({ pages }: { pages: CheckPage[] }) {
     <div className="space-y-6">
       <ul className="grid gap-3 sm:grid-cols-4">
         {[["Typical reading grade", med ?? "–", "median; 8 or under reads easily", med !== null && med > 12], ["Pages that read easily", `${easy} of ${graded.length}`, "grade 8 or under", false], ["Walls of text", walls, "400+ words, few headings, no lists", walls > 0], ["Long sentences", `${longPct}%`, "over 25 words", longPct > 25]].map(([k, v, s, warn]) => (
-          <li key={k as string} className={cx(card, "p-4")}><p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{k}</p><p className={cx("mt-1 font-mono text-2xl font-semibold tabular-nums", warn ? "text-amber-600" : "text-slate-900")}>{v}</p><p className="text-xs text-slate-500">{s}</p></li>
+          <li key={k as string} className={cx(card, "p-4")}><p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{k}</p><p className={cx("mt-1 font-mono text-2xl font-semibold tabular-nums", warn ? "text-amber-600" : "text-slate-900")}>{v}</p><p className="text-xs text-slate-500">{s}</p></li>
         ))}
       </ul>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
@@ -463,7 +463,7 @@ export function TechnicalView({ extras, findings }: { extras: RunExtras; finding
   const secScore = sec ? Math.max(0, 100 - rows.filter((r) => r.ok === false).reduce((a, r) => a + r.weight, 0)) : null;
   const metric = (label: string, v: number | null | undefined, fmt: (n: number) => string, good: number, poor: number) => {
     const tone = v == null ? "text-slate-400" : v <= good ? "text-emerald-700" : v <= poor ? "text-amber-600" : "text-red-600";
-    return <li className={cx(card, "p-4")}><p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p><p className={cx("mt-1 font-mono text-2xl font-semibold tabular-nums", tone)}>{v == null ? "–" : fmt(v)}</p></li>;
+    return <li className={cx(card, "p-4")}><p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{label}</p><p className={cx("mt-1 font-mono text-2xl font-semibold tabular-nums", tone)}>{v == null ? "–" : fmt(v)}</p></li>;
   };
   return (
     <div className="space-y-6">
@@ -471,7 +471,7 @@ export function TechnicalView({ extras, findings }: { extras: RunExtras; finding
         <H2 title="Speed" sub="Google PageSpeed's lab test of the home page on a simulated phone. The lab score is not used for ranking; the three vitals are what visitors feel." />
         {sp && "performance" in sp ? (
           <ul className="grid gap-3 sm:grid-cols-4">
-            <li className={cx(card, "flex items-center gap-3 p-4")}><HealthRing score={sp.performance} size={52} color={gradeBand(sp.performance >= 90 ? 95 : sp.performance >= 50 ? 60 : 10).color} label={`Performance ${sp.performance}`} /><div><p className="whitespace-nowrap text-[11px] font-medium uppercase tracking-wide text-slate-500">Speed score</p><p className="text-xs text-slate-500">90+ good, 50+ needs work</p></div></li>
+            <li className={cx(card, "flex items-center gap-3 p-4")}><HealthRing score={sp.performance} size={52} color={gradeBand(sp.performance >= 90 ? 95 : sp.performance >= 50 ? 60 : 10).color} label={`Performance ${sp.performance}`} /><div><p className="whitespace-nowrap text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">Speed score</p><p className="text-xs text-slate-500">90+ good, 50+ needs work</p></div></li>
             {metric("Largest paint (LCP)", sp.lcp, (n) => `${(n / 1000).toFixed(1)} s`, 2500, 4000)}
             {metric("Blocking time (TBT)", sp.tbt, (n) => `${Math.round(n)} ms`, 200, 600)}
             {metric("Layout shift (CLS)", sp.cls, (n) => n.toFixed(2), 0.1, 0.25)}

@@ -109,7 +109,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                     </Link>
                     <dl className="grid shrink-0 grid-cols-4 gap-x-5 gap-y-1 text-center">
                       {[["Pages", run?.pagesCrawled ?? "–"], ["Findings", errors ?? "–"], ["Errors", done ? run.summary?.errorsPages ?? "–" : "–"], ["Indexable", done ? run.summary?.indexable ?? "–" : "–"]].map(([k, v]) => (
-                        <div key={k}><dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{k}</dt><dd className="font-mono text-base font-semibold tabular-nums text-slate-900">{v}</dd></div>
+                        <div key={k}><dt className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{k}</dt><dd className="font-mono text-base font-semibold tabular-nums text-slate-900">{v}</dd></div>
                       ))}
                     </dl>
                     <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">

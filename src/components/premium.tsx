@@ -16,7 +16,7 @@ import NotFound from "./reactbits/NotFound";
 
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-look", "data-look-version"] });
   return () => observer.disconnect();
 }
 
@@ -27,6 +27,17 @@ export function useDarkMode() {
     () => document.documentElement.classList.contains("dark"),
     () => false,
   );
+}
+
+/** The theme's current values of these CSS variables, for effects that need a real colour (canvas, gradients). */
+function useThemeColours(fallback: Record<`--${string}`, string>): string[] {
+  const names = Object.keys(fallback).join(" ");
+  const read = useSyncExternalStore(
+    subscribe,
+    () => { const s = getComputedStyle(document.documentElement); return names.split(" ").map((n) => s.getPropertyValue(n).trim()).join("|"); },
+    () => Object.values(fallback).join("|"),
+  );
+  return read.split("|");
 }
 
 /**
@@ -47,23 +58,28 @@ export function GlowCard({ children, className = "", style, near, ...rest }: {
   );
 }
 
+// its corners follow the other buttons, a little rounder because it is taller
+const GLOW = { "--pgx-glow-1": "#bfdbfe", "--pgx-glow-2": "#60a5fa", "--pgx-r-ctl": "10px" } as const;
+const glowRadius = (r: string) => Math.round((parseFloat(r) || 0) * 1.2);
+
 /** The main action of a tool: the brand button with a light that runs along its edge. */
 export function GlowButton({ children, className = "", ...rest }: Omit<ComponentProps<"button">, "color"> & { children: ReactNode }) {
+  const [light, trail, r] = useThemeColours(GLOW);
   return (
     <StarBorder
       as="button"
       theme="dark"
-      color="#bfdbfe"
-      trailColor="#60a5fa"
+      color={light}
+      trailColor={trail}
       backgroundColor="var(--pgx-btn)"
-      textColor="#ffffff"
+      textColor="var(--pgx-btn-fg)"
       borderColor="rgb(255 255 255 / 0.18)"
-      radius={12}
+      radius={glowRadius(r)}
       thickness={1.5}
       duration={5}
       glow={0.7}
       hover="lap"
-      className={`font-semibold shadow-[0_10px_24px_-12px_rgb(0_108_217/0.7)] transition-[filter] hover:brightness-110 disabled:shadow-none ${className}`}
+      className={`font-semibold shadow-[0_10px_24px_-12px_var(--pgx-btn-glow)] transition-[filter] hover:brightness-110 disabled:shadow-none ${className}`}
       {...rest}
     >
       {children}
@@ -73,22 +89,23 @@ export function GlowButton({ children, className = "", ...rest }: Omit<Component
 
 /** GlowButton as a link, for a page's main call to action. `external`: a plain link (a sign-in route, not a page). */
 export function GlowLink({ children, className = "", href, external = false }: { children: ReactNode; className?: string; href: string; external?: boolean }) {
+  const [light, trail, r] = useThemeColours(GLOW);
   return (
     <StarBorder
       as={external ? "a" : Link}
       href={href}
       theme="dark"
-      color="#bfdbfe"
-      trailColor="#60a5fa"
+      color={light}
+      trailColor={trail}
       backgroundColor="var(--pgx-btn)"
-      textColor="#ffffff"
+      textColor="var(--pgx-btn-fg)"
       borderColor="rgb(255 255 255 / 0.18)"
-      radius={12}
+      radius={glowRadius(r)}
       thickness={1.5}
       duration={5}
       glow={0.7}
       hover="lap"
-      className={`font-semibold shadow-[0_10px_24px_-12px_rgb(0_108_217/0.7)] transition-[filter] hover:brightness-110 ${className}`}
+      className={`font-semibold shadow-[0_10px_24px_-12px_var(--pgx-btn-glow)] transition-[filter] hover:brightness-110 ${className}`}
     >
       {children}
     </StarBorder>
@@ -97,9 +114,9 @@ export function GlowLink({ children, className = "", href, external = false }: {
 
 /** Status text with a light sweeping across it, for "reading…" and "writing…" moments. */
 export function ShimmerText({ children, className = "" }: { children: ReactNode; className?: string }) {
-  const dark = useDarkMode();
+  const [ink, shine] = useThemeColours({ "--color-brand-700": "#0057b0", "--pgx-shine": "#8cc4ff" });
   return (
-    <ShinyText color={dark ? "#7fb2ff" : "#0057b0"} shineColor={dark ? "#ffffff" : "#8cc4ff"} speed={2.4} delay={0.4} className={className}>
+    <ShinyText color={ink} shineColor={shine} speed={2.4} delay={0.4} className={className}>
       {children}
     </ShinyText>
   );
@@ -107,9 +124,9 @@ export function ShimmerText({ children, className = "" }: { children: ReactNode;
 
 /** Brand gradient for a word or two in a heading. */
 export function BrandGradient({ children }: { children: ReactNode }) {
-  const dark = useDarkMode();
+  const colours = useThemeColours({ "--pgx-grad-1": "#006cd9", "--pgx-grad-2": "#6d28d9", "--pgx-grad-3": "#0284c7" });
   return (
-    <GradientText colors={dark ? ["#5a9dff", "#a78bfa", "#38bdf8"] : ["#006cd9", "#6d28d9", "#0284c7"]} animationSpeed={10} className="align-baseline">
+    <GradientText colors={colours} animationSpeed={10} className="align-baseline">
       {children}
     </GradientText>
   );
@@ -118,10 +135,11 @@ export function BrandGradient({ children }: { children: ReactNode }) {
 /** A calm brand-blue aurora along the top of a page, behind its content (sign-in and other entry pages). */
 export function AuroraBackdrop({ className = "", fill = false }: { className?: string; /** cover the whole parent instead of the top of the page */ fill?: boolean }) {
   const dark = useDarkMode();
+  const sky = useThemeColours({ "--pgx-sky-1": "#2f7bff", "--pgx-sky-2": "#818cf8", "--pgx-sky-3": "#38bdf8" });
   return (
     <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 ${fill ? "h-full" : "h-[70vh]"} ${className}`}>
       <Aurora
-        colorStops={dark ? ["#1d4ed8", "#5a9dff", "#7c3aed"] : ["#2f7bff", "#818cf8", "#38bdf8"]}
+        colorStops={sky}
         amplitude={0.9}
         blend={0.6}
         speed={0.6}

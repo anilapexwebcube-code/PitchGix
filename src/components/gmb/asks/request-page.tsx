@@ -34,7 +34,7 @@ export function RequestPage({ token, business, link }: { token: string; business
         {FACES.map((x) => (
           <button key={x.n} type="button" aria-pressed={pick === x.n} onClick={() => setPick(x.n)} className={cx("flex flex-col items-center gap-1.5 rounded-2xl border-2 px-0.5 py-3 text-center transition-[transform,background-color,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-safe:hover:-translate-y-0.5", pick === x.n ? x.on : "border-line text-slate-500 hover:border-slate-400 hover:text-slate-700")}>
             <svg viewBox="0 0 48 48" className="size-9 sm:size-12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="24" cy="24" r="20" /><path d="M17 18.5v2M31 18.5v2" strokeWidth="3.6" /><path d={x.mouth} fill={x.n === 5 ? "currentColor" : "none"} /></svg>
-            <span className="text-[11px] font-medium leading-tight sm:text-xs">{x.label}</span>
+            <span className="text-[0.6875rem] font-medium leading-tight sm:text-xs">{x.label}</span>
           </button>
         ))}
       </div>

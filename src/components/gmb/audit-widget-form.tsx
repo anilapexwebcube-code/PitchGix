@@ -163,8 +163,8 @@ export function AuditWidgetForm({ widgetKey, look, preview = false }: {
     } finally { setSending(false); }
   }
 
-  const input = "block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[var(--w-brand)] focus:ring-3 focus:ring-[color-mix(in_srgb,var(--w-brand)_18%,transparent)]";
-  const primary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--w-brand)] px-5 text-[15px] font-semibold text-[var(--w-on)] transition hover:brightness-110 disabled:opacity-60";
+  const input = "block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-[0.9375rem] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[var(--w-brand)] focus:ring-3 focus:ring-[color-mix(in_srgb,var(--w-brand)_18%,transparent)]";
+  const primary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--w-brand)] px-5 text-[0.9375rem] font-semibold text-[var(--w-on)] transition hover:brightness-110 disabled:opacity-60";
   const secondary = "inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50";
   const option = (on: boolean) => `rounded-xl border p-3 text-left transition ${on ? "border-[var(--w-brand)] bg-[color-mix(in_srgb,var(--w-brand)_8%,white)] ring-1 ring-[var(--w-brand)]" : "border-slate-300 bg-white hover:border-slate-400"}`;
   const areaIndex = Math.max(0, AREAS[unit].findIndex((a) => Math.abs(a.km - spacingKm) < 0.01));
@@ -185,7 +185,7 @@ export function AuditWidgetForm({ widgetKey, look, preview = false }: {
         <div className="py-6 text-center" aria-live="polite">
           <span className="mx-auto grid size-12 place-items-center rounded-full bg-[color-mix(in_srgb,var(--w-brand)_14%,white)] text-xl text-[var(--w-brand)]">✓</span>
           <h2 className="mt-4 text-xl font-bold text-slate-900">Thanks, we have your request</h2>
-          <p className="mx-auto mt-2 max-w-md text-[15px] leading-6 text-slate-600">
+          <p className="mx-auto mt-2 max-w-md text-[0.9375rem] leading-6 text-slate-600">
             We will email the audit of <b className="text-slate-800">{place?.name}</b> to <b className="text-slate-800">{email}</b>
             {look.mode === "free" ? " in a few minutes" : " shortly"}. If it does not show up, check your spam folder.
           </p>
@@ -199,7 +199,7 @@ export function AuditWidgetForm({ widgetKey, look, preview = false }: {
             {STEPS.map((s, i) => (
               <li key={s} aria-current={i === step ? "step" : undefined} title={s} className="flex flex-col gap-1.5">
                 <span className={`h-1.5 rounded-full ${i <= step ? "bg-[var(--w-brand)]" : "bg-slate-200"}`} />
-                <span className={`hidden truncate text-[11px] sm:block ${i === step ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s}</span>
+                <span className={`hidden truncate text-[0.6875rem] sm:block ${i === step ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s}</span>
               </li>
             ))}
           </ol>
@@ -297,7 +297,7 @@ export function AuditWidgetForm({ widgetKey, look, preview = false }: {
                             </button>
                             {on && (
                               <button type="button" aria-pressed={beat === r.placeId} onClick={() => setBeat(beat === r.placeId ? null : r.placeId)}
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${beat === r.placeId ? "bg-[var(--w-brand)] text-[var(--w-on)]" : "border border-slate-300 text-slate-600"}`}>
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold ${beat === r.placeId ? "bg-[var(--w-brand)] text-[var(--w-on)]" : "border border-slate-300 text-slate-600"}`}>
                                 {beat === r.placeId ? "To beat" : "Beat this one"}
                               </button>
                             )}
@@ -318,7 +318,7 @@ export function AuditWidgetForm({ widgetKey, look, preview = false }: {
                   ))}
                 </div>
                 <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={3} aria-label="Notes" placeholder="Anything we should know? (optional)"
-                  className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[15px] text-slate-900 outline-none placeholder:text-slate-400 focus:border-[var(--w-brand)]" />
+                  className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[0.9375rem] text-slate-900 outline-none placeholder:text-slate-400 focus:border-[var(--w-brand)]" />
               </Group>
             )}
 

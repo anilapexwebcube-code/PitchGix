@@ -100,7 +100,7 @@ export function AskBox({ replies, aiOn, senderName, past }: { replies: PickerRep
               <div role="radiogroup" aria-label="Channel" className="flex flex-wrap gap-1.5">
                 {CHANNELS.map((c) => (
                   <button key={c.key} type="button" role="radio" aria-checked={channel === c.key} onClick={() => setChannel(c.key)}
-                    className={cx("h-8 rounded-full border px-3 text-[13px] font-medium",
+                    className={cx("h-8 rounded-full border px-3 text-[0.8125rem] font-medium",
                       channel === c.key ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400")}>
                     {c.label}
                   </button>
@@ -195,12 +195,12 @@ export function AskBox({ replies, aiOn, senderName, past }: { replies: PickerRep
               <li key={h.id}>
                 <button type="button" onClick={() => show(h)}
                   className={cx("w-full rounded-lg px-2 py-2 text-left hover:bg-slate-50", current?.id === h.id && "bg-brand-50")}>
-                  <span className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <span className="flex items-center gap-2 text-[0.6875rem] text-slate-400">
                     <span>{channelLabel(h.channel)}</span>{h.clientName && <span>· {h.clientName}</span>}
                     <span className="ml-auto tabular-nums">{fmtDate(new Date(h.at))}</span>
                   </span>
                   <span className="line-clamp-2 text-sm text-slate-700">{h.message}</span>
-                  {h.helpful !== null && <span className={cx("text-[11px]", h.helpful ? "text-emerald-700" : "text-red-600")}>{h.helpful ? "Helped" : "Did not help"}</span>}
+                  {h.helpful !== null && <span className={cx("text-[0.6875rem]", h.helpful ? "text-emerald-700" : "text-red-600")}>{h.helpful ? "Helped" : "Did not help"}</span>}
                 </button>
               </li>
             ))}

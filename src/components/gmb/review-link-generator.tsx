@@ -355,7 +355,7 @@ function PrintableReviewCard({ qrDataUrl, defaultName }: { qrDataUrl: string; de
             </select>
           </label>
           <button type="button" onClick={() => window.print()}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-btn px-4 text-sm font-semibold text-white transition hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-btn px-4 text-sm font-semibold text-btn-fg transition hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
             <Icon name="download" size={16} />
             Print review card
           </button>

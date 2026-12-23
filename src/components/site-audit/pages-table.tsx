@@ -58,7 +58,7 @@ export function PagesTable({ rows, csvHref }: { rows: PageRow[]; csvHref?: strin
           const active = on.includes(c.key);
           return (
             <button key={c.key} type="button" aria-pressed={active} onClick={() => { setOn(active ? on.filter((x) => x !== c.key) : [...on, c.key]); setPage(0); }}
-              className={cx("rounded-full border px-2.5 py-1 text-xs font-medium transition", active ? "border-brand-500 bg-brand-600 text-white" : "border-[var(--pgx-card-border)] bg-surface text-slate-700 hover:border-brand-300")}>
+              className={cx("rounded-full border px-2.5 py-1 text-xs font-medium transition", active ? "border-brand-500 bg-btn text-btn-fg" : "border-[var(--pgx-card-border)] bg-surface text-slate-700 hover:border-brand-300")}>
               {c.label} <span className={cx("ml-0.5 font-mono", active ? "text-white/80" : "text-slate-400")}>{counts.get(c.key)}</span>
             </button>
           );

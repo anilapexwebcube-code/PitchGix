@@ -88,7 +88,7 @@ function Progress({ step, name }: { step: number; name: string }) {
       <ol className="mt-4 grid gap-2.5 text-sm">
         {STEPS.map((s, i) => (
           <li key={s} className={`flex items-center gap-3 transition-opacity ${i > step ? "opacity-40" : ""}`}>
-            <span className={`grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ${i < step ? "bg-emerald-50 text-emerald-700" : i === step ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500"}`}>
+            <span className={`grid size-6 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold ${i < step ? "bg-emerald-50 text-emerald-700" : i === step ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500"}`}>
               {i < step ? <Icon name="check" size={13} strokeWidth={3} /> : i + 1}
             </span>
             <span className={i === step ? "font-medium text-slate-900" : "text-slate-600"}>{s}</span>
@@ -115,8 +115,8 @@ function Gauge({ score, level }: { score: number; level: Level }) {
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center" aria-hidden="true">
         <div>
-          <p className="font-mono text-[40px] font-semibold leading-none tracking-[-0.04em] text-slate-900 tabular-nums"><CountUp to={score} duration={1.1} /></p>
-          <p className="mt-1 text-[11px] font-medium uppercase tracking-[.08em] text-slate-500">risk / 100</p>
+          <p className="font-mono text-[2.5rem] font-semibold leading-none tracking-[-0.04em] text-slate-900 tabular-nums"><CountUp to={score} duration={1.1} /></p>
+          <p className="mt-1 text-[0.6875rem] font-medium uppercase tracking-[.08em] text-slate-500">risk / 100</p>
         </div>
       </div>
     </div>
@@ -130,7 +130,7 @@ function Basis({ c }: { c: CheckResult }) {
         <li key={b.url}>
           <a href={b.url} target="_blank" rel="noopener noreferrer"
             className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-xs text-slate-700 hover:border-brand-300 hover:text-brand-700">
-            <span className={`shrink-0 rounded px-1 py-px text-[10px] font-semibold uppercase ${b.kind === "google" ? "bg-brand-50 text-brand-700" : "bg-violet-50 text-violet-700"}`}>
+            <span className={`shrink-0 rounded px-1 py-px text-[0.625rem] font-semibold uppercase ${b.kind === "google" ? "bg-brand-50 text-brand-700" : "bg-violet-50 text-violet-700"}`}>
               {b.kind === "google" ? "Google" : "Industry"}
             </span>
             <span className="truncate">{b.label}</span>
@@ -150,31 +150,31 @@ function CheckRow({ c, open }: { c: CheckResult; open: boolean }) {
       <details open={open} className="group">
         <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3.5 hover:bg-surface-2 sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 sm:flex sm:gap-3">
-            <span className={`mb-1.5 inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:mb-0 sm:mt-0.5 sm:w-[92px] sm:self-start ${v.chip}`}>
+            <span className={`mb-1.5 inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold sm:mb-0 sm:mt-0.5 sm:w-[92px] sm:self-start ${v.chip}`}>
               <Icon name={v.icon} size={11} strokeWidth={2.6} />{v.label}
             </span>
             <span className="block min-w-0">
               <span className="block text-sm font-semibold text-slate-900">{c.title}</span>
-              <span className="mt-0.5 block text-[13px] leading-5 text-slate-600">{c.found}</span>
+              <span className="mt-0.5 block text-[0.8125rem] leading-5 text-slate-600">{c.found}</span>
             </span>
           </span>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"
             className="mt-1 shrink-0 text-slate-400 transition-transform group-open:rotate-180 print:hidden"><path d="m6 9 6 6 6-6" /></svg>
         </summary>
         <div className="space-y-3 px-4 pb-4 sm:pl-[124px] sm:pr-5">
-          <p className="text-[13px] leading-5 text-slate-700"><span className="font-semibold text-slate-900">Google’s rule: </span>{c.rule}</p>
+          <p className="text-[0.8125rem] leading-5 text-slate-700"><span className="font-semibold text-slate-900">Google’s rule: </span>{c.rule}</p>
           {act && c.fix.length > 0 && (
             <div>
-              <p className="text-[13px] font-semibold text-slate-900">What to do</p>
+              <p className="text-[0.8125rem] font-semibold text-slate-900">What to do</p>
               <ul className="mt-1 space-y-1">
                 {c.fix.map((f) => (
-                  <li key={f} className="flex gap-2 text-[13px] leading-5 text-slate-700"><span className="mt-0.5 text-brand-600"><Icon name="check" size={13} /></span>{f}</li>
+                  <li key={f} className="flex gap-2 text-[0.8125rem] leading-5 text-slate-700"><span className="mt-0.5 text-brand-600"><Icon name="check" size={13} /></span>{f}</li>
                 ))}
               </ul>
             </div>
           )}
           <div>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-slate-500">Based on</p>
+            <p className="mb-1.5 text-[0.6875rem] font-semibold uppercase tracking-[.08em] text-slate-500">Based on</p>
             <Basis c={c} />
           </div>
           <p className="flex gap-1.5 text-xs leading-5 text-slate-500"><Icon name="eye" size={13} className="mt-0.5 shrink-0" /><span><span className="font-medium">What this can’t see: </span>{c.limits}</span></p>
@@ -193,14 +193,14 @@ function Checks({ report }: { report: SuspensionReport }) {
   const areas = [...new Set(shown.map((c) => c.area))];
   const chip = (key: Filter, label: string, n: number) => (
     <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key}
-      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${filter === key ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${filter === key ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
       {label} · {n}
     </button>
   );
   return (
     <section aria-labelledby="checks-title" className="overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
-        <h2 id="checks-title" className="text-[15px] font-semibold text-slate-900">{report.checks.length} checks against Google’s rules</h2>
+        <h2 id="checks-title" className="text-[0.9375rem] font-semibold text-slate-900">{report.checks.length} checks against Google’s rules</h2>
         <div className="flex gap-1.5 overflow-x-auto print:hidden" role="group" aria-label="Show checks">
           {chip("attention", "Needs attention", attention.length)}
           {chip("all", "All", report.checks.length)}
@@ -212,7 +212,7 @@ function Checks({ report }: { report: SuspensionReport }) {
         ? <p className="px-5 py-10 text-center text-sm text-slate-500">Nothing here. {filter === "attention" ? "No check needs attention." : ""}</p>
         : areas.map((area) => (
           <div key={area} className="border-b border-line last:border-b-0">
-            <h3 className="flex items-center gap-2 bg-surface-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-[.08em] text-slate-500 sm:px-5">
+            <h3 className="flex items-center gap-2 bg-surface-2 px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[.08em] text-slate-500 sm:px-5">
               <Icon name={AREA_ICON[area]} size={13} />{AREA_LABEL[area]}
             </h3>
             <ul className="divide-y divide-line">
@@ -233,9 +233,9 @@ function Recovery({ report }: { report: SuspensionReport }) {
         <ol className="relative mt-4 space-y-5 border-l border-brand-200 pl-6">
           {r.steps.map((s, i) => (
             <li key={s.title} className="relative">
-              <span className="absolute -left-[37px] grid size-6 place-items-center rounded-full border border-brand-200 bg-surface text-[11px] font-bold text-brand-700">{i + 1}</span>
+              <span className="absolute -left-[37px] grid size-6 place-items-center rounded-full border border-brand-200 bg-surface text-[0.6875rem] font-bold text-brand-700">{i + 1}</span>
               <p className="text-sm font-semibold text-slate-900">{s.title}</p>
-              <p className="mt-1 text-[13px] leading-5 text-slate-600">{s.text}</p>
+              <p className="mt-1 text-[0.8125rem] leading-5 text-slate-600">{s.text}</p>
               {s.url && <a href={s.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">Google’s page<Icon name="external" size={11} /></a>}
             </li>
           ))}
@@ -245,7 +245,7 @@ function Recovery({ report }: { report: SuspensionReport }) {
         {r.fixFirst.length > 0 && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
             <p className="text-sm font-semibold text-amber-900">Fix these before you appeal</p>
-            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[13px] leading-5 text-amber-900">
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[0.8125rem] leading-5 text-amber-900">
               {r.fixFirst.slice(0, 8).map((f) => <li key={f}>{f}</li>)}
             </ol>
           </div>
@@ -254,7 +254,7 @@ function Recovery({ report }: { report: SuspensionReport }) {
           <p className="text-sm font-semibold text-slate-900">Evidence Google accepts</p>
           <ul className="mt-2 space-y-1.5">
             {r.evidence.map((e) => (
-              <li key={e} className="flex gap-2 text-[13px] leading-5 text-slate-700">
+              <li key={e} className="flex gap-2 text-[0.8125rem] leading-5 text-slate-700">
                 <span aria-hidden="true" className="mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-slate-300 bg-surface" />{e}
               </li>
             ))}
@@ -262,11 +262,11 @@ function Recovery({ report }: { report: SuspensionReport }) {
         </div>
         <div className="rounded-xl border border-red-200 bg-red-50 p-4">
           <p className="text-sm font-semibold text-red-800">Don’t</p>
-          <ul className="mt-2 space-y-1.5 text-[13px] leading-5 text-red-800">
+          <ul className="mt-2 space-y-1.5 text-[0.8125rem] leading-5 text-red-800">
             {r.dont.map((d) => <li key={d} className="flex gap-2"><Icon name="x" size={13} className="mt-0.5 shrink-0" />{d}</li>)}
           </ul>
         </div>
-        <div className="rounded-xl border border-line p-4 text-[13px] leading-5 text-slate-600">
+        <div className="rounded-xl border border-line p-4 text-[0.8125rem] leading-5 text-slate-600">
           <p className="font-semibold text-slate-900">Soft or hard suspension?</p>
           <p className="mt-1">These are industry words; Google only says “suspended or disabled”. A <b>hard</b> suspension removes the listing from Search and Maps. A <b>soft</b> one (disabled) keeps it visible but locks the owner out, so it can’t be seen from outside: only Business Profile shows it.</p>
         </div>
@@ -280,8 +280,8 @@ function Recovery({ report }: { report: SuspensionReport }) {
           <span className="flex items-center gap-3">
             <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${r.urgent ? "bg-red-50 text-red-700" : "bg-brand-50 text-brand-700"}`}><Icon name="shield" size={19} /></span>
             <span>
-              <span id="recovery-title" className="block text-[15px] font-semibold text-slate-900">{r.urgent ? "Fix and appeal plan" : "If this profile is ever suspended"}</span>
-              <span className="block text-[13px] text-slate-500">What to fix, what evidence to prepare, and Google’s appeal steps.</span>
+              <span id="recovery-title" className="block text-[0.9375rem] font-semibold text-slate-900">{r.urgent ? "Fix and appeal plan" : "If this profile is ever suspended"}</span>
+              <span className="block text-[0.8125rem] text-slate-500">What to fix, what evidence to prepare, and Google’s appeal steps.</span>
             </span>
           </span>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-180 print:hidden"><path d="m6 9 6 6 6-6" /></svg>
@@ -332,7 +332,7 @@ function ShareDialog({ report, link, open, onClose }: { report: SuspensionReport
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={() => copy(link, "Link")}><Icon name="copy" size={14} />Copy link</Button>
             <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer"
-              className="pgx-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-slate-300 bg-surface px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
+              className="pgx-press inline-flex h-8 items-center gap-1.5 rounded-[var(--pgx-r-ctl)] border border-slate-300 bg-surface px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
               <Icon name="send" size={13} />WhatsApp
             </a>
             <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 px-2 text-xs font-medium text-brand-700 hover:underline">Open<Icon name="external" size={12} /></a>
@@ -610,12 +610,12 @@ export function SuspensionChecker({ page = "public", useExtension = false, idle 
     <GlowCard className="p-5 sm:p-6">
       <form onSubmit={submit} noValidate>
         <label htmlFor="suspension-input" className="text-sm font-semibold text-slate-900">Which business?</label>
-        <p id="suspension-help" className="mt-0.5 text-[13px] text-slate-500">Type its name and city and pick it from the list, or paste a Google Maps link or a Place ID.</p>
+        <p id="suspension-help" className="mt-0.5 text-[0.8125rem] text-slate-500">Type its name and city and pick it from the list, or paste a Google Maps link or a Place ID.</p>
         <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
           <div className="relative min-w-0 flex-1">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="search" size={17} /></span>
             <Input id="suspension-input" value={query} onChange={(e) => setQuery(e.target.value)} disabled={running} autoComplete="off" spellCheck={false}
-              placeholder="e.g. Sharma Sweets Jaipur, or a maps.app.goo.gl link" aria-describedby="suspension-help" className="h-11 pl-10 text-[15px]" {...suggest.inputProps} />
+              placeholder="e.g. Sharma Sweets Jaipur, or a maps.app.goo.gl link" aria-describedby="suspension-help" className="h-11 pl-10 text-[0.9375rem]" {...suggest.inputProps} />
             {suggest.list}
           </div>
           <GlowButton type="submit" disabled={running || Boolean(busy)} className="h-11 shrink-0 px-5 text-sm">
@@ -624,17 +624,17 @@ export function SuspensionChecker({ page = "public", useExtension = false, idle 
           </GlowButton>
         </div>
         {extension && (
-          <label className="mt-3 flex items-start gap-2 text-[13px] text-slate-600">
+          <label className="mt-3 flex items-start gap-2 text-[0.8125rem] text-slate-600">
             <input type="checkbox" checked={withReviews} onChange={(e) => setWithReviews(e.target.checked)} className="mt-0.5" />
             <span>Also read the newest reviews with your PitchGix extension, to check how fast reviews arrive. A Google Maps window opens minimized for a few seconds.</span>
           </label>
         )}
-        {busy && <p role="status" className="mt-3 text-[13px] text-brand-700"><ShimmerText>{busy}</ShimmerText></p>}
-        {error && <p role="alert" className="mt-3 flex gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800"><Icon name="alert" size={15} className="mt-0.5 shrink-0" />{error}</p>}
+        {busy && <p role="status" className="mt-3 text-[0.8125rem] text-brand-700"><ShimmerText>{busy}</ShimmerText></p>}
+        {error && <p role="alert" className="mt-3 flex gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[0.8125rem] text-red-800"><Icon name="alert" size={15} className="mt-0.5 shrink-0" />{error}</p>}
       </form>
       {phase.kind === "choose" && (
         <div className="mt-4">
-          <p className="text-[13px] font-medium text-slate-700">Google found several. Which one?</p>
+          <p className="text-[0.8125rem] font-medium text-slate-700">Google found several. Which one?</p>
           <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line">
             {phase.choices.map((c) => (
               <li key={c.placeId}>
@@ -678,7 +678,7 @@ export function WhatWeCheck({ compact = false }: { compact?: boolean }) {
       {items.map(([icon, title, text]) => (
         <li key={title} className="flex gap-3 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-4">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon name={icon} size={17} /></span>
-          <span><span className="block text-sm font-semibold text-slate-900">{title}</span><span className="mt-0.5 block text-[13px] leading-5 text-slate-600">{text}</span></span>
+          <span><span className="block text-sm font-semibold text-slate-900">{title}</span><span className="mt-0.5 block text-[0.8125rem] leading-5 text-slate-600">{text}</span></span>
         </li>
       ))}
     </ul>

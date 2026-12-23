@@ -34,7 +34,7 @@ function BusinessCard({ b, owner }: { b: PostBusiness; owner?: string }) {
         <Badge tone={b.error ? "red" : b.plan ? "green" : "gray"} dot>{b.error ? "Plan stopped" : b.plan ? "Auto posting" : "By hand"}</Badge>
       </div>
       <dl className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center">
-        {([["Planned", b.upcoming], ["Waiting", b.waiting], ["Posted, 30 days", b.posted]] as const).map(([k, n]) => <div key={k} className="px-1 py-2"><dd className="font-mono text-lg font-semibold tabular-nums text-slate-900">{n.toLocaleString("en-US")}</dd><dt className="text-[11px] text-slate-500">{k}</dt></div>)}
+        {([["Planned", b.upcoming], ["Waiting", b.waiting], ["Posted, 30 days", b.posted]] as const).map(([k, n]) => <div key={k} className="px-1 py-2"><dd className="font-mono text-lg font-semibold tabular-nums text-slate-900">{n.toLocaleString("en-US")}</dd><dt className="text-[0.6875rem] text-slate-500">{k}</dt></div>)}
       </dl>
       {b.error ? <p className="line-clamp-2 text-xs text-red-700 dark:text-red-300">{b.error}</p> : <p className="text-xs text-slate-500">{b.nextAt ? `Next post: ${showTime(b.nextAt, b.timezone)}` : "No post planned"}{b.connected ? "" : ". Google not connected"}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2">

@@ -54,7 +54,7 @@ export function StaticRankMap({ grid, ranks, hd = false }: { grid: GridConfig; r
           </g>
         )}
       </svg>
-      <span className="absolute bottom-1 right-1.5 rounded bg-white/85 px-1 text-[9px] text-slate-600">© OpenStreetMap contributors</span>
+      <span className="absolute bottom-1 right-1.5 rounded bg-white/85 px-1 text-[0.5625rem] text-slate-600">© OpenStreetMap contributors</span>
     </div>
   );
 }

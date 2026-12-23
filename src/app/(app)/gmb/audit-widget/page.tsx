@@ -30,7 +30,7 @@ async function Widgets({ searchParams }: { searchParams: Search }) {
   if (!widgets.length && !owners?.by) return (
     <GlowCard>
       <EmptyState title="No audit forms yet" description="Make a form, paste its code on your website, and every visitor who asks for a free audit becomes a request here."
-        action={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-white hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
+        action={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-btn-fg hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
     </GlowCard>
   );
   const ids = widgets.map((w) => w.id);
@@ -62,7 +62,7 @@ async function Widgets({ searchParams }: { searchParams: Search }) {
               {!w.mailboxId && <Badge tone="amber">No mailbox picked</Badge>}
             </p>
             <div className="mt-auto flex flex-wrap items-center gap-1.5">
-              <Link href={`/gmb/audit-widget/${w.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-btn px-3 text-xs font-semibold text-white hover:bg-btn-hover"><Icon name="settings" size={14} /> Settings</Link>
+              <Link href={`/gmb/audit-widget/${w.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-btn px-3 text-xs font-semibold text-btn-fg hover:bg-btn-hover"><Icon name="settings" size={14} /> Settings</Link>
               <a href={`/embed/audit/${w.publicKey}?preview=1`} target="_blank" rel="noopener" className={btn}>Preview</a>
               <InlineAction action={toggleWidget} fields={{ id: w.id }} label={w.active ? "Switch off" : "Switch on"} />
               <InlineAction action={deleteWidget} fields={{ id: w.id }} label="Delete" variant="ghost"
@@ -139,20 +139,20 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                             <BizPhoto name={r.business.name} photo={r.business.photo} size={36} />
                             <div className="flex flex-wrap items-baseline gap-x-2">
                               <p className="line-clamp-2 text-sm font-semibold text-slate-900">{r.business.name}</p>
-                              {r.business.website && <a href={r.business.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] text-brand-700 hover:underline">{r.business.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a>}
+                              {r.business.website && <a href={r.business.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[0.6875rem] text-brand-700 hover:underline">{r.business.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a>}
                             </div>
                           </div>
                           {r.business.address && <p className="line-clamp-2 text-slate-500" title={r.business.address}>{r.business.address}</p>}
                           <div className="mt-2 flex flex-wrap items-center gap-1">
-                            {o.keywords.map((k) => <span key={k} className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] font-medium text-slate-700">{k}</span>)}
-                            <span className="px-1 text-[11px] text-slate-500">{areaLabel(o.unit, o.spacingKm)} · {WIDGET_GOALS.find((g) => g.id === o.goal)?.label}</span>
+                            {o.keywords.map((k) => <span key={k} className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-700">{k}</span>)}
+                            <span className="px-1 text-[0.6875rem] text-slate-500">{areaLabel(o.unit, o.spacingKm)} · {WIDGET_GOALS.find((g) => g.id === o.goal)?.label}</span>
                           </div>
                           {o.competitors.length > 0 && (
                             <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                              <span className="text-[11px] text-slate-500">vs</span>
+                              <span className="text-[0.6875rem] text-slate-500">vs</span>
                               {o.competitors.map((c) => (
-                                <span key={c.placeId} className={"inline-flex max-w-48 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] " + (c.placeId === beat?.placeId ? "border border-amber-300 bg-amber-50 font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300" : "bg-surface-2 text-slate-700")}>
-                                  <span className="truncate">{c.name}</span>{c.placeId === beat?.placeId && <span className="shrink-0 text-[10px] font-semibold uppercase">to beat</span>}
+                                <span key={c.placeId} className={"inline-flex max-w-48 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[0.6875rem] " + (c.placeId === beat?.placeId ? "border border-amber-300 bg-amber-50 font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300" : "bg-surface-2 text-slate-700")}>
+                                  <span className="truncate">{c.name}</span>{c.placeId === beat?.placeId && <span className="shrink-0 text-[0.625rem] font-semibold uppercase">to beat</span>}
                                 </span>
                               ))}
                             </div>
@@ -210,7 +210,7 @@ export default function Page({ searchParams }: PageProps<"/gmb/audit-widget">) {
     <div>
       <PageHeader eyebrow="GBP Audits" title={<>Audit <BrandGradient>widget</BrandGradient></>}
         description="A free audit form for your website. Visitors pick their business, search terms, area and competitors; you get the request, and they get the report by email."
-        actions={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-white hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
+        actions={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-btn-fg hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
       <Suspense fallback={<PanelSkeleton rows={4} />}><Widgets searchParams={searchParams} /></Suspense>
       <Suspense fallback={<PanelSkeleton rows={6} />}><Leads searchParams={searchParams} /></Suspense>
     </div>
@@ -223,7 +223,7 @@ function ScoreCell({ r }: { r: { score: number | null; auditScore: number | null
   const main = r.tier === "full" && r.auditScore != null ? r.auditScore : r.score;
   const label = r.tier === "full" ? "Full audit" : waiting ? "Quick score" : "Free report";
   if (main == null) {
-    return <p className="text-xs text-slate-500">{r.auditId && (waiting || r.stage === "running") ? "Scoring…" : "–"}<span className="block text-[11px]">{label}</span></p>;
+    return <p className="text-xs text-slate-500">{r.auditId && (waiting || r.stage === "running") ? "Scoring…" : "–"}<span className="block text-[0.6875rem]">{label}</span></p>;
   }
   const g = gradeOf(main);
   const tone = main >= 80 ? "text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/10 dark:border-emerald-500/30"
@@ -235,8 +235,8 @@ function ScoreCell({ r }: { r: { score: number | null; auditScore: number | null
         <span className="text-2xl font-semibold leading-none tabular-nums text-slate-900">{main}</span>
         <span className={"rounded-md border px-1.5 py-0.5 text-xs font-semibold leading-none " + tone}>{g}</span>
       </div>
-      <p className="mt-1 text-[11px] leading-4 text-slate-500">{label}</p>
-      {r.tier === "full" && r.auditScore != null && r.score != null && <p className="text-[11px] leading-4 text-slate-500">Profile alone {r.score}</p>}
+      <p className="mt-1 text-[0.6875rem] leading-4 text-slate-500">{label}</p>
+      {r.tier === "full" && r.auditScore != null && r.score != null && <p className="text-[0.6875rem] leading-4 text-slate-500">Profile alone {r.score}</p>}
     </div>
   );
 }

@@ -46,7 +46,7 @@ function Numbers({ s, rating, total }: { s: Stats; rating: number | null; total:
       </ul>
       <p className="mb-2 mt-5 text-xs font-medium text-slate-500">New reviews per month</p>
       <ol className="flex h-24 items-end gap-2">
-        {months.map((m) => <li key={m.key} className="flex h-full flex-1 flex-col items-center justify-end gap-1 text-[11px] text-slate-500"><span className="font-mono tabular-nums text-slate-700">{m.count}</span><span className="w-full rounded-t-md bg-brand-500" style={{ height: `${Math.max(m.count ? 6 : 2, (m.count / top) * 56)}px`, opacity: m.count ? 1 : 0.3 }} />{m.label}</li>)}
+        {months.map((m) => <li key={m.key} className="flex h-full flex-1 flex-col items-center justify-end gap-1 text-[0.6875rem] text-slate-500"><span className="font-mono tabular-nums text-slate-700">{m.count}</span><span className="w-full rounded-t-md bg-brand-500" style={{ height: `${Math.max(m.count ? 6 : 2, (m.count / top) * 56)}px`, opacity: m.count ? 1 : 0.3 }} />{m.label}</li>)}
       </ol>
       {partial && <p className="mt-3 text-xs leading-5 text-slate-500">Worked out from the {s.saved} saved reviews; Google has {total!.toLocaleString("en-US")}. Dates read from Google Maps are rounded.</p>}
     </Card>
@@ -94,7 +94,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
             <section aria-label="Reviews">
               {inbox && <nav aria-label="Which reviews" className="mb-3 flex flex-wrap items-center gap-2">
                 {SHOW.map((s) => <Link key={s.key} scroll={false} href={s.key === "all" ? path : `${path}?show=${s.key}`} aria-current={show === s.key ? "page" : undefined}
-                  className={cx("rounded-full border px-3.5 py-1.5 text-sm font-medium", show === s.key ? "border-transparent bg-btn text-white" : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400")}>{s.label}{s.key === "needs" && stats.saved > stats.replied ? ` (${stats.saved - stats.replied})` : ""}</Link>)}
+                  className={cx("rounded-full border px-3.5 py-1.5 text-sm font-medium", show === s.key ? "border-transparent bg-btn text-btn-fg" : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400")}>{s.label}{s.key === "needs" && stats.saved > stats.replied ? ` (${stats.saved - stats.replied})` : ""}</Link>)}
               </nav>}
               {show === "deleted" && inbox && <p className="mb-3 text-sm text-slate-500">Watching for deleted reviews since {dayText(inbox.trackingSince)}. {business.connected ? "" : "Without a connected profile a deleted review is only noticed when Google Maps shows the complete list."}</p>}
               {list.items.length ? <ReviewFeed key={`${show}-${page}`} rows={list.items.map((x) => ({ review: x.review, business: x.business }))} templates={items} fill={fill} bulk={business} />

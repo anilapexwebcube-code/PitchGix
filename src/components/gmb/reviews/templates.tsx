@@ -42,7 +42,7 @@ export function Templates({ clientId, name, fill, templates, samples }: { client
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="reply-template">Reply</label>
             <Textarea id="reply-template" ref={area} rows={5} maxLength={1500} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} className="w-full leading-relaxed" />
-            <div className="mt-2 flex flex-wrap gap-1.5">{FILL_INS.map((f) => <button key={f.key} type="button" onClick={() => insert(f.key)} className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-[11px] text-slate-700 hover:border-slate-400">+ {f.label}</button>)}</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">{FILL_INS.map((f) => <button key={f.key} type="button" onClick={() => insert(f.key)} className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-[0.6875rem] text-slate-700 hover:border-slate-400">+ {f.label}</button>)}</div>
             <p className="mt-2 text-xs leading-5 text-slate-500">A part in [square brackets] is left out when its fill-in is empty: the service is only known when the review names one of the business&apos;s search terms.</p>
           </div>
           <div className="rounded-xl border-l-[3px] border-brand-500 bg-surface-2 px-3.5 py-2.5">

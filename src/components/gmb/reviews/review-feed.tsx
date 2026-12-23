@@ -60,7 +60,7 @@ function Composer({ review, business, templates, fill, onDone }: { review: Revie
           </Select>
         )}
         {busy === "write" && <span role="status" className="text-xs"><ShimmerText>Writing a reply…</ShimmerText></span>}
-        <span className={cx("ml-auto font-mono text-[11px] tabular-nums", bytesOf(text.trim()) > REPLY_BYTES ? "text-red-600" : "text-slate-500")}>{text.trim().length.toLocaleString("en-US")} characters</span>
+        <span className={cx("ml-auto font-mono text-[0.6875rem] tabular-nums", bytesOf(text.trim()) > REPLY_BYTES ? "text-red-600" : "text-slate-500")}>{text.trim().length.toLocaleString("en-US")} characters</span>
       </div>
       <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} aria-label={`Reply to ${review.reviewer}`} placeholder="Write your reply, or let the AI write a first version." className="w-full leading-relaxed" />
       {!!flags.length && <p className="mt-2 text-xs leading-5 text-amber-800 dark:text-amber-300">Read this one with care: {flags.join(", ").toLowerCase()}.</p>}

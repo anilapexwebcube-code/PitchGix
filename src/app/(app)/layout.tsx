@@ -3,6 +3,9 @@ import Link from "next/link";
 import { Sidebar } from "@/components/sidebar";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
+import { getLook, themeOf } from "@/lib/look/store";
+import { LookStyle, lookVersion } from "@/components/look/look-style";
+import { LookSync } from "@/components/look/look-sync";
 import { needsReplyCount } from "@/lib/inbox-queries";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { LogoMark, Wordmark } from "@/components/logo";
@@ -11,16 +14,24 @@ import { MenuButton, MenuClose, RefreshButton, SearchBox, SideTheme, SideTip, Si
 import { buttonClass, cx } from "@/components/ui";
 import { AccountMenu, NotificationBell } from "@/components/top-menus";
 
-async function Brand() {
-  await requireUser({ allowNo2fa: true });
-  const s = await getSettings();
-  return <Wordmark name={s.appName} dark />;
+// the browser tab shows the platform's own name too
+export async function generateMetadata() {
+  const { appName } = await getLook();
+  return { title: { default: appName, template: `%s · ${appName}` } };
+}
+
+/** This person's theme, on this device. */
+async function MyTheme() {
+  const u = await requireUser({ allowNo2fa: true });
+  const [{ choose }, theme, version] = await Promise.all([getLook(), themeOf(u.id), lookVersion()]);
+  return <LookSync theme={choose ? theme : null} version={version} />;
 }
 
 async function Nav() {
   const u = await requireUser({ allowNo2fa: true });
   const outreach = u.tools.includes("outreach");
-  return <Sidebar inbox={outreach ? await needsReplyCount(u) : 0} access={{ tools: u.tools, admin: u.role === "admin" }} />;
+  const { labels, choose } = await getLook();
+  return <Sidebar inbox={outreach ? await needsReplyCount(u) : 0} access={{ tools: u.tools, admin: u.role === "admin", themes: choose }} labels={labels} />;
 }
 
 /** Contact search: outreach users only. */
@@ -46,7 +57,7 @@ async function TopMenus() {
   return (
     <>
       <NotificationBell />
-      <AccountMenu name={u.name} email={u.email} role={u.role} teamName={u.teamName} twoStep={u.totpEnabled} />
+      <AccountMenu name={u.name} email={u.email} role={u.role} teamName={u.teamName} twoStep={u.totpEnabled} themes={u.role === "admin" || (await getLook()).choose} />
     </>
   );
 }
@@ -67,13 +78,16 @@ async function EngineStatus() {
   );
 }
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const { appName, logo } = await getLook();
   return (
     <div className="flex min-h-screen">
-      <aside id="pgx-menu" tabIndex={-1} className="pgx-side sticky top-0 flex h-dvh shrink-0 flex-col border-r border-[#161a22] bg-[#0b0b0f] py-5 outline-none">
-        <Link href="/" aria-label="Dashboard" data-tip="Dashboard" className="pgx-side-item mb-1 flex items-center gap-2.5 px-5 text-[17px] font-bold text-white">
-          <LogoMark className="size-8 drop-shadow-[0_6px_12px_rgb(0_108_217/.55)]" />
-          <span className="pgx-side-label"><Suspense fallback={<Wordmark name="PitchGix" dark />}><Brand /></Suspense></span>
+      <LookStyle show="all" />
+      <Suspense fallback={null}><MyTheme /></Suspense>
+      <aside id="pgx-menu" tabIndex={-1} className="pgx-side sticky top-0 flex h-dvh shrink-0 flex-col border-r border-[var(--pgx-side-line)] bg-[var(--pgx-side-bg)] py-5 outline-none">
+        <Link href="/" aria-label="Dashboard" data-tip="Dashboard" className="pgx-side-item mb-1 flex items-center gap-2.5 px-5 text-[1.0625rem] font-bold text-[var(--pgx-side-fg)]">
+          <LogoMark logo={logo} className="size-8" />
+          <span className="pgx-side-label"><Wordmark name={appName} dark /></span>
         </Link>
         <MenuClose />
         <div className="pgx-side-scroll flex min-h-0 flex-1 flex-col">
@@ -81,7 +95,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex flex-col gap-0.5 px-3 pt-2">
           {/* a full page load: the landing page has its own security headers (its map needs them) */}
-          <a href="/home" aria-label="Home page" data-tip="Home page" className="pgx-side-item relative flex h-10 items-center gap-3 rounded-[10px] px-3 text-sm text-slate-400 transition-colors hover:bg-white/[.07] hover:text-white dark:text-[#94a3b8]">
+          <a href="/home" aria-label="Home page" data-tip="Home page" className="pgx-side-item relative flex h-10 items-center gap-3 rounded-[var(--pgx-r-ctl)] px-3 text-sm text-[var(--pgx-side-muted)] transition-colors hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)]">
             <Icon name="home" />
             <span className="pgx-side-label flex-1 truncate">Home page</span>
           </a>

@@ -54,10 +54,10 @@ async function Greeting() {
 
 function RangeTabs({ range }: { range: number }) {
   return (
-    <nav aria-label="Time range" className="flex gap-0.5 rounded-[10px] bg-slate-100 p-[3px]">
+    <nav aria-label="Time range" className="flex gap-0.5 rounded-[var(--pgx-r-ctl)] bg-slate-100 p-[3px]">
       {RANGES.map((r) => (
         <Link key={r} href={`/?range=${r}`} aria-current={r === range ? "true" : undefined}
-          className={cx("pgx-press rounded-lg px-3 py-1.5 text-[13px] font-medium",
+          className={cx("pgx-press rounded-lg px-3 py-1.5 text-[0.8125rem] font-medium",
             r === range ? "bg-surface text-slate-900 shadow-[0_1px_3px_rgb(15_23_42/.12)]" : "text-slate-500 hover:text-slate-900")}>
           {r} days
         </Link>
@@ -98,7 +98,7 @@ async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }
   return (
     <section aria-label="Key numbers" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Stat style={delay(0)} label="Sent today" ring={cap ? sentToday / cap : 0} ringLabel={`${sentToday} of ${cap} sent today`}
-        value={<>{sentToday}<span className="text-[15px] text-slate-500"> / {cap}</span></>}
+        value={<>{sentToday}<span className="text-[0.9375rem] text-slate-500"> / {cap}</span></>}
         delta={sentDelta === null ? null : { up: sentDelta >= 0, text: `${Math.abs(sentDelta)}%`, good: sentDelta >= 0 }}
         sub={`${cur.sent} in ${range} days`} />
       <Stat style={delay(1)} label="Open rate" ring={rate(cur.opened, cur.sent)} ringColor="violet" value={pct(cur.opened, cur.sent)}
@@ -158,7 +158,7 @@ async function Waiting() {
                 <Td>{st && <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}</Td>
                 <Td className="text-right font-semibold tabular-nums text-slate-900">{r.price || <span className="font-normal text-slate-400">-</span>}</Td>
                 <Td className="whitespace-nowrap pr-5 text-right text-slate-500">
-                  <Link href={`/inbox/${r.contact_id}`} className="pgx-row-actions mr-2 inline-flex h-7 items-center rounded-lg bg-btn px-2.5 text-xs font-semibold text-white hover:bg-btn-hover">Reply</Link>
+                  <Link href={`/inbox/${r.contact_id}`} className="pgx-row-actions mr-2 inline-flex h-7 items-center rounded-lg bg-btn px-2.5 text-xs font-semibold text-btn-fg hover:bg-btn-hover">Reply</Link>
                   <span className="tabular-nums">{ago(r.last_in)}</span>
                 </Td>
               </tr>
@@ -166,7 +166,7 @@ async function Waiting() {
           })}
         </tbody>
       </Table>
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-3 text-[13px] text-slate-500">
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-3 text-[0.8125rem] text-slate-500">
         <span>{rows.length > WAIT ? `Newest ${WAIT} shown` : `${rows.length} waiting`}</span>
         <Link href="/inbox" className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:text-brand-700">Open inbox <Icon name="arrowRight" size={14} /></Link>
       </div>
@@ -185,7 +185,7 @@ async function Engine() {
   return (
     <div className="p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-slate-900">Sending engine</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-slate-900">Sending engine</h2>
         <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
           <span className={cx("size-1.5 rounded-full", ok ? "pgx-glow bg-emerald-500" : "bg-amber-500")} />{ok ? "Running" : "Not running"}
         </span>
@@ -205,7 +205,7 @@ async function Engine() {
               <p className="text-xs text-slate-500">sent today, all mailboxes</p>
             </div>
           </div>
-          <ul className="space-y-3.5 text-[13px]">
+          <ul className="space-y-3.5 text-[0.8125rem]">
             {boxes.map(({ mb, sent, limit }) => {
               const warm = mb.warmupEnabled && limit < mb.dailyLimit;
               return (
@@ -246,12 +246,12 @@ async function Activity() {
   const rows = (await recentActivity(12, undefined, user)).filter((r) => !r.is_bot).slice(0, 6);
   if (!rows.length) return <p className="px-5 pb-5 text-sm text-slate-500">Opens, clicks and replies appear here as they happen.</p>;
   return (
-    <ol className="space-y-3.5 px-5 pb-5 text-[13px] leading-snug">
+    <ol className="space-y-3.5 px-5 pb-5 text-[0.8125rem] leading-snug">
       {rows.map((r) => {
         const a = ACT[r.type] || { icon: "sparkle" as IconName, tint: "bg-slate-100 text-slate-600", text: r.type };
         return (
           <li key={r.id} className="flex gap-3">
-            <span className={cx("grid size-8 shrink-0 place-items-center rounded-[10px]", a.tint)}><Icon name={a.icon} size={15} strokeWidth={2.2} /></span>
+            <span className={cx("grid size-8 shrink-0 place-items-center rounded-[var(--pgx-r-ctl)]", a.tint)}><Icon name={a.icon} size={15} strokeWidth={2.2} /></span>
             <div className="min-w-0">
               <p className="truncate">
                 {r.contact_id ? <Link href={`/contacts/${r.contact_id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.email}</Link> : <b>Someone</b>} {a.text}
@@ -311,8 +311,8 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="pgx-rise flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.2s]">
           <header className="px-5 pb-3.5 pt-5">
-            <h2 className="text-[15px] font-semibold text-slate-900">Replies waiting for you</h2>
-            <p className="mt-0.5 text-[13px] text-slate-500">Prices found in replies are filled in for you.</p>
+            <h2 className="text-[0.9375rem] font-semibold text-slate-900">Replies waiting for you</h2>
+            <p className="mt-0.5 text-[0.8125rem] text-slate-500">Prices found in replies are filled in for you.</p>
           </header>
           <Suspense fallback={<div className="px-5 pb-5"><PanelSkeleton rows={5} /></div>}><Waiting /></Suspense>
         </section>
@@ -321,7 +321,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
             <Suspense fallback={<div className="p-5"><Skeleton className="h-40" /></div>}><Engine /></Suspense>
           </section>
           <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.3s]">
-            <h2 className="px-5 pb-3.5 pt-5 text-[15px] font-semibold text-slate-900">Live activity</h2>
+            <h2 className="px-5 pb-3.5 pt-5 text-[0.9375rem] font-semibold text-slate-900">Live activity</h2>
             <Suspense fallback={<div className="px-5 pb-5"><Skeleton className="h-32" /></div>}><Activity /></Suspense>
           </section>
         </div>
@@ -330,7 +330,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/">) {
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Suspense fallback={<PanelSkeleton rows={6} />}><SentChart searchParams={sp} /></Suspense>
         <Card title="Campaigns" padded={false} className="overflow-hidden"
-          actions={<Link href="/campaigns" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-600 hover:text-brand-700">View all <Icon name="arrowRight" size={14} /></Link>}>
+          actions={<Link href="/campaigns" className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-brand-600 hover:text-brand-700">View all <Icon name="arrowRight" size={14} /></Link>}>
           <Suspense fallback={<div className="p-5"><PanelSkeleton /></div>}><Campaigns /></Suspense>
         </Card>
       </div>

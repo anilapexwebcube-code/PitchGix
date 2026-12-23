@@ -1,10 +1,12 @@
 "use server";
+import { updateTag } from "next/cache";
 import { z } from "zod";
 import { audit, requireAdmin } from "@/lib/auth";
 import { bool, int, run, str } from "@/lib/action";
 import { encrypt } from "@/lib/crypto";
 import { isValidTimezone } from "@/lib/schedule";
 import { getSettings, saveSettings } from "@/lib/settings";
+import { LOOK_TAG } from "@/lib/look/store";
 import { checkKey } from "@/lib/ai";
 import type { ActionResult } from "@/components/forms";
 
@@ -18,6 +20,7 @@ export async function saveGeneral(_p: ActionResult, f: FormData): Promise<Action
       timezone: z.string().refine(isValidTimezone, "Unknown timezone"),
     }).parse({ appName: str(f, "appName"), companyName: str(f, "companyName"), companyAddress: str(f, "companyAddress"), timezone: str(f, "timezone") });
     await saveSettings(v);
+    updateTag(LOOK_TAG); // the platform's name is part of the look
     await audit(u.id, "settings.general");
     return "Saved.";
   });

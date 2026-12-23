@@ -14,7 +14,7 @@ const flipTheme = () => {
   const dark = document.documentElement.classList.toggle("dark");
   save("pgx-theme", dark ? "dark" : "light");
 };
-const sideButton = "pgx-side-item relative flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-sm text-[#94a3b8] transition-colors hover:bg-white/[.07] hover:text-white";
+const sideButton = "pgx-side-item relative flex h-10 w-full items-center gap-3 rounded-[var(--pgx-r-ctl)] px-3 text-sm text-[var(--pgx-side-muted)] transition-colors hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)]";
 
 /** The theme switch of the top bar. On a phone it is in the menu instead (SideTheme). */
 export function ThemeToggle() {
@@ -81,7 +81,7 @@ export function MenuButton() {
 export function MenuClose() {
   return (
     <button type="button" onClick={() => setMenu(false)} aria-label="Close the menu"
-      className="absolute right-3 top-4 grid size-10 place-items-center rounded-[10px] text-[#94a3b8] hover:bg-white/[.07] hover:text-white md:hidden">
+      className="absolute right-3 top-4 grid size-10 place-items-center rounded-[var(--pgx-r-ctl)] text-[var(--pgx-side-muted)] hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)] md:hidden">
       <Icon name="x" size={18} />
     </button>
   );
@@ -172,7 +172,7 @@ export function SearchBox() {
       <Icon name="search" size={16} />
       <input ref={ref} name="q" type="search" aria-label="Search contacts" placeholder="Search contacts by email, name or website…"
         className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500" />
-      <kbd className="hidden shrink-0 whitespace-nowrap rounded-md border border-slate-300 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 xl:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <kbd className="hidden shrink-0 whitespace-nowrap rounded-md border border-slate-300 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold text-slate-500 xl:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
     </Form>
   );
 }

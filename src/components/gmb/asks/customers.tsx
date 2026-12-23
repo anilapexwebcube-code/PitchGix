@@ -129,7 +129,7 @@ export function AddCustomers({ clientId, today, timezone, hook, reachable, start
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {ADD.map((a) => <button key={a.key} type="button" aria-expanded={open === a.key} aria-controls="add-customers" onClick={() => setOpen(open === a.key ? null : a.key)} className={cx("inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", open === a.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400")}><Icon name={a.icon} size={14} />{a.label}{a.key === "hook" && hook && <span className="size-1.5 rounded-full bg-emerald-500" title="On" />}</button>)}
+        {ADD.map((a) => <button key={a.key} type="button" aria-expanded={open === a.key} aria-controls="add-customers" onClick={() => setOpen(open === a.key ? null : a.key)} className={cx("inline-flex items-center gap-1.5 rounded-[var(--pgx-r-ctl)] border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", open === a.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400")}><Icon name={a.icon} size={14} />{a.label}{a.key === "hook" && hook && <span className="size-1.5 rounded-full bg-emerald-500" title="On" />}</button>)}
       </div>
       {open && (
         <div id="add-customers" className="mt-4 rounded-xl border border-line p-4">

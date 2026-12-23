@@ -94,18 +94,18 @@ function ReviewRow({ review, selected, onSelect }: { review: FetchedReview; sele
           <span className="flex items-center gap-2">
             <span className="truncate text-sm font-semibold text-slate-900">{review.author}</span>
             {review.ownerReply !== undefined && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.6875rem] font-medium text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
                 <Icon name="check" size={11} />Answered
               </span>
             )}
             <span className="ml-auto shrink-0 text-xs text-slate-500">{review.relativeTime}</span>
           </span>
           <span className="mt-0.5 block"><Stars rating={review.rating} size={12} /></span>
-          <span className={`mt-1.5 block text-[13px] leading-5 ${review.text ? "line-clamp-2 text-slate-600" : "italic text-slate-500"}`}>
+          <span className={`mt-1.5 block text-[0.8125rem] leading-5 ${review.text ? "line-clamp-2 text-slate-600" : "italic text-slate-500"}`}>
             {review.text || "Rating only, with no written review."}
           </span>
         </span>
-        <span className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full transition-colors ${selected ? "bg-btn text-white" : "text-transparent group-hover:text-slate-400"}`} aria-hidden="true">
+        <span className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full transition-colors ${selected ? "bg-btn text-btn-fg" : "text-transparent group-hover:text-slate-400"}`} aria-hidden="true">
           <Icon name={selected ? "check" : "reply"} size={13} />
         </span>
       </button>
@@ -116,7 +116,7 @@ function ReviewRow({ review, selected, onSelect }: { review: FetchedReview; sele
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${active ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${active ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
       {children}
     </button>
   );
@@ -176,7 +176,7 @@ export function ReviewList({ found, selectedId, onSelect }: { found: FoundReview
                   ))}
                 </ul>
               )}
-            <p className="border-t border-line bg-surface-2 px-4 py-2.5 text-[11px] leading-4 text-slate-500">
+            <p className="border-t border-line bg-surface-2 px-4 py-2.5 text-[0.6875rem] leading-4 text-slate-500">
               {found.via === "profile"
                 ? "Read from the connected Google profile, newest first (up to 100). A reply you post replaces the one on Google."
                 : found.via === "extension"

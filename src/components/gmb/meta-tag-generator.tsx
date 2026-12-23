@@ -144,15 +144,15 @@ function SerpPreview({ url, title, description, device }: { url: string; title: 
           {parsedUrl.hostname.slice(0, 1).toUpperCase()}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-[13px] leading-5 text-[#202124]">{parsedUrl.hostname}</p>
+          <p className="truncate text-[0.8125rem] leading-5 text-[#202124]">{parsedUrl.hostname}</p>
           <p className="truncate text-xs leading-4 text-[#5f6368]">{breadcrumb} <span aria-hidden>⌄</span></p>
         </div>
       </div>
-      <p className={`mt-2 line-clamp-2 break-words leading-6 text-[#1a0dab] ${device === "desktop" ? "text-[20px]" : "text-[18px]"}`}>{title}</p>
-      <p className="mt-1 line-clamp-2 break-words text-[14px] leading-[1.55] text-[#4d5156]">
+      <p className={`mt-2 line-clamp-2 break-words leading-6 text-[#1a0dab] ${device === "desktop" ? "text-[1.25rem]" : "text-[1.125rem]"}`}>{title}</p>
+      <p className="mt-1 line-clamp-2 break-words text-[0.875rem] leading-[1.55] text-[#4d5156]">
         <span className="text-[#202124]">Today&nbsp;›&nbsp;</span>{description}
       </p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium" aria-live="polite">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] font-medium" aria-live="polite">
         {widthLabel("Title", measuredWidths?.title, targetWidth)}
         {widthLabel("Description", measuredWidths?.description, descriptionTarget)}
       </div>
@@ -281,13 +281,13 @@ export function MetaTagGenerator() {
             <div className="relative">
               <Icon name="external" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
               <Input type="url" required maxLength={2048} value={url} onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://example.com/your-page" className="h-12 pl-10 text-[15px]" />
+                placeholder="https://example.com/your-page" className="h-12 pl-10 text-[0.9375rem]" />
             </div>
           </Field>
           <Field label="Keyword (optional)">
-            <Input maxLength={120} value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="e.g. seo agency jaipur" className="h-12 text-[15px]" />
+            <Input maxLength={120} value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="e.g. seo agency jaipur" className="h-12 text-[0.9375rem]" />
           </Field>
-          <GlowButton type="submit" disabled={loading} className="h-12 px-6 text-[15px]">
+          <GlowButton type="submit" disabled={loading} className="h-12 px-6 text-[0.9375rem]">
             {loading
               ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading…</>
               : <><Icon name="sparkle" size={16} />Write meta tags</>}
@@ -350,8 +350,8 @@ export function MetaTagGenerator() {
             <GlowCard role="region" aria-labelledby="suggestions-heading">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
                 <div>
-                  <h2 id="suggestions-heading" className="text-[15px] font-semibold text-slate-900">Your new meta tags</h2>
-                  <p className="mt-0.5 text-[13px] text-slate-500">Three options. Pick one, check the preview, copy it.</p>
+                  <h2 id="suggestions-heading" className="text-[0.9375rem] font-semibold text-slate-900">Your new meta tags</h2>
+                  <p className="mt-0.5 text-[0.8125rem] text-slate-500">Three options. Pick one, check the preview, copy it.</p>
                 </div>
                 <div className="flex rounded-xl border border-line bg-surface-2 p-1" role="group" aria-label="Preview device">
                   {(["desktop", "mobile"] as const).map((value) => (
@@ -385,7 +385,7 @@ export function MetaTagGenerator() {
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Title</p>
                         {copyButton(option.title, `t${selected}`, "Copy")}
                       </div>
-                      <p className="mt-1 break-words text-[15px] font-medium leading-6 text-slate-900">{option.title}</p>
+                      <p className="mt-1 break-words text-[0.9375rem] font-medium leading-6 text-slate-900">{option.title}</p>
                       <LengthMeter value={option.title.length} limit={60} />
                     </div>
                     <div className="rounded-xl border border-line p-4">

@@ -71,7 +71,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
           {notice && <p role={notice.ok ? "status" : "alert"} className={`rounded-xl border px-4 py-3 text-sm ${notice.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}>{notice.text}</p>}
           <div className="grid gap-5 lg:grid-cols-5">
             <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8 lg:col-span-3">
-              <span className="grid h-12 w-12 place-items-center rounded-xl bg-brand-600 text-white shadow-[0_10px_24px_-12px_rgb(0_108_217/0.8)]"><Icon name="store" size={22} /></span>
+              <span className="grid h-12 w-12 place-items-center rounded-xl bg-btn text-btn-fg shadow-[0_10px_24px_-12px_var(--pgx-btn-glow)]"><Icon name="store" size={22} /></span>
               <h2 className="mt-4 text-lg font-semibold text-slate-900">Connect your first Google account</h2>
               <p className="mt-1.5 max-w-xl text-sm text-slate-600">Sign in with the Google account that manages the profiles. You see every location it can manage here, and you tick the ones to add. Agencies can connect one account per client, or send the client a link.</p>
               <ul className="mt-5 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">

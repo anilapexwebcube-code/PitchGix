@@ -4,47 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, type IconName } from "./icons";
-import { GMB_TOOLS, hasBusinesses, type ToolKey } from "@/lib/tools";
+import { hasBusinesses, type ToolKey } from "@/lib/tools";
+import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, MENUS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
-/** `section`: the category it is listed under inside its menu. */
-type Item = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string; not?: string };
-const NAV: Item[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard", section: "Overview" },
-  { href: "/campaigns", label: "Campaigns", icon: "campaigns", section: "Outreach" },
-  { href: "/contacts", label: "Contacts", icon: "contacts", section: "Outreach" },
-  { href: "/lists", label: "Lists", icon: "lists", section: "Outreach" },
-  { href: "/templates", label: "Templates", icon: "templates", section: "Outreach" },
-  { href: "/inbox", label: "Inbox", icon: "inbox", count: "inbox", section: "Replies" },
-  { href: "/reply-desk", label: "Reply Desk", icon: "replyDesk", section: "Replies" },
-  { href: "/deals", label: "Deals", icon: "deals", section: "Pipeline" },
-  { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes", section: "Sending" },
-  { href: "/suppression", label: "Do-not-contact", icon: "block", section: "Sending" },
-];
-/** The category of each GMB tool in its menu. */
-// GMB Tools menu: each tool's category, its place in the menu, and a shorter name where the menu needs one
-const GMB_MENU: Record<string, { section: string; label?: string }> = {
-  gmb_audit: { section: "Audit tools", label: "Business profile audit" },
-  gmb_deep_audit: { section: "Audit tools" },
-  gmb_audit_widget: { section: "Audit tools", label: "Widget audit" },
-  gmb_site_audit: { section: "Audit tools" },
-  gmb_suspension_check: { section: "Audit tools" },
-  gmb_reviews: { section: "Tools" },
-  gmb_get_reviews: { section: "Tools" },
-  gmb_posts: { section: "Tools" },
-  gmb_grid_scan: { section: "Tools" },
-  gmb_review_link: { section: "Tools", label: "Review link and QR code" },
-  gmb_meta_tags: { section: "AI tools", label: "AI meta tag generator" },
-  gmb_review_reply: { section: "AI tools" },
-};
-const GMB_KEYS = Object.keys(GMB_MENU);
-const ADMIN: Item[] = [
-  { href: "/activity", label: "Activity", icon: "clock" },
-  { href: "/team", label: "Team", icon: "team" },
-  { href: "/settings", label: "Settings", icon: "settings" },
-];
-
-type Access = { tools: readonly ToolKey[]; admin: boolean };
+/** `themes`: this person may pick a theme. */
+type Access = { tools: readonly ToolKey[]; admin: boolean; themes: boolean };
 /** A menu of its own: one row in the main menu, which opens its pages with a back button above them. */
 type Group = { key: string; label: string; icon: IconName; items: Item[] };
 
@@ -61,34 +26,25 @@ function sections(items: Item[]) {
 
 const isOn = (n: Item, path: string) => (n.href === "/" || n.exact ? path === n.href : (path === n.href || path.startsWith(n.href + "/")) && !(n.not && (path === n.not || path.startsWith(n.not + "/"))));
 
-/** The menus this user may open. */
-function groupsFor(access: Access): Group[] {
-  const gmb = GMB_TOOLS.filter((x) => access.tools.includes(x.key))
-    .sort((a, b) => (GMB_KEYS.indexOf(a.key) + 1 || 99) - (GMB_KEYS.indexOf(b.key) + 1 || 99))
-    .map((x): Item => ({ href: x.href, label: GMB_MENU[x.key]?.label ?? x.label, icon: x.icon, section: GMB_MENU[x.key]?.section ?? "Tools" }));
+/** The menus this user may open, with the names an admin gave them. */
+function groupsFor(access: Access, labels: Labels): Group[] {
+  const named = (items: Item[]) => items.map((x) => ({ ...x, label: labels[x.href] ?? x.label, section: x.section && (labels[`section:${x.section}`] ?? x.section) }));
+  const gmb = GMB_TOOL_ITEMS.filter((x) => (access.tools as readonly string[]).includes(x.tool));
   return [
-    ...(access.tools.includes("outreach") ? [{ key: "sales", label: "Sales Engagement", icon: "megaphone" as const, items: NAV }] : []),
-    ...(gmb.length ? [{ key: "gmb", label: "GMB Tools", icon: "store" as const, items: [
-      { href: "/gmb", label: "All GMB tools", icon: "grid" as const, exact: true, section: "Overview" },
-      ...(hasBusinesses(access.tools) ? [
-        // not lit on /gmb/businesses/google, which has its own item
-        { href: "/gmb/businesses", label: "All businesses", icon: "building" as const, section: "Businesses", not: "/gmb/businesses/google" },
-        { href: "/gmb/businesses/google", label: "Business accounts", icon: "store" as const, section: "Businesses" },
-      ] : []),
-      ...gmb,
-    ] }] : []),
+    ...(access.tools.includes("outreach") ? [{ key: "sales", label: labels["menu:sales"] ?? MENUS.sales, icon: "megaphone" as const, items: named(OUTREACH_MENU) }] : []),
+    ...(gmb.length ? [{ key: "gmb", label: labels["menu:gmb"] ?? MENUS.gmb, icon: "store" as const, items: named([GMB_ALL, ...(hasBusinesses(access.tools) ? GMB_BUSINESSES : []), ...gmb]) }] : []),
   ];
 }
 
-const row = "pgx-side-item relative flex h-10 w-full shrink-0 items-center gap-3 rounded-[10px] px-3 text-left text-sm transition-colors";
-const idle = "text-slate-400 hover:bg-white/[.07] hover:text-white dark:text-[#94a3b8]";
-const lit = "bg-[rgb(59_140_255/.18)] font-medium text-white";
+const row = "pgx-side-item relative flex h-10 w-full shrink-0 items-center gap-3 rounded-[var(--pgx-r-ctl)] px-3 text-left text-sm transition-colors";
+const idle = "text-[var(--pgx-side-muted)] hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)]";
+const lit = "bg-[var(--pgx-side-on)] font-medium text-[var(--pgx-side-on-fg)]";
 
 /** Number of replies waiting: a pill on the full menu, a dot on the icon rail. */
 const Count = ({ n }: { n: number }) => n > 0 && (
   <>
-    <span className="pgx-side-label rounded-full bg-[#006cd9] px-1.5 text-[11px] font-semibold leading-[18px] text-white tabular-nums">{n > 99 ? "99+" : n}</span>
-    <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-[#3b8cff] ring-2 ring-[#0b0b0f]" />
+    <span className="pgx-side-label rounded-full bg-btn px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-btn-fg tabular-nums">{n > 99 ? "99+" : n}</span>
+    <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-brand-500 ring-2 ring-[var(--pgx-side-bg)]" />
   </>
 );
 const names = (label: string, n: number) => ({ "aria-label": n ? `${label}, ${n} need a reply` : label, "data-tip": n ? `${label} · ${n}` : label });
@@ -98,7 +54,7 @@ const names = (label: string, n: number) => ({ "aria-label": n ? `${label}, ${n}
  * menu, Team opens the main one. Going back or opening a menu by hand lasts until the next page.
  * Reads the current path, so the layout renders it inside <Suspense> (the path is request data on dynamic routes).
  */
-export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access }) {
+export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access: Access; labels: Labels }) {
   const path = usePathname();
   const nav = useRef<HTMLElement>(null);
   // opened by hand on this page. `key`: the menu, null = main menu. `from`: the menu just left.
@@ -108,7 +64,7 @@ export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access 
   if (path !== lastPath) { setLastPath(path); setChoice(null); }
   const show = (key: string | null, from: string | null) => { setChoice({ key, from }); setPresses((n) => n + 1); };
 
-  const groups = groupsFor(access);
+  const groups = groupsFor(access, labels);
   const current = groups.find((g) => g.items.some((n) => isOn(n, path)));
   const open = choice ? groups.find((g) => g.key === choice.key) : current;
 
@@ -121,33 +77,33 @@ export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access 
     const on = isOn(n, path), count = n.count === "inbox" ? inbox : 0;
     return (
       <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} {...names(n.label, count)} className={cx(row, on ? lit : idle)}>
-        <Icon name={n.icon} className={on ? "text-[#6ea8ff]" : undefined} />
+        <Icon name={n.icon} className={on ? "text-[var(--pgx-side-on-icon)]" : undefined} />
         <span className="pgx-side-label flex-1 truncate">{n.label}</span>
         <Count n={count} />
       </Link>
     );
   };
-  const divider = <div className="mx-3 my-3 h-px shrink-0 bg-white/10" />;
+  const divider = <div className="mx-3 my-3 h-px shrink-0 bg-[var(--pgx-side-branch)]" />;
 
   return (
     <nav ref={nav} aria-label="Main" className="flex flex-1 flex-col px-3">
       {open ? (
         <div key={open.key} className={cx("flex flex-col gap-0.5", presses > 0 && "pgx-nav-in")}>
           <button type="button" data-nav-focus aria-label={`${open.label}: back to the main menu`} data-tip="Back to main menu"
-            onClick={() => show(null, open.key)} className={cx(row, idle, "mb-2 font-medium !text-[#e2e8f0]")}>
+            onClick={() => show(null, open.key)} className={cx(row, idle, "mb-2 font-medium !text-[var(--pgx-side-fg)]")}>
             <Icon name="chevronLeft" size={16} />
             <span className="pgx-side-label flex-1 truncate pr-7 text-center">{open.label}</span>
           </button>
           {/* the full menu: categories branching from a line (React Bits BranchedMenu) */}
           <div className="pgx-side-tree">
-            <BranchedMenu items={sections(open.items).map((sec) => ({
+            <BranchedMenu color="var(--pgx-side-fg)" accentColor="var(--pgx-side-on-icon)" lineColor="var(--pgx-side-branch)" items={sections(open.items).map((sec) => ({
               key: `${open.key}-${sec.key}`, label: sec.label,
               children: sec.items.map((n) => {
                 const count = n.count === "inbox" ? inbox : 0;
                 return {
                   href: n.href, label: n.label, active: isOn(n, path), icon: <Icon name={n.icon} size={17} />,
                   ariaLabel: count ? `${n.label}, ${count} need a reply` : undefined,
-                  badge: count > 0 ? <span className="rounded-full bg-[#006cd9] px-1.5 text-[11px] font-semibold leading-[18px] text-white tabular-nums">{count > 99 ? "99+" : count}</span> : undefined,
+                  badge: count > 0 ? <span className="rounded-full bg-btn px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-btn-fg tabular-nums">{count > 99 ? "99+" : count}</span> : undefined,
                 };
               }),
             }))} />
@@ -168,18 +124,20 @@ export function Sidebar({ inbox = 0, access }: { inbox?: number; access: Access 
                   show(g.key, null);
                 }}
                 className={cx(row, on ? lit : idle)}>
-                <Icon name={g.icon} className={on ? "text-[#6ea8ff]" : undefined} />
+                <Icon name={g.icon} className={on ? "text-[var(--pgx-side-on-icon)]" : undefined} />
                 <span className="pgx-side-label flex-1 truncate">{g.label}</span>
                 {/* a dot, not the number: the name needs the room, and the number is on Inbox inside */}
-                {count > 0 && <span className="pgx-side-label -mr-1 size-2 shrink-0 rounded-full bg-[#3b8cff]" />}
-                {count > 0 && <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-[#3b8cff] ring-2 ring-[#0b0b0f]" />}
+                {count > 0 && <span className="pgx-side-label -mr-1 size-2 shrink-0 rounded-full bg-brand-500" />}
+                {count > 0 && <span className="pgx-side-dot absolute right-2 top-2 size-2 rounded-full bg-brand-500 ring-2 ring-[var(--pgx-side-bg)]" />}
                 <Icon name="chevronRight" size={15} className="pgx-side-label -mr-1 opacity-60" />
               </Link>
             );
           })}
           {groups.length === 0 && item({ href: "/welcome", label: "Getting started", icon: "dashboard" })}
           {(access.tools.includes("outreach") || access.tools.includes("gmb_audit")) && item({ href: "/extension", label: "Browser extension", icon: "puzzle" })}
-          {access.admin && <>{divider}{ADMIN.map(item)}</>}
+          {access.admin
+            ? <>{divider}{ADMIN_MENU.map((n) => item({ ...n, label: labels[n.href] ?? n.label }))}</>
+            : access.themes && item({ href: "/appearance", label: labels["/appearance"] ?? "Appearance", icon: "palette" })}
         </div>
       )}
     </nav>

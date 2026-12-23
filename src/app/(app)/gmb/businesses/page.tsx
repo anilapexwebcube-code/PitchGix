@@ -39,9 +39,9 @@ function BusinessTile({ b, showOwner, google, alsoBy = [] }: { b: BusinessCard; 
         <ScoreRing score={b.map?.score ?? null} size={56} label={b.map?.score != null ? `Map score ${b.map.score} out of 50` : "No finished map scan yet"} />
       </div>
       <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-surface-2 p-3 text-center">
-        <div><dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Map score</dt><dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">{b.map?.score != null ? <>{b.map.score}<span className="text-slate-400">/50</span></> : "–"}</dd></div>
-        <div><dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Avg rank</dt><dd className="mt-0.5 text-sm"><RankValue avg={b.map?.avgRank ?? null} /></dd></div>
-        <div><dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Audit</dt><dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">{b.audit?.score ?? "–"}</dd></div>
+        <div><dt className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">Map score</dt><dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">{b.map?.score != null ? <>{b.map.score}<span className="text-slate-400">/50</span></> : "–"}</dd></div>
+        <div><dt className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">Avg rank</dt><dd className="mt-0.5 text-sm"><RankValue avg={b.map?.avgRank ?? null} /></dd></div>
+        <div><dt className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">Audit</dt><dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">{b.audit?.score ?? "–"}</dd></div>
       </dl>
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4 text-xs">
         <Badge tone={b.scans ? "blue" : "gray"}>{b.scans} {b.scans === 1 ? "scan" : "scans"}</Badge>
@@ -128,7 +128,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
           ["Scheduled", businesses.filter((b) => b.schedules > 0).length],
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-2xl border border-slate-200 bg-surface px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+            <p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{label}</p>
             <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-slate-900">{typeof value === "number" ? <CountUp to={value} duration={1} /> : value}</p>
           </div>
         ))}

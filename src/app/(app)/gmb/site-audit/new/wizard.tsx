@@ -79,7 +79,7 @@ export function SiteWizard({ start, google }: { start: Start; google: Google }) 
           <li key={s} className={cx("flex shrink-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-sm",
             i === step ? "border-brand-400 bg-brand-50 font-semibold text-brand-800" : i < step ? "border-[var(--pgx-card-border)] bg-surface text-slate-700" : "border-[var(--pgx-card-border)] bg-surface text-slate-400")}
             aria-current={i === step ? "step" : undefined}>
-            <span className={cx("grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold", i < step ? "bg-emerald-500 text-white" : i === step ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-500")}>
+            <span className={cx("grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold", i < step ? "bg-emerald-500 text-white" : i === step ? "bg-btn text-btn-fg" : "bg-slate-100 text-slate-500")}>
               {i < step ? <Icon name="check" size={13} /> : i + 1}
             </span>
             {s}
@@ -148,7 +148,7 @@ export function SiteWizard({ start, google }: { start: Start; google: Google }) 
                     <p className="mt-0.5 text-sm text-slate-500">{google.ready ? "Sign in with the Google account that can see this site: yours, or the client's. Nothing in Google is changed." : "Google sign-in is not set up yet. An admin can add the Google OAuth client in Settings; until then, skip this step."}</p>
                   </div>
                 </div>
-                {google.ready && <a href={`/api/oauth/google/data?project=${project.id}&from=setup`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"><Icon name="globe" size={15} /> Connect Google</a>}
+                {google.ready && <a href={`/api/oauth/google/data?project=${project.id}&from=setup`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-btn px-4 py-2.5 text-sm font-semibold text-btn-fg shadow-sm transition hover:bg-btn-hover"><Icon name="globe" size={15} /> Connect Google</a>}
               </div>
             ) : (
               <div className="space-y-4 rounded-xl border border-[var(--pgx-card-border)] p-4">

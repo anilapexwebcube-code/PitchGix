@@ -35,7 +35,7 @@ async function Body({ params, searchParams }: { params: Promise<{ token: string 
   return (
     <ConnectShell agency={inv.agency}>
       <div className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-        <span className="grid h-12 w-12 place-items-center rounded-xl bg-brand-600 text-white shadow-[0_10px_24px_-12px_rgb(0_108_217/0.8)]"><Icon name="store" size={22} /></span>
+        <span className="grid h-12 w-12 place-items-center rounded-xl bg-btn text-btn-fg shadow-[0_10px_24px_-12px_var(--pgx-btn-glow)]"><Icon name="store" size={22} /></span>
         <h1 className="mt-5 text-xl font-semibold text-slate-900 sm:text-2xl">Connect your Google Business Profile</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           <strong className="font-semibold text-slate-900">{inv.agency}</strong> looks after your Google Business Profile. Press the button, choose the

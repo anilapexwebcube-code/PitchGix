@@ -92,7 +92,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
       <nav aria-label="Report sections" className="sticky top-0 z-10 -mx-1 mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-[var(--pgx-card-border)] bg-surface/90 p-1 shadow-[var(--pgx-card-shadow)] backdrop-blur">
         {TABS.map((x) => (
           <Link key={x.key} href={href(x.key)} aria-current={tab === x.key ? "page" : undefined}
-            className={cx("shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium transition", tab === x.key ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>{x.label}</Link>
+            className={cx("shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium transition", tab === x.key ? "bg-btn text-btn-fg shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>{x.label}</Link>
         ))}
       </nav>
       {history.length > 1 && (
@@ -193,7 +193,7 @@ function Issues({ run, sev, onlyNew, ignores, href }: {
     <div className="space-y-5">
       <SeverityCards findings={run.findings} current={sev} link={(s) => href("issues", s ? { sev: s } : {})} />
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {newCount > 0 && <Link href={href("issues", { ...(sev ? { sev } : {}), ...(onlyNew ? {} : { new: "1" }) })} aria-current={onlyNew ? "true" : undefined} className={cx("rounded-full border px-3 py-1 font-medium", onlyNew ? "border-brand-500 bg-brand-600 text-white" : "border-[var(--pgx-card-border)] text-slate-700 hover:border-brand-300")}>{newCount} new since last crawl</Link>}
+        {newCount > 0 && <Link href={href("issues", { ...(sev ? { sev } : {}), ...(onlyNew ? {} : { new: "1" }) })} aria-current={onlyNew ? "true" : undefined} className={cx("rounded-full border px-3 py-1 font-medium", onlyNew ? "border-brand-500 bg-btn text-btn-fg" : "border-[var(--pgx-card-border)] text-slate-700 hover:border-brand-300")}>{newCount} new since last crawl</Link>}
         {(sev || onlyNew) && <Link href={href("issues")} className="font-medium text-brand-700 hover:underline">Show all</Link>}
         <span className="text-slate-500">{list.length} of {active(run.findings).length} findings</span>
         <a href={`/api/gmb/site-csv?run=${run.id}&kind=issues`} className={cx(buttonClass("secondary", "sm"), "ml-auto")}><Icon name="download" size={14} /> Export CSV</a>

@@ -157,17 +157,17 @@ export function ReplyComposer({ contactId, mailboxes, defaultMailboxId, values, 
                   className={cx("cursor-pointer px-4 py-2", i === active ? "bg-brand-50" : "hover:bg-slate-50")}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-slate-900">{r.title}</span>
-                    {r.shortcut && <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">/{r.shortcut}</code>}
+                    {r.shortcut && <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] text-slate-600">/{r.shortcut}</code>}
                     {r.category && <Badge tone="blue">{r.category}</Badge>}
                     {r.personal && <Badge tone="gray">Only me</Badge>}
-                    {r.uses > 0 && <span className="text-[11px] text-slate-400">used {r.uses}×</span>}
+                    {r.uses > 0 && <span className="text-[0.6875rem] text-slate-400">used {r.uses}×</span>}
                   </div>
                   <p className="truncate text-xs text-slate-500">{r.body.replace(/\s+/g, " ").slice(0, 140)}</p>
                 </li>
               ))}
             </ul>
           )}
-          <p className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-1.5 text-[11px] text-slate-400">
+          <p className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-1.5 text-[0.6875rem] text-slate-400">
             <span><InlineIcon name="sortUp" /><InlineIcon name="sortDown" /><span className="sr-only">Up and down keys</span> to move · Enter to insert · Esc to close</span>
             <Link href="/reply-desk" className="hover:text-slate-700">Manage saved replies</Link>
           </p>

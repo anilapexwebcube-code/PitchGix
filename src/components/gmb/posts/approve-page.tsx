@@ -50,7 +50,7 @@ export function ApprovePage({ token, business, timezone, posts: first }: { token
               <div className="min-w-0 flex-1 p-5">
                 <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span className="font-medium text-slate-700">{showTime(p.at, timezone)}</span>{p.state !== "waiting" && <Badge tone={p.state === "approved" ? "green" : "red"} dot>{p.state === "approved" ? "Approved" : "Sent back"}</Badge>}</p>
                 {p.happening && <HappeningInfo h={p.happening} className="mt-2.5" />}
-                <p className="mt-2.5 whitespace-pre-line text-[15px] leading-relaxed text-slate-800 [overflow-wrap:anywhere]">{p.text}</p>
+                <p className="mt-2.5 whitespace-pre-line text-[0.9375rem] leading-relaxed text-slate-800 [overflow-wrap:anywhere]">{p.text}</p>
                 {button && <p className="mt-3 text-xs text-slate-500">Button: <span className="font-semibold text-slate-700">{button.label}</span>{p.ctaUrl && <span className="block truncate">{p.ctaUrl}</span>}</p>}
                 {p.state === "returned" && p.reason && <p className="mt-3 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-slate-700">You wrote: “{p.reason}”</p>}
                 {p.locked ? <p className="mt-4 text-xs text-slate-500">This post can no longer be changed.</p> : back === p.id ? (

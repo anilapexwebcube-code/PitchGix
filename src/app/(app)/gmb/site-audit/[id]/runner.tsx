@@ -56,7 +56,7 @@ export function SiteRunner({ runId, domain, start }: { runId: string; domain: st
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         {[["Pages read", p.pagesCrawled], ["In queue", p.pagesQueued], ["Done", `${pct}%`]].map(([k, v]) => (
           <div key={k} className="rounded-2xl border border-[var(--pgx-card-border)] bg-slate-50/60 p-4">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{k}</p>
+            <p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{k}</p>
             <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-slate-900">{typeof v === "number" ? <CountUp to={v} duration={0.6} /> : v}</p>
           </div>
         ))}

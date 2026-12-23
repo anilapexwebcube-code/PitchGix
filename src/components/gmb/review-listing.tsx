@@ -55,7 +55,7 @@ export function ConfirmListing({ target, onConfirm, onReject }: { target: Review
       {listing?.placeIdChanged && <Note>Google lists this business under a slightly different Place ID, so your link will use the current one.</Note>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={onConfirm}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-btn px-4 text-sm font-semibold text-white transition hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-btn px-4 text-sm font-semibold text-btn-fg transition hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
           <Icon name="check" size={16} />
           {listing ? "Yes, create the link" : "Create the link anyway"}
         </button>

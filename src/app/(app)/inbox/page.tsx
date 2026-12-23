@@ -89,7 +89,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         <nav aria-label="Filter" className="flex flex-wrap gap-1.5">
           {(Object.keys(TABS) as Tab[]).map((k) => (
             <Link key={k} href={href({ tab: k })} aria-current={k === tab ? "true" : undefined}
-              className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium",
+              className={cx("pgx-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-medium",
                 k === tab ? "border-ink bg-ink text-ink-fg" : "border-slate-300 bg-surface text-slate-600 hover:border-slate-400 hover:text-slate-900")}>
               {TABS[k]} <span className="tabular-nums opacity-70">{cnt[k]}</span>
             </Link>
@@ -103,7 +103,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           <Input name="q" defaultValue={q} aria-label="Search the inbox" placeholder="Search email or website" className="w-64" />
         </Form>
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8125rem]">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-slate-500">Priority:</span>
           {[["", "Any"], ...PRIORITIES.map((p) => [p, PRIORITY_LABEL[p]]), ["none", "Not read by AI"]].map(([k, label]) => (
@@ -146,7 +146,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                           {r.n > 1 && <span className="ml-1 font-normal text-slate-400">({r.n})</span>}
                         </p>
                         <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-slate-500">
-                          <span className="hidden items-center gap-1 rounded-lg bg-btn px-2 py-1 font-semibold text-white group-hover:inline-flex"><Icon name="reply" size={12} />Reply</span>
+                          <span className="hidden items-center gap-1 rounded-lg bg-btn px-2 py-1 font-semibold text-btn-fg group-hover:inline-flex"><Icon name="reply" size={12} />Reply</span>
                           {fmtDate(r.last_in)}
                         </span>
                       </div>
@@ -155,7 +155,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {r.priority && PRIORITY_LABEL[r.priority] && <Badge tone={PRIORITY_TONE[r.priority]} dot>{PRIORITY_LABEL[r.priority]}</Badge>}
                         {r.intent && INTENT_LABEL[r.intent] && r.intent !== "other" && <Badge tone="violet">{INTENT_LABEL[r.intent]}</Badge>}
-                        {st && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
+                        {st && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
                         {r.price && <Badge tone="amber" dot>Price: {r.price}</Badge>}
                         {r.campaign && <Badge tone="gray">{r.campaign}</Badge>}
                         {r.last_out && r.last_out > r.last_in && <Badge tone="green">{owners && r.owner_id !== user.id ? "Replied" : "You replied"}</Badge>}

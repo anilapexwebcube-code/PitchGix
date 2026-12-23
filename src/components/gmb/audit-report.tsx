@@ -59,8 +59,8 @@ function Section({ n, title, sub, children, newPage, keep }: { n: string; title:
   return (
     <section className={cx("rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)] sm:p-6 print:rounded-none print:border-0 print:p-0 print:shadow-none", newPage && "print:break-before-page", keep && "print:break-inside-avoid")}>
       <header className="break-after-avoid">
-        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600">{n}</p>
-        <h2 className="mt-1 text-[19px] font-semibold leading-snug tracking-[-0.01em] text-slate-900">{title}</h2>
+        <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-brand-600">{n}</p>
+        <h2 className="mt-1 text-[1.1875rem] font-semibold leading-snug tracking-[-0.01em] text-slate-900">{title}</h2>
         {sub && <p className="mt-1 text-sm text-slate-500">{sub}</p>}
       </header>
       <div className="mt-4">{children}</div>
@@ -80,8 +80,8 @@ function Block({ title, children, className }: { title?: string; children: React
 function Stat({ label, value, note, className }: { label: string; value: ReactNode; note?: ReactNode; className?: string }) {
   return (
     <div className={cx("break-inside-avoid rounded-xl border border-line bg-surface-2 px-3.5 py-3", className)}>
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 font-mono text-[22px] font-semibold leading-none tabular-nums text-slate-900">{value}</p>
+      <p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 font-mono text-[1.375rem] font-semibold leading-none tabular-nums text-slate-900">{value}</p>
       {note && <p className="mt-1.5 text-xs text-slate-500">{note}</p>}
     </div>
   );
@@ -182,15 +182,15 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
     <div className="space-y-5 [print-color-adjust:exact] print:space-y-8">
       {/* ---------- Cover ---------- */}
       <section className="overflow-hidden rounded-3xl text-white print:flex print:min-h-[1080px] print:break-after-page print:flex-col print:rounded-2xl"
-        style={{ background: "radial-gradient(120% 140% at 100% 0%, #0e7490 0%, rgb(14 116 144 / 0) 55%), linear-gradient(150deg, #0a1730 0%, #0c2a52 55%, #0b3a5e 100%)" }}>
+        style={{ background: "radial-gradient(120% 140% at 100% 0%, var(--pgx-cover-light), transparent 55%), linear-gradient(150deg, var(--pgx-cover-1), var(--pgx-cover-2) 55%, var(--pgx-cover-3))" }}>
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/70">
-            <span className="font-mono font-semibold uppercase tracking-[0.18em] text-cyan-200">Local SEO audit{a.kind === "followup" ? " · progress" : ""}</span>
+            <span className="font-mono font-semibold uppercase tracking-[0.18em] text-[var(--pgx-cover-accent)]">Local SEO audit{a.kind === "followup" ? " · progress" : ""}</span>
             <span>{day(done)}{preparedBy ? ` · Prepared by ${preparedBy}` : ""}</span>
           </div>
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-[1fr_auto] sm:items-center">
             <div className="min-w-0">
-              <h1 className="text-[30px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]">{name}</h1>
+              <h1 className="text-[1.875rem] font-bold leading-tight tracking-[-0.02em] sm:text-[2.125rem]">{name}</h1>
               {(p.address || c.address) && <p className="mt-1.5 text-sm text-white/75">{p.address || c.address}</p>}
               {p.primaryCategory && <p className="mt-1 text-sm text-white/75">{p.primaryCategory}{p.additionalCategories ? ` + ${plural(p.additionalCategories, "more category", "more categories")}` : ""}</p>}
               {a.keywords.length > 0 && (
@@ -210,10 +210,10 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
               </div>
             </div>
           </div>
-          <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-white/90">{headline(name, s, failed)}</p>
+          <p className="mt-6 max-w-3xl text-[0.9375rem] leading-relaxed text-white/90">{headline(name, s, failed)}</p>
         </div>
         <div className="hidden px-8 pb-8 print:block print:flex-1">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-cyan-200">Inside this report</p>
+          <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.18em] text-[var(--pgx-cover-accent)]">Inside this report</p>
           <ol className="mt-3 grid grid-cols-2 gap-x-8 text-sm">
             {toc.map(([k, label], i) => (
               <li key={k} className="flex gap-3 border-b border-white/12 py-2"><span className="font-mono text-white/50">{String(i + 1).padStart(2, "0")}</span><span className="text-white/90">{label}</span></li>
@@ -226,7 +226,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                 <div key={pl.key} className="rounded-xl bg-white/6 p-3 ring-1 ring-white/12">
                   <p className="text-xs text-white/60">{pl.label}</p>
                   <p className="mt-1 font-mono text-xl font-semibold">{x?.score ?? "–"}</p>
-                  <div className="mt-1.5 h-1 rounded-full bg-white/15"><div className="h-full rounded-full bg-cyan-300" style={{ width: `${x?.score ?? 0}%` }} /></div>
+                  <div className="mt-1.5 h-1 rounded-full bg-white/15"><div className="h-full rounded-full bg-[var(--pgx-cover-accent)]" style={{ width: `${x?.score ?? 0}%` }} /></div>
                 </div>
               );
             })}
@@ -234,8 +234,8 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
         </div>
         <div className="grid grid-cols-2 gap-px bg-white/10 sm:grid-cols-3">
           {kpis.map((k) => (
-            <div key={k.label} className="bg-[#0b2446]/60 px-5 py-4">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-white/60">{k.label}</p>
+            <div key={k.label} className="bg-[var(--pgx-cover-1)]/60 px-5 py-4">
+              <p className="text-[0.6875rem] font-medium uppercase tracking-wide text-white/60">{k.label}</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{k.value}</p>
               <p className="mt-0.5 truncate text-xs text-white/60">{k.note}</p>
             </div>
@@ -265,11 +265,11 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                 <div key={pl.key} className="break-inside-avoid rounded-xl border border-line bg-surface-2 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-slate-600">{pl.label}</p>
-                    <span className={cx("rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1", t.chip)}>{t.label}</span>
+                    <span className={cx("rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ring-1", t.chip)}>{t.label}</span>
                   </div>
                   <p className={cx("mt-1.5 font-mono text-2xl font-semibold tabular-nums", t.text)}>{x?.score ?? "–"}</p>
                   <Bar value={x?.score ?? null} className={t.bar} />
-                  <p className="mt-1.5 text-[11px] text-slate-500">{x ? `${x.measured} of ${x.total} checks measured` : "Not in this audit"} · weight {pl.weight}%</p>
+                  <p className="mt-1.5 text-[0.6875rem] text-slate-500">{x ? `${x.measured} of ${x.total} checks measured` : "Not in this audit"} · weight {pl.weight}%</p>
                 </div>
               );
             })}
@@ -300,8 +300,8 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
               return (
                 <li key={x.key} className="break-inside-avoid rounded-xl border border-line p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{checkCode(x.key)}</span>
-                    <span className={cx("rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide", SEV[x.severity].cls)}>{SEV[x.severity].label}</span>
+                    <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold text-white">{checkCode(x.key)}</span>
+                    <span className={cx("rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide", SEV[x.severity].cls)}>{SEV[x.severity].label}</span>
                     <span className="text-xs text-slate-500">{pillarLabel(x.pillar)} · {OWNER[d.owner]}</span>
                     {g > 0 && <span className="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">+{g} {g === 1 ? "point" : "points"}</span>}
                   </div>
@@ -381,7 +381,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
         <div className="mt-5 break-inside-avoid">
           <p className="text-sm font-semibold text-slate-800">Ready-to-paste business details for search engines and AI</p>
           <p className="mt-0.5 text-xs text-slate-500">LocalBusiness structured data built from the profile{listing ? " and Google Maps (location and opening hours)" : ""}. Your developer adds it to the home page HTML.</p>
-          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-[#0f172a] p-4 font-mono text-[11px] leading-relaxed text-[#e2e8f0]">{schemaFor(a, c, p, listing, mapsUrl)}</pre>
+          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-[#0f172a] p-4 font-mono text-[0.6875rem] leading-relaxed text-[#e2e8f0]">{schemaFor(a, c, p, listing, mapsUrl)}</pre>
         </div>
       </Section>
 
@@ -463,7 +463,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                         const g = gainIfFixed(s, x.key);
                         return (
                           <li key={x.key} className="flex items-start gap-2.5 py-2 text-sm">
-                            <span className="mt-0.5 w-7 shrink-0 font-mono text-[11px] font-semibold text-slate-400">{checkCode(x.key)}</span>
+                            <span className="mt-0.5 w-7 shrink-0 font-mono text-[0.6875rem] font-semibold text-slate-400">{checkCode(x.key)}</span>
                             <span className="min-w-0 flex-1"><span className="text-slate-800">{x.label}</span>
                               <span className="block text-xs text-slate-500">{OWNER[checkDef(x.key)!.owner]}</span></span>
                             {g > 0 && <span className="font-mono text-xs font-semibold text-emerald-700">+{g}</span>}
@@ -481,12 +481,12 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
 
       {/* ---------- Next moves ---------- */}
       {failed.length > 0 && (
-        <section className="break-inside-avoid rounded-2xl p-6 text-white" style={{ background: "linear-gradient(150deg, #0a1730 0%, #0c2a52 100%)" }}>
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-300">Your next three moves</p>
+        <section className="break-inside-avoid rounded-2xl p-6 text-white" style={{ background: "linear-gradient(150deg, var(--pgx-cover-1), var(--pgx-cover-2))" }}>
+          <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[var(--pgx-cover-accent)]">Your next three moves</p>
           <ol className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {[...failed].sort((x, y) => gainIfFixed(s, y.key) - gainIfFixed(s, x.key)).slice(0, 3).map((x, i) => (
               <li key={x.key} className="rounded-xl bg-white/8 p-4 ring-1 ring-white/12">
-                <p className="font-mono text-2xl font-semibold text-cyan-300">{i + 1}</p>
+                <p className="font-mono text-2xl font-semibold text-[var(--pgx-cover-accent)]">{i + 1}</p>
                 <p className="mt-1 font-semibold">{x.label}</p>
                 <p className="mt-1 text-sm text-white/75">{checkDef(x.key)!.steps[0]}</p>
               </li>
@@ -533,7 +533,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                   {mine.map((x) => (
                     <li key={x.key} className="flex items-start gap-2.5 py-1.5 text-sm">
                       <Icon kind={x.status} className="mt-px size-[18px]" />
-                      <span className="min-w-0 flex-1"><span className="text-slate-800"><span className="mr-1 font-mono text-[11px] text-slate-400">{checkCode(x.key)}</span>{x.label}</span><span className="block text-xs text-slate-500">{x.evidence}</span></span>
+                      <span className="min-w-0 flex-1"><span className="text-slate-800"><span className="mr-1 font-mono text-[0.6875rem] text-slate-400">{checkCode(x.key)}</span>{x.label}</span><span className="block text-xs text-slate-500">{x.evidence}</span></span>
                     </li>
                   ))}
                 </ul>

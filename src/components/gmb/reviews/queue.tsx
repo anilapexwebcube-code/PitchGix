@@ -25,7 +25,7 @@ function Draft({ d }: { d: DraftItem }) {
           {d.error && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{d.error}</p>}
           {d.options.length > 1 && (
             <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Choose a reply">
-              {d.options.map((o, i) => <button key={i} type="button" aria-pressed={text === o} onClick={() => setText(o)} className={`rounded-full border px-3 py-1 text-xs font-medium ${text === o ? "border-transparent bg-btn text-white" : "border-line bg-surface text-slate-600 hover:border-slate-400"}`}>Reply {i + 1}</button>)}
+              {d.options.map((o, i) => <button key={i} type="button" aria-pressed={text === o} onClick={() => setText(o)} className={`rounded-full border px-3 py-1 text-xs font-medium ${text === o ? "border-transparent bg-btn text-btn-fg" : "border-line bg-surface text-slate-600 hover:border-slate-400"}`}>Reply {i + 1}</button>)}
             </div>
           )}
           <Textarea value={text} rows={3} onChange={(e) => setText(e.target.value)} disabled={!!busy} aria-label={`Reply to ${d.reviewer}`} className="mt-3 w-full leading-relaxed" />

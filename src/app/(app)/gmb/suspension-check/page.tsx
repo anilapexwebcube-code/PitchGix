@@ -12,7 +12,7 @@ async function ToolPage() {
   return (
     <SuspensionChecker page="app" useExtension idle={
       <section aria-labelledby="what-we-check" className="pt-2">
-        <h2 id="what-we-check" className="mb-3 text-[15px] font-semibold text-slate-900">What the check looks at</h2>
+        <h2 id="what-we-check" className="mb-3 text-[0.9375rem] font-semibold text-slate-900">What the check looks at</h2>
         <WhatWeCheck />
       </section>
     } />

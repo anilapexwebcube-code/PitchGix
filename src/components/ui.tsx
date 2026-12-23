@@ -9,9 +9,9 @@ import { sortHref, type Dir, type SortState } from "@/lib/sort";
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
 type Variant = "primary" | "secondary" | "danger" | "danger-solid" | "ghost";
-const btnBase = "pgx-press inline-flex items-center justify-center gap-1.5 rounded-[10px] font-medium disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 whitespace-nowrap";
+const btnBase = "pgx-press inline-flex items-center justify-center gap-1.5 rounded-[var(--pgx-r-ctl)] font-medium disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 whitespace-nowrap";
 const btnVariant: Record<Variant, string> = {
-  primary: "bg-btn text-white shadow-[0_2px_6px_-2px_rgb(0_108_217/.5)] hover:bg-btn-hover hover:shadow-[0_6px_16px_-6px_rgb(0_108_217/.6)]",
+  primary: "bg-btn text-btn-fg shadow-[var(--pgx-btn-shadow)] hover:bg-btn-hover hover:shadow-[var(--pgx-btn-shadow-hover)]",
   secondary: "bg-surface text-slate-700 border border-slate-300 shadow-[0_1px_2px_rgb(15_23_42/.05)] hover:bg-slate-50 hover:border-slate-400",
   danger: "bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white hover:border-red-600 focus-visible:outline-red-500",
   "danger-solid": "bg-[#dc2626] text-white hover:bg-[#b91c1c] hover:shadow-[0_6px_16px_-6px_rgb(220_38_38/.55)] focus-visible:outline-red-500",
@@ -31,7 +31,7 @@ export function LinkButton({ variant = "primary", size = "md", className, ...p }
   return <Link {...p} className={cx(buttonClass(variant, size), className)} />;
 }
 
-const field = "block rounded-[10px] border border-slate-300 bg-surface px-3 text-sm text-slate-900 shadow-[0_1px_2px_rgb(15_23_42/.04)] transition-[border-color,box-shadow] placeholder:text-slate-500 hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-slate-50";
+const field = "block rounded-[var(--pgx-r-ctl)] border border-slate-300 bg-surface px-3 text-sm text-slate-900 shadow-[0_1px_2px_rgb(15_23_42/.04)] transition-[border-color,box-shadow] placeholder:text-slate-500 hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-slate-50";
 // Default size only when the caller gives none: two width (or height) classes on one element
 // do not override each other by order, so "w-full" would silently win over a passed "w-48".
 const sized = (c: string | undefined, h: string) => cx(
@@ -74,8 +74,8 @@ export function Card({ title, description, actions, children, className, padded 
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            {title && <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>}
-            {description && <p className="mt-0.5 text-[13px] text-slate-500">{description}</p>}
+            {title && <h2 className="text-[0.9375rem] font-semibold text-slate-900">{title}</h2>}
+            {description && <p className="mt-0.5 text-[0.8125rem] text-slate-500">{description}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
@@ -93,10 +93,10 @@ export function CollapsibleCard({ title, description, children, defaultOpen = fa
     <details open={defaultOpen} className={cx("group rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", className)}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 group-open:rounded-b-none group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
         <div>
-          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
-          {description && <p className="mt-0.5 text-[13px] text-slate-500">{description}</p>}
+          <h2 className="text-[0.9375rem] font-semibold text-slate-900">{title}</h2>
+          {description && <p className="mt-0.5 text-[0.8125rem] text-slate-500">{description}</p>}
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:border-slate-300 hover:text-slate-900">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-[0.8125rem] font-medium text-slate-700 hover:border-slate-300 hover:text-slate-900">
           <span className="group-open:hidden">Show details</span>
           <span className="hidden group-open:inline">Hide details</span>
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" className="transition-transform group-open:rotate-180" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
@@ -114,8 +114,8 @@ export function PageHeader({ title, description, actions, back, eyebrow, by }: {
       {back && <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800"><InlineIcon name="arrowLeft" />{back.label}</Link>}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          {eyebrow && <p className="mb-1 text-[13px] text-slate-500">{eyebrow}</p>}
-          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-slate-900">{title}</h1>
+          {eyebrow && <p className="mb-1 text-[0.8125rem] text-slate-500">{eyebrow}</p>}
+          <h1 className="text-[1.625rem] font-bold leading-tight tracking-[-0.02em] text-slate-900">{title}</h1>
           {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
           {by && <div className="mt-2 empty:hidden">{by}</div>}
         </div>
@@ -217,7 +217,7 @@ export function Stat({ label, value, sub, tone, ring, ringColor, ringLabel, delt
       {ring !== undefined && <Ring value={ring} color={ringColor} label={ringLabel} />}
       <div className="min-w-0">
         <p className="text-xs font-medium uppercase tracking-[.06em] text-slate-500">{label}</p>
-        <p className={cx("mt-1 font-mono text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] tabular-nums", tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-red-600" : "text-slate-900")}>{value}</p>
+        <p className={cx("mt-1 font-mono text-[1.75rem] font-semibold leading-[1.15] tracking-[-0.03em] tabular-nums", tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-red-600" : "text-slate-900")}>{value}</p>
         {(sub || delta) && (
           <p className="mt-1 text-xs text-slate-500">
             {delta && <span className={cx("mr-1 font-semibold", delta.good ? "text-emerald-700" : "text-red-700")}>{delta.up !== undefined && <><span className="sr-only">{delta.up ? "Up " : "Down "}</span><InlineIcon name={delta.up ? "sortUp" : "sortDown"} className="mr-0.5" /></>}{delta.text}</span>}{sub}

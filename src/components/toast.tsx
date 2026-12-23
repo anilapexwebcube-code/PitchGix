@@ -23,7 +23,7 @@ const LOOK: Record<ToastTone, { title: string; color: string; path: string }> = 
   ok: { title: "Done", color: "bg-emerald-500", path: "M20 6 9 17l-5-5" },
   error: { title: "Something went wrong", color: "bg-[#ef4444]", path: "M12 7v6M12 17h.01" },
   warning: { title: "Please check", color: "bg-amber-400", path: "M12 7v6M12 17h.01" },
-  info: { title: "Note", color: "bg-[#3b8cff]", path: "M12 11v6M12 7h.01" },
+  info: { title: "Note", color: "bg-brand-500", path: "M12 11v6M12 7h.01" },
 };
 const life = (t: Toast) => Math.min(12_000, (t.tone === "error" ? 6500 : t.tone === "warning" ? 5000 : 3500) + t.text.length * 40);
 
@@ -51,7 +51,7 @@ function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
       </span>
       <div className="min-w-0">
         <p className="font-semibold">{t.title || look.title}</p>
-        <p className="mt-0.5 break-words text-[13px] leading-snug text-[#cbd5e1]">{t.text}</p>
+        <p className="mt-0.5 break-words text-[0.8125rem] leading-snug text-[#cbd5e1]">{t.text}</p>
       </div>
       <button type="button" onClick={onClose} aria-label="Close message"
         className="absolute right-2 top-2 grid size-6 place-items-center rounded-md text-[#94a3b8] hover:bg-white/10 hover:text-white">

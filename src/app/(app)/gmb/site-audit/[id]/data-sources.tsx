@@ -23,7 +23,7 @@ export async function DataSources({ id, domain, settings, viewer, notice }: { id
         {!g || !link ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-md text-sm text-slate-500">Sign in with the Google account that can see this site in Search Console or Analytics: yours, or the client&apos;s.</p>
-            <a href={`/api/oauth/google/data?project=${id}`} className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"><Icon name="globe" size={15} /> Connect Google</a>
+            <a href={`/api/oauth/google/data?project=${id}`} className="inline-flex items-center gap-2 rounded-xl bg-btn px-4 py-2 text-sm font-semibold text-btn-fg shadow-sm transition hover:bg-btn-hover"><Icon name="globe" size={15} /> Connect Google</a>
           </div>
         ) : (
           <div className="space-y-4">

@@ -224,7 +224,7 @@ export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, 
               <ul className="space-y-1.5 text-sm">
                 {r.categories.map((c) => (
                   <li key={c.name} className="flex items-center gap-2">
-                    <span className={cx("grid size-5 shrink-0 place-items-center rounded-full text-[11px]", c.yours ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500")}>{c.yours ? "✓" : "–"}</span>
+                    <span className={cx("grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem]", c.yours ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500")}>{c.yours ? "✓" : "–"}</span>
                     <span className="min-w-0 flex-1 truncate text-slate-800">{c.name}</span>
                     <span className="tabular-nums text-slate-500">{c.sharePct}% of wins</span>
                   </li>
@@ -250,7 +250,7 @@ export function DeepReportView({ r, config, rivals, audit, auditHref, scanHref, 
           {(audit?.checks ?? []).filter((c) => c.pillar !== "map").map((c) => (
             <details key={c.key} className="group px-4 py-2.5">
               <summary className="flex cursor-pointer list-none items-center gap-3 text-sm">
-                <span className={cx("grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                <span className={cx("grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold",
                   c.status === "pass" ? "bg-emerald-100 text-emerald-700" : c.status === "fail" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-500")}>
                   {c.status === "pass" ? "✓" : c.status === "fail" ? "✕" : "–"}
                 </span>

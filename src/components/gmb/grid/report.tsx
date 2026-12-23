@@ -53,7 +53,7 @@ export function GridReport(p: ReportProps) {
         <div className="flex flex-wrap gap-1.5 pb-1.5" role="group" aria-label="Keyword">
           {p.keywords.map((x, i) => (
             <button key={x.id} type="button" aria-pressed={x === k} disabled={!x.done} onClick={() => setAt(i)}
-              className={cx("rounded-full border px-3 py-1 text-xs font-medium disabled:opacity-50", x === k ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-700 hover:border-brand-200 hover:text-brand-700")}>{x.keyword}</button>
+              className={cx("rounded-full border px-3 py-1 text-xs font-medium disabled:opacity-50", x === k ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-700 hover:border-brand-200 hover:text-brand-700")}>{x.keyword}</button>
           ))}
         </div>
       )}

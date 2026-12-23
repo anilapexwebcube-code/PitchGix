@@ -22,7 +22,7 @@ export function Downloads({ query }: { query: string }) {
   }
   return (
     <>
-      <a href={`/api/gmb/grid-csv?${query}`} download className="pgx-press inline-flex h-9 items-center rounded-[10px] border border-slate-300 bg-surface px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">CSV</a>
+      <a href={`/api/gmb/grid-csv?${query}`} download className="pgx-press inline-flex h-9 items-center rounded-[var(--pgx-r-ctl)] border border-slate-300 bg-surface px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">CSV</a>
       <Button type="button" variant="secondary" disabled={busy} onClick={pdf}>{busy ? "Making the PDF…" : "PDF"}</Button>
     </>
   );

@@ -23,7 +23,7 @@ function Change({ now, before, kind = "pct" }: { now: number; before: number; ki
 function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <li className={cx(card, "p-4")}>
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900">{value}</p>
       {sub && <p className="mt-0.5">{sub}</p>}
     </li>

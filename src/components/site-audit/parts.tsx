@@ -45,8 +45,8 @@ const SEV_CLASS: Record<Severity, string> = {
 export const SEV_DOT: Record<Severity, string> = { critical: "#dc2626", high: "#f97316", medium: "#f59e0b", low: "#94a3b8" };
 
 export function SevBadge({ sev }: { sev: Severity | null }) {
-  if (!sev) return <span title="The evidence for this one is disputed, so it is left out of the counts." className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-[var(--pgx-card-border)]">Disputed</span>;
-  return <span title={SEVERITY[sev].means} className={cx("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", SEV_CLASS[sev])}>{SEVERITY[sev].label}</span>;
+  if (!sev) return <span title="The evidence for this one is disputed, so it is left out of the counts." className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600 ring-1 ring-[var(--pgx-card-border)]">Disputed</span>;
+  return <span title={SEVERITY[sev].means} className={cx("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold", SEV_CLASS[sev])}>{SEVERITY[sev].label}</span>;
 }
 
 /** "a few seconds ago", "3 min ago", "2 days ago" */

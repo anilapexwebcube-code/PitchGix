@@ -74,10 +74,10 @@ function Step({ n, title, description, children, className = "" }: { n: number; 
   return (
     <GlowCard className={`@container ${className}`} role="region" aria-label={title}>
       <header className="flex items-start gap-3 border-b border-line px-5 py-4">
-        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-btn text-[13px] font-semibold text-white shadow-sm">{n}</span>
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-btn text-[0.8125rem] font-semibold text-btn-fg shadow-sm">{n}</span>
         <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
-          <p className="mt-0.5 text-[13px] leading-5 text-slate-500">{description}</p>
+          <h2 className="text-[0.9375rem] font-semibold text-slate-900">{title}</h2>
+          <p className="mt-0.5 text-[0.8125rem] leading-5 text-slate-500">{description}</p>
         </div>
       </header>
       <div className="p-5">{children}</div>
@@ -347,7 +347,7 @@ export function ReviewResponseGenerator({ profiles }: { profiles?: ProfileSource
                   <div className="flex flex-wrap gap-1.5">
                     {TONE_KEYS.map((key) => (
                       <button key={key} type="button" role="radio" aria-checked={tone === key} onClick={() => setTone(key)}
-                        className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${tone === key ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+                        className={`rounded-full border px-3 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${tone === key ? "border-transparent bg-btn text-btn-fg shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
                         {TONES[key].label}
                       </button>
                     ))}
@@ -386,7 +386,7 @@ export function ReviewResponseGenerator({ profiles }: { profiles?: ProfileSource
                 </details>
 
                 <div>
-                  <GlowButton type="submit" disabled={Boolean(loading) || !ready || aiAvailable === false} className="h-12 w-full text-[15px]">
+                  <GlowButton type="submit" disabled={Boolean(loading) || !ready || aiAvailable === false} className="h-12 w-full text-[0.9375rem]">
                     {loading === "write"
                       ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Reading the review and writing…</>
                       : <><Icon name="sparkle" size={16} />{result ? "Write it again" : "Write the reply"}</>}

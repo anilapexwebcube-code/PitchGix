@@ -81,11 +81,11 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   <Td>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={`/reply-desk/${r.id}`} className="font-medium text-slate-900 hover:text-brand-700">{r.title}</Link>
-                      {r.shortcut && <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">/{r.shortcut}</code>}
+                      {r.shortcut && <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] text-slate-600">/{r.shortcut}</code>}
                       {r.visibility === "personal" && <Badge tone="gray">{r.createdBy === user.id ? "Only me" : "Personal"}</Badge>}
                     </div>
                     <p className="max-w-xl truncate text-xs text-slate-500">{r.body.slice(0, 160)}</p>
-                    {!owners && by && r.createdBy !== user.id && <p className="text-[11px] text-slate-400">by {by}</p>}
+                    {!owners && by && r.createdBy !== user.id && <p className="text-[0.6875rem] text-slate-400">by {by}</p>}
                   </Td>
                   <Td>{r.category ? <Badge tone="blue">{r.category}</Badge> : <span className="text-slate-400">-</span>}</Td>
                   <Td className="text-right tabular-nums">{r.useCount}</Td>

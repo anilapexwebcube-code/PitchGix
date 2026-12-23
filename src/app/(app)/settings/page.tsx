@@ -69,7 +69,7 @@ async function Body() {
       <ActionForm action={saveGeneral}>
         <Card title="General" actions={<SubmitButton size="sm">Save</SubmitButton>}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="App name" hint="Shown in the sidebar."><Input name="appName" defaultValue={s.appName} /></Field>
+            <Field label="App name" hint="Shown in the sidebar, on the sign-in page and in browser tabs."><Input name="appName" defaultValue={s.appName} /></Field>
             <Field label="Default timezone" hint="Used for new mailboxes.">
               <Select name="timezone" defaultValue={s.timezone}>{Intl.supportedValuesOf("timeZone").map((z) => <option key={z}>{z}</option>)}</Select>
             </Field>

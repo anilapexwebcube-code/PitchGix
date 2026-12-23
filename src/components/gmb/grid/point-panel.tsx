@@ -37,7 +37,7 @@ export function PointPanel({ data, point, rival, onClose }: { data: KeywordData;
           const x = data.biz[b], c = bandColor(i + 1);
           return (
             <li key={b} className={cx("flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs", b === mine ? "bg-brand-50" : b === rival && "bg-violet-50")}>
-              <span className="grid size-5 shrink-0 place-items-center rounded-md text-[10px] font-bold" style={{ background: c.fill, color: c.text }}>{i + 1}</span>
+              <span className="grid size-5 shrink-0 place-items-center rounded-md text-[0.625rem] font-bold" style={{ background: c.fill, color: c.text }}>{i + 1}</span>
               <a href={mapsLink(x)} target="_blank" rel="noopener noreferrer" title={x.name}
                 className={cx("min-w-0 flex-1 truncate hover:underline", b === mine ? "font-semibold text-brand-700" : b === rival ? "font-semibold text-violet-700" : "text-slate-800")}>{x.name}{b === mine && " (You)"}</a>
               <span className="shrink-0 tabular-nums text-slate-600">{x.rating != null ? `${x.rating}★ (${x.reviews ?? 0})` : "No reviews"}</span>

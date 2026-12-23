@@ -125,10 +125,10 @@ export function ReplyEditor({ reply, author, regenerating, onRegenerate, googleU
         {editing
           ? (
             <Textarea ref={editor} value={draft} onChange={(event) => setDraft(event.target.value)} rows={7}
-              aria-label="Edit the reply" className="w-full text-[15px] leading-7" />
+              aria-label="Edit the reply" className="w-full text-[0.9375rem] leading-7" />
           )
           : (
-            <div className="whitespace-pre-line break-words rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3.5 text-[15px] leading-7 text-slate-800" aria-live="polite">
+            <div className="whitespace-pre-line break-words rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3.5 text-[0.9375rem] leading-7 text-slate-800" aria-live="polite">
               {draft}
             </div>
           )}
