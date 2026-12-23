@@ -11,6 +11,7 @@ import ShinyText from "./reactbits/ShinyText";
 import GradientText from "./reactbits/GradientText";
 import CountUpRaw from "./reactbits/CountUp";
 import Aurora from "./reactbits/Aurora";
+import NotFound from "./reactbits/NotFound";
 
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -148,3 +149,28 @@ export function CountUp(props: ComponentProps<typeof CountUpRaw>) {
   const body = (separator ? int.replace(/\B(?=(\d{3})+(?!\d))/g, separator) : int) + (frac ? `.${frac}` : "");
   return <span className={className} style={style}>{prefix}{body}{suffix}</span>;
 }
+
+const noStore = () => () => {};
+const bodyFont = () => getComputedStyle(document.body).fontFamily;
+
+/**
+ * The 404 scene: the number drawn with thousands of particles that gather on load and flow away from the
+ * pointer (React Bits "Animated 404 Page"). Brand blue, follows light and dark mode, draws the number with
+ * the app's own Geist font. Without WebGL, or with reduced motion, it shows a still number.
+ */
+export function ParticleNotFound({ title, message, homeHref, homeLabel, secondary, className = "" }: {
+  title: string; message: string; homeHref: string; homeLabel: string; secondary?: ReactNode; className?: string;
+}) {
+  const dark = useDarkMode();
+  // next/font gives Geist a generated family name: read it from the page, so the canvas draws with it too
+  const font = useSyncExternalStore(noStore, bodyFont, () => null);
+  return (
+    <NotFound
+      title={title} message={message} homeHref={homeHref} homeLabel={homeLabel} secondary={secondary}
+      accent={dark ? "#5a9dff" : "#006cd9"} theme={dark ? "dark" : "light"}
+      fontFamily={font ?? undefined} fontWeight={600}
+      className={className}
+    />
+  );
+}
+
