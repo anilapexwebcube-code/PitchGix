@@ -7,7 +7,7 @@ import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gm
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
 import type { AskChannel as ReviewAskChannel, CustomerSource, CustomerStatus } from "../lib/gmb/asks/types";
-import type { Cta, ImageMode, PhotoSource, Plan, PostSource, Topic } from "../lib/gmb/posts/types";
+import type { Cta, Happening, ImageMode, PhotoSource, Plan, PostSource, Topic } from "../lib/gmb/posts/types";
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
@@ -916,6 +916,8 @@ export const gmbPosts = pgTable("gmb_posts", {
   photoId: uuid("photo_id").references(() => gmbPhotos.id, { onDelete: "set null" }),
   cta: text("cta").$type<Cta>().notNull().default("none"),
   ctaUrl: text("cta_url").notNull().default(""),
+  /** set for an event or an offer */
+  happening: jsonb("happening").$type<Happening>(),
   /** empty: a draft without a day */
   scheduledAt: ts("scheduled_at"),
   /** the plan still has to make an AI picture for it */

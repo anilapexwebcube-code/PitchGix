@@ -2,7 +2,7 @@
 // No server code: the pages use the same checks while typing.
 import { DateTime } from "luxon";
 import { postProblems, type Problems } from "../reviews/rules";
-import { PLAN_WEEKS, TOPICS_MAX, TOPIC_CHARS, WEEKDAYS, type Plan, type Topic } from "./types";
+import { COUPON_CHARS, PLAN_WEEKS, TERMS_CHARS, TITLE_CHARS, TOPICS_MAX, TOPIC_CHARS, WEEKDAYS, type Happening, type Plan, type Topic } from "./types";
 
 // ---------- the words ----------
 
@@ -14,7 +14,7 @@ const DEAL = /\b(?:\d{1,3}\s?% (?:off|discount)|discounts?|coupons?|promo ?codes
 const HOTEL = /\b(?:hotel|motel|resort|guest ?house|hostel|bed (?:and|&) breakfast|b&b|homestay)\b/i;
 
 /** Checks a post before it is saved for a day or goes out. `business`: its name, because hotels have a rule of their own. */
-export function checkPost(text: string, business = ""): Problems {
+export function checkPost(text: string, business = "", offer = false): Problems {
   const base = postProblems(text), s = text.trim();
   if (s.length < 10) return base;
   const blocking = [...base.blocking], warnings = base.warnings.filter((w) => !/^(?:An email|Links in)/.test(w));
@@ -23,7 +23,7 @@ export function checkPost(text: string, business = ""): Problems {
   if (SOCIAL.test(s) || HANDLE.test(s.replace(new RegExp(EMAIL, "g"), ""))) blocking.push("Take the social media name or link out. Google removes posts with contact details it cannot verify.");
   else if (DOMAIN.test(s.replace(new RegExp(EMAIL, "g"), ""))) warnings.push("A web address in the text does not open. Put the link on the button.");
   if (deal && HOTEL.test(business)) blocking.push(`"${deal[0]}": Google does not let hotels post offers or discounts.`);
-  else if (deal) warnings.push(`"${deal[0]}" reads like an offer. Google has a separate Offer post with dates; this one shows as an update.`);
+  else if (deal && !offer) warnings.push(`"${deal[0]}" reads like an offer. An Offer post shows its dates and code; this one shows as an update.`);
   if (/([^\s.\d])\1{4,}/u.test(s) || /([!?])\1{2,}/.test(s)) warnings.push("Repeated letters or marks look like spam to Google.");
   else if ((s.match(/!/g) ?? []).length > 3) warnings.push("That is a lot of exclamation marks.");
   const letters = s.replace(/[^A-Za-z]/g, "");
@@ -62,6 +62,55 @@ export function gridDays(month: string): string[] {
   const first = DateTime.fromISO(`${month}-01`), start = first.minus({ days: first.weekday % 7 }), last = first.endOf("month");
   const cells = Math.ceil((last.diff(start, "days").days) / 7) * 7;
   return Array.from({ length: cells }, (_, i) => start.plus({ days: i }).toISODate()!);
+}
+
+// ---------- events and offers ----------
+
+const tidy = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, " ").trim().slice(0, max) : "");
+/** The details of an event or offer from any source, trimmed; null for an update. */
+export function cleanHappening(v: unknown): Happening | null {
+  const h = (v ?? {}) as Record<string, unknown>;
+  if (h.kind !== "event" && h.kind !== "offer") return null;
+  const offer = h.kind === "offer";
+  return {
+    kind: h.kind, title: tidy(h.title, 200).replace(/\s+/g, " "), from: tidy(h.from, 10), fromTime: tidy(h.fromTime, 5), to: tidy(h.to, 10), toTime: tidy(h.toTime, 5),
+    coupon: offer ? tidy(h.coupon, COUPON_CHARS) : "", terms: offer ? tidy(h.terms, TERMS_CHARS) : "", link: offer ? tidy(h.link, 1500) : "",
+  };
+}
+export const sameHappening = (a: Happening | null, b: Happening | null) =>
+  a === b || (!!a && !!b && (["kind", "title", "from", "fromTime", "to", "toTime", "coupon", "terms", "link"] as const).every((k) => a[k] === b[k]));
+
+/** What stops an event or offer from going out. `at`: when the post goes up. */
+export function happeningProblems(h: Happening, o: { at: Date; tz: string; business?: string }): string[] {
+  const out: string[] = [], name = h.kind === "event" ? "event" : "offer";
+  if (h.title.length < 3) out.push(`Give the ${name} a title.`);
+  else if (h.title.length > TITLE_CHARS) out.push(`Keep the title to ${TITLE_CHARS} characters.`);
+  const from = momentOf(h.from, h.fromTime, o.tz), to = momentOf(h.to, h.toTime, o.tz);
+  if (!from || !to) out.push(`Pick the day and time the ${name} starts and ends.`);
+  else if (to <= from) out.push("The end has to be after the start.");
+  else if (to <= o.at) out.push(`The ${name} is over before the post goes up. Pick a later end, or an earlier day for the post.`);
+  else if (to.getTime() - from.getTime() > 366 * 86_400_000) out.push(`An ${name} here runs for a year at most.`);
+  if (h.kind === "offer" && HOTEL.test(o.business ?? "")) out.push("Google does not let hotels post offers.");
+  if (h.title.length >= 3) out.push(...checkPost(`Details: ${h.title}. ${h.terms}`, "", true).blocking.map((m) => `In the title or the terms: ${m}`));
+  if (h.link && !webLink(h.link)) out.push("The link for the offer needs a full web address.");
+  return out;
+}
+
+/** "Thu 24 Dec, 9:00 AM to 5:00 PM", or only the days when it runs from midnight to midnight. */
+export function happeningTime(h: Pick<Happening, "from" | "fromTime" | "to" | "toTime">): string {
+  const a = DateTime.fromISO(`${h.from}T${h.fromTime}`).setLocale("en-US"), b = DateTime.fromISO(`${h.to}T${h.toTime}`).setLocale("en-US");
+  if (!a.isValid || !b.isValid) return "";
+  const day = "ccc d LLL", time = "h:mm a", same = h.from === h.to;
+  if (h.fromTime === "00:00" && h.toTime === "23:59") return same ? a.toFormat(day) : `${a.toFormat(day)} to ${b.toFormat(day)}`;
+  return `${a.toFormat(`${day}, ${time}`)} to ${b.toFormat(same ? time : `${day}, ${time}`)}`;
+}
+
+/** Everything of a post as text, for putting it up by hand. */
+export function postAsText(p: { text: string; happening: Happening | null }): string {
+  const h = p.happening;
+  if (!h) return p.text;
+  const extras = [h.coupon && `Code: ${h.coupon}`, h.link && `Link: ${h.link}`, h.terms && `Terms: ${h.terms}`].filter(Boolean).join("\n");
+  return [`${h.title}\n${happeningTime(h)}`, p.text, extras].filter(Boolean).join("\n\n");
 }
 
 // ---------- the plan ----------

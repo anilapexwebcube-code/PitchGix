@@ -1,0 +1,1 @@
+ALTER TABLE "gmb_posts" ADD COLUMN "happening" jsonb;

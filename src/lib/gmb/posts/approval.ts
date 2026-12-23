@@ -82,7 +82,7 @@ export async function readApproval(token: string): Promise<ApprovalView | "gone"
   const timezone = (await loadPlan(r.client.id))?.timezone ?? "UTC", rows = await monthPosts(r.client.id, r.approval.month, timezone);
   return {
     ...r, timezone, agency: (await getSettings()).companyName.trim(),
-    posts: rows.map(({ post: p, photo }) => ({ id: p.id, text: p.text, at: p.scheduledAt!.toISOString(), cta: p.cta, ctaUrl: p.ctaUrl, picture: picturePath(p, photo), state: stateOf(p), reason: p.returnReason, locked: lockedOf(p) })),
+    posts: rows.map(({ post: p, photo }) => ({ id: p.id, text: p.text, at: p.scheduledAt!.toISOString(), cta: p.cta, ctaUrl: p.ctaUrl, picture: picturePath(p, photo), state: stateOf(p), reason: p.returnReason, locked: lockedOf(p), happening: p.happening })),
   };
 }
 export async function markOpened(a: Approval): Promise<void> {

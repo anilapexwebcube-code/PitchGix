@@ -13,9 +13,9 @@ const btnBase = "pgx-press inline-flex items-center justify-center gap-1.5 round
 const btnVariant: Record<Variant, string> = {
   primary: "bg-btn text-white shadow-[0_2px_6px_-2px_rgb(0_108_217/.5)] hover:bg-btn-hover hover:shadow-[0_6px_16px_-6px_rgb(0_108_217/.6)]",
   secondary: "bg-surface text-slate-700 border border-slate-300 shadow-[0_1px_2px_rgb(15_23_42/.05)] hover:bg-slate-50 hover:border-slate-400",
-  danger: "bg-surface text-red-600 border border-red-200 hover:bg-red-600 hover:text-white hover:border-red-600 focus-visible:outline-red-500",
+  danger: "bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white hover:border-red-600 focus-visible:outline-red-500",
   "danger-solid": "bg-[#dc2626] text-white hover:bg-[#b91c1c] hover:shadow-[0_6px_16px_-6px_rgb(220_38_38/.55)] focus-visible:outline-red-500",
-  ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+  ghost: "bg-slate-100 text-slate-700 border border-line hover:bg-slate-200 hover:text-slate-900",
 };
 const btnSize = { sm: "h-8 px-3 text-xs", md: "h-9 px-2.5 text-sm" };
 

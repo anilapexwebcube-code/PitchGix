@@ -66,6 +66,19 @@ test("a post carries its button; Call has no link, the others need one", async (
   await assert.rejects(createLocalPost("t", L, { text: "Hello", button: { type: "BOOK" } }, f), /no link/);
 });
 
+test("events and offers go out with their days; an offer has no button", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const f = (async (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ name: `${L}/localPosts/9` })); }) as unknown as typeof fetch;
+  const h = { title: "Open day", from: "2026-12-24", fromTime: "09:30", to: "2026-12-25", toTime: "17:00", coupon: "", terms: "", link: "" }, button = { type: "BOOK", url: "https://x.example" };
+  await createLocalPost("t", L, { text: "Come", button, happening: { ...h, kind: "event" } }, f);
+  await createLocalPost("t", L, { text: "Come", button, happening: { ...h, kind: "offer", coupon: "W20", terms: "New customers", link: "https://x.example/w" } }, f);
+  const schedule = { startDate: { year: 2026, month: 12, day: 24 }, startTime: { hours: 9, minutes: 30, seconds: 0, nanos: 0 }, endDate: { year: 2026, month: 12, day: 25 }, endTime: { hours: 17, minutes: 0, seconds: 0, nanos: 0 } };
+  assert.deepEqual([sent[0].topicType, sent[0].event, sent[0].offer, sent[0].callToAction], ["EVENT", { title: "Open day", schedule }, undefined, { actionType: "BOOK", url: "https://x.example" }]);
+  assert.deepEqual([sent[1].topicType, sent[1].event, sent[1].offer, sent[1].callToAction], ["OFFER", { title: "Open day", schedule }, { couponCode: "W20", redeemOnlineUrl: "https://x.example/w", termsConditions: "New customers" }, undefined]);
+  await assert.rejects(createLocalPost("t", L, { text: "Come", happening: { ...h, kind: "event", to: "" } }, f), /start and an end/);
+  assert.equal(sent.length, 2);
+});
+
 test("only a post of this very profile can be deleted", async () => {
   let n = 0;
   const f = (async () => { n++; return new Response("{}"); }) as unknown as typeof fetch;

@@ -226,6 +226,61 @@ body {
   animation: pgx-glow 2s ease-in-out infinite;
 }
 
+/* Posts calendar: tiles come in one after the other, and an empty day is a door that swings open under the pointer */
+@media (prefers-reduced-motion: no-preference) {
+  .pgx-tile {
+    animation: pgx-tile .32s cubic-bezier(.23, 1, .32, 1) calc(var(--i, 0) * 9ms) backwards;
+  }
+
+  .pgx-door-face {
+    transform-origin: left center;
+    transition: transform .32s cubic-bezier(.23, 1, .32, 1), box-shadow .32s;
+  }
+}
+
+@keyframes pgx-tile {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(.97);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pgx-door:hover .pgx-door-face {
+    transform: perspective(420px) rotateY(-38deg);
+    box-shadow: 10px 4px 18px -6px rgb(15 23 42 / .35);
+  }
+}
+
+.pgx-door:focus-visible .pgx-door-face {
+  transform: perspective(420px) rotateY(-38deg);
+}
+
+/* corner messages: a popover, so they are in front of open dialogs too */
+.pgx-toasts {
+  position: fixed;
+  inset: auto 1.5rem 1.5rem auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pgx-toasts:popover-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .5rem;
+}
+
+@media (max-width: 480px) {
+  .pgx-toasts {
+    inset: auto 1rem 1rem auto;
+  }
+}
+
 .pgx-toast {
   animation: pgx-toast .25s cubic-bezier(.2, .8, .2, 1) both;
 }

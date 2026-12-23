@@ -7,8 +7,8 @@ import { notify } from "@/lib/notify";
 import { createLocalPost } from "../gbp-api";
 import { withProfile } from "../gbp";
 import { profileOf, type Client } from "../reviews/store";
-import { checkPost, momentOf, nextTopic, planTime, showDay } from "./rules";
-import { dropLoosePhotos, picturePath, planQueue, savePhoto, siteUrl, type PlanRow, type PostRow } from "./store";
+import { checkPost, happeningProblems, momentOf, nextTopic, planTime, showDay } from "./rules";
+import { dropLoosePhotos, loadPlan, picturePath, planQueue, savePhoto, siteUrl, type PlanRow, type PostRow } from "./store";
 import { CTAS, needsLink } from "./types";
 import { drawPostPicture, writeCalendarPost } from "./write";
 
@@ -39,9 +39,13 @@ export async function postsTick(deadline: number, only?: string): Promise<void> 
         await notify(to, { kind: "review", title: `Time to put up a post: ${client.name}`, body: "The Google profile is not connected. Copy the text, download the picture, and add the post on Google.", href });
         continue;
       }
+      if (post.happening) {
+        const [wrong] = happeningProblems(post.happening, { at: new Date(), tz: (await loadPlan(client.id))?.timezone ?? "UTC", business: client.name });
+        if (wrong) throw new Error(wrong);
+      }
       const path = picturePath(post, post.photoId === seen.photoId ? photo : await tokenOf(post.photoId)), button = CTAS.find((c) => c.key === post.cta)!;
       const r = await withProfile(p, (token, parent) => createLocalPost(token, parent, {
-        text: post.text, imageUrl: path ? siteUrl(path) : undefined, button: button.google && (!needsLink(post.cta) || post.ctaUrl) ? { type: button.google, url: post.ctaUrl || undefined } : undefined,
+        text: post.text, imageUrl: path ? siteUrl(path) : undefined, button: button.google && (!needsLink(post.cta) || post.ctaUrl) ? { type: button.google, url: post.ctaUrl || undefined } : undefined, happening: post.happening,
       }));
       await db.update(P).set({ status: "posted", googleName: r.name ?? "", postedAt: new Date(), error: "" }).where(eq(P.id, post.id));
       await note(post.createdBy, post.source === "review" ? "reviews.post_sent" : "posts.sent", { business: client.id }).catch((e) => console.error("[posts] note", e));
@@ -153,9 +157,10 @@ export async function pictureTick(deadline: number): Promise<void> {
 export async function approvePosts(clientId: string, ids: string[] | "all", business: string): Promise<{ done: number; skipped: number }> {
   const rows = await db.select().from(P).where(and(eq(P.clientId, clientId), eq(P.status, "draft"), isNotNull(P.scheduledAt), sql`${P.scheduledAt} > now()`, ids === "all" ? and(eq(P.source, "plan"), isNull(P.returnedAt)) : undefined));
   const list = ids === "all" ? rows : rows.filter((r) => ids.includes(r.id));
+  const tz = list.some((r) => r.happening) ? (await loadPlan(clientId))?.timezone ?? "UTC" : "UTC";
   let done = 0;
   for (const r of list) {
-    if (!checkPost(r.text, business).ok) continue;
+    if (!checkPost(r.text, business).ok || (r.happening && happeningProblems(r.happening, { at: r.scheduledAt!, tz, business }).length)) continue;
     const [x] = await db.update(P).set({ status: "scheduled", error: "", returnedAt: null, returnReason: "" }).where(and(eq(P.id, r.id), eq(P.status, "draft"), sql`${P.scheduledAt} > now()`)).returning({ id: P.id });
     if (x) done++;
   }

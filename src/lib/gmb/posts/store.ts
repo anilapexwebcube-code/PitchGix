@@ -63,7 +63,7 @@ export function picturePath(p: Pick<PostRow, "image">, photo: { token: string } 
 const shape = (p: PostRow, f: { id: string; token: string; source: PhotoSource } | null): CalPost => ({
   id: p.id, text: p.text, topic: p.topic, source: p.source, status: p.status, scheduledAt: iso(p.scheduledAt), postedAt: iso(p.postedAt), cta: p.cta, ctaUrl: p.ctaUrl,
   picture: f ? { path: photoPath(f.token), kind: f.source, photo: f.id } : p.image ? { path: postImagePath(p.image), kind: "review", photo: "" } : null,
-  error: p.error, approvedAt: iso(p.approvedAt), returnedAt: iso(p.returnedAt), returnReason: p.returnReason, googleName: p.googleName,
+  error: p.error, approvedAt: iso(p.approvedAt), returnedAt: iso(p.returnedAt), returnReason: p.returnReason, googleName: p.googleName, happening: p.happening,
 });
 const photoCols = { id: F.id, token: F.token, source: F.source };
 

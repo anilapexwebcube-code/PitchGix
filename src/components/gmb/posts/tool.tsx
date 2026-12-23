@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Button, Card, EmptyState, Field, Select } from "@/components/ui";
-import { GlowButton } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
@@ -48,10 +47,6 @@ export function PostsTool({ client, posts, plan, queue, photos, pictures, approv
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <GlowButton type="button" onClick={() => setEdit({ post: null, day: "" })} className="text-sm"><Icon name="plus" size={15} />New post</GlowButton>
-          <Button type="button" variant="ghost" onClick={() => setZone(tz)}><Icon name="globe" size={14} />{tz.replace(/_/g, " ")}</Button>
-        </div>
         {waiting.length > 0 && (
           <Card padded={false} title={`${waiting.length} planned ${waiting.length === 1 ? "post waits" : "posts wait"} for you`} description="A post that is not approved does not go out." actions={<Button type="button" size="sm" disabled={!!busy} onClick={async () => {
             if (!(await ask({ title: `Approve all ${waiting.length}?`, message: "Each one goes out at its time.", confirmLabel: "Approve all" }))) return;
@@ -59,10 +54,10 @@ export function PostsTool({ client, posts, plan, queue, photos, pictures, approv
             if (r) toast.success(`${r.done} approved.${r.skipped ? ` ${r.skipped} still need a change: open them.` : ""}`);
           }}><Icon name="check" size={14} />Approve all</Button>}>
             <ul className="divide-y divide-line">{(all ? waiting : waiting.slice(0, 3)).map(row)}</ul>
-            {waiting.length > 3 && <p className="border-t border-line px-4 py-3"><button type="button" onClick={() => setAll(!all)} className="text-sm font-semibold text-brand-700 hover:underline">{all ? "Show fewer" : `Show all ${waiting.length}`}</button></p>}
+            {waiting.length > 3 && <p className="border-t border-line px-4 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${waiting.length}`}</Button></p>}
           </Card>
         )}
-        <Calendar clientId={client.id} posts={posts} google={google ?? []} tz={tz} connected={connected} onNew={(day) => setEdit({ post: null, day })} onEdit={editable} />
+        <Calendar clientId={client.id} posts={posts} google={google ?? []} tz={tz} connected={connected} onNew={(day) => setEdit({ post: null, day })} onEdit={editable} onZone={() => setZone(tz)} />
         <Drafts rows={list} row={row} posted={posts.filter((p) => p.status === "posted").length} />
         {connected && <GooglePosts clientId={client.id} posts={google} error={gError} tz={tz} onGone={(n) => setGoogle((g) => g?.filter((x) => x.name !== n) ?? null)} onReload={() => { setGoogle(null); setGError(""); load(); }} />}
       </div>
@@ -88,7 +83,7 @@ function Drafts({ rows, row, posted }: { rows: CalPost[]; row: (p: CalPost) => R
   return (
     <Card padded={false} title="Drafts and planned posts" description={posted ? `${posted} ${posted === 1 ? "post" : "posts"} went up from here in the last year` : "Everything that is not on Google yet"}>
       {rows.length ? <ul className="divide-y divide-line">{(all ? rows : rows.slice(0, LIST)).map(row)}</ul> : <EmptyState title="Nothing planned" description="Press a day on the calendar to write a post for it." />}
-      {rows.length > LIST && <p className="border-t border-line px-4 py-3"><button type="button" onClick={() => setAll(!all)} className="text-sm font-semibold text-brand-700 hover:underline">{all ? "Show fewer" : `Show all ${rows.length}`}</button></p>}
+      {rows.length > LIST && <p className="border-t border-line px-4 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</Button></p>}
     </Card>
   );
 }

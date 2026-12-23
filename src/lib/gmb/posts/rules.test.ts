@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busiestDays, checkPost, cleanTopics, fairShares, gridDays, momentOf, monthSpan, nextTopic, planDays, planText, topicsFromRows, webLink } from "./rules";
+import { busiestDays, checkPost, cleanHappening, cleanTopics, fairShares, gridDays, happeningProblems, happeningTime, momentOf, monthSpan, nextTopic, planDays, planText, postAsText, sameHappening, topicsFromRows, webLink } from "./rules";
 import { fromGooglePosts } from "./google";
 import type { Topic } from "./types";
 
@@ -78,4 +78,31 @@ test("Google's posts: live first, then newest; types, buttons and only web links
   assert.deepEqual(got.map((p) => p.name), ["c", "b", "d", "a"]);
   assert.deepEqual([got[1].type, got[1].coupon, got[1].button, got[1].buttonUrl], ["Offer", "X1", "Learn more", ""]);
   assert.deepEqual([got[0].photo, got[2].at], ["https://lh3.example/1", "2026-04-01T00:00:00Z"]);
+});
+
+test("an event or offer needs a title, real days and an end after the post goes up", () => {
+  const at = new Date("2026-12-24T04:30:00Z"), tz = "Asia/Kolkata", h = cleanHappening({ kind: "offer", title: "  Winter   check-up ", from: "2026-12-24", fromTime: "00:00", to: "2026-12-31", toTime: "23:59", coupon: "W20", terms: "New customers", link: "x.example/w", extra: 1 })!;
+  assert.deepEqual([h.title, "extra" in h, cleanHappening({ kind: "update" }), cleanHappening(null)], ["Winter check-up", false, null, null]);
+  assert.deepEqual(happeningProblems(h, { at, tz }), []);
+  const one = (o: object) => happeningProblems({ ...h, ...o }, { at, tz }).join(" ");
+  assert.match(one({ title: "" }), /title/);
+  assert.match(one({ to: "2026-12-23" }), /after the start/);
+  assert.match(one({ from: "2026-12-20", to: "2026-12-23" }), /over before/);
+  assert.match(one({ toTime: "" }), /starts and ends/);
+  assert.match(one({ to: "2028-01-01" }), /year/);
+  assert.match(one({ terms: "Call +91 98765 43210 to book" }), /In the title or the terms/);
+  assert.match(one({ link: "not a link" }), /web address/);
+  assert.match(happeningProblems(h, { at, tz, business: "Lake Hotel" }).join(" "), /hotels/);
+  // a code and a link belong to an offer only
+  assert.deepEqual([cleanHappening({ ...h, kind: "event" })!.coupon, sameHappening(h, { ...h }), sameHappening(h, { ...h, coupon: "" }), sameHappening(h, null)], ["", true, false, false]);
+});
+
+test("an event's days read well, and by hand the post copies as a whole", () => {
+  const h = { kind: "offer" as const, title: "Sale", from: "2026-12-24", fromTime: "09:00", to: "2026-12-24", toTime: "17:00", coupon: "A1", terms: "", link: "" };
+  assert.equal(happeningTime(h), "Thu 24 Dec, 9:00 AM to 5:00 PM");
+  assert.equal(happeningTime({ ...h, fromTime: "00:00", to: "2026-12-26", toTime: "23:59" }), "Thu 24 Dec to Sat 26 Dec");
+  assert.equal(postAsText({ text: "Come in.", happening: h }), "Sale\nThu 24 Dec, 9:00 AM to 5:00 PM\n\nCome in.\n\nCode: A1");
+  assert.equal(postAsText({ text: "Come in.", happening: null }), "Come in.");
+  assert.ok(checkPost("Get 20% off your first visit this week.").warnings.some((w) => /Offer post/.test(w)));
+  assert.equal(checkPost("Get 20% off your first visit this week.", "", true).warnings.length, 0);
 });

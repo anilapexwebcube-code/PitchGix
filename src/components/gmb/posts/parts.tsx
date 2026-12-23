@@ -2,27 +2,39 @@
 // Small parts of the Posts calendar: a post's state, its picture, one post as a row, and photo shrinking.
 import { useState } from "react";
 import { Badge, Button, buttonClass, cx } from "@/components/ui";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
 import { useConfirm } from "@/components/confirm";
 import { copyText, useRun } from "@/components/gmb/reviews/shared";
-import { showTime } from "@/lib/gmb/posts/rules";
+import { postAsText, showTime } from "@/lib/gmb/posts/rules";
 import { CTAS, type CalPost } from "@/lib/gmb/posts/types";
+import { HappeningInfo } from "./happening-info";
 import { approvePostsAction, deletePostAction, postedByHandAction, publishPostAction } from "@/app/(app)/gmb/posts/actions";
 
-export type Look = { label: string; tone: "gray" | "blue" | "green" | "amber" | "red"; dot: string };
+export type Look = { label: string; short: string; tone: "gray" | "blue" | "green" | "amber" | "red"; icon: IconName; chip: string; urgent?: boolean };
+const RED = { tone: "red", icon: "alert", chip: "bg-red-600 text-white", urgent: true } as const;
+export const LOOKS = {
+  posted: { label: "On Google", short: "On Google", tone: "green", icon: "check", chip: "bg-emerald-600 text-white" },
+  planned: { label: "Planned", short: "Planned", tone: "blue", icon: "clock", chip: "bg-sky-600 text-white" },
+  waiting: { label: "Waiting for approval", short: "Waiting for approval", tone: "amber", icon: "eye", chip: "bg-amber-400 text-[#1f2937]" },
+  draft: { label: "Draft", short: "Draft", tone: "gray", icon: "templates", chip: "bg-[#64748b] text-white" },
+  due: { label: "Put it up now", short: "Needs you", ...RED },
+  failed: { label: "Did not go up", short: "Needs you", ...RED },
+  returned: { label: "Sent back by the client", short: "Needs you", ...RED },
+} satisfies Record<string, Look>;
 const isPast = (p: CalPost) => !!p.scheduledAt && new Date(p.scheduledAt).getTime() < Date.now();
 export const isWaiting = (p: CalPost) => p.status === "draft" && p.source === "plan" && !p.returnedAt && !!p.scheduledAt && !isPast(p);
 
 /** What a post's state is called and its colour, the same everywhere on the page. */
 export function lookOf(p: CalPost): Look {
-  if (p.status === "posted") return { label: "On Google", tone: "green", dot: "bg-emerald-500" };
-  if (p.status === "failed") return { label: "Did not go up", tone: "red", dot: "bg-red-500" };
-  if (p.status === "due") return { label: "Put it up now", tone: "red", dot: "bg-red-500" };
-  if (p.returnedAt) return { label: "Sent back by the client", tone: "red", dot: "bg-red-500" };
-  if (isWaiting(p)) return { label: "Waiting for approval", tone: "amber", dot: "bg-amber-500" };
-  if (p.status === "draft") return { label: "Draft", tone: "gray", dot: "bg-slate-400" };
-  return { label: "Planned", tone: "blue", dot: "bg-brand-500" };
+  if (p.status === "posted") return LOOKS.posted;
+  if (p.status === "failed") return LOOKS.failed;
+  if (p.status === "due") return LOOKS.due;
+  if (p.returnedAt) return LOOKS.returned;
+  if (isWaiting(p)) return LOOKS.waiting;
+  return p.status === "draft" ? LOOKS.draft : LOOKS.planned;
 }
+/** What a post is called where there is room for a few words. */
+export const titleOf = (p: CalPost) => p.happening?.title || p.topic || p.text;
 
 export function Picture({ post, className }: { post: Pick<CalPost, "picture">; className?: string }) {
   if (!post.picture) return <span className={cx("grid place-items-center self-start rounded-lg border border-line bg-surface-2 text-slate-400", className)}><Icon name="image" size={20} /></span>;
@@ -48,10 +60,12 @@ export function PostRow({ clientId, post: p, tz, connected, onEdit }: { clientId
           <Badge tone={look.tone} dot>{look.label}</Badge>
           {p.approvedAt && <Badge tone="green"><Icon name="check" size={11} />Approved by the client</Badge>}
           <span className="font-medium text-slate-700">{p.postedAt && p.status === "posted" ? showTime(p.postedAt, tz) : p.scheduledAt ? showTime(p.scheduledAt, tz) : "No day yet"}</span>
+          {p.happening && <Badge>{p.happening.kind === "event" ? "Event" : "Offer"}</Badge>}
           {[SOURCE[p.source], p.source !== "review" && p.topic, button && `${button.label} button`].filter(Boolean).map((x) => <span key={String(x)} className="[overflow-wrap:anywhere]">{x}</span>)}
         </p>
+        {p.happening && <HappeningInfo h={p.happening} className="mt-2" />}
         <p className={cx("mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere]", long && !all && "line-clamp-3")}>{p.text}</p>
-        {long && <button type="button" onClick={() => setAll(!all)} className="mt-1 text-xs font-semibold text-brand-700 hover:underline">{all ? "Show less" : "Show all"}</button>}
+        {long && <Button type="button" size="sm" variant="ghost" onClick={() => setAll(!all)} className="mt-2 h-7 px-2.5">{all ? "Show less" : "Read all of it"}</Button>}
         {p.returnReason && <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-200">The client wrote: “{p.returnReason}”</p>}
         {p.error && <p className="mt-2 text-xs text-red-700 dark:text-red-300">{p.error}</p>}
         {p.status === "draft" && !!p.scheduledAt && isPast(p) && <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">Its day has passed. Open it and pick a new one.</p>}
@@ -61,7 +75,7 @@ export function PostRow({ clientId, post: p, tz, connected, onEdit }: { clientId
           {open && connected && <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={async () => { if (await ask({ title: "Put this post on Google now?", message: "Everyone who sees the profile can read it.", confirmLabel: "Publish now" })) await run("now", () => publishPostAction(p.id), "Done."); }}>{busy === "now" ? "Publishing…" : "Publish now"}</Button>}
           {byHand && (
             <>
-              <Button type="button" size="sm" variant="secondary" onClick={() => copyText(p.text, "Text copied.")}><Icon name="copy" size={14} />Copy the text</Button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => copyText(postAsText(p), "Text copied.")}><Icon name="copy" size={14} />Copy the text</Button>
               {p.picture && <a href={p.picture.path} download={p.picture.kind === "review" ? "google-post.png" : "google-post.jpg"} className={buttonClass("secondary", "sm")}><Icon name="download" size={14} />Picture</a>}
               <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => run("done", () => postedByHandAction(p.id), "Marked as posted.")}><Icon name="check" size={14} />I posted it</Button>
             </>

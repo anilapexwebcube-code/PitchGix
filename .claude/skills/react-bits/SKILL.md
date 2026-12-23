@@ -17,6 +17,7 @@ Pages import from `@/components/premium`, never from `./reactbits` directly.
 | `ShimmerText` | ShinyText | "reading…", "writing…", "scanning…" status text |
 | `BrandGradient` | GradientText | one or two words of a page title, e.g. "AI" |
 | `CountUp` | CountUp (needs `motion`) | a score or key number that appears |
+| `RollingNumber` | Counter | digits that roll as they change: a countdown |
 | `useDarkMode()` | — | theme-aware colours inside wrappers |
 
 Check `src/components/reactbits/` and `premium.tsx` before adding anything: reuse first.

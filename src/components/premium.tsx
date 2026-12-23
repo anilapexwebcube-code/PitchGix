@@ -10,6 +10,7 @@ import StarBorder from "./reactbits/StarBorder";
 import ShinyText from "./reactbits/ShinyText";
 import GradientText from "./reactbits/GradientText";
 import CountUpRaw from "./reactbits/CountUp";
+import CounterRaw from "./reactbits/Counter";
 import Aurora from "./reactbits/Aurora";
 import NotFound from "./reactbits/NotFound";
 
@@ -174,3 +175,7 @@ export function ParticleNotFound({ title, message, homeHref, homeLabel, secondar
   );
 }
 
+/** A number whose digits roll when it changes, for a countdown. Give what holds it a label: it is not read out. */
+export function RollingNumber({ value, digits = 1, className }: { value: number; digits?: number; className?: string }) {
+  return <CounterRaw value={value} minDigits={digits} direction="down" duration={0.5} bounce={0} motionBlur={false} intro={false} fontSize="1em" className={className} />;
+}

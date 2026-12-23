@@ -2,6 +2,7 @@
 // Corner messages for results: success, error, warning, info. They leave by themselves
 // (errors stay longer), pause while the mouse is on them, and can be closed.
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export type ToastTone = "ok" | "error" | "warning" | "info";
 type Toast = { id: number; text: string; tone: ToastTone; title?: string };
@@ -42,7 +43,7 @@ function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
   }, []);
   const urgent = t.tone === "error" || t.tone === "warning";
   return (
-    <div role={urgent ? "alert" : "status"} onMouseEnter={pause} onMouseLeave={run} onFocus={pause} onBlur={run}
+    <div role={urgent ? "alert" : "status"} onAnimationEnd={(e) => { e.currentTarget.style.animation = "none"; }} onMouseEnter={pause} onMouseLeave={run} onFocus={pause} onBlur={run}
       className="pgx-toast pointer-events-auto relative flex w-[22rem] max-w-[calc(100vw-2rem)] items-start gap-3 overflow-hidden rounded-xl border border-white/10 bg-[#0f172a] py-3 pl-4 pr-10 text-sm text-white shadow-[0_18px_36px_-12px_rgb(2_6_23/.6)]">
       <span className={`absolute inset-y-0 left-0 w-1 ${look.color}`} aria-hidden />
       <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${look.color}`} aria-hidden>
@@ -60,20 +61,49 @@ function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
   );
 }
 
+/** The dialog on top, if one is open. Everything outside it is blurred and cannot be clicked. */
+function topDialog(): Element | null {
+  const open = [...document.querySelectorAll("dialog:modal")];
+  if (open.length < 2) return open[0] ?? null;
+  return document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("dialog:modal") ?? open.at(-1)!;
+}
+/** Puts the messages in front of everything: inside the top dialog, so they can be clicked, and in the browser's top layer. */
+function bringUp(box: HTMLElement, fresh: boolean) {
+  const host = topDialog() ?? document.body;
+  if (box.parentNode !== host) host.append(box);
+  else if (!fresh) return;
+  if (box.matches(":popover-open")) box.hidePopover();
+  box.showPopover();
+}
+
 export function Toaster() {
   const [items, setItems] = useState<Toast[]>([]);
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const some = items.length > 0, last = items.at(-1)?.id;
   useEffect(() => {
     const on = (e: Event) => {
       const t = (e as CustomEvent<Toast>).detail;
+      setBox((b) => {
+        if (b) return b;
+        const el = document.createElement("div");
+        el.popover = "manual";
+        el.className = "pgx-toasts";
+        el.setAttribute("aria-live", "polite");
+        return el;
+      });
       // the same message twice in a row (double click) shows once
       setItems((xs) => (xs.some((x) => x.text === t.text && x.tone === t.tone) ? xs : [...xs.slice(-3), t]));
     };
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   }, []);
-  return (
-    <div aria-live="polite" className="pointer-events-none fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
-      {items.map((t) => <Item key={t.id} t={t} onClose={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} />)}
-    </div>
-  );
+  // a new message comes to the front; when a dialog opens or closes under it, it moves along
+  useEffect(() => { if (box && last) bringUp(box, true); }, [box, last]);
+  useEffect(() => {
+    if (!box || !some) return;
+    const watch = new MutationObserver(() => bringUp(box, false));
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
+    return () => { watch.disconnect(); box.remove(); };
+  }, [box, some]);
+  return box && createPortal(items.map((t) => <Item key={t.id} t={t} onClose={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} />), box);
 }

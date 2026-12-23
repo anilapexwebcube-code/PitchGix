@@ -7,6 +7,7 @@
 // Every function takes a Google access token for the user who connected the profile; this file
 // never stores, logs or returns tokens. Errors carry Google's status and reason, never the token.
 import "server-only";
+import type { Happening } from "./posts/types";
 
 /** The one scope needed: read the profile, reviews and numbers; reply to reviews; post. */
 export const GBP_SCOPE = "https://www.googleapis.com/auth/business.manage";
@@ -222,15 +223,29 @@ const PARENT = /^accounts\/\d+\/locations\/\d+$/;
  * Publishes a standard post. Google fetches `imageUrl` itself, so it must be public. `button`: Google's action
  * type; CALL uses the profile's own number and takes no link.
  */
-export async function createLocalPost(token: string, parent: string, o: { text: string; imageUrl?: string; button?: { type: string; url?: string } }, f?: Fetch) {
+const gDate = (d: string) => { const [year, month, day] = d.split("-").map(Number); return { year, month, day }; };
+const gTime = (t: string) => { const [hours, minutes] = t.split(":").map(Number); return { hours, minutes, seconds: 0, nanos: 0 }; };
+/** Google wants a title and all four of start day, start time, end day, end time for an event and for an offer. */
+function eventAndOffer(h: Happening) {
+  if (!h.title || ![h.from, h.to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || ![h.fromTime, h.toTime].every((x) => /^\d{2}:\d{2}$/.test(x))) throw new Error("The post needs a title, a start and an end.");
+  const offer = { ...(h.coupon ? { couponCode: h.coupon } : {}), ...(h.link ? { redeemOnlineUrl: h.link } : {}), ...(h.terms ? { termsConditions: h.terms } : {}) };
+  return {
+    topicType: h.kind === "event" ? "EVENT" : "OFFER",
+    event: { title: h.title, schedule: { startDate: gDate(h.from), startTime: gTime(h.fromTime), endDate: gDate(h.to), endTime: gTime(h.toTime) } },
+    ...(h.kind === "offer" ? { offer } : {}),
+  };
+}
+
+export async function createLocalPost(token: string, parent: string, o: { text: string; imageUrl?: string; button?: { type: string; url?: string }; happening?: Happening | null }, f?: Fetch) {
   if (!PARENT.test(parent)) throw new Error("Not a Business Profile location.");
-  const text = o.text.trim(), b = o.button;
+  // Google ignores the button of an offer
+  const text = o.text.trim(), b = o.happening?.kind === "offer" ? undefined : o.button;
   if (!text || text.length > 1500) throw new Error("A post is 1 to 1,500 characters.");
   if (b && b.type !== "CALL" && !b.url) throw new Error("The post's button has no link.");
   return call<{ name: string; state?: string; searchUrl?: string }>(token, `${V4}/${parent}/localPosts`, {
     method: "POST",
     body: JSON.stringify({
-      languageCode: "en", summary: text, topicType: "STANDARD",
+      languageCode: "en", summary: text, ...(o.happening ? eventAndOffer(o.happening) : { topicType: "STANDARD" }),
       ...(o.imageUrl ? { media: [{ mediaFormat: "PHOTO", sourceUrl: o.imageUrl }] } : {}),
       ...(b ? { callToAction: { actionType: b.type, ...(b.type === "CALL" ? {} : { url: b.url }) } } : {}),
     }),
@@ -238,10 +253,11 @@ export async function createLocalPost(token: string, parent: string, o: { text: 
 }
 
 type GbpDate = { year?: number; month?: number; day?: number };
+type GbpTime = { hours?: number; minutes?: number };
 export type GbpPost = {
   name: string; summary?: string; topicType?: string; state?: string; createTime?: string; scheduledTime?: string; searchUrl?: string;
   callToAction?: { actionType?: string; url?: string }; media?: { mediaFormat?: string; googleUrl?: string }[];
-  event?: { title?: string; schedule?: { startDate?: GbpDate; endDate?: GbpDate } }; offer?: { couponCode?: string; termsConditions?: string };
+  event?: { title?: string; schedule?: { startDate?: GbpDate; startTime?: GbpTime; endDate?: GbpDate; endTime?: GbpTime } }; offer?: { couponCode?: string; termsConditions?: string };
 };
 /** The newest 100 posts of a profile, whoever made them. */
 export async function listLocalPosts(token: string, parent: string, f?: Fetch): Promise<GbpPost[]> {

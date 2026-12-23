@@ -5,6 +5,7 @@ import { Badge, Button, Textarea, cx } from "@/components/ui";
 import { GlowButton } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { showTime } from "@/lib/gmb/posts/rules";
+import { HappeningInfo } from "./happening-info";
 import { CTAS, REASON_CHARS, type ApprovalPost } from "@/lib/gmb/posts/types";
 import { answerAction } from "@/app/(report)/r/posts/[token]/actions";
 
@@ -48,6 +49,7 @@ export function ApprovePage({ token, business, timezone, posts: first }: { token
               {p.picture && <img src={p.picture} alt="Picture of the post" loading="lazy" className="aspect-[4/3] w-full object-cover sm:aspect-auto sm:w-64 sm:self-stretch" />}
               <div className="min-w-0 flex-1 p-5">
                 <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span className="font-medium text-slate-700">{showTime(p.at, timezone)}</span>{p.state !== "waiting" && <Badge tone={p.state === "approved" ? "green" : "red"} dot>{p.state === "approved" ? "Approved" : "Sent back"}</Badge>}</p>
+                {p.happening && <HappeningInfo h={p.happening} className="mt-2.5" />}
                 <p className="mt-2.5 whitespace-pre-line text-[15px] leading-relaxed text-slate-800 [overflow-wrap:anywhere]">{p.text}</p>
                 {button && <p className="mt-3 text-xs text-slate-500">Button: <span className="font-semibold text-slate-700">{button.label}</span>{p.ctaUrl && <span className="block truncate">{p.ctaUrl}</span>}</p>}
                 {p.state === "returned" && p.reason && <p className="mt-3 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-slate-700">You wrote: “{p.reason}”</p>}

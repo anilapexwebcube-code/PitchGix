@@ -40,6 +40,16 @@ How it behaves:
 - **Photos** are stored as JPEG in the database, at most 60 of its own per business. Google's limits (250 px, 10 KB) are checked first.
 - **Privacy:** members see their own businesses, admins see all with "Added by". Photo and approval addresses hold a long random part.
 
-## Not built
+## Event and offer posts
 
-- **Making event and offer posts.** Their tool does not have it either; Google's API allows it, so it can be added.
+Their tool only shows them. PitchGix makes them (`gmb_posts.happening`, null for an update). From Google's LocalPost
+reference: an event and an offer both need a title and all four of start day, start time, end day and end time; the
+code, link and terms belong to an offer; the button of an offer is ignored, so the editor hides it. Our own limits, not
+Google's: a title of 58 characters and a year at most. Hotels are stopped from posting offers.
+
+## The calendar's look
+
+Studied on reactbits.dev (Advent Calendar): a tray of rounded tiles with small gaps, a wide tile that counts down, the
+number top left, a status chip top right, the title at the bottom, and doors that open. Its code is not in the React Bits
+registry, so `calendar.tsx` is our own. Unlike theirs, days keep their weekday column, because this one is used to plan.
+The rolling digits are React Bits' Counter.

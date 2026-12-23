@@ -15,7 +15,7 @@ import { withProfile } from "@/lib/gmb/gbp";
 import { deleteLocalPost, fetchDailyMetrics, listLocalPosts } from "@/lib/gmb/gbp-api";
 import { approvalUrl, emailApproval, latestApproval, makeApproval } from "@/lib/gmb/posts/approval";
 import { fromGooglePosts } from "@/lib/gmb/posts/google";
-import { busiestDays, checkPost, cleanTopics, dayIn, isMonth, momentOf, planDays, webLink } from "@/lib/gmb/posts/rules";
+import { busiestDays, checkPost, cleanHappening, cleanTopics, dayIn, isMonth, happeningProblems, momentOf, planDays, sameHappening, webLink } from "@/lib/gmb/posts/rules";
 import { copyGooglePhotos, ensurePlan, loadPost, photoOf, savePhoto, toJpeg } from "@/lib/gmb/posts/store";
 import { CTAS, TOPICS_MAX, isCta, needsLink, type GooglePost, type PhotoItem, type Plan, type PostInput, type SaveMode } from "@/lib/gmb/posts/types";
 import { approvePosts, drawDuePicture, fillNext, postsTick } from "@/lib/gmb/posts/work";
@@ -81,7 +81,7 @@ export async function savePostAction(clientId: string, input: PostInput, mode: S
     const old = input.id ? (await postFor(input.id)).post : null;
     if (old && old.clientId !== c.id) throw new Error("That post was deleted. Reload the page.");
     if (old && !["draft", "scheduled", "due", "failed"].includes(old.status)) throw new Error("This post is already on Google, so it cannot be changed here.");
-    const text = textOf(input.text, 4000), cta = isCta(input.cta) ? input.cta : "none";
+    const text = textOf(input.text, 4000), happening = cleanHappening(input.happening), cta = isCta(input.cta) && happening?.kind !== "offer" ? input.cta : "none";
     if (!text) throw new Error("Write the post first.");
     if (mode !== "draft") { const check = checkPost(text, c.name); if (!check.ok) throw new Error(check.blocking[0]); }
     const link = needsLink(cta) ? webLink(textOf(input.ctaUrl, 1500)) : "";
@@ -97,10 +97,15 @@ export async function savePostAction(clientId: string, input: PostInput, mode: S
       if (at.getTime() < Date.now() + SOON_MS) throw new Error("Pick a time at least 5 minutes from now.");
     }
     if (mode === "now") { await connected(c.id); at = new Date(); }
+    if (happening) {
+      const [wrong] = mode === "draft" ? [] : happeningProblems(happening, { at: at!, tz: plan.timezone, business: c.name });
+      if (wrong) throw new Error(wrong);
+      happening.link = webLink(happening.link) ?? happening.link;
+    }
     const image = review ? old!.image : null, photoId = photo?.id ?? null;
-    const same = !!old && old.text === text && old.cta === cta && old.ctaUrl === (link ?? "") && old.photoId === photoId && !!old.image === !!image;
+    const same = !!old && old.text === text && old.cta === cta && old.ctaUrl === (link ?? "") && old.photoId === photoId && !!old.image === !!image && sameHappening(old.happening, happening);
     const values = {
-      text, topic: textOf(input.topic, 120), cta, ctaUrl: link ?? "", image, photoId, pictureDue: false, scheduledAt: mode === "now" ? sql`now()` : at, status: mode === "draft" ? "draft" as const : "scheduled" as const, error: "",
+      text, topic: textOf(input.topic, 120), cta, ctaUrl: link ?? "", image, photoId, happening, pictureDue: false, scheduledAt: mode === "now" ? sql`now()` : at, status: mode === "draft" ? "draft" as const : "scheduled" as const, error: "",
       // the client approved these words: other words need a new look
       ...(same ? {} : { approvedAt: null }), ...(same && mode === "draft" ? {} : { returnedAt: null, returnReason: "" }),
     };
@@ -138,6 +143,7 @@ export async function publishPostAction(id: string): Out<{ message: string }> {
     await connected(client.id);
     const check = checkPost(post.text, client.name);
     if (!check.ok) throw new Error(check.blocking[0]);
+    if (post.happening) { const [wrong] = happeningProblems(post.happening, { at: new Date(), tz: (await ensurePlan(client.id)).timezone, business: client.name }); if (wrong) throw new Error(wrong); }
     const [x] = await db.update(P).set({ status: "scheduled", scheduledAt: sql`now()`, error: "", returnedAt: null, returnReason: "" }).where(and(eq(P.id, post.id), inArray(P.status, ["draft", "scheduled", "due", "failed"]))).returning({ id: P.id });
     if (!x) throw new Error("This post is already going up.");
     await audit(u.id, "posts.publish", { business: client.id });
@@ -179,12 +185,12 @@ export async function approvePostsAction(clientId: string, ids: string[] | "all"
   } catch (e) { return fail(e); }
 }
 
-export async function writePostAction(clientId: string, o: { topic: string; url: string; day: string }): Out<{ text: string; topic: string }> {
+export async function writePostAction(clientId: string, o: { topic: string; url: string; day: string; happening?: unknown }): Out<{ text: string; topic: string }> {
   try {
     const { u, c } = await clientFor(clientId);
     await aiLimit(u);
     const recent = await db.select({ text: P.text }).from(P).where(and(eq(P.clientId, c.id), ne(P.status, "writing"))).orderBy(sql`${P.createdAt} desc`).limit(12);
-    return { ok: true, ...(await writeCalendarPost({ client: c, topic: textOf(o?.topic, 200), url: webLink(textOf(o?.url, 1500)) ?? "", day: textOf(o?.day, 10), recent: recent.map((r) => r.text), userId: u.id })) };
+    return { ok: true, ...(await writeCalendarPost({ client: c, topic: textOf(o?.topic, 200), url: webLink(textOf(o?.url, 1500)) ?? "", day: textOf(o?.day, 10), recent: recent.map((r) => r.text), userId: u.id, happening: cleanHappening(o?.happening) })) };
   } catch (e) { return fail(e); }
 }
 

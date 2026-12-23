@@ -113,8 +113,8 @@ function Topics({ clientId, topics, setTopics, aiOn }: { clientId: string; topic
           </ul>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             <span>{topics.length} of {TOPICS_MAX} topics. {sum === 0 ? "All get the same share." : sum === 100 ? "The shares add up to 100%." : `The shares add up to ${sum}%, so they are scaled to 100% when you save.`}</span>
-            <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setTopics(fairShares(topics.map((x) => ({ ...x, share: 0 }))))}>Split evenly</button>
-            <button type="button" className="font-semibold text-red-700 hover:underline dark:text-red-300" onClick={() => setTopics([])}>Clear all</button>
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-2.5" onClick={() => setTopics(fairShares(topics.map((x) => ({ ...x, share: 0 }))))}>Split evenly</Button>
+            <Button type="button" size="sm" variant="danger" className="h-7 px-2.5" onClick={() => setTopics([])}>Clear all</Button>
           </p>
           <p className="text-xs leading-5 text-slate-500">A topic with a link gets a “Learn more” button to that page, and AI reads the page before it writes.</p>
         </>
@@ -216,7 +216,7 @@ export function PlanCard({ clientId, plan, queue, photos, connected, aiOn, onOpe
           <div role="status" className="rounded-xl border border-line p-3">
             <p className="flex items-center justify-between gap-2 text-sm"><ShimmerText>Writing the posts…</ShimmerText><span className="font-mono text-xs tabular-nums text-slate-600">{job.done} / {Math.max(job.total, job.done + 1)}</span></p>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-brand-600 transition-[width] duration-500" style={{ width: `${Math.round((job.done / Math.max(1, job.total, job.done + 1)) * 100)}%` }} /></div>
-            <p className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500"><span>{job.on ? "If you leave, the plan writes the rest on its own." : "Stay on this page until it is done."}</span><button type="button" className="shrink-0 font-semibold text-brand-700 hover:underline" onClick={() => { stop.current = true; }}>Stop</button></p>
+            <p className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500"><span>{job.on ? "If you leave, the plan writes the rest on its own." : "Stay on this page until it is done."}</span><Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 px-2.5" onClick={() => { stop.current = true; }}>Stop</Button></p>
           </div>
         ) : plan.saved && aiOn && left > 0 && <Button type="button" className="w-full" disabled={!!busy} onClick={() => fill()}><Icon name="sparkle" size={15} />{left === queue.length ? "Write the next 4 weeks" : `Write the ${left} open ${left === 1 ? "day" : "days"}`}</Button>}
         <div className={cx("grid gap-2", plan.saved && "grid-cols-2")}>
@@ -235,12 +235,12 @@ export function PlanCard({ clientId, plan, queue, photos, connected, aiOn, onOpe
                   <span className={cx("size-2 shrink-0 rounded-full", d.state === "written" ? "bg-emerald-500" : d.state === "out" ? "bg-slate-300" : "border border-slate-400")} />
                   <span className={cx("w-24 shrink-0 tabular-nums", d.state === "out" ? "text-slate-400 line-through" : "text-slate-700")}>{showDay(d.day)}</span>
                   <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{d.state === "written" ? d.topic : d.state === "out" ? "Left out" : "Not written yet"}</span>
-                  {d.postId ? <button type="button" className="text-xs font-semibold text-brand-700 hover:underline" onClick={() => onOpenPost(d.postId!)}>Open</button>
-                    : <button type="button" disabled={!!busy} className="text-xs font-semibold text-brand-700 hover:underline" onClick={() => run("day", () => planDayAction(clientId, d.day, d.state !== "out"), d.state === "out" ? "Day put back." : "Day left out.")}>{d.state === "out" ? "Put back" : "Leave out"}</button>}
+                  {d.postId ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2.5" onClick={() => onOpenPost(d.postId!)}>Open</Button>
+                    : <Button type="button" size="sm" variant="ghost" disabled={!!busy} className="h-7 px-2.5" onClick={() => run("day", () => planDayAction(clientId, d.day, d.state !== "out"), d.state === "out" ? "Day put back." : "Day left out.")}>{d.state === "out" ? "Put back" : "Leave out"}</Button>}
                 </li>
               ))}
             </ul>
-            {queue.length > 6 && <button type="button" onClick={() => setAll(!all)} className="mt-1 text-xs font-semibold text-brand-700 hover:underline">{all ? "Show fewer" : `Show all ${queue.length} days`}</button>}
+            {queue.length > 6 && <Button type="button" size="sm" variant="ghost" onClick={() => setAll(!all)} className="mt-2 w-full">{all ? "Show fewer" : `Show all ${queue.length} days`}</Button>}
           </div>
         )}
       </div>

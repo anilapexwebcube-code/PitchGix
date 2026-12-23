@@ -17,6 +17,10 @@ export const CTAS: { key: Cta; label: string; google: string }[] = [
 export const isCta = (v: unknown): v is Cta => CTAS.some((c) => c.key === v);
 export const needsLink = (c: Cta) => c !== "none" && c !== "call";
 
+/** What makes a post an event or an offer. Days and times are the clock where the business is. A post without it is an update. */
+export type Happening = { kind: "event" | "offer"; title: string; from: string; fromTime: string; to: string; toTime: string; coupon: string; terms: string; link: string };
+export const TITLE_CHARS = 58, COUPON_CHARS = 58, TERMS_CHARS = 1000;
+
 export type PhotoSource = "upload" | "ai" | "google";
 export type PhotoItem = { id: string; path: string; source: PhotoSource; library: boolean };
 
@@ -25,11 +29,11 @@ export type CalPost = {
   scheduledAt: string | null; postedAt: string | null; cta: Cta; ctaUrl: string;
   /** `photo` is empty for the picture drawn from a review */
   picture: { path: string; kind: PhotoSource | "review"; photo: string } | null;
-  error: string; approvedAt: string | null; returnedAt: string | null; returnReason: string; googleName: string;
+  error: string; approvedAt: string | null; returnedAt: string | null; returnReason: string; googleName: string; happening: Happening | null;
 };
 
 /** What the editor sends. `picture`: a photo's id, "review" to keep the review picture, or "" for none. */
-export type PostInput = { id: string | null; text: string; topic: string; cta: Cta; ctaUrl: string; picture: string; day: string; time: string };
+export type PostInput = { id: string | null; text: string; topic: string; cta: Cta; ctaUrl: string; picture: string; day: string; time: string; happening: Happening | null };
 export type SaveMode = "draft" | "schedule" | "now";
 
 // ---------- auto posting ----------
@@ -69,11 +73,13 @@ export type ApprovalItem = {
   id: string; month: string; url: string; email: string; note: string; openedAt: string | null; expiresAt: string; emailedAt: string | null;
   total: number; approved: number; returned: number;
 };
-export type ApprovalPost = { id: string; text: string; at: string; cta: Cta; ctaUrl: string; picture: string; state: "waiting" | "approved" | "returned"; reason: string; locked: boolean };
+export type ApprovalPost = { id: string; text: string; at: string; cta: Cta; ctaUrl: string; picture: string; state: "waiting" | "approved" | "returned"; reason: string; locked: boolean; happening: Happening | null };
 
 // ---------- posts on Google ----------
 
 export type GooglePost = {
   name: string; type: "Update" | "Event" | "Offer" | "Alert"; state: "live" | "scheduled" | "checking" | "rejected" | "other"; text: string; title: string; photo: string;
   button: string; buttonUrl: string; coupon: string; terms: string; at: string; url: string;
+  /** the days of an event or an offer, in words */
+  when: string;
 };
