@@ -9,6 +9,7 @@ import { UUID } from "@/lib/gmb/grid/access";
 import { InlineAction } from "@/components/forms";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
+import { OwnerNote } from "@/components/owner";
 import { deleteWidget, newWidgetKey } from "../actions";
 import { WidgetSettingsForm } from "./settings";
 
@@ -26,7 +27,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const origin = env.appUrl.replace(/\/$/, "");
   return (
     <div>
-      <PageHeader eyebrow="Audit widget" back={{ href: "/gmb/audit-widget", label: "Audit widget" }} title={w ? <BrandGradient>{w.name}</BrandGradient> : <>New <BrandGradient>audit form</BrandGradient></>}
+      <PageHeader eyebrow="Audit widget" by={w && <OwnerNote viewer={u} by={[["Added by", w.ownerId]]} />} back={{ href: "/gmb/audit-widget", label: "Audit widget" }} title={w ? <BrandGradient>{w.name}</BrandGradient> : <>New <BrandGradient>audit form</BrandGradient></>}
         description="Set the limits, what happens with each request and the look, then put the link or the code on your website."
         actions={w && (
           <div className="flex flex-wrap gap-2">

@@ -106,7 +106,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-[1440px] px-4 sm:px-8 pb-16 pt-7">
+        <main className="mx-auto max-w-[1440px] overflow-x-clip px-4 sm:px-8 pb-16 pt-7">
           {children}
         </main>
       </div>

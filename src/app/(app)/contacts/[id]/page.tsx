@@ -9,6 +9,7 @@ import { isAdmin, isUuid, myCampaignIds, myMailboxIds, owned, ownerOf } from "@/
 import { isSuppressed } from "@/lib/suppression";
 import { Badge, Card, Notice, PageHeader, PanelSkeleton, StatusBadge, fmtDate } from "@/components/ui";
 import { ContactForm } from "../contact-form";
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Contact" };
 
@@ -45,7 +46,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <PageHeader back={{ href: "/contacts", label: "Contacts" }} title={c.email}
+      <PageHeader back={{ href: "/contacts", label: "Contacts" }} title={c.email} by={<OwnerNote viewer={user} by={[["Added by", c.createdBy]]} />}
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={c.status} />{[c.firstName, c.lastName].filter(Boolean).join(" ")} {c.domain && `· ${c.domain}`}</span>} />
       {blocked && <div className="mb-4"><Notice tone="amber">On the do-not-contact list ({blocked}). This address is never emailed.</Notice></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">

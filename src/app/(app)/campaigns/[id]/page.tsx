@@ -21,6 +21,7 @@ import { Card, EmptyState, Field, Notice, PageHeader, PanelSkeleton, Select, Sor
 import { addContactsFromList, deleteCampaign, duplicateCampaign, enrollmentBulk, setCampaignStatus, updateCampaign } from "../actions";
 import { CampaignFields } from "../settings-fields";
 import { SequenceEditor } from "../sequence-editor";
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Campaign" };
 const TABS = ["overview", "sequence", "contacts", "settings"] as const;
@@ -46,7 +47,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
 
   return (
     <>
-      <PageHeader back={{ href: "/campaigns", label: "Campaigns" }} title={c.name}
+      <PageHeader back={{ href: "/campaigns", label: "Campaigns" }} title={c.name} by={<OwnerNote viewer={user} by={[["Added by", c.ownerId]]} />}
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={c.status} /> {stepCount} email{stepCount === 1 ? "" : "s"} in the sequence · {active} contacts in progress</span>}
         actions={<>
           {c.status === "active"

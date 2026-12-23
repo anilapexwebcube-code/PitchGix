@@ -14,6 +14,7 @@ import { CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { OwnerNote } from "@/components/owner";
 import { removeBusiness } from "../actions";
 import { linkedProfile, profileNumbers, type LinkedProfile } from "@/lib/gmb/gbp";
 import { gbpEnabled } from "@/lib/gmb/gbp-api";
@@ -290,7 +291,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
     : <ActionsHalfNote text={linked ? "Waiting for Google to approve the Business Profile API for PitchGix." : "Calls, direction requests and website clicks per 100 profile views, from the connected Google profile."} href={linked ? undefined : "/gmb/businesses/google"} link="Connect it" />;
   return (
     <>
-      <PageHeader eyebrow="Business" title={b.client.name} description={where || undefined} back={{ href: "/gmb/businesses", label: "Businesses" }} />
+      <PageHeader eyebrow="Business" by={<OwnerNote viewer={u} by={[["Added by", b.client.createdBy]]} />} title={b.client.name} description={where || undefined} back={{ href: "/gmb/businesses", label: "Businesses" }} />
       <div className="space-y-5">
         <Hero b={b} tools={u.tools} />
         <Visibility b={b} actions={actions} />

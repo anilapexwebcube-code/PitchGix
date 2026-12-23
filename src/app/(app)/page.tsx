@@ -280,7 +280,7 @@ async function SentChart({ searchParams }: { searchParams: Promise<{ range?: str
 
 async function Campaigns() {
   const user = await requireTool("outreach");
-  const rows = (await campaignTable(user)).slice(0, 8);
+  const rows = (await campaignTable(user)).slice(0, 8), admin = user.role === "admin";
   if (!rows.length) return <EmptyState title="No campaigns yet" action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />;
   return (
     <Table>
@@ -288,7 +288,7 @@ async function Campaigns() {
       <tbody>
         {rows.map((c) => (
           <tr key={c.id}>
-            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link></Td>
+            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link>{admin && <span className="block text-xs text-slate-500">Added by {c.owner_id === user.id ? "you" : c.owner_name ?? "a removed user"}</span>}</Td>
             <Td><StatusBadge status={c.status} /></Td>
             <Td className="text-right tabular-nums">{c.sent}</Td>
             <Td className="text-right tabular-nums">{pct(c.opened, c.sent)}</Td>

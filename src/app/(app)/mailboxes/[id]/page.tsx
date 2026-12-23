@@ -9,6 +9,7 @@ import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Notice, PageHeader, PanelSkeleton, Stat, StatusBadge, fmtDate } from "@/components/ui";
 import { deleteMailbox, sendTestEmail, setMailboxStatus, testMailbox, updateMailboxRules, updateSmtpConnection } from "../actions";
 import { DnsCheck, RulesFields, SmtpFields } from "../mailbox-forms";
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Mailbox" };
 
@@ -27,7 +28,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
 
   return (
     <>
-      <PageHeader back={{ href: "/mailboxes", label: "Mailboxes" }} title={mb.email}
+      <PageHeader back={{ href: "/mailboxes", label: "Mailboxes" }} title={mb.email} by={<OwnerNote viewer={user} by={[["Added by", mb.ownerId]]} />}
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={mb.status} /> {mb.provider === "smtp" ? "SMTP / IMAP" : mb.provider === "gmail" ? "Gmail API (OAuth)" : "Microsoft Graph (OAuth)"}</span>}
         actions={
           <>

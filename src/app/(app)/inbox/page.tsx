@@ -4,6 +4,9 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin } from "@/lib/scope";
+import { NO_OWNER, ownersFrom } from "@/lib/owners";
+import { Initials, OwnerFilter, OwnerInput } from "@/components/owner";
 import { stageInfo } from "@/lib/deal-stages";
 import { NEEDS_REPLY, inboxBase, inboxScope } from "@/lib/inbox-queries";
 import { INTENT_LABEL, PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE } from "@/lib/ai-labels";
@@ -16,13 +19,13 @@ const AVATAR = ["bg-brand-50 text-brand-700", "bg-violet-50 text-violet-700", "b
 const PAGE = 50;
 const TABS = { needs: "Needs reply", unread: "Unread", all: "All", done: "Done" } as const;
 type Tab = keyof typeof TABS;
-type SP = { tab?: string; q?: string; page?: string; pri?: string; sort?: string };
+type SP = { tab?: string; q?: string; page?: string; pri?: string; sort?: string; by?: string };
 
 type Row = {
   contact_id: string; email: string; first_name: string; last_name: string; domain: string;
   last_in: Date; last_out: Date | null; unread: number; n: number; subject: string; snippet: string; price: string | null;
   campaign_id: string | null; campaign: string | null; stage: string | null; done_at: Date | null;
-  priority: ReplyPriority | null; intent: ReplyIntent | null;
+  priority: ReplyPriority | null; intent: ReplyIntent | null; owner_id: string | null;
 };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
@@ -41,7 +44,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   }[tab];
   const search = q ? sql`AND (c.email ILIKE ${"%" + q + "%"} OR c.domain ILIKE ${"%" + q + "%"} OR c.first_name ILIKE ${"%" + q + "%"})` : sql``;
   // a member sees only their own contacts' replies in their own mailboxes; an admin sees all
-  const base = inboxBase(user);
+  const owners = isAdmin(user) ? ownersFrom(user, sp.by, (await db.execute<{ id: string | null; name: string | null; n: number }>(sql`
+    SELECT c.created_by AS id, u.name, count(*)::int AS n ${inboxBase(user)} LEFT JOIN users u ON u.id = c.created_by GROUP BY c.created_by, u.name`)).rows) : null;
+  const base = inboxBase(user, !owners?.by ? undefined : owners.by === NO_OWNER ? sql`AND c.created_by IS NULL` : sql`AND c.created_by = ${owners.by}`);
   const mine = inboxScope(user);
   const priFilter = !pri ? sql`` : pri === "none" ? sql`AND li.ai IS NULL` : sql`AND li.ai->>'priority' = ${pri}`;
   const order = byPriority
@@ -50,7 +55,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 
   const [list, counts] = await Promise.all([
     db.execute<Row>(sql`
-      SELECT c.id AS contact_id, c.email, c.first_name, c.last_name, c.domain, c.inbox_done_at AS done_at,
+      SELECT c.id AS contact_id, c.email, c.first_name, c.last_name, c.domain, c.inbox_done_at AS done_at, c.created_by AS owner_id,
              i.last_in, i.unread, i.n, o.last_out, li.subject, li.snippet, li.price_mentioned AS price, li.campaign_id, cm.name AS campaign, d.stage,
              li.ai->>'priority' AS priority, li.ai->>'intent' AS intent
       ${base}
@@ -72,7 +77,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         JOIN LATERAL (SELECT ai FROM inbound_messages WHERE contact_id = c.id AND kind = 'reply' ${mine.inbound} ORDER BY received_at DESC LIMIT 1) li ON true
         WHERE ${filter} ${search} ${priFilter}`)).rows[0]?.n ?? 0
     : cnt[tab];
-  const keep = { tab, ...(q ? { q } : {}), ...(pri ? { pri } : {}), ...(byPriority ? { sort: "priority" } : {}) } as Record<string, string>;
+  const keep = { tab, ...(q ? { q } : {}), ...(pri ? { pri } : {}), ...(byPriority ? { sort: "priority" } : {}), ...(owners?.param ? { by: owners.param } : {}) } as Record<string, string>;
   const href = (p: Record<string, string | number>) => {
     const all: Record<string, string> = { ...keep, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) };
     return "/inbox?" + new URLSearchParams(Object.fromEntries(Object.entries(all).filter(([, v]) => v !== "")));
@@ -92,6 +97,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         </nav>
         <Form action="/inbox" className="flex gap-2" role="search">
           <input type="hidden" name="tab" value={tab} />
+          <OwnerInput owners={owners} />
           {pri && <input type="hidden" name="pri" value={pri} />}
           {byPriority && <input type="hidden" name="sort" value="priority" />}
           <Input name="q" defaultValue={q} aria-label="Search the inbox" placeholder="Search email or website" className="w-64" />
@@ -114,6 +120,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         </span>
         <span className="text-xs text-slate-400">AI reads a reply when someone opens the conversation.</span>
       </div>
+      <OwnerFilter owners={owners} path="/inbox" params={keep} label="Contacts of" className="mb-3" />
       <Card padded={false}>
         {!rows.length ? (
           <EmptyState title={tab === "needs" ? "You're all caught up" : "No conversations here"}
@@ -151,7 +158,8 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                         {st && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
                         {r.price && <Badge tone="amber" dot>Price: {r.price}</Badge>}
                         {r.campaign && <Badge tone="gray">{r.campaign}</Badge>}
-                        {r.last_out && r.last_out > r.last_in && <Badge tone="green">You replied</Badge>}
+                        {r.last_out && r.last_out > r.last_in && <Badge tone="green">{owners && r.owner_id !== user.id ? "Replied" : "You replied"}</Badge>}
+                        {owners && <span className="inline-flex items-center gap-1.5 text-xs text-slate-600"><Initials name={owners.nameOf(r.owner_id)} size={18} />Contact of <span className="font-semibold text-slate-800">{owners.nameOf(r.owner_id)}</span></span>}
                       </div>
                     </div>
                   </Link>

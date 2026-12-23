@@ -9,6 +9,7 @@ import { InlineAction } from "@/components/forms";
 import { Notice, PageHeader, PanelSkeleton } from "@/components/ui";
 import { TemplateEditor } from "../template-editor";
 import { deleteTemplate, duplicateTemplate } from "../actions";
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Template" };
 
@@ -22,7 +23,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   const [variables, samples] = await Promise.all([editorVariables(user), previewSamples(user, { name: user.name, email: user.email })]);
   return (
     <>
-      <PageHeader title={tpl.name} back={{ href: "/templates", label: "Templates" }}
+      <PageHeader title={tpl.name} back={{ href: "/templates", label: "Templates" }} by={<OwnerNote viewer={user} by={[["Added by", tpl.createdBy]]} />}
         actions={<>
           <InlineAction action={duplicateTemplate} fields={{ id: tpl.id }} label="Duplicate" />
           <InlineAction action={deleteTemplate} fields={{ id: tpl.id }} label="Delete" variant="danger" confirm={{ title: `Delete the template "${tpl.name}"?`, message: "Campaigns that used it keep their own copy of the text. This cannot be undone.", confirmLabel: "Delete template", tone: "danger" }} />

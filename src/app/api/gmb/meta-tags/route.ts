@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordRun } from "@/lib/activity";
 import { aiEnabled } from "@/lib/ai";
 import { generateMetaTags, MetaTagError } from "@/lib/meta-tags";
 import { ALLOWANCES, spendAllowance, type Spender } from "@/lib/gmb/tool-allowance";
@@ -20,7 +21,9 @@ export async function POST(request: Request) {
       throw new ToolRequestError("The meta tag writer isn’t switched on for this site yet. An admin can add an OpenAI API key in Settings → AI replies.", 503);
     }
     spender = await spendAllowance(ALLOWANCES.metaTags);
-    return jsonOk(await generateMetaTags({ ...parsed.data, userId: spender.userId }));
+    const made = await generateMetaTags({ ...parsed.data, userId: spender.userId });
+    await recordRun(spender, "tool.meta_tags", { url: parsed.data.url, keyword: parsed.data.keyword });
+    return jsonOk(made);
   } catch (error) {
     if (error instanceof MetaTagError) return jsonError(error.message, error.status);
     if (!(error instanceof ToolRequestError)) console.error("[gmb/meta-tags]", error);

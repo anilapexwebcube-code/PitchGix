@@ -20,13 +20,13 @@ export function inboxScope(v: Viewer): { inbound: SQL; sent: SQL; contact: SQL; 
   };
 }
 
-/** One row per contact who replied: i = their replies, o = our last sent email, c = the contact. */
-export function inboxBase(v: Viewer): SQL {
+/** One row per contact who replied: i = their replies, o = our last sent email, c = the contact. `only` narrows an admin's view (`AND c...`). */
+export function inboxBase(v: Viewer, only: SQL = sql``): SQL {
   const s = inboxScope(v);
   return sql`
     FROM (SELECT contact_id, max(received_at) AS last_in, count(*) FILTER (WHERE read_at IS NULL)::int AS unread, count(*)::int AS n
           FROM inbound_messages WHERE kind = 'reply' AND contact_id IS NOT NULL ${s.inbound} GROUP BY contact_id) i
-    JOIN contacts c ON c.id = i.contact_id ${s.contact}
+    JOIN contacts c ON c.id = i.contact_id ${s.contact} ${only}
     LEFT JOIN LATERAL (SELECT max(sent_at) AS last_out FROM messages WHERE contact_id = c.id AND status = 'sent' ${s.sent}) o ON true`;
 }
 

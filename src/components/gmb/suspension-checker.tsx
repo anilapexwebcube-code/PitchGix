@@ -327,7 +327,7 @@ function ShareDialog({ report, link, open, onClose }: { report: SuspensionReport
             <h2 className="text-base font-semibold">Share this check</h2>
             <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Icon name="x" size={18} /></button>
           </div>
-          <p className="text-sm text-slate-600">The link runs the same check again, so whoever opens it sees the listing as it is then. Nothing is saved.</p>
+          <p className="text-sm text-slate-600">The link runs the same check again, so whoever opens it sees the listing as it is then. The report itself is not saved.</p>
           <Input readOnly value={link} aria-label="Link to this check" className="mt-3 w-full font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={() => copy(link, "Link")}><Icon name="copy" size={14} />Copy link</Button>

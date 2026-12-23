@@ -17,6 +17,7 @@ import { Card, LinkButton, Notice, PanelSkeleton } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { deleteAction, rerunAction, summaryAction } from "../actions";
 import { ScanHeader } from "../scan-header";
+import { OwnerNote } from "@/components/owner";
 import { BoostMenu, ScheduleButton, ShareButton } from "./toolbar";
 import { ScanRunner } from "./runner";
 
@@ -53,7 +54,7 @@ async function Body({ params }: { params: Promise<{ scanId: string }> }) {
 
   return (
     <div className="pgx-fit lg:-mb-16 lg:-mt-7 lg:py-4">
-      <ScanHeader title={scan.config.business.name} note={scan.config.business.address || "Address hidden on Google"}
+      <ScanHeader title={scan.config.business.name} note={scan.config.business.address || "Address hidden on Google"} by={<OwnerNote viewer={u} by={[["Run by", scan.createdBy]]} />}
         actions={
           <>
             <LinkButton href={`/gmb/grid-scan/new?from=${scan.id}`} variant="secondary"><Icon name="plus" size={16} /> New scan</LinkButton>

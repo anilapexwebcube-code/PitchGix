@@ -5,13 +5,15 @@ import Form from "next/form";
 import { desc } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { owned } from "@/lib/scope";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { AddedBy, OwnerFilter, OwnerGroups, OwnerInput } from "@/components/owner";
 import { latestRuns, type SiteRun } from "@/lib/site-audit/run";
 import { RUNNING } from "@/lib/site-audit/types";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, buttonClass, cx } from "@/components/ui";
 import { BrandGradient, GlowCard, GlowLink } from "@/components/premium";
 import { InlineAction } from "@/components/forms";
 import { Icon } from "@/components/icons";
+import { dayText } from "@/components/gmb/business-parts";
 import { HealthRing, TONE_LABEL, ago, healthTone, type Tone } from "@/components/site-audit/parts";
 import { crawlAgain, removeSite } from "./actions";
 
@@ -39,8 +41,9 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const q = String(sp.q ?? "").trim().toLowerCase().slice(0, 100);
   const filter = (FILTERS.find((f) => f.v === sp.filter)?.v ?? "all") as Filter;
   const sort = SORTS.find((s) => s.v === sp.sort)?.v ?? "recent";
-  const projects = await db.select().from(t.siteProjects).where(owned(u, t.siteProjects.createdBy)).orderBy(desc(t.siteProjects.createdAt)).limit(300);
-  if (!projects.length) return (
+  const owners = await ownersOf(u, sp.by, t.siteProjects, t.siteProjects.createdBy);
+  const projects = await db.select().from(t.siteProjects).where(byOwner(u, owners, t.siteProjects.createdBy)).orderBy(desc(t.siteProjects.createdAt)).limit(300);
+  if (!projects.length && !owners?.by) return (
     <GlowCard className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
       <EmptyState title="Your first audit starts here" description="Add a website: we read it page by page the way a search engine does, then show what is wrong, where, and how to fix it."
         action={<LinkButton href="/gmb/site-audit/new">Add a site</LinkButton>} />
@@ -69,17 +72,20 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
           <p className="text-sm text-slate-500">{rows.length} of {projects.length} {projects.length === 1 ? "site" : "sites"}</p>
         </div>
         <Form action="/gmb/site-audit" role="search" className="flex flex-wrap items-center gap-2">
+          <OwnerInput owners={owners} />
           <Input name="q" type="search" defaultValue={q} key={q} placeholder="Search by domain…" aria-label="Search by domain" className="w-56 min-w-0" />
           <Select name="filter" defaultValue={filter} aria-label="Filter sites" className="w-44">{FILTERS.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}</Select>
           <Select name="sort" defaultValue={sort} aria-label="Sort sites" className="w-44">{SORTS.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}</Select>
           <button className={buttonClass("secondary")}>Apply</button>
-          {(q || filter !== "all" || sort !== "recent") && <Link href="/gmb/site-audit" className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
+          {(q || filter !== "all" || sort !== "recent") && <Link href={`/gmb/site-audit${owners?.param ? `?by=${owners.param}` : ""}`} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
         </Form>
       </div>
+      <OwnerFilter owners={owners} path="/gmb/site-audit" params={{ q, filter: filter === "all" ? undefined : filter, sort: sort === "recent" ? undefined : sort }} />
       <p className="text-xs text-slate-500">Need review: failed or partial crawls, crawls without a score, and health below 80.</p>
       {rows.length ? (
+        <OwnerGroups owners={owners} rows={rows} idOf={(r) => r.p.createdBy} noun={["site", "sites"]}>{(list) => (
         <ul className="space-y-3">
-          {rows.map(({ p, run }) => {
+          {list.map(({ p, run }) => {
             const st = statusOf(run, p.settings.setupStep);
             const done = run?.status === "done";
             const running = !!run && RUNNING.includes(run.status);
@@ -112,12 +118,14 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                       <Link href={href} className={cx(buttonClass("primary", "sm"))}>{p.settings.setupStep ? "Continue set-up" : "Open"}</Link>
                     </div>
                   </div>
+                  <AddedBy owners={owners} id={p.createdBy} className="mx-4 pb-3" end={dayText(p.createdAt)} />
                 </GlowCard>
               </li>
             );
           })}
         </ul>
-      ) : <Card><EmptyState title="No matching sites" description="Try another domain or filter." /></Card>}
+        )}</OwnerGroups>
+      ) : <Card><EmptyState title="No matching sites" description={owners?.by && !projects.length ? "This user has not added a site yet." : "Try another domain or filter."} /></Card>}
     </section>
   );
 }

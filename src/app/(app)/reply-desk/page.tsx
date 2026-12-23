@@ -5,23 +5,26 @@ import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { RATED_AFTER, listedFor, replyOutcomes, usesOf } from "@/lib/reply-desk";
-import { readSort, sortRows } from "@/lib/sort";
-import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, buttonClass, fmtDate } from "@/components/ui";
+import { readSort, sortParams, sortRows } from "@/lib/sort";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { OwnerCell, OwnerFilter, OwnerInput } from "@/components/owner";
+import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "./tabs";
 
 export const metadata = { title: "Reply Desk" };
-type SP = { q?: string; cat?: string; sort?: string; dir?: string };
+type SP = { q?: string; cat?: string; sort?: string; dir?: string; by?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
   const sp = await searchParams;
   const q = (sp.q || "").trim().slice(0, 100);
   const like = `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+  const owners = await ownersOf(user, sp.by, t.savedReplies, t.savedReplies.createdBy);
   const [all, cats] = await Promise.all([
     db.select({ r: t.savedReplies, by: t.users.name }).from(t.savedReplies)
       .leftJoin(t.users, eq(t.users.id, t.savedReplies.createdBy))
       .where(and(
-        listedFor(user),
+        listedFor(user), owners ? byOwner(user, owners, t.savedReplies.createdBy) : undefined,
         sp.cat ? eq(t.savedReplies.category, sp.cat) : undefined,
         q ? or(ilike(t.savedReplies.title, like), ilike(t.savedReplies.body, like), ilike(t.savedReplies.category, like), ilike(t.savedReplies.shortcut, like)) : undefined,
       ))
@@ -44,14 +47,16 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
     <>
       <DeskTabs viewer={user} active="replies" />
       <Form className="mb-4 flex flex-wrap items-end gap-2" action="/reply-desk">
+        <OwnerInput owners={owners} />
         <Input name="q" defaultValue={q} placeholder="Search title, text, shortcut…" className="w-72" />
         <Select name="cat" defaultValue={sp.cat || ""} className="w-48">
           <option value="">All categories</option>
           {cats.filter((c) => c.c).map((c) => <option key={c.c} value={c.c}>{c.c}</option>)}
         </Select>
         <button className={buttonClass("secondary")}>Filter</button>
-        {filtered && <Link href="/reply-desk" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
+        {filtered && <Link href={`/reply-desk${owners?.param ? `?by=${owners.param}` : ""}`} className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
       </Form>
+      <OwnerFilter owners={owners} path="/reply-desk" params={{ q, cat: sp.cat, ...sortParams(s) }} className="mb-4" />
       <Card padded={false}>
         {!rows.length ? (
           filtered
@@ -68,6 +73,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               <SortTh k="won" s={s} first="desc" className="text-right">Deals agreed</SortTh>
               <SortTh k="last" s={s} first="desc">Last used</SortTh>
               <SortTh k="updated" s={s} first="desc">Updated</SortTh>
+              {owners && <Th>Added by</Th>}
             </tr></thead>
             <tbody>
               {rows.map(({ r, by }) => (
@@ -79,7 +85,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                       {r.visibility === "personal" && <Badge tone="gray">{r.createdBy === user.id ? "Only me" : "Personal"}</Badge>}
                     </div>
                     <p className="max-w-xl truncate text-xs text-slate-500">{r.body.slice(0, 160)}</p>
-                    {by && r.createdBy !== user.id && <p className="text-[11px] text-slate-400">by {by}</p>}
+                    {!owners && by && r.createdBy !== user.id && <p className="text-[11px] text-slate-400">by {by}</p>}
                   </Td>
                   <Td>{r.category ? <Badge tone="blue">{r.category}</Badge> : <span className="text-slate-400">-</span>}</Td>
                   <Td className="text-right tabular-nums">{r.useCount}</Td>
@@ -93,6 +99,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   <Td className="text-right tabular-nums">{outcomes.get(r.id)?.won || <span className="text-slate-400">0</span>}</Td>
                   <Td className="text-xs text-slate-500">{r.lastUsedAt ? fmtDate(r.lastUsedAt) : "Never"}</Td>
                   <Td className="text-xs text-slate-500">{fmtDate(r.updatedAt)}</Td>
+                  <OwnerCell owners={owners} id={r.createdBy} />
                 </tr>
               ))}
             </tbody>

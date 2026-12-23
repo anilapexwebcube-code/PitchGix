@@ -4,7 +4,8 @@ import Link from "next/link";
 import { and, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { owned } from "@/lib/scope";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { AddedBy, OwnerCell, OwnerFilter, OwnerGroups } from "@/components/owner";
 import { InlineAction } from "@/components/forms";
 import { Badge, EmptyState, PageHeader, PanelSkeleton, Table, Td, Th } from "@/components/ui";
 import { BrandGradient, GlowCard } from "@/components/premium";
@@ -22,10 +23,11 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-medium text-slate-700 hover:border-brand-400";
 
-async function Widgets() {
+async function Widgets({ searchParams }: { searchParams: Search }) {
   const u = await requireTool(TOOL);
-  const widgets = await db.select().from(t.auditWidgets).where(owned(u, t.auditWidgets.ownerId)).orderBy(desc(t.auditWidgets.createdAt)).limit(50);
-  if (!widgets.length) return (
+  const owners = await ownersOf(u, (await searchParams).by, t.auditWidgets, t.auditWidgets.ownerId);
+  const widgets = await db.select().from(t.auditWidgets).where(byOwner(u, owners, t.auditWidgets.ownerId)).orderBy(desc(t.auditWidgets.createdAt)).limit(50);
+  if (!widgets.length && !owners?.by) return (
     <GlowCard>
       <EmptyState title="No audit forms yet" description="Make a form, paste its code on your website, and every visitor who asks for a free audit becomes a request here."
         action={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-white hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
@@ -38,9 +40,9 @@ async function Widgets() {
     db.select({ id: t.auditRequests.widgetId, n: count() }).from(t.auditRequests).where(and(live, gte(t.auditRequests.createdAt, sql`now() - interval '1 day'`))).groupBy(t.auditRequests.widgetId),
   ]);
   const total = new Map(all.map((r) => [r.id, r.n])), day = new Map(today.map((r) => [r.id, r.n]));
-  return (
+  const cards = (list: typeof widgets) => (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {widgets.map((w) => (
+      {list.map((w) => (
         <li key={w.id}>
           <GlowCard className="flex h-full flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-3">
@@ -66,10 +68,18 @@ async function Widgets() {
               <InlineAction action={deleteWidget} fields={{ id: w.id }} label="Delete" variant="ghost"
                 confirm={{ title: `Delete “${w.name}”?`, message: "The form stops working on every website, and its requests are deleted. The businesses and their audits stay.", confirmLabel: "Delete", tone: "danger" }} />
             </div>
+            <AddedBy owners={owners} id={w.ownerId} end={dayText(w.createdAt)} />
           </GlowCard>
         </li>
       ))}
     </ul>
+  );
+  return (
+    <div className="space-y-5">
+      <OwnerFilter owners={owners} path="/gmb/audit-widget" />
+      {widgets.length ? <OwnerGroups owners={owners} rows={widgets} idOf={(w) => w.ownerId} noun={["form", "forms"]}>{cards}</OwnerGroups>
+        : <GlowCard><EmptyState title="No audit forms here" description="This user has not made a form yet." /></GlowCard>}
+    </div>
   );
 }
 
@@ -77,11 +87,13 @@ async function Leads({ searchParams }: { searchParams: Search }) {
   const u = await requireTool(TOOL);
   const sp = await searchParams;
   const pick = typeof sp.widget === "string" && UUID.test(sp.widget) ? sp.widget : null;
+  const owners = await ownersOf(u, sp.by, t.auditWidgets, t.auditWidgets.ownerId);
+  const by = owners?.param ?? "";
   const widgets = await db.select({ id: t.auditWidgets.id, name: t.auditWidgets.name, autoSend: t.auditWidgets.autoSendReport, mailbox: t.auditWidgets.mailboxId })
-    .from(t.auditWidgets).where(owned(u, t.auditWidgets.ownerId)).orderBy(t.auditWidgets.name);
+    .from(t.auditWidgets).where(byOwner(u, owners, t.auditWidgets.ownerId)).orderBy(t.auditWidgets.name);
   const byId = new Map(widgets.map((w) => [w.id, w]));
   const rows = await db.select().from(t.auditRequests)
-    .where(and(owned(u, t.auditRequests.ownerId), pick ? eq(t.auditRequests.widgetId, pick) : undefined))
+    .where(and(byOwner(u, owners, t.auditRequests.ownerId), pick ? eq(t.auditRequests.widgetId, pick) : undefined))
     .orderBy(desc(t.auditRequests.createdAt)).limit(200);
   const audits = u.tools.includes("gmb_audit"), deep = u.tools.includes("gmb_deep_audit");
   const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-line text-slate-600 hover:border-brand-400"}`;
@@ -91,8 +103,8 @@ async function Leads({ searchParams }: { searchParams: Search }) {
         <h2 className="text-lg font-semibold text-slate-900">Audit requests</h2>
         {widgets.length > 1 && (
           <nav aria-label="Filter by form" className="flex flex-wrap gap-1.5">
-            <Link href="/gmb/audit-widget" className={chip(!pick)}>All forms</Link>
-            {widgets.map((w) => <Link key={w.id} href={`/gmb/audit-widget?widget=${w.id}`} className={chip(pick === w.id)}>{w.name}</Link>)}
+            <Link href={`/gmb/audit-widget${by && `?by=${by}`}`} className={chip(!pick)}>All forms</Link>
+            {widgets.map((w) => <Link key={w.id} href={`/gmb/audit-widget?widget=${w.id}${by && `&by=${by}`}`} className={chip(pick === w.id)}>{w.name}</Link>)}
           </nav>
         )}
       </div>
@@ -101,7 +113,7 @@ async function Leads({ searchParams }: { searchParams: Search }) {
       ) : (
         <GlowCard className="overflow-hidden">
           <Table>
-            <thead><tr><Th>Person</Th><Th>Business and request</Th><Th>Score</Th><Th>Status</Th><Th>Where from</Th><Th className="text-right">Actions</Th></tr></thead>
+            <thead><tr><Th>Person</Th><Th>Business and request</Th><Th>Score</Th><Th>Status</Th><Th>Where from</Th>{owners && <Th>Form of</Th>}<Th className="text-right">Actions</Th></tr></thead>
             <tbody>
               {rows.map((r) => {
                 const w = byId.get(r.widgetId);
@@ -166,6 +178,7 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                         {r.referrer && <a href={r.referrer} target="_blank" rel="noopener noreferrer" className="block truncate text-brand-700 hover:underline" title={r.referrer}>{r.referrer.replace(/^https?:\/\/(www\.)?/, "")}</a>}
                       </div>
                     </Td>
+                    <OwnerCell owners={owners} id={r.ownerId} className="align-top" />
                     <Td className="align-top">
                       <div className="ml-auto grid w-36 gap-1.5 [&>a]:w-full [&>form]:w-full [&_button]:w-full">
                         {report && done && <Link href={report} className={btn + " justify-center"}>Open report</Link>}
@@ -198,7 +211,7 @@ export default function Page({ searchParams }: PageProps<"/gmb/audit-widget">) {
       <PageHeader eyebrow="GBP Audits" title={<>Audit <BrandGradient>widget</BrandGradient></>}
         description="A free audit form for your website. Visitors pick their business, search terms, area and competitors; you get the request, and they get the report by email."
         actions={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-white hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
-      <Suspense fallback={<PanelSkeleton rows={4} />}><Widgets /></Suspense>
+      <Suspense fallback={<PanelSkeleton rows={4} />}><Widgets searchParams={searchParams} /></Suspense>
       <Suspense fallback={<PanelSkeleton rows={6} />}><Leads searchParams={searchParams} /></Suspense>
     </div>
   );

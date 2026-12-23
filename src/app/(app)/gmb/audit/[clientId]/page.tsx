@@ -5,6 +5,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { owned } from "@/lib/scope";
+import { OwnerNote } from "@/components/owner";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, CollapsibleCard, EmptyState, LinkButton, Notice, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 import { ClientForm } from "../forms";
@@ -27,7 +28,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
   const hasDone = audits.some((a) => a.status === "done");
   return (
     <>
-      <PageHeader title={client.name} back={{ href: "/gmb/audit", label: "Business Profile audit" }}
+      <PageHeader title={client.name} by={<OwnerNote viewer={u} by={[["Added by", client.createdBy]]} />} back={{ href: "/gmb/audit", label: "Business Profile audit" }}
         description={[client.city, client.website && new URL(client.website).hostname, client.keywords.length ? `Search terms: ${client.keywords.join(", ")}` : ""].filter(Boolean).join(" · ")}
         actions={<LinkButton href={`/gmb/audit/${client.id}/start`}>{hasDone ? "Run a follow-up audit" : "Run the first audit"}</LinkButton>} />
       <div className="space-y-5">

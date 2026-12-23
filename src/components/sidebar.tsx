@@ -36,6 +36,7 @@ const GMB_MENU: Record<string, { section: string; label?: string }> = {
 };
 const GMB_KEYS = Object.keys(GMB_MENU);
 const ADMIN: Item[] = [
+  { href: "/activity", label: "Activity", icon: "clock" },
   { href: "/team", label: "Team", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];

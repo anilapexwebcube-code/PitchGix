@@ -12,6 +12,7 @@ import { Card, PageHeader, PanelSkeleton, cx } from "@/components/ui";
 import { DealForm } from "../deal-form";
 import { deleteDeal } from "../actions";
 import { DealActivity } from "../deal-activity";
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Deal" };
 
@@ -29,7 +30,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const s = stageInfo(deal.stage);
   return (
     <>
-      <PageHeader back={{ href: "/deals", label: "Deals" }} title={deal.website}
+      <PageHeader back={{ href: "/deals", label: "Deals" }} title={deal.website} by={<OwnerNote viewer={user} by={[["Added by", deal.ownerId]]} />}
         description={<span className="inline-flex flex-wrap items-center gap-2">
           <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span>
           {deal.finalPrice ? <b>{formatMoney(deal.finalPrice, deal.currency)}</b> : deal.quotedPrice ? <span>quoted {formatMoney(deal.quotedPrice, deal.currency)}</span> : null}

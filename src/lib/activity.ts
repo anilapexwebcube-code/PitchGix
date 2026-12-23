@@ -1,0 +1,156 @@
+// What each user added and generated, for admins. Read from the audit log (one entry per action), the AI usage
+// table and the owner columns. The tools that keep no result (meta tags, review link, review replies,
+// suspension check) leave one entry per run here: who, when, and the business or page. Never the text itself.
+import "server-only";
+import { and, desc, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { db, t } from "@/db";
+import type { Spender } from "@/lib/gmb/tool-allowance";
+import { byOwner, ownersOf } from "./owners";
+import type { CurrentUser } from "./auth";
+
+export type ToolRun = "tool.meta_tags" | "tool.review_link" | "tool.review_reply" | "tool.suspension_check";
+
+/** Notes that a signed-in teammate used a tool. Visitors of the free pages are never recorded. Never throws: the run itself matters more. */
+export async function recordRun(spender: Spender, action: ToolRun, details: Record<string, string | number | null>) {
+  if (!spender.member || !spender.userId) return;
+  const short = Object.fromEntries(Object.entries(details).filter(([, v]) => v !== null && v !== "").map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 300) : v]));
+  try { await db.insert(t.auditLog).values({ userId: spender.userId, action, details: short }); } catch (e) { console.error("[activity]", e); }
+}
+
+type D = Record<string, unknown>;
+type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Reply desk";
+/** The actions shown, in plain words. Sign-ins, settings and team changes stay in the audit log on the Team page. */
+const ACTIONS: Record<string, [kind: Kind, text: string]> = {
+  "gmb.client.create": ["Businesses", "Added a business"], "gmb.client.delete": ["Businesses", "Deleted a business"],
+  "gbp.connect": ["Businesses", "Connected a Google account"], "gbp.invite_connected": ["Businesses", "A client connected their Google account"],
+  "gbp.add": ["Businesses", "Added Google profiles"], "gbp.disconnect": ["Businesses", "Disconnected a Google account"],
+  "gmb.audit.start": ["Audits and scans", "Ran a Business Profile audit"], "gmb.audit.delete": ["Audits and scans", "Deleted a Business Profile audit"],
+  "gmb.deep.start": ["Audits and scans", "Ran a deep audit"], "gmb.deep.rerun": ["Audits and scans", "Ran a deep audit again"], "gmb.deep.delete": ["Audits and scans", "Deleted a deep audit"],
+  "gmb.grid.start": ["Audits and scans", "Ran a map rank scan"], "gmb.grid.delete": ["Audits and scans", "Deleted a map rank scan"], "gmb.grid.schedule": ["Audits and scans", "Scheduled a map rank scan"],
+  "site_audit.add": ["Audits and scans", "Added a website to Site audit"], "site_audit.crawl": ["Audits and scans", "Crawled a website"], "site_audit.remove": ["Audits and scans", "Removed a website"],
+  "gmb.widget.create": ["Audits and scans", "Made an audit form"], "gmb.widget.delete": ["Audits and scans", "Deleted an audit form"], "gmb.widget.lead_run": ["Audits and scans", "Ran the full audit for a request"], "gmb.widget.lead_send": ["Audits and scans", "Sent a report to a request"],
+  "tool.meta_tags": ["Tools", "Wrote meta tags"], "tool.review_link": ["Tools", "Made a review link and QR code"], "tool.review_reply": ["Tools", "Wrote a review reply"], "tool.suspension_check": ["Tools", "Ran a suspension check"], "gbp.review_reply": ["Tools", "Posted a review reply on Google"],
+  "campaign.create": ["Outreach", "Made a campaign"], "campaign.start": ["Outreach", "Started a campaign"], "campaign.delete": ["Outreach", "Deleted a campaign"],
+  "contact.create": ["Outreach", "Added a contact"], "contacts.import": ["Outreach", "Imported contacts"], "contacts.delete": ["Outreach", "Deleted contacts"], "list.delete": ["Outreach", "Deleted a list"],
+  "deal.create": ["Outreach", "Added a deal"], "deal.delete": ["Outreach", "Deleted a deal"], "template.create": ["Outreach", "Made a template"], "template.delete": ["Outreach", "Deleted a template"],
+  "mailbox.create": ["Outreach", "Added a mailbox"], "mailbox.oauth-connect": ["Outreach", "Connected a mailbox"], "mailbox.delete": ["Outreach", "Deleted a mailbox"],
+  "inbox.reply": ["Outreach", "Answered a reply"], "suppression.add": ["Outreach", "Blocked addresses"], "contacts.suppress": ["Outreach", "Blocked contacts"], "suppression.remove": ["Outreach", "Unblocked addresses"],
+  "saved_reply.create": ["Reply desk", "Saved a reply"], "saved_reply.from_ask": ["Reply desk", "Saved a reply from Ask"], "saved_reply.from_inbox": ["Reply desk", "Saved a reply from the inbox"], "saved_reply.delete": ["Reply desk", "Deleted a saved reply"],
+  "knowledge.create": ["Reply desk", "Added a fact"], "knowledge.update": ["Reply desk", "Changed a fact"], "knowledge.delete": ["Reply desk", "Deleted a fact"],
+};
+export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Reply desk"];
+
+export type ActivityItem = { id: number; at: Date; userId: string | null; text: string; what: string; href: string | null };
+
+const s = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+const plural = (n: unknown, one: string, many: string) => (typeof n === "number" ? `${n} ${n === 1 ? one : many}` : "");
+
+/** What an entry is about, from its own details; an entry with only an id gets its name from `names`. */
+function describe(action: string, d: D, names: Map<string, string>): { what: string; href: string | null } {
+  const id = s(d.id), named = (x: string) => names.get(x) ?? "";
+  const live = (x: string, href: string) => (names.has(x) ? href : null);
+  switch (action) {
+    case "gmb.client.create": return { what: named(id), href: live(id, `/gmb/audit/${id}`) };
+    case "gmb.audit.start": return { what: named(s(d.clientId)), href: live(s(d.clientId), `/gmb/audit/${s(d.clientId)}`) };
+    case "gmb.deep.start": case "gmb.deep.rerun": return { what: named(id) || s(d.business), href: live(id, `/gmb/deep-audit/${id}`) };
+    case "gmb.grid.start": return { what: named(id) || s(d.business), href: live(id, `/gmb/grid-scan/${id}`) };
+    case "site_audit.add": case "site_audit.crawl": return { what: named(id) || s(d.domain), href: live(id, `/gmb/site-audit/${id}`) };
+    case "gmb.widget.create": return { what: named(id), href: live(id, `/gmb/audit-widget/${id}`) };
+    case "gmb.widget.lead_run": case "gmb.widget.lead_send": return { what: named(id), href: null };
+    case "gbp.add": return { what: plural(Array.isArray(d.locations) ? d.locations.length : null, "profile", "profiles"), href: null };
+    case "gbp.review_reply": return { what: named(s(d.business)), href: live(s(d.business), `/gmb/businesses/${s(d.business)}`) };
+    case "tool.meta_tags": return { what: [s(d.url), d.keyword && `“${s(d.keyword)}”`].filter(Boolean).join(" · "), href: null };
+    case "tool.review_link": return { what: s(d.business) || s(d.url), href: null };
+    case "tool.review_reply": return { what: [s(d.business) || "Business not named", d.rating && `${s(d.rating)}-star review`].filter(Boolean).join(" · "), href: null };
+    case "tool.suspension_check": return { what: [s(d.business), s(d.level) && `${s(d.level)} risk`].filter(Boolean).join(" · "), href: null };
+    case "campaign.start": return { what: named(id), href: live(id, `/campaigns/${id}`) };
+    case "contacts.import": return { what: plural(d.created, "new contact", "new contacts"), href: null };
+    case "contacts.delete": case "contacts.suppress": return { what: plural(d.count, "contact", "contacts"), href: null };
+    case "suppression.add": return { what: [d.emails ? plural(d.emails, "email", "emails") : "", d.domains ? plural(d.domains, "domain", "domains") : ""].filter(Boolean).join(", "), href: null };
+    case "suppression.remove": return { what: Array.isArray(d.values) ? d.values.slice(0, 3).join(", ") + (d.values.length > 3 ? ` and ${d.values.length - 3} more` : "") : "", href: null };
+    case "deal.create": return { what: s(d.website), href: live(id, `/deals/${id}`) };
+    case "inbox.reply": return { what: named(s(d.contactId)), href: live(s(d.contactId), `/inbox/${s(d.contactId)}`) };
+    default: return { what: s(d.name) || s(d.email) || s(d.domain) || s(d.business) || s(d.title) || s(d.topic) || s(d.website), href: null };
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The current names behind the ids in these entries (deleted items have none). */
+async function namesFor(rows: { action: string; details: unknown }[]): Promise<Map<string, string>> {
+  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set() };
+  const need: Record<string, [string, string]> = {
+    "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
+    "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
+    "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"],
+  };
+  for (const r of rows) {
+    const n = need[r.action], id = n && s((r.details as D | null)?.[n[1]]);
+    if (id && UUID.test(id)) want[n[0]].add(id);
+  }
+  const pick = async (key: string, run: (ids: string[]) => Promise<{ id: string; name: string | null }[]>) => (want[key].size ? run([...want[key]]) : []);
+  const found = await Promise.all([
+    pick("client", (ids) => db.select({ id: t.gmbClients.id, name: t.gmbClients.name }).from(t.gmbClients).where(inArray(t.gmbClients.id, ids))),
+    pick("deep", (ids) => db.select({ id: t.gmbDeepAudits.id, name: sql<string>`coalesce(nullif(${t.gmbDeepAudits.name}, ''), (select c.name from ${t.gmbClients} c where c.id = ${t.gmbDeepAudits.clientId}))` }).from(t.gmbDeepAudits).where(inArray(t.gmbDeepAudits.id, ids))),
+    pick("scan", (ids) => db.select({ id: t.gridScans.id, name: sql<string>`${t.gridScans.config}->'business'->>'name'` }).from(t.gridScans).where(inArray(t.gridScans.id, ids))),
+    pick("site", (ids) => db.select({ id: t.siteProjects.id, name: t.siteProjects.domain }).from(t.siteProjects).where(inArray(t.siteProjects.id, ids))),
+    pick("widget", (ids) => db.select({ id: t.auditWidgets.id, name: t.auditWidgets.name }).from(t.auditWidgets).where(inArray(t.auditWidgets.id, ids))),
+    pick("lead", (ids) => db.select({ id: t.auditRequests.id, name: sql<string>`${t.auditRequests.business}->>'name'` }).from(t.auditRequests).where(inArray(t.auditRequests.id, ids))),
+    pick("campaign", (ids) => db.select({ id: t.campaigns.id, name: t.campaigns.name }).from(t.campaigns).where(inArray(t.campaigns.id, ids))),
+    pick("contact", (ids) => db.select({ id: t.contacts.id, name: t.contacts.email }).from(t.contacts).where(inArray(t.contacts.id, ids))),
+    pick("deal", (ids) => db.select({ id: t.deals.id, name: t.deals.website }).from(t.deals).where(inArray(t.deals.id, ids))),
+  ]);
+  return new Map(found.flat().map((x) => [x.id, x.name ?? ""]));
+}
+
+/** One page of entries, newest first, with the users to filter by. Admins only: a member gets null. */
+export async function listActivity(viewer: CurrentUser, o: { by: unknown; kind?: string; actions?: string[]; limit: number; page?: number }) {
+  if (viewer.role !== "admin") return null;
+  const actions = o.actions ?? Object.keys(ACTIONS).filter((a) => !o.kind || ACTIONS[a][0] === o.kind);
+  const shown = inArray(t.auditLog.action, actions);
+  const owners = await ownersOf(viewer, o.by, t.auditLog, t.auditLog.userId, shown);
+  const where = and(shown, byOwner(viewer, owners, t.auditLog.userId));
+  const [rows, total] = await Promise.all([
+    db.select().from(t.auditLog).where(where).orderBy(desc(t.auditLog.id)).limit(o.limit).offset(((o.page ?? 1) - 1) * o.limit),
+    db.$count(t.auditLog, where),
+  ]);
+  const names = await namesFor(rows);
+  const items: ActivityItem[] = rows.map((r) => ({ id: r.id, at: r.createdAt, userId: r.userId, text: ACTIONS[r.action]?.[1] ?? r.action, ...describe(r.action, (r.details ?? {}) as D, names) }));
+  return { owners: owners!, items, total };
+}
+
+/** How much each user has now, per kind of data. `path` opens that list for the user. */
+export type UserTotals = { id: string; name: string; role: string; active: boolean; totals: { label: string; n: number; path: string | null }[] };
+export async function totalsPerUser(): Promise<UserTotals[]> {
+  const kinds: [one: string, many: string, column: AnyColumn, path: string | null][] = [
+    ["business", "businesses", t.gmbClients.createdBy, "/gmb/businesses"],
+    ["profile audit", "profile audits", t.gmbAudits.createdBy, null],
+    ["deep audit", "deep audits", t.gmbDeepAudits.createdBy, "/gmb/deep-audit"],
+    ["map scan", "map scans", t.gridScans.createdBy, "/gmb/grid-scan"],
+    ["scheduled scan", "scheduled scans", t.gridSchedules.createdBy, "/gmb/grid-scan?tab=scheduled"],
+    ["website", "websites", t.siteProjects.createdBy, "/gmb/site-audit"],
+    ["audit form", "audit forms", t.auditWidgets.ownerId, "/gmb/audit-widget"],
+    ["Google account", "Google accounts", t.gbpConnections.ownerId, null],
+    ["campaign", "campaigns", t.campaigns.ownerId, "/campaigns"],
+    ["contact", "contacts", t.contacts.createdBy, "/contacts"],
+    ["list", "lists", t.lists.createdBy, "/lists"],
+    ["template", "templates", t.templates.createdBy, "/templates"],
+    ["mailbox", "mailboxes", t.mailboxes.ownerId, "/mailboxes"],
+    ["deal", "deals", t.deals.ownerId, "/deals"],
+    ["saved reply", "saved replies", t.savedReplies.createdBy, "/reply-desk"],
+    ["fact", "facts", t.knowledgeFacts.createdBy, "/reply-desk/knowledge"],
+    ["question asked", "questions asked", t.deskQueries.userId, "/reply-desk/ask"],
+    ["AI request", "AI requests", t.aiUsage.userId, null],
+  ];
+  const [users, counts] = await Promise.all([
+    db.select({ id: t.users.id, name: t.users.name, role: t.users.role, active: t.users.active }).from(t.users).orderBy(t.users.createdAt),
+    db.execute<{ k: number; id: string; n: number }>(sql.join(kinds.map(([, , c], i) => sql`SELECT ${sql.raw(String(i))}::int AS k, ${c} AS id, count(*)::int AS n FROM ${c.table} WHERE ${c} IS NOT NULL GROUP BY ${c}`), sql` UNION ALL `)),
+  ]);
+  return users.map((u) => ({
+    ...u,
+    totals: counts.rows.filter((r) => r.id === u.id).sort((a, b) => a.k - b.k).map((r) => {
+      const [one, many, , path] = kinds[r.k];
+      return { label: r.n === 1 ? one : many, n: r.n, path };
+    }),
+  }));
+}

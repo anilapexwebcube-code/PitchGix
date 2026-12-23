@@ -3,28 +3,33 @@ import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { owned } from "@/lib/scope";
-import { readSort, sortRows } from "@/lib/sort";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { OwnerCell, OwnerFilter } from "@/components/owner";
+import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { htmlToText } from "@/lib/template";
-import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, Table, Td, fmtDate } from "@/components/ui";
+import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, Table, Td, Th, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Templates" };
-type SP = { sort?: string; dir?: string };
+type SP = { sort?: string; dir?: string; by?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
-  const all = await db.select().from(t.templates).where(owned(user, t.templates.createdBy)).orderBy(desc(t.templates.updatedAt));
+  const sp = await searchParams;
+  const owners = await ownersOf(user, sp.by, t.templates, t.templates.createdBy);
+  const all = await db.select().from(t.templates).where(byOwner(user, owners, t.templates.createdBy)).orderBy(desc(t.templates.updatedAt));
   type Row = (typeof all)[number];
   const GET = { name: (r: Row) => r.name, subject: (r: Row) => r.subject, updated: (r: Row) => r.updatedAt };
-  const s = readSort("/templates", await searchParams, Object.keys(GET), "updated");
+  const s = readSort("/templates", sp, Object.keys(GET), "updated");
   const rows = sortRows(all, GET[s.key as keyof typeof GET], s.dir);
   if (!rows.length) {
     return <EmptyState title="No templates yet" description="Save your best pitches once and reuse them in any campaign step."
       action={<LinkButton href="/templates/new">New template</LinkButton>} />;
   }
   return (
+    <>
+    <OwnerFilter owners={owners} path="/templates" params={sortParams(s)} className="border-b border-line px-5 py-3" />
     <Table id="templates">
-      <thead><tr><SortTh k="name" s={s}>Template</SortTh><SortTh k="subject" s={s}>Subject</SortTh><SortTh k="updated" s={s} first="desc">Updated</SortTh></tr></thead>
+      <thead><tr><SortTh k="name" s={s}>Template</SortTh><SortTh k="subject" s={s}>Subject</SortTh><SortTh k="updated" s={s} first="desc">Updated</SortTh>{owners && <Th>Added by</Th>}</tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.id}>
@@ -34,10 +39,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
             </Td>
             <Td className="max-w-xs truncate">{r.subject || <span className="text-slate-400">-</span>}</Td>
             <Td className="text-xs text-slate-500">{fmtDate(r.updatedAt)}</Td>
+            <OwnerCell owners={owners} id={r.createdBy} />
           </tr>
         ))}
       </tbody>
     </Table>
+    </>
   );
 }
 

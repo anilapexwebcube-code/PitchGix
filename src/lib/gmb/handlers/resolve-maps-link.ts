@@ -22,7 +22,8 @@ const MAX_BODY_BYTES = 2_048;
 
 // Checked in this order: a body with both fields is a test.
 const LinkBody = z.union([
-  z.object({ testUrl: z.string().max(MAX_BODY_BYTES) }),
+  // `made`: the first test of a link just generated, with the business it is for
+  z.object({ testUrl: z.string().max(MAX_BODY_BYTES), made: z.string().max(300).optional() }),
   z.object({ url: z.string().max(MAX_BODY_BYTES) }),
 ]);
 const MAX_RESPONSE_BYTES = 256 * 1_024;
@@ -267,14 +268,21 @@ async function testDestination(value: string) {
   return testReviewDestination(url);
 }
 
-/** `spend` takes one use of the caller's allowance (or throws); it runs only for a well-formed request. */
-export async function handleResolveMapsLink(request: Request, spend: () => Promise<unknown>): Promise<Response> {
+/**
+ * `spend` takes one use of the caller's allowance (or throws); it runs only for a well-formed request.
+ * `onMade` hears about a new review link: who made it, and for which business.
+ */
+export async function handleResolveMapsLink<S>(request: Request, spend: () => Promise<S>, onMade?: (spender: S, made: { business: string; url: string }) => Promise<void>): Promise<Response> {
   try {
     const parsed = LinkBody.safeParse(await readJson(request, MAX_BODY_BYTES));
     if (!parsed.success) throw new ResolveError("Provide the Google Maps URL in the url field.", 400);
     const body = parsed.data;
-    await spend();
-    if ("testUrl" in body) return jsonOk(await testDestination(body.testUrl));
+    const spender = await spend();
+    if ("testUrl" in body) {
+      const tested = await testDestination(body.testUrl);
+      if (body.made !== undefined) await onMade?.(spender, { business: body.made, url: body.testUrl });
+      return jsonOk(tested);
+    }
     const result = await resolvePlaceId(body.url);
     if ("placeId" in result) return jsonOk({ placeId: result.placeId, reviewUrl: generateGoogleReviewLink(result.placeId) });
     return jsonOk(result);

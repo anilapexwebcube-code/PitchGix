@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireAnyTool } from "@/lib/auth";
 import { isAdmin } from "@/lib/scope";
+import { REMOVED_USER, countOwners, ownedBy, ownersFrom } from "@/lib/owners";
+import { Initials, OwnerFilter, OwnerGroups, OwnerInput } from "@/components/owner";
 import { BUSINESS_TOOLS } from "@/lib/tools";
 import { listBusinesses, type BusinessCard, type FoundListing } from "@/lib/gmb/businesses";
 import { connectedProfile } from "@/lib/gmb/gbp";
@@ -19,12 +21,6 @@ import { addFromScan } from "./actions";
 
 export const metadata = { title: "Businesses" };
 type Search = Promise<Record<string, string | string[] | undefined>>;
-
-/** A user's initials in a circle, for the "added by" line and group headers. */
-function Initials({ name, size = 20 }: { name: string; size?: number }) {
-  const text = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
-  return <span aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.42 }} className="grid shrink-0 place-items-center rounded-full bg-brand-100 font-semibold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">{text}</span>;
-}
 
 function BusinessTile({ b, showOwner, google, alsoBy = [] }: { b: BusinessCard; showOwner: boolean; google?: string; alsoBy?: string[] }) {
   const where = [b.category, b.city].filter(Boolean).join(" · ");
@@ -92,28 +88,20 @@ async function Body({ searchParams }: { searchParams: Search }) {
   const google = await connectedProfile(all.map((b) => b.id));
   const admin = isAdmin(u), canAudit = u.tools.includes("gmb_audit"), canScan = u.tools.includes("gmb_grid_scan");
 
-  // an admin: who added what. The users with businesses (you first), and the listing each user has.
-  const owners = admin ? [...new Map(all.map((b) => [b.ownerId ?? "", b.ownerName ?? "A removed user"])).entries()]
-    .map(([id, name]) => ({ id, name, you: id === u.id, count: all.filter((b) => (b.ownerId ?? "") === id).length }))
-    .sort((a, b) => Number(b.you) - Number(a.you) || a.name.localeCompare(b.name)) : [];
-  const rawBy = String((await searchParams).by ?? "");
-  const by = admin && (rawBy === "me" || owners.some((o) => o.id === rawBy)) ? (rawBy === "me" ? u.id : rawBy) : "";
-  const businesses = by ? all.filter((b) => (b.ownerId ?? "") === by) : all;
-  const ownersOf = new Map<string, Set<string>>();
-  for (const b of all) if (b.listing) ownersOf.set(b.listing, (ownersOf.get(b.listing) ?? new Set()).add(b.ownerName ?? "A removed user"));
-  const alsoBy = (b: BusinessCard) => (admin && b.listing ? [...(ownersOf.get(b.listing) ?? [])].filter((n) => n !== (b.ownerName ?? "A removed user")) : []);
+  // an admin: who added what, and the other users who have the same listing
+  const owners = ownersFrom(u, (await searchParams).by, countOwners(all, (b) => ({ id: b.ownerId, name: b.ownerName })));
+  const businesses = ownedBy(all, owners, (b) => b.ownerId);
+  const sharedBy = new Map<string, Set<string>>();
+  for (const b of all) if (b.listing) sharedBy.set(b.listing, (sharedBy.get(b.listing) ?? new Set()).add(b.ownerName ?? REMOVED_USER));
+  const alsoBy = (b: BusinessCard) => (admin && b.listing ? [...(sharedBy.get(b.listing) ?? [])].filter((n) => n !== (b.ownerName ?? REMOVED_USER)) : []);
 
   const needle = plainName(q);
   const shown = needle ? businesses.filter((b) => plainName(`${b.name} ${b.city} ${b.category}`).includes(needle)) : businesses;
-  const groups = admin && !by && owners.length > 1
-    ? owners.map((o) => ({ ...o, list: shown.filter((b) => (b.ownerId ?? "") === o.id) })).filter((g) => g.list.length)
-    : [{ id: "", name: "", you: false, count: shown.length, list: shown }];
   const tiles = (list: BusinessCard[]) => (
     <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {list.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} google={google.get(b.id)} alsoBy={alsoBy(b)} /></li>)}
     </ul>
   );
-  const filterHref = (v: string) => { const p = new URLSearchParams(); if (v) p.set("by", v); if (q) p.set("q", q); const s = p.toString(); return `/gmb/businesses${s ? `?${s}` : ""}`; };
   const withMap = businesses.filter((b) => b.map?.score != null);
   const avgScore = withMap.length ? Math.round(withMap.reduce((a, b) => a + (b.map!.score ?? 0), 0) / withMap.length) : null;
 
@@ -150,37 +138,15 @@ async function Body({ searchParams }: { searchParams: Search }) {
         <section aria-label="Your businesses" className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Form action="/gmb/businesses" role="search" className="flex flex-wrap items-center gap-2">
-              {by && <input type="hidden" name="by" value={by === u.id ? "me" : by} />}
+              <OwnerInput owners={owners} />
               <Input name="q" type="search" defaultValue={q} key={q} placeholder="Name, city or category" aria-label="Search businesses" className="w-64 min-w-0" />
               <button className={buttonClass("secondary")}>Search</button>
-              {q && <Link href={filterHref(by === u.id ? "me" : by)} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
+              {q && <Link href={`/gmb/businesses${owners?.param ? `?by=${owners.param}` : ""}`} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
             </Form>
-            {admin && owners.length > 0 && (
-              <nav aria-label="Added by" className="flex flex-wrap items-center gap-1.5 text-sm">
-                <span className="mr-1 text-xs font-medium uppercase tracking-wide text-slate-500">Added by</span>
-                {[{ v: "", label: "All users", count: all.length, on: !by }, ...owners.map((o) => ({ v: o.you ? "me" : o.id, label: o.you ? `${o.name} (you)` : o.name, count: o.count, on: by === o.id }))].map((f) => (
-                  <Link key={f.v || "all"} href={filterHref(f.v)} aria-current={f.on ? "page" : undefined}
-                    className={`rounded-full border px-3 py-1 font-medium transition-colors ${f.on ? "border-transparent bg-btn text-white shadow-sm" : "border-line bg-surface text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
-                    {f.label} <span className={f.on ? "text-white/80" : "text-slate-400"}>{f.count}</span>
-                  </Link>
-                ))}
-              </nav>
-            )}
+            <OwnerFilter owners={owners} path="/gmb/businesses" params={{ q }} />
           </div>
           {shown.length ? (
-            groups.length > 1 || groups[0].name ? (
-              <div className="space-y-6">
-                {groups.map((g) => (
-                  <section key={g.id || "none"} aria-label={`Added by ${g.name}`} className="space-y-3">
-                    <h2 className="flex items-center gap-2.5 text-sm font-semibold text-slate-900">
-                      <Initials name={g.name} size={28} />{g.name}{g.you && <span className="font-normal text-slate-500">(you)</span>}
-                      <span className="font-normal text-slate-500">· {g.list.length} {g.list.length === 1 ? "business" : "businesses"}</span>
-                    </h2>
-                    {tiles(g.list)}
-                  </section>
-                ))}
-              </div>
-            ) : tiles(shown)
+            <OwnerGroups owners={owners} rows={shown} idOf={(b) => b.ownerId} noun={["business", "businesses"]}>{tiles}</OwnerGroups>
           ) : <Card><EmptyState title={q ? `No business matches “${q}”` : "No business here"} description={q ? "Search by the name, the city or the category." : "This user has not added a business yet."} /></Card>}
         </section>
       )}

@@ -5,14 +5,16 @@ import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { orderSql, readSort, sortParams } from "@/lib/sort";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { isUuid, owned, ownerOf } from "@/lib/scope";
+import { isAdmin, isUuid, owned, ownerOf } from "@/lib/scope";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { OwnerCell, OwnerFilter, OwnerInput } from "@/components/owner";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, StatusBadge, Table, Td, Th, fmtDate, buttonClass } from "@/components/ui";
 import { bulkContacts } from "./actions";
 
 export const metadata = { title: "Contacts" };
 const PAGE = 50;
-type SP = { q?: string; list?: string; status?: string; tag?: string; page?: string; sort?: string; dir?: string };
+type SP = { q?: string; list?: string; status?: string; tag?: string; page?: string; sort?: string; dir?: string; by?: string };
 const SORT = { email: t.contacts.email, domain: t.contacts.domain, status: t.contacts.status, added: t.contacts.createdAt };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
@@ -20,7 +22,8 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   // a member sees only their own contacts; an admin sees everyone's
-  const mine = owned(user, ownerOf.contacts);
+  const owners = await ownersOf(user, sp.by, t.contacts, t.contacts.createdBy);
+  const mine = byOwner(user, owners, t.contacts.createdBy);
   const conds: SQL[] = mine ? [mine] : [];
   if (sp.q?.trim()) {
     const q = `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`;
@@ -35,21 +38,25 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const [rows, [{ n }], lists] = await Promise.all([
     db.select().from(t.contacts).where(where).orderBy(orderSql(SORT[s.key as keyof typeof SORT], s.dir), desc(t.contacts.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.contacts).where(where),
-    db.select({ id: t.lists.id, name: t.lists.name }).from(t.lists).where(owned(user, ownerOf.lists)).orderBy(t.lists.name),
+    db.select({ id: t.lists.id, name: t.lists.name, owner: t.users.name }).from(t.lists).leftJoin(t.users, eq(t.users.id, t.lists.createdBy)).where(owned(user, ownerOf.lists)).orderBy(t.lists.name),
   ]);
+  // an admin sees every user's lists, and two users may use the same name
+  const label = (l: (typeof lists)[number]) => (isAdmin(user) && l.owner && l.owner !== user.name ? `${l.name} (${l.owner})` : l.name);
   const listName = lists.find((l) => l.id === sp.list)?.name;
-  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.list ? { list: sp.list } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.tag ? { tag: sp.tag } : {}), ...sortParams(s), page: String(p) });
+  const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.list ? { list: sp.list } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.tag ? { tag: sp.tag } : {}), ...(owners?.param ? { by: owners.param } : {}), ...sortParams(s), page: String(p) });
 
   return (
     <>
       <Form className="mb-4 flex flex-wrap items-end gap-2" action="/contacts">
+        <OwnerInput owners={owners} />
         <Input name="q" defaultValue={sp.q} placeholder="Search email, domain, name…" className="w-72" />
-        <Select name="list" defaultValue={sp.list || ""} className="w-48"><option value="">All lists</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select>
+        <Select name="list" defaultValue={sp.list || ""} className="w-48"><option value="">All lists</option>{lists.map((l) => <option key={l.id} value={l.id}>{label(l)}</option>)}</Select>
         <Select name="status" defaultValue={sp.status || ""} className="w-40"><option value="">Any status</option><option value="active">Active</option><option value="unsubscribed">Unsubscribed</option><option value="bounced">Bounced</option><option value="invalid">Invalid</option></Select>
         <Input name="tag" defaultValue={sp.tag} placeholder="Tag" className="w-32" />
         <button className={buttonClass("secondary")}>Filter</button>
-        {(sp.q || sp.list || sp.status || sp.tag) && <Link href="/contacts" className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
+        {(sp.q || sp.list || sp.status || sp.tag) && <Link href={`/contacts${owners?.param ? `?by=${owners.param}` : ""}`} className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
       </Form>
+      <OwnerFilter owners={owners} path="/contacts" params={{ q: sp.q, list: sp.list, status: sp.status, tag: sp.tag, ...sortParams(s) }} className="mb-4" />
       <Card padded={false} title={listName ? `List: ${listName}` : undefined} description={`${n} contact${n === 1 ? "" : "s"}`}>
         {rows.length === 0 ? (
           <EmptyState title="No contacts found" description="Import the export from Contact Details Finder, or add contacts one by one."
@@ -67,12 +74,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               </Select>
               <Select name="listId" className="h-8 w-48 text-xs" defaultValue={sp.list || ""}>
                 <option value="">- list -</option>
-                {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                {lists.map((l) => <option key={l.id} value={l.id}>{label(l)}</option>)}
               </Select>
               <SubmitButton size="sm" variant="secondary" pendingText="Working…">Apply to selected</SubmitButton>
             </div>
             <Table id="contacts">
-              <thead><tr><Th className="w-8" /><SortTh k="email" s={s}>Contact</SortTh><SortTh k="domain" s={s}>Domain</SortTh><SortTh k="status" s={s}>Status</SortTh><Th>Tags</Th><SortTh k="added" s={s} first="desc">Added</SortTh></tr></thead>
+              <thead><tr><Th className="w-8" /><SortTh k="email" s={s}>Contact</SortTh><SortTh k="domain" s={s}>Domain</SortTh><SortTh k="status" s={s}>Status</SortTh><Th>Tags</Th><SortTh k="added" s={s} first="desc">Added</SortTh>{owners && <Th>Added by</Th>}</tr></thead>
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/60">
@@ -85,6 +92,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                     <Td><StatusBadge status={c.status} /></Td>
                     <Td className="text-xs text-slate-500">{c.tags.join(", ")}</Td>
                     <Td className="text-xs text-slate-500">{fmtDate(c.createdAt)}</Td>
+                    <OwnerCell owners={owners} id={c.createdBy} />
                   </tr>
                 ))}
               </tbody>

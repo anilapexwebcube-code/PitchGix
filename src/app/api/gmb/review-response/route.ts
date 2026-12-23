@@ -1,3 +1,4 @@
+import { recordRun } from "@/lib/activity";
 import { aiEnabled } from "@/lib/ai";
 import { generateReviewReply, ReplyRequest } from "@/lib/gmb/review-reply-ai";
 import { ALLOWANCES, spendAllowance, type Spender } from "@/lib/gmb/tool-allowance";
@@ -23,14 +24,17 @@ export async function POST(request: Request) {
     }
     spender = await spendAllowance(ALLOWANCES.reviewReply);
     const body = parsed.data;
-    return jsonOk(await generateReviewReply({
+    const made = await generateReviewReply({
       review: body.review,
       business: body.business,
       tone: body.tone,
       signOff: body.signOff,
       previousReply: body.previousReply,
       userId: spender.userId,
-    }));
+    });
+    // which business and how many stars, never the review or the reply
+    await recordRun(spender, "tool.review_reply", { business: body.business.name, rating: body.review.rating });
+    return jsonOk(made);
   } catch (error) {
     if (!(error instanceof ToolRequestError)) console.error("[gmb/review-response]", error);
     const { message, status } = errorFor(error, spender?.member ?? false, "The reply couldn’t be written right now. Please try again in a minute.");

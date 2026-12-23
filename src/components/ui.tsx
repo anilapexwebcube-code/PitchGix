@@ -107,7 +107,8 @@ export function CollapsibleCard({ title, description, children, defaultOpen = fa
   );
 }
 
-export function PageHeader({ title, description, actions, back, eyebrow }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; eyebrow?: ReactNode }) {
+/** `by`: who added the item, shown to admins only (see components/owner.tsx). */
+export function PageHeader({ title, description, actions, back, eyebrow, by }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; eyebrow?: ReactNode; by?: ReactNode }) {
   return (
     <div className="mb-6">
       {back && <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800">← {back.label}</Link>}
@@ -116,6 +117,7 @@ export function PageHeader({ title, description, actions, back, eyebrow }: { tit
           {eyebrow && <p className="mb-1 text-[13px] text-slate-500">{eyebrow}</p>}
           <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-slate-900">{title}</h1>
           {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+          {by && <div className="mt-2 empty:hidden">{by}</div>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

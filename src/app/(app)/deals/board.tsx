@@ -12,6 +12,8 @@ import { moveDeal } from "./actions";
 export type BoardDeal = {
   id: string; website: string; stage: DealStage; currency: string; quotedPrice: string | null; finalPrice: string | null;
   client: string; contact: string | null; days: number;
+  /** who the deal belongs to, for admins only */
+  by: string | null;
 };
 
 export function Board({ deals }: { deals: BoardDeal[] }) {
@@ -64,6 +66,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
                       <span className="text-slate-400" title="Days in this stage">{d.days}d</span>
                     </div>
                     {d.client && <p className="mt-1 truncate text-xs text-brand-700">{d.client}</p>}
+                    {d.by && <p className="mt-2 truncate border-t border-line pt-2 text-xs text-slate-600">Added by <span className="font-semibold text-slate-800">{d.by}</span></p>}
                   </Link>
                 ))}
                 {!col.length && <p className="px-1 py-4 text-center text-xs text-slate-400">Drop deals here</p>}

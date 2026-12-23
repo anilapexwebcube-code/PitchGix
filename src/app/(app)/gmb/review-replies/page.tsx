@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { ReviewResponseGenerator } from "@/components/gmb/review-response-generator";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
+import { ToolRuns } from "@/components/activity-log";
 import { requireTool } from "@/lib/auth";
 import { gbpEnabled } from "@/lib/gmb/gbp-api";
 import { linkedBusinesses } from "@/lib/gmb/gbp";
@@ -28,6 +29,7 @@ export default function Page({ searchParams }: PageProps<"/gmb/review-replies">)
         description="Pick a Google review or paste one. It reads what went wrong and what they liked, flags reviews that need a manager, and drafts a reply you can edit."
       />
       <Suspense fallback={<PanelSkeleton rows={5} />}><ToolPage searchParams={searchParams} /></Suspense>
+      <Suspense fallback={null}><ToolRuns action="tool.review_reply" path="/gmb/review-replies" searchParams={searchParams} /></Suspense>
     </>
   );
 }

@@ -22,6 +22,7 @@ import { ReplyComposer } from "../reply-composer";
 
 /** "USD 120" from a numeric column value; "" when empty. */
 const money = (cur: string, v: string | null) => (v ? `${cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "");
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Conversation" };
 
@@ -93,7 +94,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
 
   return (
     <>
-      <PageHeader back={{ href: "/inbox", label: "Inbox" }} title={name || contact.email}
+      <PageHeader back={{ href: "/inbox", label: "Inbox" }} title={name || contact.email} by={<OwnerNote viewer={user} by={[["Contact added by", contact.createdBy]]} />}
         description={<span className="inline-flex flex-wrap items-center gap-2">
           <Link href={`/contacts/${contact.id}`} className="hover:underline">{contact.email}</Link>
           {contact.domain && <span className="text-slate-400">· {contact.domain}</span>}

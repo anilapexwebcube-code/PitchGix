@@ -78,6 +78,7 @@ export default function PrivacyPage() {
         <li>Review text, business details and web page text are sent to OpenAI to write the reply or the tags. OpenAI is asked not to store them (<code>store: false</code>), and they are not used to train models.</li>
         <li>Business names, Google Maps links and Place IDs are sent to Google (Places API and Google Maps) to find the business, its reviews and its review link. Reviews from Google are shown, not stored.</li>
         <li>The web page you enter is fetched from our server to read its title, description and text.</li>
+        <li>If you use these tools or the suspension check while signed in to PitchGix, we record that you ran the tool, when, and for which business or page, so your workspace admin can see who did what. The review text, the reply and the tags are not recorded.</li>
         <li>To keep the tools fair to everyone, we count requests per network address. The address is stored only as a keyed hash and deleted within a day.</li>
       </ul>
 

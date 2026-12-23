@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { owned } from "@/lib/scope";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { AddedBy, OwnerFilter, OwnerGroups } from "@/components/owner";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { Badge, EmptyState, LinkButton, PageHeader, PanelSkeleton, cx } from "@/components/ui";
 import { BrandGradient, GlowCard, GlowLink } from "@/components/premium";
@@ -12,25 +13,26 @@ import { dayText } from "@/components/gmb/business-parts";
 
 export const metadata = { title: "Deep audits" };
 
-async function List() {
+async function List({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await requireTool("gmb_deep_audit");
+  const owners = await ownersOf(u, (await searchParams).by, t.gmbDeepAudits, t.gmbDeepAudits.createdBy);
   const rows = await db.select({
     id: t.gmbDeepAudits.id, name: t.gmbDeepAudits.name, rivals: t.gmbDeepAudits.rivals, createdAt: t.gmbDeepAudits.createdAt, finishedAt: t.gmbDeepAudits.finishedAt,
-    client: t.gmbClients.name, address: t.gmbClients.address, scanId: t.gmbDeepAudits.scanId, auditId: t.gmbDeepAudits.auditId,
+    client: t.gmbClients.name, address: t.gmbClients.address, scanId: t.gmbDeepAudits.scanId, auditId: t.gmbDeepAudits.auditId, ownerId: t.gmbDeepAudits.createdBy,
   }).from(t.gmbDeepAudits).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbDeepAudits.clientId))
-    .where(and(owned(u, t.gmbDeepAudits.createdBy))).orderBy(desc(t.gmbDeepAudits.createdAt)).limit(100);
+    .where(byOwner(u, owners, t.gmbDeepAudits.createdBy)).orderBy(desc(t.gmbDeepAudits.createdAt)).limit(100);
   const scanIds = rows.map((r) => r.scanId).filter((x): x is string => !!x);
   const scans = scanIds.length ? await db.select({ id: t.gridScans.id, config: t.gridScans.config }).from(t.gridScans).where(inArray(t.gridScans.id, scanIds)) : [];
   const conf = new Map(scans.map((s) => [s.id, s.config]));
-  if (!rows.length) return (
+  if (!rows.length && !owners?.by) return (
     <GlowCard className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
       <EmptyState title="No deep audits yet" description="Audit a business against its competitors: a rank grid for each keyword, the share of the map pack, a head-to-head and a fix plan."
         action={<LinkButton href="/gmb/deep-audit/new">Start a deep audit</LinkButton>} />
     </GlowCard>
   );
-  return (
+  const cards = (list: typeof rows) => (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {rows.map((r) => {
+      {list.map((r) => {
         const c = r.scanId ? conf.get(r.scanId) : undefined;
         return (
           <li key={r.id}>
@@ -49,6 +51,7 @@ async function List() {
                   <span>{r.rivals.length} {r.rivals.length === 1 ? "competitor" : "competitors"}</span>
                   <span>{dayText(r.createdAt)}</span>
                 </p>
+                <AddedBy owners={owners} id={r.ownerId} label="Run by" />
               </Link>
             </GlowCard>
           </li>
@@ -56,15 +59,22 @@ async function List() {
       })}
     </ul>
   );
+  return (
+    <div className="space-y-5">
+      <OwnerFilter owners={owners} path="/gmb/deep-audit" label="Run by" />
+      {rows.length ? <OwnerGroups owners={owners} rows={rows} idOf={(r) => r.ownerId} noun={["deep audit", "deep audits"]}>{cards}</OwnerGroups>
+        : <GlowCard><EmptyState title="No deep audits here" description="This user has not run a deep audit yet." /></GlowCard>}
+    </div>
+  );
 }
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/gmb/deep-audit">) {
   return (
     <div>
       <PageHeader eyebrow="GBP Audits" title={<><BrandGradient>Deep</BrandGradient> audits</>}
         description="A full local SEO audit against nearby competitors: rank grids for up to five keywords, share of the map pack, a head-to-head, review and category gaps, and a fix plan with the points each fix adds."
         actions={<GlowLink href="/gmb/deep-audit/new"><Icon name="plus" size={16} /> New deep audit</GlowLink>} />
-      <Suspense fallback={<PanelSkeleton rows={6} />}><List /></Suspense>
+      <Suspense fallback={<PanelSkeleton rows={6} />}><List searchParams={searchParams} /></Suspense>
     </div>
   );
 }

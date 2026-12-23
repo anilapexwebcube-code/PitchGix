@@ -6,7 +6,7 @@ import { audit, requireTool } from "@/lib/auth";
 import { isUuid, owned, ownedIds, ownerOf, type Viewer } from "@/lib/scope";
 import { run, str } from "@/lib/action";
 import { cleanDomain, isEmail, type ImportRow } from "@/lib/import-map";
-import { domainOfEmail, suppressedSet, suppress } from "@/lib/suppression";
+import { domainOfEmail, suppressedSet, suppress, suppressionValue } from "@/lib/suppression";
 import { checkDomains } from "@/lib/email-check";
 import type { ActionResult } from "@/components/forms";
 
@@ -148,7 +148,7 @@ export async function bulkContacts(_p: ActionResult, f: FormData): Promise<Actio
       for (const r of rows) await suppress("email", r.email, "manual", "Added from contacts");
       await db.update(t.enrollments).set({ status: "stopped", statusReason: "Added to do-not-contact list", nextSendAt: null })
         .where(and(inArray(t.enrollments.contactId, ids), eq(t.enrollments.status, "active")));
-      await audit(user.id, "contacts.suppress", { count: ids.length });
+      await audit(user.id, "contacts.suppress", { count: ids.length, values: rows.map((r) => suppressionValue(r.email)) });
       return `${ids.length} contact(s) added to the do-not-contact list.`;
     }
     if (op === "check-mx") {

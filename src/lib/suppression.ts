@@ -40,8 +40,23 @@ export function suppressionVisibleTo(v: Viewer): SQL | undefined {
     OR (${t.suppressions.kind} = 'domain' AND (lower(split_part(sc.email, '@', 2)) = ${t.suppressions.value} OR lower(sc.domain) = ${t.suppressions.value}))))`;
 }
 
+/** How a blocked address or domain is written in the list. */
+export const suppressionValue = (value: string) => value.trim().toLowerCase().replace(/^www\./, "");
+
+/**
+ * Who blocked each entry by hand (id, user_id), from the audit log: the first entry that names it after it was added.
+ * Unsubscribes and bounces have no user, and entries blocked before the log kept the addresses have none either.
+ */
+export const blockedBy = sql`(
+  SELECT DISTINCT ON (s.id) s.id, al.user_id
+  FROM audit_log al
+  CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(al.details->'values') = 'array' THEN al.details->'values' ELSE '[]'::jsonb END) AS v(value)
+  JOIN suppressions s ON s.value = v.value AND s.reason = 'manual' AND al.created_at >= s.created_at
+  WHERE al.action IN ('suppression.add', 'contacts.suppress')
+  ORDER BY s.id, al.created_at)`;
+
 export async function suppress(kind: "email" | "domain", value: string, reason: "unsubscribed" | "bounced" | "manual" | "complaint", note = "", x: Executor = db) {
-  const v = value.trim().toLowerCase().replace(/^www\./, "");
+  const v = suppressionValue(value);
   if (!v) return;
   await x.insert(t.suppressions).values({ kind, value: v, reason, note }).onConflictDoNothing();
 }

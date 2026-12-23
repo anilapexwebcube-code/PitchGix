@@ -5,7 +5,7 @@ import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { cleanDomain, isEmail } from "@/lib/import-map";
-import { suppress, suppressionVisibleTo } from "@/lib/suppression";
+import { suppress, suppressionValue, suppressionVisibleTo } from "@/lib/suppression";
 import type { ActionResult } from "@/components/forms";
 
 /** Paste many emails / domains at once (one per line, or separated by commas). */
@@ -39,7 +39,7 @@ export async function addSuppressions(_p: ActionResult, f: FormData): Promise<Ac
         RETURNING (k.owner_id = ${user.id}) AS mine`);
       stopped = isAdmin(user) ? r.rows.length : r.rows.filter((x) => x.mine).length;
     }
-    await audit(user.id, "suppression.add", { emails: emails.length, domains: domains.length });
+    await audit(user.id, "suppression.add", { emails: emails.length, domains: domains.length, values: [...emails, ...domains].map(suppressionValue) });
     return `Added ${emails.length} email(s) and ${domains.length} domain(s).${stopped ? ` Stopped ${stopped} queued campaign contact(s).` : ""}${bad.length ? ` Skipped ${bad.length} invalid: ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? "…" : ""}` : ""}`;
   });
 }

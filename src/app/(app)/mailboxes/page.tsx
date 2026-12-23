@@ -3,19 +3,21 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { owned } from "@/lib/scope";
-import { readSort, sortRows } from "@/lib/sort";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { OwnerCell, OwnerFilter } from "@/components/owner";
+import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
-import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, fmtDate } from "@/components/ui";
+import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, Th, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Mailboxes" };
 const PROVIDER = { smtp: "SMTP / IMAP", gmail: "Gmail API", microsoft: "Microsoft 365" } as const;
-type SP = { sort?: string; dir?: string };
+type SP = { sort?: string; dir?: string; by?: string };
 
 async function List({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
   const sp = await searchParams;
-  const mbs = await db.select().from(t.mailboxes).where(owned(user, t.mailboxes.ownerId)).orderBy(t.mailboxes.email);
+  const owners = await ownersOf(user, sp.by, t.mailboxes, t.mailboxes.ownerId);
+  const mbs = await db.select().from(t.mailboxes).where(byOwner(user, owners, t.mailboxes.ownerId)).orderBy(t.mailboxes.email);
   if (!mbs.length) {
     return <EmptyState title="No mailboxes yet" description="Connect the email accounts your team sends from. Each one gets its own daily limit, sending window and warm-up."
       action={<LinkButton href="/mailboxes/new">Add mailbox</LinkButton>} />;
@@ -35,9 +37,10 @@ async function List({ searchParams }: { searchParams: Promise<SP> }) {
   const capacity = rows.reduce((a, r) => a + (r.mb.status === "active" ? r.limit : 0), 0);
   return (
     <>
+      <OwnerFilter owners={owners} path="/mailboxes" params={sortParams(s)} className="border-b border-line px-5 py-3" />
       <p className="px-5 pt-4 text-sm text-slate-600">Total sending capacity today (active mailboxes): <strong className="text-slate-900">{capacity}</strong> emails</p>
       <Table id="mailboxes">
-        <thead><tr><SortTh k="email" s={s}>Mailbox</SortTh><SortTh k="connection" s={s}>Connection</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="today" s={s} first="desc" className="text-right">Sent today</SortTh><SortTh k="window" s={s}>Window</SortTh><SortTh k="sync" s={s} first="desc">Last inbox sync</SortTh></tr></thead>
+        <thead><tr><SortTh k="email" s={s}>Mailbox</SortTh><SortTh k="connection" s={s}>Connection</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="today" s={s} first="desc" className="text-right">Sent today</SortTh><SortTh k="window" s={s}>Window</SortTh><SortTh k="sync" s={s} first="desc">Last inbox sync</SortTh>{owners && <Th>Added by</Th>}</tr></thead>
         <tbody>
           {rows.map(({ mb, today, limit }) => (
             <tr key={mb.id}>
@@ -53,6 +56,7 @@ async function List({ searchParams }: { searchParams: Promise<SP> }) {
               <Td className="text-right tabular-nums">{today} / {limit}{mb.warmupEnabled && limit < mb.dailyLimit && <span className="block text-xs text-slate-500">warm-up (max {mb.dailyLimit})</span>}</Td>
               <Td className="text-xs">{mb.windowStart}-{mb.windowEnd}<br /><span className="text-slate-500">{mb.timezone}</span></Td>
               <Td className="text-xs">{fmtDate(mb.lastSyncAt)}</Td>
+              <OwnerCell owners={owners} id={mb.ownerId} />
             </tr>
           ))}
         </tbody>

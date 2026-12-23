@@ -8,6 +8,7 @@ import { GOALS } from "@/lib/gmb/deep/types";
 import { InlineAction } from "@/components/forms";
 import { Notice, PageHeader, PanelSkeleton } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
+import { OwnerNote } from "@/components/owner";
 import { dayText } from "@/components/gmb/business-parts";
 import { DeepReportView } from "@/components/gmb/deep-report";
 import { DeepRunner } from "./runner";
@@ -29,7 +30,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const summary = l.audit?.summary;
   return (
     <div>
-      <PageHeader eyebrow="Deep audit" back={{ href: "/gmb/deep-audit", label: "Deep audits" }} title={<BrandGradient>{title}</BrandGradient>}
+      <PageHeader eyebrow="Deep audit" by={<OwnerNote viewer={u} by={[["Run by", l.deep.createdBy]]} />} back={{ href: "/gmb/deep-audit", label: "Deep audits" }} title={<BrandGradient>{title}</BrandGradient>}
         description={[l.deep.name ? l.client.name : l.client.address, l.scan && gridLabel(l.scan.config), goal && `Goal: ${goal}`, dayText(l.deep.createdAt)].filter(Boolean).join(" · ")}
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">

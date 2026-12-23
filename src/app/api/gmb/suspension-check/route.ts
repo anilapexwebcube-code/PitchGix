@@ -1,8 +1,10 @@
 // POST /api/gmb/suspension-check: checks one Google listing against Google's suspension rules.
 // Works with or without an account: a teammate with the tool gets the member allowance, a visitor the
-// free one (per network and per day, see tool-allowance.ts). Nothing is stored: the answer carries a seal
+// free one (per network and per day, see tool-allowance.ts). The report is not stored (a teammate's run is
+// noted for the admin: who, when, which business): the answer carries a seal
 // so the same report can be downloaded later (see download/route.ts).
 import { z } from "zod";
+import { recordRun } from "@/lib/activity";
 import { isGooglePlaceId } from "@/lib/gmb/review-link";
 import { assess } from "@/lib/gmb/suspension";
 import { gatherFacts, SuspensionCheckError } from "@/lib/gmb/suspension-facts";
@@ -34,6 +36,7 @@ export async function POST(request: Request) {
     spender = await spendAllowance(ALLOWANCES.suspensionCheck);
     const facts = await gatherFacts(parsed.data.placeId, parsed.data.reviews ?? null);
     const report = assess(facts);
+    await recordRun(spender, "tool.suspension_check", { business: report.business.name, level: report.level, placeId: report.placeId });
     // the seal lets /download turn this exact report into a PDF or Word file without storing it
     return jsonOk({ report, seal: sealReport(JSON.stringify(report)) });
   } catch (error) {

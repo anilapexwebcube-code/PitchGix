@@ -5,14 +5,16 @@ import { and, desc, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { owned, ownerOf } from "@/lib/scope";
+import { byOwner, ownersOf } from "@/lib/owners";
+import { OwnerCell, OwnerFilter, OwnerInput } from "@/components/owner";
 import { STAGES, stageInfo } from "@/lib/deal-stages";
-import { readSort, sortRows } from "@/lib/sort";
+import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { formatMoney, sumByCurrency } from "@/lib/price";
-import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, SortTh, Stat, Table, Td, cx, fmtDate } from "@/components/ui";
+import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, SortTh, Stat, Table, Td, Th, cx, fmtDate } from "@/components/ui";
 import { Board, type BoardDeal } from "./board";
 
 export const metadata = { title: "Deals" };
-type SP = { view?: string; q?: string; sort?: string; dir?: string };
+type SP = { view?: string; q?: string; sort?: string; dir?: string; by?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
@@ -22,17 +24,19 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const where: SQL | undefined = q
     ? or(ilike(t.deals.website, `%${q}%`), ilike(t.deals.client, `%${q}%`), ilike(t.contacts.email, `%${q}%`))
     : undefined;
+  const owners = await ownersOf(user, sp.by, t.deals, t.deals.ownerId);
   const rows = await db.select({
     d: t.deals, email: t.contacts.email, first: t.contacts.firstName, last: t.contacts.lastName,
     days: sql<number>`floor(extract(epoch from now() - ${t.deals.stageChangedAt}) / 86400)::int`,
     paidThisMonth: sql<boolean>`${t.deals.stage} = 'paid' AND ${t.deals.stageChangedAt} >= date_trunc('month', now())`,
   }).from(t.deals).leftJoin(t.contacts, and(sql`${t.contacts.id} = ${t.deals.contactId}`, owned(user, ownerOf.contacts)))
     // a member sees only their own deals; an admin sees everyone's
-    .where(and(where, owned(user, ownerOf.deals))).orderBy(desc(t.deals.updatedAt)).limit(1000);
+    .where(and(where, byOwner(user, owners, t.deals.ownerId))).orderBy(desc(t.deals.updatedAt)).limit(1000);
 
   const deals: BoardDeal[] = rows.map((r) => ({
     id: r.d.id, website: r.d.website, stage: r.d.stage, currency: r.d.currency, quotedPrice: r.d.quotedPrice, finalPrice: r.d.finalPrice,
     client: r.d.client, contact: r.email ? ([r.first, r.last].join(" ").trim() || r.email) : null, days: r.days,
+    by: owners ? owners.nameOf(r.d.ownerId) : null,
   }));
   const open = deals.filter((d) => !["paid", "lost"].includes(d.stage));
   const owed = deals.filter((d) => d.stage === "agreed" || d.stage === "published");
@@ -59,14 +63,16 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
           {(["board", "table"] as const).map((v) => (
-            <Link key={v} href={`/deals?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+            <Link key={v} href={`/deals?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}${owners?.param ? `&by=${owners.param}` : ""}`}
               className={cx("rounded-md px-3 py-1 font-medium capitalize", view === v ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{v}</Link>
           ))}
         </div>
         <Form action="/deals" className="flex gap-2">
           <input type="hidden" name="view" value={view} />
+          <OwnerInput owners={owners} />
           <Input name="q" defaultValue={q} placeholder="Search website, client, email" className="w-64" />
         </Form>
+        <OwnerFilter owners={owners} path="/deals" params={{ view, q, ...sortParams(s) }} />
       </div>
       {!deals.length ? (
         <Card><EmptyState title={q ? "No deals match" : "No deals yet"}
@@ -75,7 +81,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       ) : view === "board" ? <Board deals={deals} /> : (
         <Card padded={false}>
           <Table id="deals">
-            <thead><tr><SortTh k="website" s={s}>Website</SortTh><SortTh k="stage" s={s}>Stage</SortTh><SortTh k="contact" s={s}>Contact</SortTh><SortTh k="client" s={s}>Client</SortTh><SortTh k="quoted" s={s} first="desc" className="text-right">Quoted</SortTh><SortTh k="final" s={s} first="desc" className="text-right">Final</SortTh><SortTh k="updated" s={s} first="desc">Updated</SortTh></tr></thead>
+            <thead><tr><SortTh k="website" s={s}>Website</SortTh><SortTh k="stage" s={s}>Stage</SortTh><SortTh k="contact" s={s}>Contact</SortTh><SortTh k="client" s={s}>Client</SortTh><SortTh k="quoted" s={s} first="desc" className="text-right">Quoted</SortTh><SortTh k="final" s={s} first="desc" className="text-right">Final</SortTh><SortTh k="updated" s={s} first="desc">Updated</SortTh>{owners && <Th>Added by</Th>}</tr></thead>
             <tbody>
               {sorted.map(({ d, email }) => {
                 const s = stageInfo(d.stage);
@@ -88,6 +94,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                     <Td className="text-right tabular-nums">{formatMoney(d.quotedPrice, d.currency)}</Td>
                     <Td className="text-right tabular-nums font-medium">{formatMoney(d.finalPrice, d.currency)}</Td>
                     <Td className="text-slate-500">{fmtDate(d.updatedAt)}</Td>
+                    <OwnerCell owners={owners} id={d.ownerId} />
                   </tr>
                 );
               })}

@@ -21,6 +21,7 @@ import { SiteRunner } from "./runner";
 import { CopyLink, IgnoreButton, SettingsForm } from "./controls";
 import { DataSources } from "./data-sources";
 import { VisibilityView } from "@/components/site-audit/visibility";
+import { OwnerNote } from "@/components/owner";
 
 export const metadata = { title: "Site audit report" };
 export const maxDuration = 60;
@@ -48,7 +49,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   };
 
   const header = (
-    <PageHeader back={{ href: "/gmb/site-audit", label: "Site audit" }} eyebrow={project.settings.businessName || "Site audit"}
+    <PageHeader back={{ href: "/gmb/site-audit", label: "Site audit" }} by={<OwnerNote viewer={u} by={[["Added by", project.createdBy], ...(run ? [["Crawled by", run.createdBy] as [string, string | null]] : [])]} />} eyebrow={project.settings.businessName || "Site audit"}
       title={<BrandGradient>{project.domain}</BrandGradient>}
       description={!run ? "Not crawled yet." : RUNNING.includes(run.status) ? `Crawl started ${ago(run.createdAt)}` : <>{run.status === "done" ? (run.truncated ? "Partial crawl" : "Crawl completed") : "Crawl stopped"} · {run.pagesCrawled} pages · {ago(run.finishedAt ?? run.createdAt)}</>}
       actions={run?.status === "done" ? (

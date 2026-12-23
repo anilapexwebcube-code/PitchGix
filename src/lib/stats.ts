@@ -69,7 +69,7 @@ export async function dailySeries(days: number, campaignId?: string, viewer?: Vi
 }
 
 type CampaignRow = {
-  id: string; name: string; status: string; enrolled: number; active: number; sent: number; opened: number; clicked: number; replied: number; bounced: number;
+  id: string; name: string; status: string; owner_id: string | null; owner_name: string | null; enrolled: number; active: number; sent: number; opened: number; clicked: number; replied: number; bounced: number;
 };
 
 /** The viewer's campaigns with their numbers (an admin: every campaign). */
@@ -77,7 +77,7 @@ export async function campaignTable(viewer?: Viewer): Promise<CampaignRow[]> {
   const v = await viewerOr(viewer);
   if (!v) return [];
   const r = await db.execute<CampaignRow>(sql`
-    SELECT c.id, c.name, c.status,
+    SELECT c.id, c.name, c.status, c.owner_id, u.name AS owner_name,
       (SELECT count(*) FROM enrollments e WHERE e.campaign_id = c.id)::int AS enrolled,
       (SELECT count(*) FROM enrollments e WHERE e.campaign_id = c.id AND e.status = 'active')::int AS active,
       (SELECT count(*) FROM messages m WHERE m.campaign_id = c.id AND m.status <> 'failed')::int AS sent,
@@ -85,7 +85,7 @@ export async function campaignTable(viewer?: Viewer): Promise<CampaignRow[]> {
       (SELECT count(DISTINCT ev.message_id) FROM events ev WHERE ev.campaign_id = c.id AND ev.type = 'click' AND NOT ev.is_bot)::int AS clicked,
       (SELECT count(*) FROM enrollments e WHERE e.campaign_id = c.id AND e.replied_at IS NOT NULL)::int AS replied,
       (SELECT count(*) FROM messages m WHERE m.campaign_id = c.id AND m.status = 'bounced')::int AS bounced
-    FROM campaigns c ${isAdmin(v) ? sql`` : sql`WHERE c.owner_id = ${v.id}`} ORDER BY c.created_at DESC`);
+    FROM campaigns c LEFT JOIN users u ON u.id = c.owner_id ${isAdmin(v) ? sql`` : sql`WHERE c.owner_id = ${v.id}`} ORDER BY c.created_at DESC`);
   return r.rows;
 }
 

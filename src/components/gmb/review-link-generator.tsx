@@ -469,12 +469,12 @@ export function ReviewLinkGenerator({
     setCopyState("idle");
   }
 
-  async function testDestination({ reviewUrl: testUrl, placeId }: ReviewTarget) {
+  async function testDestination({ reviewUrl: testUrl, placeId, listing }: ReviewTarget, made = false) {
     const test = ++latestTest.current;
     setDestination("testing");
     let outcome: DestinationState = "unavailable";
     try {
-      const data = await postGeneratorApi("/api/gmb/resolve-maps-link", { testUrl });
+      const data = await postGeneratorApi("/api/gmb/resolve-maps-link", { testUrl, ...(made ? { made: (listing?.name ?? "").slice(0, 300) } : {}) });
       if (data.result === "broken") outcome = "broken";
       else if (data.result === "opens") {
         const leadsElsewhere = placeId && typeof data.placeId === "string"
@@ -490,7 +490,7 @@ export function ReviewLinkGenerator({
   function showResult(next: ReviewTarget) {
     clearResult();
     setTarget(next);
-    void testDestination(next);
+    void testDestination(next, true);
   }
 
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {

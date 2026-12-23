@@ -128,8 +128,8 @@ export function ProfilesWorkspace({ connections, selected, notice, showOwner, in
                     </span>
                     <span className={`block truncate text-xs ${c.lastError ? "font-medium text-red-600" : "text-slate-500"}`}>
                       {c.lastError ? "Needs reconnecting" : counts[c.id] ? `${plural(counts[c.id], "profile")} added` : `Connected ${new Date(c.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, nothing added yet`}
-                      {showOwner && c.ownerName && !c.mine ? ` · ${c.ownerName}` : ""}
                     </span>
+                    {showOwner && <span className="block truncate text-xs text-slate-500">Connected by <span className="font-semibold text-slate-700">{c.mine ? "you" : c.ownerName ?? "a removed user"}</span></span>}
                   </button>
                   <InlineAction action={disconnectAction} fields={{ id: c.id }} label="Disconnect" pendingText="Disconnecting…"
                     confirm={{ title: `Disconnect ${c.googleEmail}?`, message: "PitchGix stops reading its Business Profiles and Google forgets the permission. The businesses you added stay in Businesses. You can connect it again at any time.", confirmLabel: "Disconnect", tone: "danger" }} />
