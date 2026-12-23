@@ -30,7 +30,7 @@ export function LinkTable({ id, admin, links }: { id: string; admin: boolean; li
   /** The link being marked, and the address typed for it. */
   const [open, setOpen] = useState<{ id: string; url: string } | null>(null);
   if (!links.length) return <EmptyState title="No links this month" description="This month has no modules that count." />;
-  const wrong = !!open?.url.trim() && !parseUrl(open.url);
+  const ready = !!open && !!parseUrl(open.url), wrong = !!open?.url.trim() && !ready;
   return (
     <Table>
       <thead><tr><Th>Planned for</Th><Th>Module</Th><Th>Links to</Th><Th>Anchor text</Th><Th>Status</Th>{admin && <Th>Action</Th>}</tr></thead>
@@ -45,10 +45,10 @@ export function LinkTable({ id, admin, links }: { id: string; admin: boolean; li
             {admin && <Td>
               {l.status === "posted" ? <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(() => linkCampaign.post(id, l.id, false))}>Undo</Button>
                 : open?.id === l.id ? (
-                  <form className="flex min-w-64 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!wrong) act(async () => { const r = await linkCampaign.post(id, l.id, true, open.url.trim()); if (r?.ok) setOpen(null); return r; }); }}>
-                    <Input autoFocus value={open.url} onChange={(e) => setOpen({ id: l.id, url: e.target.value })} placeholder="Link to the post (optional)" aria-label="Link to the post" aria-invalid={wrong} />
+                  <form className="flex min-w-64 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (ready) act(async () => { const r = await linkCampaign.post(id, l.id, true, open.url.trim()); if (r?.ok) setOpen(null); return r; }); }}>
+                    <Input autoFocus value={open.url} onChange={(e) => setOpen({ id: l.id, url: e.target.value })} placeholder="https:// address of the published page" aria-label="Address of the published page" aria-invalid={wrong} />
                     {wrong && <span className="w-full text-xs text-red-700">Enter a full link, starting with https://</span>}
-                    <Button type="submit" size="sm" disabled={pending || wrong}>Save</Button><Button type="button" size="sm" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
+                    <Button type="submit" size="sm" disabled={pending || !ready}>Save</Button><Button type="button" size="sm" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
                   </form>
                 ) : <Button size="sm" variant="secondary" disabled={pending} onClick={() => setOpen({ id: l.id, url: "" })}>Mark as posted</Button>}
             </Td>}

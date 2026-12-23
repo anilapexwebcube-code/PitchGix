@@ -19,8 +19,9 @@ const HEALTH = { ok: ["green", "Verified"], warning: ["amber", "Warning"], broke
 const MENU = { id: "pgx-link-menu", width: 176 };
 const item = "flex w-full rounded-lg px-2.5 py-2 text-left hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40";
 const showDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+const titleOf = (l: MyLink) => l.title || l.check?.title;
 /** The title of the page, or what is known of a link that has none yet. */
-const nameOf = (l: MyLink) => l.title || l.check?.title || (l.url ? l.url.replace(/^https?:\/\/(www\.)?/, "") : `${KIND[l.kind].label} link`);
+const nameOf = (l: MyLink) => titleOf(l) || (l.url ? l.url.replace(/^https?:\/\/(www\.)?/, "") : `${KIND[l.kind].label} link`);
 
 type Option = "Verify" | "Edit" | "Mark live" | "Mark lost" | "Upload proof" | "Replace proof" | "Remove proof" | "Delete";
 /** What an admin can do with a link now. */
@@ -160,8 +161,12 @@ export function MyLinks({ list, filters, campaigns, today, admin }: { list: Awai
                         {l.image ? <img src={`/api/link-campaigns/${l.campaignId}/media/${l.image.id}`} alt={l.image.alt} loading="lazy" className="size-8 shrink-0 rounded-lg border border-line object-cover" />
                           : <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-slate-500"><Icon name="globe" size={16} /></span>}
                         <div className="min-w-0">
-                          {l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" title={l.url} className="flex items-center gap-1.5 font-medium text-slate-900 hover:text-brand-700 hover:underline"><span className="truncate">{nameOf(l)}</span><Icon name="external" size={13} className="text-slate-500" /></a>
-                            : <span className="block truncate font-medium text-slate-700">{nameOf(l)}</span>}
+                          {l.url ? (
+                            <a href={l.url} target="_blank" rel="noopener noreferrer" title={`Open ${l.url} in a new tab`} className="group block">
+                              {titleOf(l) && <span className="block truncate font-medium text-slate-900">{titleOf(l)}</span>}
+                              <span className="flex items-center gap-1.5 text-brand-700 group-hover:underline"><span className="line-clamp-2 break-all">{l.url}</span><Icon name="external" size={13} className="shrink-0" /></span>
+                            </a>
+                          ) : <span className="block truncate font-medium text-slate-700">{nameOf(l)}</span>}
                           <span className="block truncate text-xs text-slate-500" title={`Links to ${l.targetUrl}${l.anchorText ? `, anchor: ${l.anchorText}` : ""}`}>Links to {l.targetUrl.replace(/^https?:\/\/(www\.)?/, "")}{l.anchorText && `, anchor: ${l.anchorText}`}</span>
                         </div>
                       </div>

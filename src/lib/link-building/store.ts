@@ -260,9 +260,10 @@ export async function noDuplicate(tx: Executor, campaignId: string, x: { url: st
 export const NOT_POSTED = { status: "planned" as const, postedUrl: null, postedAt: null, postedBy: null, health: null, pageCheck: null, checkedAt: null, lostAt: null, proofId: null };
 /** Deletes the proof image of a link: it shows a page that no longer counts. */
 export const dropProof = async (tx: Executor, link: { proofId: string | null }) => { if (link.proofId) await tx.delete(t.linkMedia).where(eq(t.linkMedia.id, link.proofId)); };
-/** Marks a link as posted, or takes that back. Admins only. The last one completes the campaign. */
+/** Marks a link as posted at an address, which its user can open in My Links, or takes that back. Admins only. The last one completes the campaign. */
 export async function setLinkPosted(user: Actor, id: string, linkId: string, posted: boolean, url: string | null) {
   adminOnly(user);
+  if (posted && !url) throw new LinkError("Enter the address of the published page.", 400);
   const finished = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
     const mine = and(eq(t.linkActivities.id, linkId), planOf(id));
