@@ -6,6 +6,7 @@ loadEnv();
 const { runTick } = await import("../src/lib/engine/tick");
 const { gridTick } = await import("../src/lib/gmb/grid/run");
 const { widgetTick } = await import("../src/lib/gmb/widget/run");
+const { reviewsTick } = await import("../src/lib/gmb/reviews/work");
 const { siteAuditTick } = await import("../src/lib/site-audit/run");
 const { pool } = await import("../src/db");
 
@@ -36,6 +37,8 @@ async function loop() {
     catch (e) { log("[audit widget] failed: " + ((e as Error).stack || e)); }
     try { await siteAuditTick(Date.now() + 40_000); }
     catch (e) { log("[site audit] failed: " + ((e as Error).stack || e)); }
+    try { await reviewsTick(Date.now() + 30_000); }
+    catch (e) { log("[reviews] failed: " + ((e as Error).stack || e)); }
     await sleep(EVERY_MS);
   }
 }

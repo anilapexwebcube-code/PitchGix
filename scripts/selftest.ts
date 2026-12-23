@@ -306,6 +306,45 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       await inviteLink(owner.id, true);
       assert.equal(await readInvite(token), null, "a new link ends the old one");
     });
+
+    await check("reviews: private to the business's owner; edits and deletions are kept; links are signed", async () => {
+      const s = await import("../src/lib/gmb/reviews/store");
+      const w = await import("../src/lib/gmb/reviews/work");
+      const { postImagePath, readPostImage } = await import("../src/lib/gmb/reviews/image-link");
+      const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
+      const [biz] = await db.insert(t.gmbClients).values({ name: "Selftest Reviews", createdBy: owner.id }).returning();
+      const at = new Date(Date.now() - 3 * 86_400_000);
+      const row = (key: string, stars: number, comment: string, reply = "") => ({ key, reviewer: "Asha Verma", photo: "", stars, comment, at, exact: true, updatedAt: at, reply, replyAt: reply ? at : null, replyState: reply ? "live" as const : "" as const, replyReason: "", replyUrl: "" });
+      await s.ensureInbox(biz.id, "google");
+      assert.deepEqual(await s.saveReviews(biz.id, "google", [row("a", 5, "Great"), row("b", 1, "Bad"), row("c", 4, "Fine", "Thanks")], true), { added: 3, edited: 0, deleted: 0, replied: 0, changed: 0 });
+      const all = { show: "all" as const, page: 1 };
+      const mine = await s.listReviewItems(m, null, { ...all, business: biz.id });
+      assert.equal(mine.total, 3);
+      assert.equal((await s.listReviewItems(r, null, { ...all, business: biz.id })).total, 0, "the rival sees none of them");
+      assert.equal((await s.listReviewItems(admin, null, { ...all, business: biz.id })).total, 3, "an admin does");
+      assert.equal(await s.loadReview(r, mine.items[0].review.id), null, "the rival cannot open one by id");
+      assert.equal(await s.loadClient(r, biz.id), null);
+      const again = await s.saveReviews(biz.id, "google", [row("a", 2, "Not so great"), row("b", 1, "Bad", "Sorry")], false);
+      assert.deepEqual([again.added, again.edited, again.deleted, again.replied], [0, 1, 0, 1], "a partial read deletes nothing");
+      assert.equal((await s.saveReviews(biz.id, "google", [row("a", 2, "Not so great"), row("b", 1, "Bad", "Sorry")], true)).deleted, 1);
+      const [gone] = (await s.listReviewItems(m, null, { show: "deleted", business: biz.id, page: 1 })).items;
+      assert.equal(gone.review.comment, "Fine", "the deleted review's copy is kept");
+      const [edited] = (await s.listReviewItems(m, null, { show: "edited", business: biz.id, page: 1 })).items;
+      assert.deepEqual([edited.review.history[0].stars, edited.review.history[0].comment], [5, "Great"]);
+      const full = (await s.loadReview(m, edited.review.id))!.review;
+      await w.keepDraft(full, "Thank you.", "test");
+      assert.equal((await s.waitingDrafts(m, null, biz.id)).length, 1);
+      assert.equal((await s.waitingDrafts(r, null)).length, 0, "the rival sees no waiting reply");
+      const [d] = await s.waitingDrafts(m, null, biz.id);
+      const token = w.approvalLink(d.id, 0).split("/r/review-reply/")[1];
+      assert.equal((await w.readApproval(token))?.draft.id, d.id);
+      assert.equal(await w.readApproval(token.slice(0, -2) + "xx"), null, "a changed link is refused");
+      assert.equal(await w.readApproval(w.approvalLink(d.id, 0, Date.now() - 1000).split("/r/review-reply/")[1]), null, "an old link is refused");
+      const image = { stars: 5, quote: "बहुत बढ़िया", name: "Asha", business: "Selftest" };
+      const pic = postImagePath(image).split("/r/post-image/")[1];
+      assert.deepEqual(readPostImage(pic), image);
+      assert.equal(readPostImage(pic.replace(/^./, "x")), null);
+    });
   } finally {
     await cleanup();
     await dropMailbox();

@@ -24,6 +24,10 @@ export type ReviewReplyInput = {
   /** A reply the user didn't like, so the new one reads differently. */
   previousReply: string;
   userId: string | null;
+  /** Reviews inbox: the business's own tone instead of one of the five above */
+  toneRule?: string;
+  /** Reviews inbox: always answer in English, whatever the review's language */
+  english?: boolean;
 };
 
 const text = (max: number) => z.string().max(max).optional().default("").transform((value) => value.replace(/\r\n?/g, "\n").trim());
@@ -99,7 +103,7 @@ export async function generateReviewReply(input: ReviewReplyInput): Promise<Revi
     effort: "low",
     maxOutputTokens: 2_000,
     schema: Answer,
-    system: `${SYSTEM_PROMPT}\n\nTONE\n${TONE_RULES[input.tone]}`,
+    system: `${SYSTEM_PROMPT}\n\nTONE\n${input.toneRule ?? TONE_RULES[input.tone]}${input.english ? "\n\nLANGUAGE\nWrite the reply in English, even when the review is in another language." : ""}`,
     input: JSON.stringify({
       review: {
         stars: input.review.rating,

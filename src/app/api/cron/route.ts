@@ -5,6 +5,7 @@ import { after, connection } from "next/server";
 import { env } from "@/lib/env";
 import { runTick } from "@/lib/engine/tick";
 import { gridTick } from "@/lib/gmb/grid/run";
+import { reviewsTick } from "@/lib/gmb/reviews/work";
 import { widgetTick } from "@/lib/gmb/widget/run";
 import { siteAuditTick } from "@/lib/site-audit/run";
 
@@ -34,6 +35,7 @@ async function handle(req: Request) {
     await Promise.all([
       gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e)),
       siteAuditTick(started + 44_000).catch((e) => console.error("[site audit] tick", e)),
+      reviewsTick(started + 44_000).catch((e) => console.error("[reviews] tick", e)),
     ]);
     // audit widget requests: free reports and full audits move on, and are emailed when done
     await widgetTick(started + 52_000).catch((e) => console.error("[audit widget] tick", e));

@@ -82,10 +82,19 @@ export default function PrivacyPage() {
         <li>To keep the tools fair to everyone, we count requests per network address. The address is stored only as a keyed hash and deleted within a day.</li>
       </ul>
 
+      <H>Reviews inbox</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>For a business a signed-in user adds to Reviews, PitchGix stores its public Google reviews: the reviewer&apos;s display name and picture link, stars, text, date and the owner&apos;s reply. An earlier version of an edited review and a copy of a deleted one are kept with it.</li>
+        <li>They come from the Google Business Profile the user connected, or from Google Maps through the PitchGix extension in the user&apos;s own browser. Only that user and the workspace admins can see them.</li>
+        <li>When a reply or a post is written with AI, the review and the business&apos;s name, city and search terms are sent to OpenAI (<code>store: false</code>).</li>
+        <li>PitchGix posts on Google only what a user approved, or what the autopilot they switched on is allowed to answer.</li>
+      </ul>
+
       <H>Retention and deletion</H>
       <ul className="list-disc space-y-2 pl-6">
         <li>Deleting a mailbox in PitchGix deletes its stored tokens and the replies and bounces recorded for it.</li>
         <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
+        <li>Removing a business deletes its saved reviews, written replies, templates and planned posts.</li>
         <li>A workspace admin can delete contacts, campaigns and users. Other data is kept while the workspace uses PitchGix.</li>
       </ul>
 

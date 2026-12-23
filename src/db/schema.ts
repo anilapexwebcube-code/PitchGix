@@ -1,11 +1,12 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric,
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, real,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
 import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gmb/grid/types";
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
+import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
 
@@ -663,7 +664,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -798,3 +799,101 @@ export const gbpInvites = pgTable("gbp_invites", {
   expiresAt: ts("expires_at").notNull(),
   createdAt: createdAt(),
 });
+
+// ---------- Reviews inbox (/gmb/reviews) ----------
+// Everything hangs off the business (gmb_clients), so whoever owns the business owns its reviews.
+
+/** One row per business whose reviews are read: where they come from, Google's totals, and the autopilot. */
+export const gmbReviewInboxes = pgTable("gmb_review_inboxes", {
+  clientId: uuid("client_id").primaryKey().references(() => gmbClients.id, { onDelete: "cascade" }),
+  /** google = the connected profile; extension = read from Google Maps in the user's browser */
+  source: text("source").$type<ReviewSource>().notNull(),
+  averageRating: real("average_rating"),
+  /** how many reviews Google says there are; more than the saved ones when only the newest were read */
+  total: integer("total"),
+  trackingSince: ts("tracking_since").notNull().defaultNow(),
+  lastReadAt: ts("last_read_at"),
+  /** the last time every review was read: only then can a missing one be called deleted */
+  fullReadAt: ts("full_read_at"),
+  lastError: text("last_error").notNull().default(""),
+  auto: jsonb("auto").$type<Partial<AutoReply>>().notNull().default({}),
+  /** when the autopilot was switched on: older reviews are never answered by it */
+  autoSince: ts("auto_since"),
+  /** the mailbox the approval emails go out from */
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  digestAt: ts("digest_at"),
+});
+
+export const gmbReviews = pgTable("gmb_reviews", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  source: text("source").$type<ReviewSource>().notNull(),
+  /** Google's review name (accounts/…/reviews/…), or the review's id on the Maps page */
+  key: text("key").notNull(),
+  reviewer: text("reviewer").notNull().default(""),
+  photo: text("photo").notNull().default(""),
+  /** 1 to 5; 0 when Google did not say */
+  stars: integer("stars").notNull().default(0),
+  comment: text("comment").notNull().default(""),
+  reviewedAt: ts("reviewed_at"),
+  /** false: worked out from "3 weeks ago" */
+  dateExact: boolean("date_exact").notNull().default(true),
+  googleUpdatedAt: ts("google_updated_at"),
+  reply: text("reply").notNull().default(""),
+  replyAt: ts("reply_at"),
+  replyState: text("reply_state").$type<ReplyState>().notNull().default(""),
+  replyReason: text("reply_reason").notNull().default(""),
+  replyUrl: text("reply_url").notNull().default(""),
+  history: jsonb("history").$type<ReviewVersion[]>().notNull().default([]),
+  editedAt: ts("edited_at"),
+  deletedAt: ts("deleted_at"),
+  firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
+  lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("gmb_reviews_client_key_idx").on(t.clientId, t.source, t.key), index("gmb_reviews_client_at_idx").on(t.clientId, t.reviewedAt)]);
+
+/** A reply written for a review that waits for a person, or that the autopilot posted. One per review. */
+export const gmbReviewDrafts = pgTable("gmb_review_drafts", {
+  id: id(),
+  reviewId: uuid("review_id").notNull().references(() => gmbReviews.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  status: text("status").$type<DraftStatus>().notNull().default("writing"),
+  /** the replies to choose from; the first is the one shown in the app */
+  options: jsonb("options").$type<string[]>().notNull().default([]),
+  /** why it waits for a person */
+  reason: text("reason").notNull().default(""),
+  error: text("error").notNull().default(""),
+  /** written by the autopilot, not asked for by a person */
+  auto: boolean("auto").notNull().default(true),
+  emailedAt: ts("emailed_at"),
+  createdAt: createdAt(),
+  decidedAt: ts("decided_at"),
+}, (t) => [uniqueIndex("gmb_review_drafts_review_idx").on(t.reviewId), index("gmb_review_drafts_client_idx").on(t.clientId, t.status)]);
+
+export const gmbReplyTemplates = pgTable("gmb_reply_templates", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** the star ratings it is for */
+  stars: jsonb("stars").$type<number[]>().notNull().default([]),
+  text: text("text").notNull(),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("gmb_reply_templates_client_idx").on(t.clientId)]);
+
+/** Google posts, for now made from reviews. The post calendar will use the same table. */
+export const gmbPosts = pgTable("gmb_posts", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  reviewId: uuid("review_id").references(() => gmbReviews.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  text: text("text").notNull(),
+  image: jsonb("image").$type<PostImage>().notNull(),
+  ctaUrl: text("cta_url").notNull().default(""),
+  scheduledAt: ts("scheduled_at").notNull(),
+  /** due = its time came but the profile is not connected: the user puts it up by hand */
+  status: text("status").$type<PostStatus>().notNull().default("scheduled"),
+  googleName: text("google_name").notNull().default(""),
+  error: text("error").notNull().default(""),
+  postedAt: ts("posted_at"),
+  createdAt: createdAt(),
+}, (t) => [index("gmb_posts_client_idx").on(t.clientId, t.scheduledAt), index("gmb_posts_due_idx").on(t.status, t.scheduledAt)]);

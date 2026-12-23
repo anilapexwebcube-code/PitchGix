@@ -183,8 +183,10 @@ export function actionsScore(t: Totals): number | null {
 export type GbpReview = {
   name: string; reviewId: string; starRating: "ONE" | "TWO" | "THREE" | "FOUR" | "FIVE" | "STAR_RATING_UNSPECIFIED";
   comment?: string; createTime: string; updateTime: string;
-  reviewer?: { displayName?: string; isAnonymous?: boolean };
-  reviewReply?: { comment: string; updateTime: string };
+  reviewer?: { displayName?: string; isAnonymous?: boolean; profilePhotoUrl?: string };
+  /** Google checks a reply before customers see it: PENDING, then APPROVED or REJECTED with a policyViolation */
+  reviewReply?: { comment: string; updateTime: string; reviewReplyState?: string; policyViolation?: string };
+  reviewReplyUrl?: string;
 };
 
 /** Newest reviews of a location. `parent` is "accounts/1/locations/2" (the v4 API needs the account too). */
@@ -194,12 +196,36 @@ export async function listReviews(token: string, parent: string, pageToken = "",
   return call<{ reviews?: GbpReview[]; averageRating?: number; totalReviewCount?: number; nextPageToken?: string }>(token, `${V4}/${parent}/reviews?${q}`, {}, f);
 }
 
-/** Posts or replaces the owner's reply. Only after the user pressed Send on the reply they read. */
+const REVIEW = /^accounts\/\d+\/locations\/\d+\/reviews\/[A-Za-z0-9_-]+$/;
+
+/** One review as it is on Google now, e.g. to see that nobody answered it in the meantime. */
+export async function getReview(token: string, reviewName: string, f?: Fetch) {
+  if (!REVIEW.test(reviewName)) throw new Error("Not a review.");
+  return call<GbpReview>(token, `${V4}/${reviewName}`, {}, f);
+}
+
+/** Posts or replaces the owner's reply: after the user pressed Post, or by the autopilot they switched on (Reviews). */
 export async function replyToReview(token: string, reviewName: string, comment: string, f?: Fetch) {
-  if (!/^accounts\/\d+\/locations\/\d+\/reviews\/[A-Za-z0-9_-]+$/.test(reviewName)) throw new Error("Not a review.");
+  if (!REVIEW.test(reviewName)) throw new Error("Not a review.");
   const text = comment.trim();
   if (!text || text.length > 4096) throw new Error("A reply is 1 to 4,096 characters.");
   return call<{ comment: string; updateTime: string }>(token, `${V4}/${reviewName}/reply`, { method: "PUT", body: JSON.stringify({ comment: text }) }, f);
 }
 
 export const STARS: Record<GbpReview["starRating"], number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, STAR_RATING_UNSPECIFIED: 0 };
+
+// ---------- posts ----------
+
+/** Publishes a standard post with one picture (Google fetches `imageUrl` itself, so it must be public). */
+export async function createLocalPost(token: string, parent: string, o: { text: string; imageUrl: string; linkUrl?: string }, f?: Fetch) {
+  if (!/^accounts\/\d+\/locations\/\d+$/.test(parent)) throw new Error("Not a Business Profile location.");
+  const text = o.text.trim();
+  if (!text || text.length > 1500) throw new Error("A post is 1 to 1,500 characters.");
+  return call<{ name: string; state?: string; searchUrl?: string }>(token, `${V4}/${parent}/localPosts`, {
+    method: "POST",
+    body: JSON.stringify({
+      languageCode: "en", summary: text, topicType: "STANDARD", media: [{ mediaFormat: "PHOTO", sourceUrl: o.imageUrl }],
+      ...(o.linkUrl ? { callToAction: { actionType: "LEARN_MORE", url: o.linkUrl } } : {}),
+    }),
+  }, f);
+}

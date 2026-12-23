@@ -95,3 +95,12 @@ export async function elementPngs(url: string, selectors: string[]): Promise<(Ui
     return out;
   });
 }
+
+/** PNG picture of a finished HTML document (every value escaped). Web fonts named in it are waited for. */
+export async function pngFromHtml(html: string, width: number, height: number): Promise<Uint8Array> {
+  return withPage({ html }, async (page) => {
+    await page.setViewport({ width, height, deviceScaleFactor: 1 });
+    await page.evaluate(() => Promise.race([document.fonts.ready.then(() => null), new Promise((r) => setTimeout(r, 8_000))]));
+    return page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height } });
+  });
+}

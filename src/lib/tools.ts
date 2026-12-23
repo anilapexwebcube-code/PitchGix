@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit";
+export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -19,6 +19,10 @@ export const TOOLS: Tool[] = [
   {
     key: "outreach", label: "Sales Engagement", group: "Outreach", href: "/", icon: "campaigns", status: "live",
     description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
+  },
+  {
+    key: "gmb_reviews", label: "Reviews", group: "GMB", href: "/gmb/reviews", icon: "reviews", status: "live",
+    description: "Every business's Google reviews in one inbox: write and post replies, let the autopilot answer new ones, use templates, and turn a good review into a post.",
   },
   {
     key: "gmb_review_reply", label: "AI review replies", group: "GMB", href: "/gmb/review-replies", icon: "star", status: "live",
@@ -65,7 +69,7 @@ export const toolOf = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
 export const GMB_TOOLS = TOOLS.filter((x) => x.group === "GMB");
 
 /** The Businesses hub (/gmb/businesses) opens for anyone with one of these: it brings their work together. */
-export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit"];
+export const BUSINESS_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit", "gmb_reviews"];
 export const hasBusinesses = (tools: readonly ToolKey[]) => BUSINESS_TOOLS.some((k) => tools.includes(k));
 
 /** Where a user lands: the outreach dashboard, else the GMB tools page, else the "no tools yet" page. */

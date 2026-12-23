@@ -183,9 +183,9 @@ function Schedules({ b }: { b: LoadedBusiness }) {
   );
 }
 
-const MORE: ToolKey[] = ["gmb_review_reply", "gmb_review_link", "gmb_suspension_check"];
+const MORE: ToolKey[] = ["gmb_reviews", "gmb_review_reply", "gmb_review_link", "gmb_suspension_check"];
 
-function Tools({ tools }: { tools: readonly ToolKey[] }) {
+function Tools({ tools, clientId }: { tools: readonly ToolKey[]; clientId: string }) {
   const list = TOOLS.filter((x) => MORE.includes(x.key) && tools.includes(x.key));
   if (!list.length) return null;
   return (
@@ -193,7 +193,7 @@ function Tools({ tools }: { tools: readonly ToolKey[] }) {
       <ul className="grid gap-2">
         {list.map((x) => (
           <li key={x.key}>
-            <Link href={x.href} className="pgx-press flex items-center gap-3 rounded-xl border border-line p-3 hover:border-brand-300">
+            <Link href={x.key === "gmb_reviews" ? `${x.href}/${clientId}` : x.href} className="pgx-press flex items-center gap-3 rounded-xl border border-line p-3 hover:border-brand-300">
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon name={x.icon} size={18} /></span>
               <span className="min-w-0 flex-1 text-sm font-medium text-slate-900">{x.label}</span>
               <Icon name="chevronRight" size={16} className="text-slate-400" />
@@ -302,7 +302,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-5"><Schedules b={b} /><GoogleConnection p={linked} on={on} canReply={u.tools.includes("gmb_review_reply")} clientId={b.client.id} /></div>
-          <Tools tools={u.tools} />
+          <Tools tools={u.tools} clientId={clientId} />
         </div>
         {b.audits.length === 0 && (
           <div className="flex justify-end">

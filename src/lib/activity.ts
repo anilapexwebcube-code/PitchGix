@@ -30,6 +30,9 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "site_audit.add": ["Audits and scans", "Added a website to Site audit"], "site_audit.crawl": ["Audits and scans", "Crawled a website"], "site_audit.remove": ["Audits and scans", "Removed a website"],
   "gmb.widget.create": ["Audits and scans", "Made an audit form"], "gmb.widget.delete": ["Audits and scans", "Deleted an audit form"], "gmb.widget.lead_run": ["Audits and scans", "Ran the full audit for a request"], "gmb.widget.lead_send": ["Audits and scans", "Sent a report to a request"],
   "tool.meta_tags": ["Tools", "Wrote meta tags"], "tool.review_link": ["Tools", "Made a review link and QR code"], "tool.review_reply": ["Tools", "Wrote a review reply"], "tool.suspension_check": ["Tools", "Ran a suspension check"], "gbp.review_reply": ["Tools", "Posted a review reply on Google"],
+  "reviews.read": ["Tools", "Read a business's reviews"], "reviews.reply": ["Tools", "Posted a review reply on Google"], "reviews.bulk_reply": ["Tools", "Posted review replies on Google"], "reviews.marked": ["Tools", "Marked a review as replied"],
+  "reviews.auto_reply": ["Tools", "Autopilot answered a review on Google"], "reviews.autopilot": ["Tools", "Changed the review autopilot"], "reviews.export": ["Tools", "Downloaded reviews"],
+  "reviews.post": ["Tools", "Scheduled a post from a review"], "reviews.post_sent": ["Tools", "A scheduled post went up on Google"],
   "campaign.create": ["Outreach", "Made a campaign"], "campaign.start": ["Outreach", "Started a campaign"], "campaign.delete": ["Outreach", "Deleted a campaign"],
   "contact.create": ["Outreach", "Added a contact"], "contacts.import": ["Outreach", "Imported contacts"], "contacts.delete": ["Outreach", "Deleted contacts"], "list.delete": ["Outreach", "Deleted a list"],
   "deal.create": ["Outreach", "Added a deal"], "deal.delete": ["Outreach", "Deleted a deal"], "template.create": ["Outreach", "Made a template"], "template.delete": ["Outreach", "Deleted a template"],
@@ -59,6 +62,8 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "gmb.widget.lead_run": case "gmb.widget.lead_send": return { what: named(id), href: null };
     case "gbp.add": return { what: plural(Array.isArray(d.locations) ? d.locations.length : null, "profile", "profiles"), href: null };
     case "gbp.review_reply": return { what: named(s(d.business)), href: live(s(d.business), `/gmb/businesses/${s(d.business)}`) };
+    case "reviews.read": case "reviews.reply": case "reviews.bulk_reply": case "reviews.marked": case "reviews.auto_reply": case "reviews.autopilot": case "reviews.export": case "reviews.post": case "reviews.post_sent":
+      return { what: [named(s(d.business)) || (action === "reviews.export" ? "All businesses" : ""), plural(d.count, "reply", "replies"), action === "reviews.autopilot" ? (d.on ? "on" : "off") : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/reviews/${s(d.business)}`) };
     case "tool.meta_tags": return { what: [s(d.url), d.keyword && `“${s(d.keyword)}”`].filter(Boolean).join(" · "), href: null };
     case "tool.review_link": return { what: s(d.business) || s(d.url), href: null };
     case "tool.review_reply": return { what: [s(d.business) || "Business not named", d.rating && `${s(d.rating)}-star review`].filter(Boolean).join(" · "), href: null };
@@ -80,7 +85,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function namesFor(rows: { action: string; details: unknown }[]): Promise<Map<string, string>> {
   const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set() };
   const need: Record<string, [string, string]> = {
-    "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
+    "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("reviews.")).map((k) => [k, ["client", "business"] as [string, string]])), "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
     "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
     "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"],
   };

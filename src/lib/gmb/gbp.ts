@@ -3,8 +3,8 @@ import "server-only";
 // business.manage), the locations each account manages, the ones the user ticked, and the client invite link.
 //
 // Rules: refresh tokens are encrypted and never logged, put in a URL or sent to the browser. A member sees only
-// their own connections and locations; an admin sees everyone's. The only change ever made on Google is a review
-// reply, and only after the user pressed Post on the text they read (postReply).
+// their own connections and locations; an admin sees everyone's. Changes made on Google: a review reply (after the user
+// pressed Post, or by the autopilot they switched on in Reviews) and a post they scheduled.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { decrypt, encrypt, randomToken, sign, verify } from "@/lib/crypto";
@@ -213,6 +213,12 @@ export async function linkedBusinesses(viewer: Viewer) {
     .from(t.gbpLocations).innerJoin(t.gbpConnections, eq(t.gbpConnections.id, t.gbpLocations.connectionId))
     .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gbpLocations.clientId))
     .where(and(isNull(t.gbpLocations.removedAt), owned(viewer, t.gbpLocations.ownerId))).orderBy(t.gmbClients.name).limit(500);
+}
+
+/** Runs a Google call for a connected profile. `parent` is "accounts/1/locations/2". Errors come back in plain words. */
+export async function withProfile<T>(p: LinkedProfile, fn: (token: string, parent: string) => Promise<T>): Promise<T> {
+  const token = await accessToken(p.connection);
+  try { return await fn(token, `${p.account}/${p.location}`); } catch (e) { await needsReconnect(p.connection, e); throw e instanceof GbpError ? new Error(plainGbpError(e)) : e; }
 }
 
 export type ProfileNumbers = { now: Totals; before: Totals; score: number | null; from: string; to: string };

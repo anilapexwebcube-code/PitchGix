@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PitchGix",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "PitchGix for your browser: Google Maps tools (profile check, rank grid, competitor gap, result badges), the Business Profile audit reader, and the best reply from your team's saved replies.",
   "icons": {
     "16": "icons/icon16.png",

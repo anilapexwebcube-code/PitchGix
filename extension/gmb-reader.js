@@ -189,9 +189,9 @@ async function pgxReadListing(maxReviews) {
       author: clean(aria(card)).slice(0, 120),
       stars: starEl ? num(aria(starEl)) : null,
       ago: agoEl ? clean(agoEl.textContent).replace(/^Edited\s+/i, "") : "",
-      text: clean(textEl ? textEl.textContent : "").replace(/\s*More$/, "").slice(0, 600),
+      text: clean(textEl ? textEl.textContent : "").replace(/\s*More$/, "").slice(0, 5000),
       replied: !!ownerHead,
-      reply: ownerText.slice(0, 300),
+      reply: ownerText.slice(0, 4100),
     });
   }
   if (!result.signedOut) result.signedOut = isSignedOut();
