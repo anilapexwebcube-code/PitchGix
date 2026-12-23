@@ -45,7 +45,7 @@ export async function profileOf(clientId: string): Promise<LinkedProfile | null>
   return gbpEnabled() ? linkedProfile({ id: "", role: "admin" }, clientId) : null;
 }
 
-async function connectedIds(ids: string[]): Promise<Set<string>> {
+export async function connectedIds(ids: string[]): Promise<Set<string>> {
   if (!ids.length || !gbpEnabled()) return new Set();
   const rows = await db.select({ id: t.gbpLocations.clientId }).from(t.gbpLocations).where(and(inArray(t.gbpLocations.clientId, ids), isNull(t.gbpLocations.removedAt)));
   return new Set(rows.map((r) => r.id!));
@@ -301,11 +301,12 @@ export async function waitingDrafts(viewer: Viewer, owners: Owners | null, clien
   }));
 }
 
+/** The posts made from this business's reviews. The Posts calendar shows them too, with all the others. */
 export async function listPosts(clientId: string): Promise<PostItem[]> {
-  const rows = await db.select().from(t.gmbPosts).where(eq(t.gmbPosts.clientId, clientId)).orderBy(desc(t.gmbPosts.scheduledAt)).limit(50);
-  return rows.map((p) => ({
-    id: p.id, text: p.text, image: p.image, imageUrl: postImageUrl(p.image), ctaUrl: p.ctaUrl, scheduledAt: p.scheduledAt.toISOString(), status: p.status, error: p.error, postedAt: p.postedAt?.toISOString() ?? null,
-  }));
+  const rows = await db.select().from(t.gmbPosts).where(and(eq(t.gmbPosts.clientId, clientId), eq(t.gmbPosts.source, "review"), isNotNull(t.gmbPosts.image))).orderBy(sql`${t.gmbPosts.scheduledAt} desc nulls first`).limit(50);
+  return rows.flatMap((p) => (p.image ? [{
+    id: p.id, text: p.text, image: p.image, imageUrl: postImageUrl(p.image), ctaUrl: p.ctaUrl, scheduledAt: (p.scheduledAt ?? p.createdAt).toISOString(), status: p.status, error: p.error, postedAt: p.postedAt?.toISOString() ?? null,
+  }] : []));
 }
 
 /** A review the viewer may work on, with its business. */

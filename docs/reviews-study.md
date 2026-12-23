@@ -52,4 +52,4 @@ Pages: `/gmb/reviews` (every business) and `/gmb/reviews/[clientId]` (one busine
 ## Left for later, as agreed
 
 - **Get reviews** is built: see [get-reviews-study.md](get-reviews-study.md).
-- **The post calendar** is the next tool and will use the same `gmb_posts` table.
+- **The posts calendar** is built on the same `gmb_posts` table: see [posts-study.md](posts-study.md).

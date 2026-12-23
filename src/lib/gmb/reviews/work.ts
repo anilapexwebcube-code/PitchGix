@@ -8,7 +8,7 @@ import "server-only";
 //  - a waiting reply is claimed in the database before it is posted, so it can never go out twice, and Google is
 //    asked first whether somebody answered in the meantime.
 //  - a link in an email only opens a page; the reply is posted when the person presses the button there.
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
 import { db, t } from "@/db";
 import { aiEnabled } from "@/lib/ai";
@@ -18,9 +18,8 @@ import { sendMail } from "@/lib/mail";
 import { newMessageId } from "@/lib/mail/compose";
 import { notify } from "@/lib/notify";
 import { getSettings } from "@/lib/settings";
-import { createLocalPost, gbpEnabled, getReview, replyToReview } from "../gbp-api";
+import { gbpEnabled, getReview, replyToReview } from "../gbp-api";
 import { withProfile, type LinkedProfile } from "../gbp";
-import { postImageUrl } from "./image-link";
 import { holdReason, replyProblems } from "./rules";
 import { ensureInbox, fromGoogle, profileOf, syncGoogle, type Client, type Inbox, type ReviewRow } from "./store";
 import { autoOf } from "./types";
@@ -225,35 +224,6 @@ export async function emailWaiting(client: Client, i: Inbox): Promise<number> {
 
 // ---------- posts ----------
 
-/** Puts up the posts whose time has come. Without a connected profile the user is told to put it up by hand. */
-export async function postsTick(deadline: number): Promise<void> {
-  // stopped half way: Google may or may not have it, so a person looks instead of posting it twice
-  await db.update(t.gmbPosts).set({ status: "failed", postedAt: null, error: "PitchGix stopped while posting. Look at the profile on Google before you try again." })
-    .where(and(eq(t.gmbPosts.status, "posting"), lt(t.gmbPosts.postedAt, sql`now() - interval '15 minutes'`)));
-  const due = await db.select({ post: t.gmbPosts, client: t.gmbClients }).from(t.gmbPosts).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbPosts.clientId))
-    .where(and(eq(t.gmbPosts.status, "scheduled"), lte(t.gmbPosts.scheduledAt, sql`now()`))).orderBy(asc(t.gmbPosts.scheduledAt)).limit(10);
-  for (const { post, client } of due) {
-    if (Date.now() > deadline) return;
-    const [mine] = await db.update(t.gmbPosts).set({ status: "posting", postedAt: new Date() }).where(and(eq(t.gmbPosts.id, post.id), eq(t.gmbPosts.status, "scheduled"))).returning({ id: t.gmbPosts.id });
-    if (!mine) continue;
-    const href = `/gmb/reviews/${client.id}#posts`, to = [post.createdBy ?? client.createdBy];
-    const p = await profileOf(client.id);
-    if (!p) {
-      await db.update(t.gmbPosts).set({ status: "due", postedAt: null }).where(eq(t.gmbPosts.id, post.id));
-      await notify(to, { kind: "review", title: `Time to put up a post: ${client.name}`, body: "The Google profile is not connected. Copy the text, download the picture, and add the post on Google.", href });
-      continue;
-    }
-    try {
-      const r = await withProfile(p, (token, parent) => createLocalPost(token, parent, { text: post.text, imageUrl: postImageUrl(post.image), linkUrl: post.ctaUrl || undefined }));
-      await db.update(t.gmbPosts).set({ status: "posted", googleName: r.name ?? "", postedAt: new Date(), error: "" }).where(eq(t.gmbPosts.id, post.id));
-      await note(post.createdBy, "reviews.post_sent", { business: client.id });
-    } catch (e) {
-      await db.update(t.gmbPosts).set({ status: "failed", postedAt: null, error: (e as Error).message.slice(0, 300) }).where(eq(t.gmbPosts.id, post.id));
-      await notify(to, { kind: "review", title: `A post did not go up: ${client.name}`, body: (e as Error).message, href });
-    }
-  }
-}
-
 // ---------- the regular run ----------
 
 const EVERY_MIN = 20;
@@ -263,7 +233,6 @@ export async function reviewsTick(deadline: number): Promise<void> {
   // a run that was stopped while writing or posting: a person decides (posting again could answer twice)
   await db.update(t.gmbReviewDrafts).set({ status: "waiting", reason: "PitchGix stopped half way. Check the review on Google first." })
     .where(and(inArray(t.gmbReviewDrafts.status, ["writing", "posting"]), sql`coalesce(${t.gmbReviewDrafts.decidedAt}, ${t.gmbReviewDrafts.createdAt}) < now() - interval '15 minutes'`));
-  await postsTick(deadline).catch((e) => console.error("[reviews] posts", e));
   if (!gbpEnabled()) return;
   // a newly connected profile starts being read on its own
   const fresh = await db.select({ id: t.gbpLocations.clientId }).from(t.gbpLocations).leftJoin(t.gmbReviewInboxes, eq(t.gmbReviewInboxes.clientId, t.gbpLocations.clientId))

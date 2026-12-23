@@ -31,6 +31,7 @@ const GMB_MENU: Record<string, { section: string; label?: string }> = {
   gmb_suspension_check: { section: "Audit tools" },
   gmb_reviews: { section: "Tools" },
   gmb_get_reviews: { section: "Tools" },
+  gmb_posts: { section: "Tools" },
   gmb_grid_scan: { section: "Tools" },
   gmb_review_link: { section: "Tools", label: "Review link and QR code" },
   gmb_meta_tags: { section: "AI tools", label: "AI meta tag generator" },

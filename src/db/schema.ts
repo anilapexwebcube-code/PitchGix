@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, real, date,
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, real, date, customType,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
@@ -7,12 +7,14 @@ import type { AiSummary, GridConfig, KeywordData, ScheduleRule } from "../lib/gm
 import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
 import type { AskChannel as ReviewAskChannel, CustomerSource, CustomerStatus } from "../lib/gmb/asks/types";
+import type { Cta, ImageMode, PhotoSource, Plan, PostSource, Topic } from "../lib/gmb/posts/types";
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 // ---------- Team ----------
@@ -883,23 +885,95 @@ export const gmbReplyTemplates = pgTable("gmb_reply_templates", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [index("gmb_reply_templates_client_idx").on(t.clientId)]);
 
-/** Google posts, for now made from reviews. The post calendar will use the same table. */
+/** Pictures for Google posts, kept small. `token` is the public address (/r/post-photo/<token>) Google fetches. */
+export const gmbPhotos = pgTable("gmb_photos", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  token: text("token").notNull().unique(),
+  /** JPEG, at most 1,200 pixels wide */
+  data: bytea("data").notNull(),
+  bytes: integer("bytes").notNull(),
+  source: text("source").$type<PhotoSource>().notNull(),
+  /** the photo's name on Google, so it is copied once */
+  googleName: text("google_name").notNull().default(""),
+  /** in the business's own photos, which the plan uses in turn; other pictures go when no post uses them */
+  library: boolean("library").notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [index("gmb_photos_client_idx").on(t.clientId, t.createdAt)]);
+
+/** Google posts: written by hand, made from a review, or written by the plan. */
 export const gmbPosts = pgTable("gmb_posts", {
   id: id(),
   clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
   reviewId: uuid("review_id").references(() => gmbReviews.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  source: text("source").$type<PostSource>().notNull().default("manual"),
   text: text("text").notNull(),
-  image: jsonb("image").$type<PostImage>().notNull(),
+  topic: text("topic").notNull().default(""),
+  /** the picture drawn from a review; `photoId` wins when both are set */
+  image: jsonb("image").$type<PostImage>(),
+  photoId: uuid("photo_id").references(() => gmbPhotos.id, { onDelete: "set null" }),
+  cta: text("cta").$type<Cta>().notNull().default("none"),
   ctaUrl: text("cta_url").notNull().default(""),
-  scheduledAt: ts("scheduled_at").notNull(),
-  /** due = its time came but the profile is not connected: the user puts it up by hand */
+  /** empty: a draft without a day */
+  scheduledAt: ts("scheduled_at"),
+  /** the plan still has to make an AI picture for it */
+  pictureDue: boolean("picture_due").notNull().default(false),
+  /** the day of the plan this post was written for: a day is written once */
+  planDay: date("plan_day", { mode: "string" }),
+  /** due = its time came but the profile is not connected: the user puts it up by hand; writing = the plan is on it */
   status: text("status").$type<PostStatus>().notNull().default("scheduled"),
   googleName: text("google_name").notNull().default(""),
   error: text("error").notNull().default(""),
+  /** the client's answer on the approval page */
+  approvedAt: ts("approved_at"),
+  returnedAt: ts("returned_at"),
+  returnReason: text("return_reason").notNull().default(""),
   postedAt: ts("posted_at"),
   createdAt: createdAt(),
-}, (t) => [index("gmb_posts_client_idx").on(t.clientId, t.scheduledAt), index("gmb_posts_due_idx").on(t.status, t.scheduledAt)]);
+}, (t) => [index("gmb_posts_client_idx").on(t.clientId, t.scheduledAt), index("gmb_posts_due_idx").on(t.status, t.scheduledAt), uniqueIndex("gmb_posts_plan_day_idx").on(t.clientId, t.planDay)]);
+
+/** Auto posting of one business. A row is made the first time its calendar opens. */
+export const gmbPostPlans = pgTable("gmb_post_plans", {
+  clientId: uuid("client_id").primaryKey().references(() => gmbClients.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  /** set up at least once */
+  saved: boolean("saved").notNull().default(false),
+  timezone: text("timezone").notNull(),
+  days: jsonb("days").$type<number[]>().notNull().default([2, 5]),
+  monthly: boolean("monthly").notNull().default(false),
+  hour: integer("hour").notNull().default(10),
+  topics: jsonb("topics").$type<Topic[]>().notNull().default([]),
+  imageMode: text("image_mode").$type<ImageMode>().notNull().default("none"),
+  cta: text("cta").$type<Plan["cta"]>().notNull().default("none"),
+  approve: boolean("approve").notNull().default(true),
+  /** days the user took out */
+  skipped: jsonb("skipped").$type<string[]>().notNull().default([]),
+  /** when the plan looks for open days again */
+  nextFillAt: ts("next_fill_at"),
+  lastError: text("last_error").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+/** The link a client opens to approve one month of posts. A new link for the same month turns the old one off. */
+export const gmbPostApprovals = pgTable("gmb_post_approvals", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  token: text("token").notNull().unique(),
+  /** YYYY-MM in the business's time zone */
+  month: text("month").notNull(),
+  email: text("email").notNull().default(""),
+  note: text("note").notNull().default(""),
+  openedAt: ts("opened_at"),
+  emailedAt: ts("emailed_at"),
+  /** the team was told that every post has an answer */
+  finishedAt: ts("finished_at"),
+  offAt: ts("off_at"),
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("gmb_post_approvals_client_idx").on(t.clientId, t.month)]);
 
 // ---------- Get reviews (/gmb/get-reviews) ----------
 // Asking a business's customers for a Google review. Everything belongs to the business, so to the user who added it.

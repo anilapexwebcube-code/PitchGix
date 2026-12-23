@@ -60,7 +60,7 @@ export function Dialog({ title, description, onClose, children, wide }: { title:
         <div><h2 className="text-base font-semibold">{title}</h2>{description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}</div>
         <button type="button" onClick={onClose} aria-label="Close" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-500"><Icon name="x" size={18} /></button>
       </header>
-      <div className="p-5">{children}</div>
+      <div className="overflow-x-clip p-5">{children}</div>
     </dialog>
   );
 }

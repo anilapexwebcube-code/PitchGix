@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GbpError, actionsScore, fetchDailyMetrics, listLocations, parseDailyMetrics, plainGbpError, replyToReview, totals } from "./gbp-api";
+import { GbpError, actionsScore, createLocalPost, deleteLocalPost, fetchDailyMetrics, listLocations, listOwnPhotos, listSearchTerms, listServices, parseDailyMetrics, plainGbpError, replyToReview, totals } from "./gbp-api";
 
 const json = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 
@@ -53,4 +53,35 @@ test("bad names and empty replies are refused before any request", async () => {
   await assert.rejects(listLocations("t", "accounts/../x"));
   await assert.rejects(fetchDailyMetrics("t", "accounts/1", new Date(), new Date()));
   await assert.rejects(replyToReview("t", "accounts/1/locations/2/reviews/abc", "   "));
+});
+
+const L = "accounts/1/locations/2";
+test("a post carries its button; Call has no link, the others need one", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const f = (async (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ name: `${L}/localPosts/9` })); }) as unknown as typeof fetch;
+  await createLocalPost("t", L, { text: " Hello ", button: { type: "CALL", url: "https://x.example" } }, f);
+  await createLocalPost("t", L, { text: "Hello", imageUrl: "https://x.example/a.jpg", button: { type: "BOOK", url: "https://x.example" } }, f);
+  assert.deepEqual([sent[0].summary, sent[0].callToAction, sent[0].media], ["Hello", { actionType: "CALL" }, undefined]);
+  assert.deepEqual([sent[1].callToAction, sent[1].media], [{ actionType: "BOOK", url: "https://x.example" }, [{ mediaFormat: "PHOTO", sourceUrl: "https://x.example/a.jpg" }]]);
+  await assert.rejects(createLocalPost("t", L, { text: "Hello", button: { type: "BOOK" } }, f), /no link/);
+});
+
+test("only a post of this very profile can be deleted", async () => {
+  let n = 0;
+  const f = (async () => { n++; return new Response("{}"); }) as unknown as typeof fetch;
+  for (const bad of ["accounts/1/locations/3/localPosts/9", `${L}/localPosts/../media/9`, `${L}/localPosts/`, `${L}/reviews/9`]) await assert.rejects(deleteLocalPost("t", L, bad, f));
+  assert.equal(n, 0);
+  await deleteLocalPost("t", L, `${L}/localPosts/9`, f);
+  assert.equal(n, 1);
+});
+
+test("own photos leave out logos, covers, small ones, videos and customers' photos", async () => {
+  const m = (name: string, o: object = {}) => ({ name, mediaFormat: "PHOTO", googleUrl: `https://lh3.example/${name}`, createTime: "2026-01-01", ...o });
+  const got = await listOwnPhotos("t", L, json(200, { mediaItems: [m("old"), m("new", { createTime: "2026-02-01" }), m("logo", { locationAssociation: { category: "LOGO" } }), m("cover", { locationAssociation: { category: "COVER" } }), m("tiny", { dimensions: { widthPixels: 200, heightPixels: 900 } }), m("video", { mediaFormat: "VIDEO" }), m("guest", { attribution: { profileName: "A" } })] }));
+  assert.deepEqual(got.map((x) => x.name), ["new", "old"]);
+});
+
+test("services and searches come back as plain words", async () => {
+  assert.deepEqual(await listServices("t", "locations/2", json(200, { serviceItems: [{ structuredServiceItem: { serviceTypeId: "job_type_id:teeth_whitening" } }, { freeFormServiceItem: { label: { displayName: "Braces" } } }, {}] })), ["teeth whitening", "Braces"]);
+  assert.deepEqual(await listSearchTerms("t", "locations/2", new Date("2026-02-10"), json(200, { searchKeywordsCounts: [{ searchKeyword: "b", insightsValue: { value: "3" } }, { searchKeyword: "a", insightsValue: { value: "30" } }, { searchKeyword: "c", insightsValue: {} }] })), ["a", "b", "c"]);
 });

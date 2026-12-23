@@ -4,7 +4,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
@@ -17,7 +17,8 @@ import { postImagePath } from "@/lib/gmb/reviews/image-link";
 import { canBePost, dateFromAgo, fillTemplate, firstName, imageOf, originalText, postProblems, replyProblems, serviceNamed } from "@/lib/gmb/reviews/rules";
 import { ensureInbox, loadClient, loadInbox, loadReview, profileOf, saveReviews, syncGoogle, type Client, type SaveResult } from "@/lib/gmb/reviews/store";
 import { autoOf, BULK_MAX, REPLY_TONES, type PostImage } from "@/lib/gmb/reviews/types";
-import { approveDraft, autopilot, closeDraft, emailWaiting, keepDraft, postReplyTo, postsTick } from "@/lib/gmb/reviews/work";
+import { approveDraft, autopilot, closeDraft, emailWaiting, keepDraft, postReplyTo } from "@/lib/gmb/reviews/work";
+import { postsTick } from "@/lib/gmb/posts/work";
 import { writePost, writeReply } from "@/lib/gmb/reviews/write";
 import type { ExtResult } from "@/lib/gmb/extension";
 
@@ -374,7 +375,7 @@ export async function postPreviewAction(reviewId: string): Out<{ text: string; i
       db.select({ at: t.gmbPosts.scheduledAt }).from(t.gmbPosts).where(and(eq(t.gmbPosts.clientId, client.id), gte(t.gmbPosts.scheduledAt, new Date()))).limit(200),
       profileOf(client.id),
     ]);
-    return { ok: true, ...w, image, imagePath: postImagePath(image), ctaUrl: linkOf(client), taken: taken.map((x) => x.at.toISOString()), connected: !!p };
+    return { ok: true, ...w, image, imagePath: postImagePath(image), ctaUrl: linkOf(client), taken: taken.flatMap((x) => (x.at ? [x.at.toISOString()] : [])), connected: !!p };
   } catch (e) { return fail(e); }
 }
 
@@ -399,7 +400,7 @@ export async function schedulePostAction(reviewId: string, input: { text: string
     if (at.getTime() < Date.now() - 60_000) throw new Error("That time has passed. Pick a later one.");
     if (at.getTime() > Date.now() + 366 * 86_400_000) throw new Error("Pick a day within the next year.");
     if (await db.$count(t.gmbPosts, eq(t.gmbPosts.reviewId, review.id))) throw new Error("This review is already a post. Delete that post first to use the review again.");
-    await db.insert(t.gmbPosts).values({ clientId: client.id, reviewId: review.id, createdBy: u.id, text, image: imageOf(review, client.name, nameOf(input.name)), ctaUrl: linkOf(client), scheduledAt: at });
+    await db.insert(t.gmbPosts).values({ clientId: client.id, reviewId: review.id, createdBy: u.id, source: "review", text, image: imageOf(review, client.name, nameOf(input.name)), cta: linkOf(client) ? "learn_more" : "none", ctaUrl: linkOf(client), scheduledAt: at });
     await audit(u.id, "reviews.post", { business: client.id });
     refresh();
     return { ok: true };
@@ -428,7 +429,7 @@ export async function deletePostAction(id: string): Out {
 export async function postDoneAction(id: string): Out {
   try {
     const p = await postFor(id);
-    await db.update(t.gmbPosts).set({ status: "posted", postedAt: new Date(), error: "" }).where(and(eq(t.gmbPosts.id, p.id), inArray(t.gmbPosts.status, ["due", "failed", "scheduled"])));
+    await db.update(t.gmbPosts).set({ status: "posted", postedAt: new Date(), error: "" }).where(and(eq(t.gmbPosts.id, p.id), inArray(t.gmbPosts.status, ["due", "failed", "scheduled", "draft"])));
     refresh();
     return { ok: true };
   } catch (e) { return fail(e); }
@@ -439,8 +440,8 @@ export async function retryPostAction(id: string): Out<{ message: string }> {
   try {
     const p = await postFor(id);
     if (!(await profileOf(p.clientId))) throw new Error("This business's Google profile is not connected.");
-    await db.update(t.gmbPosts).set({ status: "scheduled", scheduledAt: new Date(), error: "" }).where(and(eq(t.gmbPosts.id, p.id), inArray(t.gmbPosts.status, ["failed", "due"])));
-    await postsTick(Date.now() + 30_000);
+    await db.update(t.gmbPosts).set({ status: "scheduled", scheduledAt: sql`now()`, error: "" }).where(and(eq(t.gmbPosts.id, p.id), inArray(t.gmbPosts.status, ["failed", "due"])));
+    await postsTick(Date.now() + 30_000, p.id);
     const now = await postFor(id);
     refresh();
     if (now.status === "failed") throw new Error(now.error || "Google did not take the post.");

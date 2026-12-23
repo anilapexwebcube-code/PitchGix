@@ -8,6 +8,7 @@ const { gridTick } = await import("../src/lib/gmb/grid/run");
 const { widgetTick } = await import("../src/lib/gmb/widget/run");
 const { reviewsTick } = await import("../src/lib/gmb/reviews/work");
 const { asksTick } = await import("../src/lib/gmb/asks/work");
+const { calendarTick, pictureTick } = await import("../src/lib/gmb/posts/work");
 const { siteAuditTick } = await import("../src/lib/site-audit/run");
 const { pool } = await import("../src/db");
 
@@ -42,6 +43,8 @@ async function loop() {
     catch (e) { log("[reviews] failed: " + ((e as Error).stack || e)); }
     try { await asksTick(Date.now() + 30_000); }
     catch (e) { log("[get reviews] failed: " + ((e as Error).stack || e)); }
+    try { await calendarTick(Date.now() + 40_000); await pictureTick(Date.now() + 60_000); }
+    catch (e) { log("[posts] failed: " + ((e as Error).stack || e)); }
     await sleep(EVERY_MS);
   }
 }

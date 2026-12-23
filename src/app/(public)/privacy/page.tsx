@@ -98,11 +98,19 @@ export default function PrivacyPage() {
         <li>A private note left on a review request page is stored for the business that shared the page and emailed to it. It is not published.</li>
       </ul>
 
+      <H>Posts calendar</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>PitchGix stores the Google posts a signed-in user writes or plans for a business, their pictures, and the photos the user adds or copies from the connected Google profile. Only that user and the workspace admins can see them in the app. A picture has a public address that cannot be guessed, because Google has to fetch it.</li>
+        <li>When AI writes a post, suggests topics or makes a picture, the business&apos;s name, city and search terms, the topic, the words of recent posts and the readable text of the page being linked are sent to OpenAI. For a connected profile, topic ideas also use its services and the searches Google reports.</li>
+        <li>A user can send a client a private link to approve a month of posts. Whoever has the link can see those posts and answer. It ends after 45 days, or when the user turns it off. PitchGix stores the answers, and the client&apos;s email address when the link is emailed.</li>
+        <li>Posts go on Google only at the time a user planned, from a plan a user switched on, or when a user presses Publish.</li>
+      </ul>
+
       <H>Retention and deletion</H>
       <ul className="list-disc space-y-2 pl-6">
         <li>Deleting a mailbox in PitchGix deletes its stored tokens and the replies and bounces recorded for it.</li>
         <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
-        <li>Removing a business deletes its saved reviews, written replies, templates, planned posts, customer list, review requests and private notes.</li>
+        <li>Removing a business deletes its saved reviews, written replies, templates, planned posts and their photos, customer list, review requests and private notes.</li>
         <li>A workspace admin can delete contacts, campaigns and users. Other data is kept while the workspace uses PitchGix.</li>
       </ul>
 

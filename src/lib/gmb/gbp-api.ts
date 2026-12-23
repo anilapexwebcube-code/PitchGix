@@ -216,16 +216,69 @@ export const STARS: Record<GbpReview["starRating"], number> = { ONE: 1, TWO: 2, 
 
 // ---------- posts ----------
 
-/** Publishes a standard post with one picture (Google fetches `imageUrl` itself, so it must be public). */
-export async function createLocalPost(token: string, parent: string, o: { text: string; imageUrl: string; linkUrl?: string }, f?: Fetch) {
-  if (!/^accounts\/\d+\/locations\/\d+$/.test(parent)) throw new Error("Not a Business Profile location.");
-  const text = o.text.trim();
+const PARENT = /^accounts\/\d+\/locations\/\d+$/;
+
+/**
+ * Publishes a standard post. Google fetches `imageUrl` itself, so it must be public. `button`: Google's action
+ * type; CALL uses the profile's own number and takes no link.
+ */
+export async function createLocalPost(token: string, parent: string, o: { text: string; imageUrl?: string; button?: { type: string; url?: string } }, f?: Fetch) {
+  if (!PARENT.test(parent)) throw new Error("Not a Business Profile location.");
+  const text = o.text.trim(), b = o.button;
   if (!text || text.length > 1500) throw new Error("A post is 1 to 1,500 characters.");
+  if (b && b.type !== "CALL" && !b.url) throw new Error("The post's button has no link.");
   return call<{ name: string; state?: string; searchUrl?: string }>(token, `${V4}/${parent}/localPosts`, {
     method: "POST",
     body: JSON.stringify({
-      languageCode: "en", summary: text, topicType: "STANDARD", media: [{ mediaFormat: "PHOTO", sourceUrl: o.imageUrl }],
-      ...(o.linkUrl ? { callToAction: { actionType: "LEARN_MORE", url: o.linkUrl } } : {}),
+      languageCode: "en", summary: text, topicType: "STANDARD",
+      ...(o.imageUrl ? { media: [{ mediaFormat: "PHOTO", sourceUrl: o.imageUrl }] } : {}),
+      ...(b ? { callToAction: { actionType: b.type, ...(b.type === "CALL" ? {} : { url: b.url }) } } : {}),
     }),
   }, f);
+}
+
+type GbpDate = { year?: number; month?: number; day?: number };
+export type GbpPost = {
+  name: string; summary?: string; topicType?: string; state?: string; createTime?: string; scheduledTime?: string; searchUrl?: string;
+  callToAction?: { actionType?: string; url?: string }; media?: { mediaFormat?: string; googleUrl?: string }[];
+  event?: { title?: string; schedule?: { startDate?: GbpDate; endDate?: GbpDate } }; offer?: { couponCode?: string; termsConditions?: string };
+};
+/** The newest 100 posts of a profile, whoever made them. */
+export async function listLocalPosts(token: string, parent: string, f?: Fetch): Promise<GbpPost[]> {
+  if (!PARENT.test(parent)) throw new Error("Not a Business Profile location.");
+  return (await call<{ localPosts?: GbpPost[] }>(token, `${V4}/${parent}/localPosts?pageSize=100`, {}, f)).localPosts ?? [];
+}
+export async function deleteLocalPost(token: string, parent: string, name: string, f?: Fetch) {
+  if (!PARENT.test(parent) || !name.startsWith(`${parent}/localPosts/`) || !/^[\w-]+$/.test(name.slice(parent.length + 12))) throw new Error("Not a post of this profile.");
+  await call(token, `${V4}/${name}`, { method: "DELETE" }, f);
+}
+
+/** The business's own photos (no logo, no cover, none from customers), newest first. */
+export async function listOwnPhotos(token: string, parent: string, f?: Fetch): Promise<{ name: string; url: string }[]> {
+  if (!PARENT.test(parent)) throw new Error("Not a Business Profile location.");
+  type Media = { name?: string; mediaFormat?: string; googleUrl?: string; createTime?: string; attribution?: unknown; locationAssociation?: { category?: string }; dimensions?: { widthPixels?: number; heightPixels?: number } };
+  const r = await call<{ mediaItems?: Media[] }>(token, `${V4}/${parent}/media?pageSize=200`, {}, f);
+  return (r.mediaItems ?? [])
+    .filter((m) => m.name && m.googleUrl && m.mediaFormat === "PHOTO" && !m.attribution && !["LOGO", "PROFILE", "COVER"].includes(m.locationAssociation?.category ?? "") && Math.min(m.dimensions?.widthPixels ?? 1e4, m.dimensions?.heightPixels ?? 1e4) >= 250)
+    .sort((a, b) => (b.createTime ?? "").localeCompare(a.createTime ?? "")).map((m) => ({ name: m.name!, url: m.googleUrl! }));
+}
+
+/** The services on a profile, in words. Google's own service types only come as an id, which holds the words. */
+export async function listServices(token: string, location: string, f?: Fetch): Promise<string[]> {
+  if (!/^locations\/\d+$/.test(location)) throw new Error("Not a Business Profile location name.");
+  type Item = { structuredServiceItem?: { serviceTypeId?: string }; freeFormServiceItem?: { label?: { displayName?: string } } };
+  const r = await call<{ serviceItems?: Item[] }>(token, `${INFO}/${location}?readMask=serviceItems`, {}, f);
+  return (r.serviceItems ?? []).map((s) => s.freeFormServiceItem?.label?.displayName ?? (s.structuredServiceItem?.serviceTypeId ?? "").replace(/^.*:/, "").replace(/_/g, " ")).map((s) => s.trim()).filter(Boolean);
+}
+
+/** What people searched before they saw the profile, over the last 3 full months, most often first. */
+export async function listSearchTerms(token: string, location: string, now = new Date(), f?: Fetch): Promise<string[]> {
+  if (!/^locations\/\d+$/.test(location)) throw new Error("Not a Business Profile location name.");
+  const q = new URLSearchParams({ pageSize: "100" });
+  for (const [k, back] of [["start", 3], ["end", 1]] as const) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
+    q.set(`monthlyRange.${k}_month.year`, String(d.getUTCFullYear())); q.set(`monthlyRange.${k}_month.month`, String(d.getUTCMonth() + 1));
+  }
+  const r = await call<{ searchKeywordsCounts?: { searchKeyword?: string; insightsValue?: { value?: string } }[] }>(token, `${PERF}/${location}/searchkeywords/impressions/monthly?${q}`, {}, f);
+  return (r.searchKeywordsCounts ?? []).sort((a, b) => Number(b.insightsValue?.value ?? 0) - Number(a.insightsValue?.value ?? 0)).map((x) => x.searchKeyword ?? "").filter(Boolean);
 }

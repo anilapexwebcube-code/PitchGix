@@ -8,7 +8,7 @@ import { deletePostAction, postDoneAction, retryPostAction } from "@/app/(app)/g
 import { copyText, LocalTime, useRun } from "./shared";
 
 const STATUS: Record<PostStatus, { label: string; tone: "blue" | "green" | "amber" | "red" }> = {
-  scheduled: { label: "Planned", tone: "blue" }, posting: { label: "Going up", tone: "blue" }, posted: { label: "On Google", tone: "green" },
+  writing: { label: "Being written", tone: "blue" }, draft: { label: "Draft", tone: "amber" }, scheduled: { label: "Planned", tone: "blue" }, posting: { label: "Going up", tone: "blue" }, posted: { label: "On Google", tone: "green" },
   due: { label: "Put it up now", tone: "amber" }, failed: { label: "Did not go up", tone: "red" },
 };
 

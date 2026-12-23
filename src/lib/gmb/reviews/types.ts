@@ -37,7 +37,7 @@ export const AUTO_DEFAULTS: AutoReply = {
 export const autoOf = (saved: Partial<AutoReply> | null | undefined): AutoReply => ({ ...AUTO_DEFAULTS, ...(saved ?? {}) });
 
 export type DraftStatus = "writing" | "waiting" | "posting" | "posted" | "discarded" | "answered";
-export type PostStatus = "scheduled" | "posting" | "posted" | "due" | "failed";
+export type PostStatus = "writing" | "draft" | "scheduled" | "posting" | "posted" | "due" | "failed";
 
 /** What a post's picture shows. The picture is drawn from this, so it stays the same if the review changes. */
 export type PostImage = { stars: number; quote: string; name: string; business: string };

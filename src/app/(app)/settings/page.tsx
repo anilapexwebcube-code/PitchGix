@@ -11,7 +11,7 @@ import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Check, Field, Input, Notice, PageHeader, PanelSkeleton, Select, Textarea } from "@/components/ui";
 import { saveAi, saveGeneral, saveGridCredits, saveOAuth, savePagespeed, saveSecurity, saveTracking } from "./actions";
 import { ScrollToHash } from "./scroll-to-hash";
-import { AI_MODEL, AI_PRICE, aiCost } from "@/lib/ai";
+import { AI_MODEL, AI_PRICE, IMAGE_MODEL, aiCost } from "@/lib/ai";
 
 export const metadata = { title: "Settings" };
 
@@ -20,9 +20,10 @@ async function Body() {
   if (u.role !== "admin") return <Notice tone="amber">Only an admin can change settings.</Notice>;
   const s = await getSettings();
   const appUrl = env.appUrl;
-  const usage = (await db.execute<{ n: number; input: number; output: number }>(sql`
-    SELECT count(*)::int AS n, coalesce(sum(input_tokens), 0)::int AS input, coalesce(sum(output_tokens), 0)::int AS output
-    FROM ai_usage WHERE created_at >= date_trunc('month', now())`)).rows[0] ?? { n: 0, input: 0, output: 0 };
+  const byModel = (await db.execute<{ model: string; n: number; input: number; output: number }>(sql`
+    SELECT model, count(*)::int AS n, coalesce(sum(input_tokens), 0)::int AS input, coalesce(sum(output_tokens), 0)::int AS output
+    FROM ai_usage WHERE created_at >= date_trunc('month', now()) GROUP BY model`)).rows;
+  const usage = byModel.reduce((a, r) => ({ n: a.n + r.n, input: a.input + r.input, output: a.output + r.output, cost: a.cost + aiCost(r.input, r.output, r.model) }), { n: 0, input: 0, output: 0, cost: 0 });
   const localOnly = !isPublicBase(trackingBase(s.trackingBaseUrl));
   const counts = await db.select({
     members: sql<number>`count(*) filter (where ${t.users.active})::int`,
@@ -186,8 +187,8 @@ async function Body() {
               )}
             </div>
             <div className="space-y-2 text-sm text-slate-600">
-              <p>Model: <b>{AI_MODEL}</b> (OpenAI GPT-6 Luna), ${AI_PRICE.input.toFixed(2)} per 1M input tokens and ${AI_PRICE.output.toFixed(2)} per 1M output tokens.</p>
-              <p>This month: <b className="tabular-nums">{usage.n}</b> AI request{usage.n === 1 ? "" : "s"}, about <b className="tabular-nums">{usage.n > 0 && aiCost(usage.input, usage.output) < 0.01 ? "under $0.01" : "$" + aiCost(usage.input, usage.output).toFixed(2)}</b>
+              <p>Model: <b>{AI_MODEL}</b> (OpenAI GPT-6 Luna), ${AI_PRICE.input.toFixed(2)} per 1M input tokens and ${AI_PRICE.output.toFixed(2)} per 1M output tokens. Pictures for Google posts use {IMAGE_MODEL}, about 1 cent each.</p>
+              <p>This month: <b className="tabular-nums">{usage.n}</b> AI request{usage.n === 1 ? "" : "s"}, about <b className="tabular-nums">{usage.n > 0 && usage.cost < 0.01 ? "under $0.01" : "$" + usage.cost.toFixed(2)}</b>
                 <span className="text-xs text-slate-400"> ({usage.input.toLocaleString()} input + {usage.output.toLocaleString()} output tokens; OpenAI&apos;s bill is the final word)</span></p>
               <p className="text-xs text-slate-500">
                 What is sent to OpenAI: the conversation with the contact, the deal details, your saved replies and Knowledge facts. Requests are sent with <code>store: false</code> (OpenAI does not store the response for later retrieval); OpenAI&apos;s own data-retention policy still applies. AI runs only when someone opens a conversation or clicks a button; nothing is ever sent to a client without a person pressing Send.
