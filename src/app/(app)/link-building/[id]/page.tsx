@@ -63,7 +63,7 @@ async function Body({ params, searchParams }: Props) {
         actions={<CampaignActions campaign={{ id, name: c.name, status: c.status, left: links.length - posted, credits: c.credits, owner: admin ? c.creator?.name ?? null : undefined }} admin={admin} home={home} />} />
       {c.status === "rejected" ? <div className="mb-6"><Notice tone="red"><b className="font-semibold">This campaign was rejected.</b> <span className="whitespace-pre-line break-words">{c.rejectReason}</span></Notice></div>
         : !started && !(admin && c.status !== "draft") && <div className="mb-6"><Notice>{WAITING[c.status as keyof typeof WAITING]}</Notice></div>}
-      <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Progress" value={pct(posted, c.links)} sub={`${posted} of ${plural(c.links, "link")} posted`} ring={c.links ? posted / c.links : 0} ringColor="green" />
         <Stat label="Late" value={late} sub="Planned before today" tone={late ? "bad" : "default"} />
         <Stat label="Next link" value={next ? showDay(next.dueOn) : "-"} sub="Earliest planned date" />

@@ -4,7 +4,7 @@ import { IMAGE_MAX, imageType, measure } from "./images";
 import { readPage } from "./page-check";
 import { addDays, planLinks } from "./plan";
 import { canChange, stepsFor } from "./status";
-import { NEW_STRATEGY, checkStrategy, newTarget, summarise, type Strategy, type Terms } from "./strategy-data";
+import { NEW_STRATEGY, anchorAdvice, checkStrategy, newTarget, summarise, type Strategy, type Terms } from "./strategy-data";
 import { EMPTY, checkBusiness, galleryLinks, parseUrl, type BusinessSetup } from "./wizard-data";
 
 const TARGET = "https://client.example/services";
@@ -57,7 +57,7 @@ test("plan: one row for each link, with its day, page and anchor text", () => {
   assert.ok(links.every((l) => l.dueOn >= "2026-12-30" && l.targetUrl === "https://client.example"));
   assert.ok(links.filter((l) => l.kind === "citation").every((l) => l.anchorText === null));
   assert.ok(links.filter((l) => l.kind === "niche").every((l) => !!l.anchorText));
-  assert.equal(links.filter((l) => l.month === 1 && l.anchorType === "primary").length, 5, "half of 10, as in the mix");
+  assert.equal(links.filter((l) => l.month === 1 && l.anchorType === "primary").length, 2, "20% of 10, as in the mix");
   assert.equal(links.find((l) => l.month === 2)?.dueOn, "2027-01-29");
   assert.equal(planLinks(strategy, business, { ...terms, cities: ["pune"] }, "2026-12-30").length, 21);
   assert.equal(addDays("2026-12-30", 3), "2027-01-02");
@@ -80,4 +80,8 @@ test("images are known by their content, not their name, and fit in one request 
   assert.deepEqual([measure(png).width, measure(png).height], [1, 1]);
   assert.equal(imageType(Buffer.from("<svg onload=alert(1)>")), null);
   assert.ok(IMAGE_MAX <= 4.5 * 1000 * 1000);
+});
+
+test("a new campaign does not start with an anchor mix its own advice warns about", () => {
+  assert.equal(anchorAdvice(newTarget(null)).mix, "");
 });

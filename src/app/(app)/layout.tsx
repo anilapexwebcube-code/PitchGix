@@ -46,7 +46,7 @@ async function NewCampaign() {
   if (!u.tools.includes("outreach")) return null;
   return (
     <Link href="/campaigns/new" className={cx(buttonClass("primary"), "h-10 rounded-xl px-4")}>
-      <Icon name="plus" size={15} strokeWidth={2.4} /><span className="hidden sm:inline">New campaign</span>
+      <Icon name="plus" size={15} strokeWidth={2.4} /><span className="max-sm:sr-only md:max-lg:sr-only">New campaign</span>
     </Link>
   );
 }
@@ -73,7 +73,8 @@ async function EngineStatus() {
     <Link href="/settings" title={`Sending engine · last run: ${last}`}
       className={cx("hidden h-10 items-center gap-2 rounded-xl px-2 text-xs font-medium md:inline-flex", ok ? "text-slate-600" : "text-amber-700")}>
       <span className={cx("size-2 rounded-full", ok ? "pgx-glow bg-emerald-500 shadow-[0_0_10px_#10b981]" : "bg-amber-500")} />
-      {ok ? "Engine live" : "Engine not running"}
+      {/* only the dot on a tablet: the words would push the top bar past the edge of the screen */}
+      <span className="max-lg:sr-only">{ok ? "Engine live" : "Engine not running"}</span>
     </Link>
   );
 }

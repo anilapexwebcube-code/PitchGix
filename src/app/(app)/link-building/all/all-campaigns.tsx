@@ -121,7 +121,7 @@ export function AllCampaigns({ campaigns, sort }: { campaigns: AnyCampaign[]; so
         {chosen && (
           <>
             <Link href={`/link-building/${chosen.id}`} className={item}>View</Link>
-            {MENU_STEPS.map(([k, label]) => <button key={k} type="button" className={cx(item, allowed(chosen, k) && "font-semibold text-slate-900")} onClick={() => choose(chosen, k, label)}>{label}</button>)}
+            {MENU_STEPS.map(([k, label]) => <button key={k} type="button" aria-disabled={!allowed(chosen, k)} className={cx(item, !allowed(chosen, k) && "opacity-50")} onClick={() => choose(chosen, k, label)}>{label}</button>)}
             <Link href={`/link-building/new?id=${chosen.id}`} className={item}>{chosen.status === "draft" ? "Continue Setup" : unsent(chosen.status) ? "Fix and Resubmit" : "Edit"}</Link>
             <button type="button" className={cx(item, "text-red-600")} onClick={() => { pop.current?.hidePopover(); remove(chosen); }}>Delete</button>
           </>

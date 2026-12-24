@@ -7,7 +7,7 @@ import { isAdmin } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { reportRows } from "./links";
 import { campaignCode } from "./status";
-import { LinkError, lock, note, today, visible, type Actor } from "./store";
+import { LinkError, lock, log, note, today, visible, type Actor } from "./store";
 
 const r = t.linkReports, c = t.linkCampaigns;
 const GONE = "This report no longer exists. Reload the page.";
@@ -33,9 +33,10 @@ export async function generateReport(user: Actor, id: string): Promise<{ id: str
   if (rows.length < 2) throw new LinkError("This campaign has no links to report yet.", 409);
   const day = today((await getSettings()).timezone);
   return db.transaction(async (tx) => {
-    await lock(tx, id, user);
+    const locked = await lock(tx, id, user);
     const [row] = await tx.insert(r).values({ campaignId: id, name: `${code} report ${day}`, rows, createdBy: user.id }).returning({ id: r.id });
     await note(tx, id, user.id, "report", `Report generated with ${rows.length - 1} links`.replace(" 1 links", " 1 link"));
+    await log(tx, user, "link.report", locked);
     return row;
   });
 }

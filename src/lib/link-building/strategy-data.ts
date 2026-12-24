@@ -20,7 +20,7 @@ export const ANCHORS: { key: AnchorKind; label: string; short: string }[] = [
   { key: "primary", label: "Primary", short: "P" }, { key: "generic", label: "Generic", short: "G" },
   { key: "branded", label: "Branded", short: "B" }, { key: "partial", label: "Partial Match", short: "PM" },
 ];
-export const DEFAULT_MIX: Mix = { primary: 50, generic: 10, branded: 10, partial: 30 };
+/** What a new campaign starts with, and what the advice below calls a natural profile. */
 export const RECOMMENDED_MIX: Mix = { primary: 20, generic: 20, branded: 40, partial: 20 };
 export const mixText = (m: Mix) => ANCHORS.map((a) => m[a.key]).join(" / ");
 
@@ -42,7 +42,7 @@ export type Strategy = {
 
 const newId = () => crypto.randomUUID();
 const noKeywords = (): Target["keywords"] => ({ primary: [], generic: [], branded: [], partial: [] });
-export const newTarget = (url: string | null): Target => ({ url, keywords: noKeywords(), mix: DEFAULT_MIX, custom: false, round: 0 });
+export const newTarget = (url: string | null): Target => ({ url, keywords: noKeywords(), mix: RECOMMENDED_MIX, custom: false, round: 0 });
 // a fixed id: the server and the browser must render the same first month
 export const NEW_STRATEGY: Strategy = { name: null, months: [{ id: "first", drip: 0, lines: [], target: newTarget(null) }], active: "first", pages: [], cityAnswer: null };
 
