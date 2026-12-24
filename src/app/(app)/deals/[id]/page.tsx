@@ -32,7 +32,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
     <>
       <PageHeader back={{ href: "/deals", label: "Deals" }} title={deal.website} by={<OwnerNote viewer={user} by={[["Added by", deal.ownerId]]} />}
         description={<span className="inline-flex flex-wrap items-center gap-2">
-          <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span>
+          <span className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span>
           {deal.finalPrice ? <b>{formatMoney(deal.finalPrice, deal.currency)}</b> : deal.quotedPrice ? <span>quoted {formatMoney(deal.quotedPrice, deal.currency)}</span> : null}
           {contact && <Link href={`/inbox/${contact.id}`} className="text-brand-700 hover:underline">Conversation with {contact.email}</Link>}
           {campaign && <Link href={`/campaigns/${campaign.id}`} className="text-slate-500 hover:underline">from {campaign.name}</Link>}

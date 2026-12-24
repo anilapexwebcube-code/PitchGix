@@ -199,7 +199,7 @@ function Issues({ run, sev, onlyNew, ignores, href }: {
       </div>
       {Object.keys(fixed).length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5 text-sm"><span className="font-semibold text-emerald-700">Fixed since the last crawl:</span>
-          {Object.entries(fixed).map(([c, n]) => <span key={c} className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 ring-1 ring-emerald-200">{issue(c).title} ×{n}</span>)}</p>
+          {Object.entries(fixed).map(([c, n]) => <span key={c} className="pgx-label rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">{issue(c).title} ×{n}</span>)}</p>
       )}
       {list.length ? list.map((f, i) => (
         <IssueGroup key={f.code} f={f} isNew={isNew} open={i < 3} actions={(u) => u

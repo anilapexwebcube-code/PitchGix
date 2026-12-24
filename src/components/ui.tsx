@@ -139,7 +139,7 @@ const dots: Record<Tone, string> = {
 };
 export function Badge({ tone = "gray", children, title, dot }: { tone?: Tone; children: ReactNode; title?: string; dot?: boolean }) {
   return (
-    <span title={title} className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", tones[tone])}>
+    <span title={title} className={cx("pgx-label inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", tones[tone])}>
       {dot && <span className={cx("size-1.5 rounded-full", dots[tone])} aria-hidden />}{children}
     </span>
   );

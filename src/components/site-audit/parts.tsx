@@ -13,10 +13,10 @@ const TONE_COLOR: Record<Tone, string> = { green: "#10b981", amber: "#f59e0b", r
 /** Grade bands for the nine area cards: 90 good, 70 fair, 50 needs work. */
 export function gradeBand(s: number | null): { label: string; color: string; chip: string } {
   if (s == null) return { label: "Not measured", color: "var(--pgx-track)", chip: "bg-slate-100 text-slate-600" };
-  if (s >= 90) return { label: "Good", color: "#10b981", chip: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" };
-  if (s >= 70) return { label: "Fair", color: "#3b82f6", chip: "bg-blue-50 text-blue-700 ring-1 ring-blue-200" };
-  if (s >= 50) return { label: "Needs work", color: "#f59e0b", chip: "bg-amber-50 text-amber-800 ring-1 ring-amber-200" };
-  return { label: "Poor", color: "#ef4444", chip: "bg-red-50 text-red-700 ring-1 ring-red-200" };
+  if (s >= 90) return { label: "Good", color: "#10b981", chip: "bg-emerald-50 text-emerald-700" };
+  if (s >= 70) return { label: "Fair", color: "#3b82f6", chip: "bg-blue-50 text-blue-700" };
+  if (s >= 50) return { label: "Needs work", color: "#f59e0b", chip: "bg-amber-50 text-amber-800" };
+  return { label: "Poor", color: "#ef4444", chip: "bg-red-50 text-red-700" };
 }
 
 export function HealthRing({ score, size = 56, stroke = 4.5, color, label }: { score: number | null; size?: number; stroke?: number; color?: string; label: string }) {
@@ -37,16 +37,16 @@ export function HealthRing({ score, size = 56, stroke = 4.5, color, label }: { s
 }
 
 const SEV_CLASS: Record<Severity, string> = {
-  critical: "bg-red-600 text-white",
-  high: "bg-orange-100 text-orange-800 ring-1 ring-orange-300 dark:bg-orange-500/15 dark:text-orange-300",
-  medium: "bg-amber-50 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300",
-  low: "bg-slate-100 text-slate-700 ring-1 ring-[var(--pgx-card-border)]",
+  critical: "border-red-700 bg-red-600 text-white",
+  high: "bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300",
+  medium: "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300",
+  low: "bg-slate-100 text-slate-700",
 };
 export const SEV_DOT: Record<Severity, string> = { critical: "#dc2626", high: "#f97316", medium: "#f59e0b", low: "#94a3b8" };
 
 export function SevBadge({ sev }: { sev: Severity | null }) {
-  if (!sev) return <span title="The evidence for this one is disputed, so it is left out of the counts." className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600 ring-1 ring-[var(--pgx-card-border)]">Disputed</span>;
-  return <span title={SEVERITY[sev].means} className={cx("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold", SEV_CLASS[sev])}>{SEVERITY[sev].label}</span>;
+  if (!sev) return <span title="The evidence for this one is disputed, so it is left out of the counts." className="pgx-label inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600">Disputed</span>;
+  return <span title={SEVERITY[sev].means} className={cx("pgx-label inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold", SEV_CLASS[sev])}>{SEVERITY[sev].label}</span>;
 }
 
 /** "a few seconds ago", "3 min ago", "2 days ago" */

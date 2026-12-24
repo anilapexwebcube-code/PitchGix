@@ -314,7 +314,7 @@ function Plan({ title, items }: { title: string; items: PlanItem[] }) {
             <li key={i.key} className="flex gap-3 text-sm">
               <span className={cx("mt-1 size-2 shrink-0 rounded-full", i.severity === "critical" ? "bg-red-500" : i.severity === "warning" ? "bg-amber-500" : "bg-slate-400")} aria-hidden />
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <p className="font-medium text-slate-900">{i.title}{i.points ? <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">+{i.points} pts</span> : null}</p>
+                <p className="font-medium text-slate-900">{i.title}{i.points ? <span className="pgx-label ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">+{i.points} pts</span> : null}</p>
                 {i.found && <p className="mt-0.5 text-slate-600">{i.found}</p>}
                 {i.fix && <p className="mt-0.5 text-slate-800"><InlineIcon name="arrowRight" className="text-brand-700" /> {i.fix}</p>}
               </div>

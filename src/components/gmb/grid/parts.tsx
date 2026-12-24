@@ -18,7 +18,7 @@ const tonePill = {
 export const gradeText = (avg: number | null) => toneText[grade(avg).band];
 export const avgText = (avg: number | null) => (avg == null ? "–" : avg > 20.5 ? "20+" : String(avg));
 /** "Strong", "Medium"… for an average rank, in its colour. */
-export const GradePill = ({ avg }: { avg: number | null }) => <span className={cx("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", gradeText(avg), tonePill[grade(avg).band])}>{grade(avg).label}</span>;
+export const GradePill = ({ avg }: { avg: number | null }) => <span className={cx("pgx-label shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", gradeText(avg), tonePill[grade(avg).band])}>{grade(avg).label}</span>;
 
 /**
  * A row that can be picked: no hard outline, a soft tint when it is on. "you" is the scanned business,

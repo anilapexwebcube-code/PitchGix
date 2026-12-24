@@ -45,7 +45,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                   </div>
                   {r.finishedAt ? <Badge tone="green">Ready</Badge> : <Badge tone="blue" dot>Running</Badge>}
                 </div>
-                {c && <p className="flex flex-wrap gap-1.5">{c.keywords.map((k) => <span key={k} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{k}</span>)}</p>}
+                {c && <p className="flex flex-wrap gap-1.5">{c.keywords.map((k) => <span key={k} className="pgx-label rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{k}</span>)}</p>}
                 <p className={cx("mt-auto flex flex-wrap gap-x-3 text-xs text-slate-500")}>
                   {c && <span>{gridLabel(c)}</span>}
                   <span>{r.rivals.length} {r.rivals.length === 1 ? "competitor" : "competitors"}</span>

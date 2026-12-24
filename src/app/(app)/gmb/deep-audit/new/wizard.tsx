@@ -201,9 +201,9 @@ export function DeepWizard({ creditsLeft, initial, initialKeywords = [] }: { cre
                           <p className="truncate text-sm font-semibold text-slate-900">{r.name}</p>
                           <p className="truncate text-xs text-slate-500">{r.category}</p>
                           <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                            {r.rating != null && <span className="rounded-md bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">★ {r.rating}{r.reviews != null ? ` · ${n0(r.reviews)}` : ""}</span>}
-                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">Best #{r.best}</span>
-                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600">{r.keywords} of {keywords.length} {keywords.length === 1 ? "keyword" : "keywords"}</span>
+                            {r.rating != null && <span className="pgx-label rounded-md bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">★ {r.rating}{r.reviews != null ? ` · ${n0(r.reviews)}` : ""}</span>}
+                            <span className="pgx-label rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">Best #{r.best}</span>
+                            <span className="pgx-label rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600">{r.keywords} of {keywords.length} {keywords.length === 1 ? "keyword" : "keywords"}</span>
                           </p>
                         </div>
                         <button type="button" disabled={!on} onClick={() => setTarget(star ? "" : k)} aria-pressed={star} aria-label={`Mark ${r.name} as the one to beat`} title={on ? "The one to beat" : "Tick it first"}

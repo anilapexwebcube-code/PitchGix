@@ -123,7 +123,7 @@ function Day({ day, today, items, i, onNew, onPick }: { day: string; today: stri
       )}
       <span className="flex items-start justify-between gap-1">
         {number}
-        <span className="hidden items-center gap-1 sm:flex">{items.length > 1 && <span className={cx("grid h-7 place-items-center rounded-lg px-1.5 text-xs font-semibold tabular-nums", light ? "bg-white/20" : "bg-slate-100 text-slate-700")}>{items.length}</span>}<Chip look={first.look} /></span>
+        <span className="hidden items-center gap-1 sm:flex">{items.length > 1 && <span className={cx("grid h-7 place-items-center rounded-lg px-1.5 text-xs font-semibold tabular-nums", light ? "bg-white/20" : "pgx-label bg-slate-100 text-slate-700")}>{items.length}</span>}<Chip look={first.look} /></span>
       </span>
       <Chip look={first.look} className="self-end sm:hidden" />
       <span className="hidden text-xs font-medium leading-4 [overflow-wrap:anywhere] sm:line-clamp-2">{first.title}</span>

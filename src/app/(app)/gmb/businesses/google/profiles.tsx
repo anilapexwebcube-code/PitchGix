@@ -214,8 +214,8 @@ function Row({ r, busy, disabled, onAdd, onRemove }: { r: ProfileRow; busy: bool
           ? <Link href={`/gmb/businesses/${r.businessId}`} className="font-semibold text-brand-600 hover:underline">{r.title || "Untitled location"}</Link>
           : <span className="font-semibold text-slate-900">{r.title || "Untitled location"}</span>}
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {r.category && <span className="rounded-full border border-line px-2 py-0.5 text-xs text-slate-600">{r.category}</span>}
-          {STATUS[r.status] && <span className="rounded-full border border-red-300 px-2 py-0.5 text-xs text-red-600 dark:border-red-500/50">{STATUS[r.status]}</span>}
+          {r.category && <span className="pgx-label rounded-full px-2 py-0.5 text-xs text-slate-600">{r.category}</span>}
+          {STATUS[r.status] && <span className="pgx-label rounded-full px-2 py-0.5 text-xs text-red-600">{STATUS[r.status]}</span>}
           {r.removed && <Badge tone="gray">Removed</Badge>}
           {r.accountName && <span className="text-xs text-slate-500">Account: {r.accountName}</span>}
         </div>

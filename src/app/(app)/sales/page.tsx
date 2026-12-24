@@ -153,7 +153,7 @@ async function Waiting() {
                   </Link>
                 </Td>
                 <Td><p className="max-w-[230px] truncate text-slate-500">{r.snippet}</p></Td>
-                <Td>{st && <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}</Td>
+                <Td>{st && <span className={cx("pgx-label inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}</Td>
                 <Td className="text-right font-semibold tabular-nums text-slate-900">{r.price || <span className="font-normal text-slate-400">-</span>}</Td>
                 <Td className="whitespace-nowrap pr-5 text-right text-slate-500">
                   <Link href={`/inbox/${r.contact_id}`} className="pgx-row-actions mr-2 inline-flex h-7 items-center rounded-lg bg-btn px-2.5 text-xs font-semibold text-btn-fg hover:bg-btn-hover">Reply</Link>
@@ -184,7 +184,7 @@ async function Engine() {
     <div className="p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[0.9375rem] font-semibold text-slate-900">Sending engine</h2>
-        <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
+        <span className={cx("pgx-label inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
           <span className={cx("size-1.5 rounded-full", ok ? "pgx-glow bg-emerald-500" : "bg-amber-500")} />{ok ? "Running" : "Not running"}
         </span>
       </div>

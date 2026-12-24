@@ -8,7 +8,7 @@ export const STAGES: { key: DealStage; label: string; tone: string; dot: string 
   { key: "negotiating", label: "Negotiating", tone: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
   { key: "agreed", label: "Agreed", tone: "bg-teal-100 text-teal-800", dot: "bg-teal-500" },
   { key: "published", label: "Published", tone: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
-  { key: "paid", label: "Paid", tone: "bg-green-600 text-white", dot: "bg-green-600" },
+  { key: "paid", label: "Paid", tone: "border-green-700 bg-green-600 text-white", dot: "bg-green-600" },
   { key: "lost", label: "Lost", tone: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
 ];
 

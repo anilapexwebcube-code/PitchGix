@@ -24,7 +24,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 const LIMIT = 200;
 
 const Keywords = ({ list }: { list: string[] }) => (
-  <span className="flex flex-wrap gap-1">{list.map((k) => <span key={k} className="rounded-full border border-slate-200 px-2 py-0.5 text-xs text-slate-700">{k}</span>)}</span>
+  <span className="flex flex-wrap gap-1">{list.map((k) => <span key={k} className="pgx-label rounded-full px-2 py-0.5 text-xs text-slate-700">{k}</span>)}</span>
 );
 
 async function Body({ searchParams }: { searchParams: Search }) {

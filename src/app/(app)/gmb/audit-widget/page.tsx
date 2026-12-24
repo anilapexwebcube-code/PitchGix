@@ -151,7 +151,7 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                             <div className="mt-1.5 flex flex-wrap items-center gap-1">
                               <span className="text-[0.6875rem] text-slate-500">vs</span>
                               {o.competitors.map((c) => (
-                                <span key={c.placeId} className={"inline-flex max-w-48 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[0.6875rem] " + (c.placeId === beat?.placeId ? "border border-amber-300 bg-amber-50 font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300" : "bg-surface-2 text-slate-700")}>
+                                <span key={c.placeId} className={"pgx-label inline-flex max-w-48 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[0.6875rem] " + (c.placeId === beat?.placeId ? "bg-amber-50 font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" : "bg-surface-2 text-slate-700")}>
                                   <span className="truncate">{c.name}</span>{c.placeId === beat?.placeId && <span className="shrink-0 text-[0.625rem] font-semibold uppercase">to beat</span>}
                                 </span>
                               ))}

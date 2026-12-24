@@ -32,10 +32,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 
 const tone = (s: number | null) => (s == null ? "gray" : s >= 75 ? "good" : s >= 50 ? "ok" : "poor") as "gray" | "good" | "ok" | "poor";
 const TONE = {
-  good: { text: "text-emerald-700", bar: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-800 ring-emerald-200", label: "Good" },
-  ok: { text: "text-amber-700", bar: "bg-amber-500", chip: "bg-amber-50 text-amber-800 ring-amber-200", label: "Needs work" },
-  poor: { text: "text-red-700", bar: "bg-red-500", chip: "bg-red-50 text-red-800 ring-red-200", label: "Weak" },
-  gray: { text: "text-slate-400", bar: "bg-slate-300", chip: "bg-slate-100 text-slate-600 ring-slate-200", label: "Not measured" },
+  good: { text: "text-emerald-700", bar: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-800", label: "Good" },
+  ok: { text: "text-amber-700", bar: "bg-amber-500", chip: "bg-amber-50 text-amber-800", label: "Needs work" },
+  poor: { text: "text-red-700", bar: "bg-red-500", chip: "bg-red-50 text-red-800", label: "Weak" },
+  gray: { text: "text-slate-400", bar: "bg-slate-300", chip: "bg-slate-100 text-slate-600", label: "Not measured" },
 };
 const SEV: Record<Severity, { label: string; cls: string }> = {
   critical: { label: "Critical", cls: "bg-red-600 text-white" },
@@ -265,7 +265,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                 <div key={pl.key} className="break-inside-avoid rounded-xl border border-line bg-surface-2 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-slate-600">{pl.label}</p>
-                    <span className={cx("rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ring-1", t.chip)}>{t.label}</span>
+                    <span className={cx("pgx-label rounded-full px-2 py-0.5 text-[0.625rem] font-semibold", t.chip)}>{t.label}</span>
                   </div>
                   <p className={cx("mt-1.5 font-mono text-2xl font-semibold tabular-nums", t.text)}>{x?.score ?? "–"}</p>
                   <Bar value={x?.score ?? null} className={t.bar} />
@@ -303,7 +303,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                     <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold text-white">{checkCode(x.key)}</span>
                     <span className={cx("rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide", SEV[x.severity].cls)}>{SEV[x.severity].label}</span>
                     <span className="text-xs text-slate-500">{pillarLabel(x.pillar)} · {OWNER[d.owner]}</span>
-                    {g > 0 && <span className="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">+{g} {g === 1 ? "point" : "points"}</span>}
+                    {g > 0 && <span className="pgx-label ml-auto rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700">+{g} {g === 1 ? "point" : "points"}</span>}
                   </div>
                   <p className="mt-2 font-semibold text-slate-900">{x.label}</p>
                   <p className="mt-1 text-sm text-slate-700"><span className="font-medium text-slate-500">Found: </span>{x.evidence}</p>
@@ -397,7 +397,7 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
                     <p className="text-sm font-medium text-slate-700">{label}</p>
                     <p className={cx("mt-1 font-mono text-4xl font-semibold tabular-nums", TONE[tone(d?.performance ?? null)].text)}>{d?.performance ?? "–"}</p>
                   </div>
-                  {d?.performance != null && <span className={cx("rounded-full px-2 py-0.5 text-xs font-semibold ring-1", TONE[tone(d.performance)].chip)}>{band(d.performance)}</span>}
+                  {d?.performance != null && <span className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-semibold", TONE[tone(d.performance)].chip)}>{band(d.performance)}</span>}
                 </div>
                 {d ? (
                   <dl className="mt-3">
@@ -608,9 +608,9 @@ function ProfileSection({ p, l, status, keywords, website }: { p: ProfileEntry; 
       {l && (l.highlights.length > 0 || l.attributes.length > 0) && (
         <Block title="Highlights and attributes shown on Google">
           <div className="flex flex-wrap gap-1.5">
-            {l.highlights.map((h) => <span key={h} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-200">{h}</span>)}
-            {on.map((x) => <span key={x.label} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800 ring-1 ring-emerald-200"><Icon kind="pass" className="size-3.5" />{x.label}</span>)}
-            {off.map((x) => <span key={x.label} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500 ring-1 ring-slate-200"><Icon kind="fail" className="size-3.5" />{x.label}</span>)}
+            {l.highlights.map((h) => <span key={h} className="pgx-label rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">{h}</span>)}
+            {on.map((x) => <span key={x.label} className="pgx-label inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800"><Icon kind="pass" className="size-3.5" />{x.label}</span>)}
+            {off.map((x) => <span key={x.label} className="pgx-label inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500"><Icon kind="fail" className="size-3.5" />{x.label}</span>)}
           </div>
           <p className="mt-2 text-xs text-slate-500">Attributes answer customers&apos; questions before they call. Set every one that is true under Edit profile, More.</p>
         </Block>

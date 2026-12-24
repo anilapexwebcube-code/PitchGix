@@ -131,7 +131,7 @@ export function Grades({ summary }: { summary: RunSummary }) {
                 <p className="font-semibold text-slate-900">{CATEGORY[g.key].label}</p>
                 <p className="text-xs text-slate-500">{CATEGORY[g.key].hint}</p>
                 <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                  <span className={cx("rounded-full px-2 py-0.5 font-semibold", b.chip)}>{b.label}</span>
+                  <span className={cx("pgx-label rounded-full px-2 py-0.5 font-semibold", b.chip)}>{b.label}</span>
                   {g.checks > 0 && <span className="text-slate-500">{plural(g.checks, "check")} · {plural(g.pages, "page")}</span>}
                 </p>
                 {g.note && <p className="mt-1 text-xs text-slate-500">{g.note}</p>}
@@ -283,9 +283,9 @@ export function IssueGroup({ f, isNew, fixedNote, actions, open }: { f: Finding;
         <span className="min-w-0 flex-1 font-semibold text-slate-900">{d.title}</span>
         <span className="flex shrink-0 flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="font-mono tabular-nums">{d.sitewide ? "site-wide" : plural(f.count, "page")}</span>
-          {fresh > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700 ring-1 ring-red-200">{fresh} new</span>}
-          {!!f.ignored && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{f.ignored} ignored</span>}
-          {!!fixedNote && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">{fixedNote} fixed</span>}
+          {fresh > 0 && <span className="pgx-label rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700">{fresh} new</span>}
+          {!!f.ignored && <span className="pgx-label rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{f.ignored} ignored</span>}
+          {!!fixedNote && <span className="pgx-label rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">{fixedNote} fixed</span>}
         </span>
       </summary>
       <div className="grid gap-5 border-t border-[var(--pgx-card-border)] px-5 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
@@ -307,7 +307,7 @@ export function IssueGroup({ f, isNew, fixedNote, actions, open }: { f: Finding;
                   <a href={u.url} target="_blank" rel="noopener noreferrer" className="block truncate font-medium text-slate-800 hover:text-brand-700">{d.sitewide ? "Whole site" : pathOf(u.url)}</a>
                   {detailText(f.code, u.detail) && <span className="block truncate text-xs text-slate-500">{detailText(f.code, u.detail)}</span>}
                 </div>
-                {isNew?.has(`${f.code}|${u.hash}`) && <span className="shrink-0 rounded bg-red-50 px-1.5 text-[0.625rem] font-semibold text-red-700">NEW</span>}
+                {isNew?.has(`${f.code}|${u.hash}`) && <span className="pgx-label shrink-0 rounded bg-red-50 px-1.5 text-[0.625rem] font-semibold text-red-700">NEW</span>}
                 {!d.sitewide && actions?.(u)}
               </li>
             ))}

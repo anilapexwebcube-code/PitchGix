@@ -1015,6 +1015,8 @@ html.pgx-resizing * {
  * with what a screen reader says. Wraps when there is no room; -scroll keeps one line, -fill shares the width.
  */
 @layer components {
+  /* The outline of every small label (Badge and the like): the label's own text colour, softened, so it is clear on any tint, theme and mode. */
+  .pgx-label { border: 1px solid color-mix(in srgb, currentColor 40%, transparent); }
   .pgx-seg {
     display: flex;
     flex-wrap: wrap;

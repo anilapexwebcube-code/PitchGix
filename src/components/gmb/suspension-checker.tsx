@@ -58,11 +58,11 @@ const LEVEL_TONE: Record<Level, { fill: string; ink: string; badge: "green" | "a
 };
 
 const VERDICT: Record<Verdict, { label: string; icon: IconName; chip: string; dot: string }> = {
-  risk: { label: "Risk", icon: "alert", chip: "border-red-200 bg-red-50 text-red-700", dot: "bg-red-500" },
-  warn: { label: "Check", icon: "alert", chip: "border-amber-200 bg-amber-50 text-amber-800", dot: "bg-amber-500" },
-  info: { label: "Note", icon: "sparkle", chip: "border-sky-200 bg-sky-50 text-sky-700", dot: "bg-sky-500" },
-  unknown: { label: "Not checked", icon: "eye", chip: "border-slate-200 bg-slate-50 text-slate-600", dot: "bg-slate-400" },
-  pass: { label: "OK", icon: "check", chip: "border-emerald-200 bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
+  risk: { label: "Risk", icon: "alert", chip: "bg-red-50 text-red-700", dot: "bg-red-500" },
+  warn: { label: "Check", icon: "alert", chip: "bg-amber-50 text-amber-800", dot: "bg-amber-500" },
+  info: { label: "Note", icon: "sparkle", chip: "bg-sky-50 text-sky-700", dot: "bg-sky-500" },
+  unknown: { label: "Not checked", icon: "eye", chip: "bg-slate-50 text-slate-600", dot: "bg-slate-400" },
+  pass: { label: "OK", icon: "check", chip: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
 };
 
 const AREA_ICON: Record<Area, IconName> = {
@@ -130,7 +130,7 @@ function Basis({ c }: { c: CheckResult }) {
         <li key={b.url}>
           <a href={b.url} target="_blank" rel="noopener noreferrer"
             className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-xs text-slate-700 hover:border-brand-300 hover:text-brand-700">
-            <span className={`shrink-0 rounded px-1 py-px text-[0.625rem] font-semibold uppercase ${b.kind === "google" ? "bg-brand-50 text-brand-700" : "bg-violet-50 text-violet-700"}`}>
+            <span className={`pgx-label shrink-0 rounded px-1 py-px text-[0.625rem] font-semibold uppercase ${b.kind === "google" ? "bg-brand-50 text-brand-700" : "bg-violet-50 text-violet-700"}`}>
               {b.kind === "google" ? "Google" : "Industry"}
             </span>
             <span className="truncate">{b.label}</span>
@@ -150,7 +150,7 @@ function CheckRow({ c, open }: { c: CheckResult; open: boolean }) {
       <details open={open} className="group">
         <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3.5 hover:bg-surface-2 sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 sm:flex sm:gap-3">
-            <span className={`mb-1.5 inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold sm:mb-0 sm:mt-0.5 sm:w-[92px] sm:self-start ${v.chip}`}>
+            <span className={`pgx-label mb-1.5 inline-flex shrink-0 items-center justify-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold sm:mb-0 sm:mt-0.5 sm:w-[92px] sm:self-start ${v.chip}`}>
               <Icon name={v.icon} size={11} strokeWidth={2.6} />{v.label}
             </span>
             <span className="block min-w-0">
@@ -434,7 +434,7 @@ function Result({ report, seal, page, link, onAgain }: { report: SuspensionRepor
             <p className="mt-1.5 text-sm leading-6 text-slate-600">{report.summary}</p>
             <ul className="mt-4 flex flex-wrap gap-2 text-xs" aria-label="Checks by result">
               {(["risk", "warn", "pass", "info", "unknown"] as const).filter((k) => report.counts[k]).map((k) => (
-                <li key={k} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${VERDICT[k].chip}`}>
+                <li key={k} className={`pgx-label inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${VERDICT[k].chip}`}>
                   <span className={`size-1.5 rounded-full ${VERDICT[k].dot}`} aria-hidden="true" />{report.counts[k]} {COUNT_LABEL[k]}
                 </li>
               ))}

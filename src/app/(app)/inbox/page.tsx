@@ -154,7 +154,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {r.priority && PRIORITY_LABEL[r.priority] && <Badge tone={PRIORITY_TONE[r.priority]} dot>{PRIORITY_LABEL[r.priority]}</Badge>}
                         {r.intent && INTENT_LABEL[r.intent] && r.intent !== "other" && <Badge tone="violet">{INTENT_LABEL[r.intent]}</Badge>}
-                        {st && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
+                        {st && <span className={cx("pgx-label inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
                         {r.price && <Badge tone="amber" dot>Price: {r.price}</Badge>}
                         {r.campaign && <Badge tone="gray">{r.campaign}</Badge>}
                         {r.last_out && r.last_out > r.last_in && <Badge tone="green">{owners && r.owner_id !== user.id ? "Replied" : "You replied"}</Badge>}

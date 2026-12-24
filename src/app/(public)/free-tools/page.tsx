@@ -100,7 +100,7 @@ function ReplyPreview() {
       </div>
       <div className="flex flex-wrap gap-1.5">
         {["Food ✓", "Staff ✓", "Wait time ✗"].map((t) => (
-          <span key={t} className="rounded-full border border-slate-200 bg-surface px-2 py-0.5 text-[11px] text-slate-600">{t}</span>
+          <span key={t} className="pgx-label rounded-full bg-surface px-2 py-0.5 text-[11px] text-slate-600">{t}</span>
         ))}
       </div>
     </div>
@@ -129,7 +129,7 @@ function QrPreview() {
       <div className="min-w-0 space-y-1.5 text-[12px]">
         <p className="truncate rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-slate-600">g.page/r/your-business/review</p>
         <p className="flex items-center gap-1 text-emerald-700"><Icon name="check" size={13} />Opens the review box</p>
-        <p className="flex gap-1.5 text-slate-500">{["PNG", "SVG", "PDF"].map((f) => <span key={f} className="rounded border border-slate-200 px-1.5 py-px text-[10px] font-semibold">{f}</span>)}</p>
+        <p className="flex gap-1.5 text-slate-500">{["PNG", "SVG", "PDF"].map((f) => <span key={f} className="pgx-label rounded px-1.5 py-px text-[10px] font-semibold">{f}</span>)}</p>
       </div>
     </div>
   );
@@ -191,7 +191,7 @@ function ToolCard({ id, featured = false }: { id: keyof typeof TOOLS; featured?:
             {/* the whole card is the link */}
             <Link href={t.href} className="after:absolute after:inset-0 after:z-[2] after:rounded-2xl focus-visible:outline-none">{t.name}</Link>
           </h3>
-          <span className="mt-1 inline-block rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">{t.badge}</span>
+          <span className="pgx-label mt-1 inline-block rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">{t.badge}</span>
         </div>
       </div>
       <p className="mt-3 text-sm leading-6 text-slate-600">{t.lead}</p>

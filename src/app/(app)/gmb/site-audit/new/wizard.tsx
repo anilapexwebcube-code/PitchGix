@@ -110,7 +110,7 @@ export function SiteWizard({ start, google }: { start: Start; google: Google }) 
               <p className="mt-1 text-sm text-slate-500">Optional. It names the client report and says which area the site serves.</p>
             </div>
             {project && (
-              <p className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+              <p className="pgx-label inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
                 <Icon name="check" size={13} /> Reached {new URL(project.startUrl).host}{movedTo ? ` (the address you typed redirects here)` : ""}
               </p>
             )}
@@ -152,7 +152,7 @@ export function SiteWizard({ start, google }: { start: Start; google: Google }) 
               </div>
             ) : (
               <div className="space-y-4 rounded-xl border border-[var(--pgx-card-border)] p-4">
-                <p className="flex flex-wrap items-center gap-2 text-sm"><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200"><Icon name="check" size={12} /> Connected</span><span className="text-slate-500">as</span><span className="font-medium text-slate-900">{o!.email}</span>
+                <p className="flex flex-wrap items-center gap-2 text-sm"><span className="pgx-label inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800"><Icon name="check" size={12} /> Connected</span><span className="text-slate-500">as</span><span className="font-medium text-slate-900">{o!.email}</span>
                   <a href={`/api/oauth/google/data?project=${project.id}&from=setup`} className="ml-auto text-xs font-medium text-brand-700 hover:underline">Use another account</a></p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Search Console property" hint={o!.gscErr ? <GoogleErrorText text={o!.gscErr} /> : (!o!.hasGsc ? "Search Console was not ticked at sign-in." : !o!.gsc.length ? "This account has no Search Console property." : "The match for this site is picked for you.")}>

@@ -98,7 +98,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
         description={<span className="inline-flex flex-wrap items-center gap-2">
           <Link href={`/contacts/${contact.id}`} className="hover:underline">{contact.email}</Link>
           {contact.domain && <span className="text-slate-400">· {contact.domain}</span>}
-          {st && deal && <Link href={`/deals/${deal.id}`} className={cx("rounded-full px-2 py-0.5 text-xs font-medium", st.tone)}>{st.label}</Link>}
+          {st && deal && <Link href={`/deals/${deal.id}`} className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", st.tone)}>{st.label}</Link>}
         </span>}
         actions={<>
           <InlineAction action={markUnread} fields={{ contactId }} label="Mark unread" variant="ghost" />

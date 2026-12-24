@@ -94,7 +94,7 @@ function ReviewRow({ review, selected, onSelect }: { review: FetchedReview; sele
           <span className="flex items-center gap-2">
             <span className="truncate text-sm font-semibold text-slate-900">{review.author}</span>
             {review.ownerReply !== undefined && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.6875rem] font-medium text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+              <span className="pgx-label inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.6875rem] font-medium text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
                 <Icon name="check" size={11} />Answered
               </span>
             )}

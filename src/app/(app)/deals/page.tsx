@@ -88,7 +88,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                 return (
                   <tr key={d.id} className="hover:bg-slate-50">
                     <Td><Link href={`/deals/${d.id}`} className="font-medium text-slate-900 hover:text-brand-700">{d.website}</Link></Td>
-                    <Td><span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span></Td>
+                    <Td><span className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span></Td>
                     <Td className="text-slate-600">{email ?? "-"}</Td>
                     <Td className="text-slate-600">{d.client || "-"}</Td>
                     <Td className="text-right tabular-nums">{formatMoney(d.quotedPrice, d.currency)}</Td>
