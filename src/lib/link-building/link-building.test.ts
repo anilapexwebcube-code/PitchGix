@@ -3,7 +3,7 @@ import test from "node:test";
 import { IMAGE_MAX, imageType, measure } from "./images";
 import { readPage } from "./page-check";
 import { addDays, planLinks } from "./plan";
-import { canChange, stepsFor } from "./status";
+import { canChange, canRequest, decisionsFor, requestOpen, stepsFor } from "./status";
 import { NEW_STRATEGY, anchorAdvice, checkStrategy, cityOpen, newTarget, summarise, type Strategy, type Terms } from "./strategy-data";
 import { EMPTY, checkBusiness, galleryLinks, parseUrl, type BusinessSetup } from "./wizard-data";
 
@@ -78,6 +78,18 @@ test("a user changes a campaign until it is submitted; every step belongs to an 
   }
   assert.deepEqual(stepsFor("completed", true, 0), []);
   assert.ok(stepsFor("approved", true, 5).includes("start"));
+});
+
+test("a user asks an admin only for what they can no longer do themselves", () => {
+  for (const s of ["draft", "submitted", "review", "approved", "rejected", "active", "paused", "completed"] as const) assert.equal(canRequest(s), !canChange(s, false), s);
+});
+test("a request is decided once; only an approved improvement is still to be completed", () => {
+  for (const kind of ["improvement", "deletion"] as const) {
+    assert.deepEqual(decisionsFor(kind, "pending"), ["approve", "reject"], kind);
+    for (const s of ["rejected", "completed", "closed"] as const) assert.equal(requestOpen(kind, s), false, `${kind} ${s}`);
+  }
+  assert.deepEqual(decisionsFor("improvement", "approved"), ["complete"]);
+  assert.deepEqual(decisionsFor("deletion", "approved"), []);
 });
 
 test("images are known by their content, not their name, and fit in one request to the hosting", () => {

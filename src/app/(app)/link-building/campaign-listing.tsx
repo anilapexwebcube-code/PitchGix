@@ -1,12 +1,13 @@
 "use client";
 // A user's Link Building campaigns: search, status filter, cards or a table, and a menu of actions for each campaign.
-// A campaign is only viewed here once it is submitted; admins manage it on All Campaigns.
+// Once a campaign is submitted, its user views it here and asks the admins to improve or delete it; admins manage it on All Campaigns.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { Button, Card, EmptyState, Input, LinkButton, Table, Td, Th, cx } from "@/components/ui";
-import type { LinkCampaignStatus } from "@/db/schema";
+import type { LinkCampaignStatus, LinkRequestKind, LinkRequestStatus } from "@/db/schema";
 import { STATUS_LABEL, canChange } from "@/lib/link-building/status";
+import { RequestBadge, RequestPopup } from "./requests";
 import { CampaignStatusBadge, useSteps } from "./steps";
 import { Progress, ViewSwitch, useView } from "./view";
 
@@ -18,6 +19,8 @@ export type CampaignRow = {
   figures: [string, string, string];
   /** Created on, ready to show. */
   date: string;
+  /** Its requests that an admin still has to answer or carry out. */
+  requests: { id: string; kind: LinkRequestKind; status: LinkRequestStatus }[];
 };
 
 const HEADINGS = ["Posted", "Late", "Credits"];
@@ -26,13 +29,15 @@ const FILTERS: { value: LinkCampaignStatus | ""; label: string }[] = [{ value: "
 /** The way of a campaign to its start. Shown only while there are campaigns in it. */
 const WAITING = (["submitted", "review", "approved", "rejected"] as const).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
-const MENU = { id: "pgx-campaign-menu", width: 176 };
+const MENU = { id: "pgx-campaign-menu", width: 240 };
 const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left disabled:pointer-events-none disabled:opacity-40";
 
 const pageOf = (c: CampaignRow) => `/link-building/${c.id}`;
 const editOf = (c: CampaignRow) => `/link-building/new?id=${c.id}`;
-/** Can more be done with it than view it? */
+/** Does its user still set it up? If not, they ask an admin to improve or delete it. */
 const open = (c: CampaignRow) => canChange(c.status, false);
+const ASKS = [{ kind: "improvement", icon: "sparkle", label: "Request Improvement", sent: "Improvement Requested" }, { kind: "deletion", icon: "x", label: "Request Campaign Deletion", sent: "Deletion Requested" }] as const;
+const Requests = ({ c, className }: { c: CampaignRow; className: string }) => c.requests.length > 0 && <div className={cx("flex flex-wrap gap-2", className)}>{c.requests.map((r) => <RequestBadge key={r.id} kind={r.kind} status={r.status} />)}</div>;
 
 export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
   const { pending, remove } = useSteps();
@@ -40,6 +45,7 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
   const [status, setStatus] = useState<LinkCampaignStatus | "">("");
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
   const [view, setView] = useView("pgx-campaign-view", "cards");
+  const [asking, setAsking] = useState<{ campaign: CampaignRow; kind: LinkRequestKind } | null>(null);
   const pop = useRef<HTMLDivElement>(null);
 
   // the menu is fixed on the screen, so it must not stay behind when the page moves
@@ -115,13 +121,14 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
                 </div>
                 <CampaignStatusBadge status={c.status} />
               </div>
+              <Requests c={c} className="mt-3" />
               <div className="mb-5 mt-5 flex min-h-8 flex-col justify-center"><Progress c={c} unit="links" /></div>
               <dl className="mb-5 mt-auto grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface-2 py-2.5 text-center">
                 {HEADINGS.map((label, i) => (
                   <div key={label}><dt className="text-xs text-slate-600">{label}</dt><dd className="text-sm font-semibold tabular-nums text-slate-900">{c.figures[i]}</dd></div>
                 ))}
               </dl>
-              <div className="flex items-center gap-2">{mainAction(c)}{open(c) && menuButton(c)}</div>
+              <div className="flex items-center gap-2">{mainAction(c)}{menuButton(c)}</div>
             </li>
           ))}
         </ul>
@@ -133,11 +140,11 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
               {rows.map((c) => (
                 <tr key={c.id} className="hover:bg-slate-50/60">
                   <Td><Link href={pageOf(c)} className="font-medium text-slate-900 hover:text-brand-700">{c.name}</Link></Td>
-                  <Td><CampaignStatusBadge status={c.status} /></Td>
+                  <Td><CampaignStatusBadge status={c.status} /><Requests c={c} className="mt-1.5" /></Td>
                   <Td><Progress c={c} unit="links" /></Td>
                   {c.figures.map((f, i) => <Td key={HEADINGS[i]} className="text-right tabular-nums">{f}</Td>)}
                   <Td className="whitespace-nowrap text-slate-600">{c.date}</Td>
-                  <Td>{open(c) ? menuButton(c) : <LinkButton href={pageOf(c)} size="sm" variant="secondary">View</LinkButton>}</Td>
+                  <Td><div className="flex items-center gap-1">{!open(c) && <LinkButton href={pageOf(c)} size="sm" variant="secondary">View</LinkButton>}{menuButton(c)}</div></Td>
                 </tr>
               ))}
             </tbody>
@@ -150,11 +157,17 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
         {chosen && (
           <>
             <Link href={pageOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="eye" size={15} />View</Link>
+            {!open(chosen) ? ASKS.map(({ kind, icon, label, sent }) => {
+              const waits = chosen.requests.some((r) => r.kind === kind && r.status === "pending");
+              return <button key={kind} type="button" disabled={waits} onClick={() => { pop.current?.hidePopover(); setAsking({ campaign: chosen, kind }); }} className={cx(menuItem, kind === "deletion" ? "text-red-600 hover:bg-red-50" : "hover:bg-slate-100")}><Icon name={icon} size={15} />{waits ? sent : label}</button>;
+            }) : <>
             <Link href={editOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="settings" size={15} />{chosen.status === "draft" ? "Continue Setup" : "Fix and Resubmit"}</Link>
             <button type="button" onClick={() => { pop.current?.hidePopover(); remove({ id: chosen.id, name: chosen.name, status: chosen.status, left: chosen.total - chosen.done, credits: chosen.credits }); }} className={cx(menuItem, "text-red-600 hover:bg-red-50")}><Icon name="x" size={15} />Delete</button>
+            </>}
           </>
         )}
       </div>
+      {asking && <RequestPopup {...asking} onClose={() => setAsking(null)} />}
     </>
   );
 }

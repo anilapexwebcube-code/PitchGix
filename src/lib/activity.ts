@@ -47,6 +47,7 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "link.create": ["Link building", "Made a link campaign"], "link.submit": ["Link building", "Sent a link campaign for approval"], "link.review": ["Link building", "Started to review a link campaign"], "link.approve": ["Link building", "Approved a link campaign"], "link.reject": ["Link building", "Rejected a link campaign"],
   "link.start": ["Link building", "Started a link campaign"], "link.pause": ["Link building", "Paused a link campaign"], "link.resume": ["Link building", "Resumed a link campaign"], "link.complete": ["Link building", "Completed a link campaign"], "link.edit": ["Link building", "Changed another user's link campaign"], "link.delete": ["Link building", "Deleted a link campaign"],
   "link.posted": ["Link building", "Published a planned link"], "link.added": ["Link building", "Added a link by hand"], "link.report": ["Link building", "Made a link report"], "link.credits": ["Link building", "Changed the link credits"],
+  "link.ask_improvement": ["Link building", "Asked to improve a link campaign"], "link.ask_deletion": ["Link building", "Asked to delete a link campaign"], "link.request_approve": ["Link building", "Approved a request for a link campaign"], "link.request_reject": ["Link building", "Rejected a request for a link campaign"], "link.request_complete": ["Link building", "Completed an improvement of a link campaign"],
   "saved_reply.create": ["Reply desk", "Saved a reply"], "saved_reply.from_ask": ["Reply desk", "Saved a reply from Ask"], "saved_reply.from_inbox": ["Reply desk", "Saved a reply from the inbox"], "saved_reply.delete": ["Reply desk", "Deleted a saved reply"],
   "knowledge.create": ["Reply desk", "Added a fact"], "knowledge.update": ["Reply desk", "Changed a fact"], "knowledge.delete": ["Reply desk", "Deleted a fact"],
 };
@@ -83,6 +84,7 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "tool.suspension_check": return { what: [s(d.business), s(d.level) && `${s(d.level)} risk`].filter(Boolean).join(" · "), href: null };
     case "link.credits": return { what: typeof d.amount === "number" ? `${d.amount > 0 ? "+" : ""}${d.amount.toLocaleString("en")}` : "", href: null };
     case "link.create": case "link.submit": case "link.review": case "link.approve": case "link.reject": case "link.start": case "link.pause": case "link.resume": case "link.complete": case "link.edit": case "link.posted": case "link.added": case "link.report":
+    case "link.ask_improvement": case "link.ask_deletion": case "link.request_approve": case "link.request_reject": case "link.request_complete":
       return { what: named(id) || s(d.name), href: live(id, `/link-building/${id}`) };
     case "campaign.start": return { what: named(id), href: live(id, `/campaigns/${id}`) };
     case "contacts.import": return { what: plural(d.created, "new contact", "new contacts"), href: null };

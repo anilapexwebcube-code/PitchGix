@@ -1084,6 +1084,10 @@ export const gmbReviewNotes = pgTable("gmb_review_notes", {
 /** A user submits a draft; an admin reviews it, approves or rejects it, and starts it. */
 export type LinkCampaignStatus = "draft" | "submitted" | "review" | "approved" | "rejected" | "active" | "paused" | "completed";
 export type LinkModuleKind = "citation" | "niche" | "city";
+/** What a user asks for once a campaign is submitted and only an admin can change or delete it. */
+export type LinkRequestKind = "improvement" | "deletion";
+/** An approved improvement stays open until it is completed; an approved deletion is carried out at once. Closed: the campaign was deleted before the request was dealt with. */
+export type LinkRequestStatus = "pending" | "approved" | "rejected" | "completed" | "closed";
 export type LinkAnchorType = "primary" | "generic" | "branded" | "partial";
 /** Links a month and credits for one link, for each module. */
 export type LinkRates = Record<LinkModuleKind, { limit: number; credits: number }>;
@@ -1242,10 +1246,38 @@ export const linkHistory = pgTable("link_history", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-  kind: text("kind").$type<"created" | "saved" | "launched" | "paused" | "resumed" | "posted" | "reopened" | "completed" | "added" | "edited" | "removed" | "submitted" | "review" | "approved" | "rejected" | "lost" | "live" | "proof" | "report">().notNull(),
+  kind: text("kind").$type<"created" | "saved" | "launched" | "paused" | "resumed" | "posted" | "reopened" | "completed" | "added" | "edited" | "removed" | "submitted" | "review" | "approved" | "rejected" | "lost" | "live" | "proof" | "report" | "request">().notNull(),
   text: text("text").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("link_history_campaign_idx").on(t.campaignId, t.createdAt)]);
+
+/** What users ask of the admins for a campaign. A request outlives its campaign, so the user still sees how it ended. */
+export const linkRequests = pgTable("link_requests", {
+  id: id(),
+  /** null once the campaign is deleted; its number and name are kept here */
+  campaignId: uuid("campaign_id").references(() => linkCampaigns.id, { onDelete: "set null" }),
+  campaignNumber: integer("campaign_number").notNull(),
+  campaignName: text("campaign_name").notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").$type<LinkRequestKind>().notNull(),
+  /** what to improve, or why to delete */
+  message: text("message").notNull(),
+  status: text("status").$type<LinkRequestStatus>().notNull().default("pending"),
+  /** the admin's answer; the user reads this */
+  reply: text("reply").notNull().default(""),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: ts("decided_at"),
+  completedAt: ts("completed_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("link_requests_user_idx").on(t.userId, t.createdAt),
+  index("link_requests_status_idx").on(t.status, t.createdAt),
+  index("link_requests_campaign_idx").on(t.campaignId),
+  // one waiting request of each kind for a campaign
+  uniqueIndex("link_requests_pending_uq").on(t.campaignId, t.kind).where(sql`${t.status} = 'pending'`),
+  check("link_requests_kind_ck", sql`${t.kind} in ('improvement', 'deletion')`),
+  check("link_requests_status_ck", sql`${t.status} in ('pending', 'approved', 'rejected', 'closed') or (${t.status} = 'completed' and ${t.kind} = 'improvement')`),
+]);
 
 /** Credits added (+) and used (-). The balance is the sum. */
 export const linkCredits = pgTable("link_credits", {

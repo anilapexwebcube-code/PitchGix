@@ -312,16 +312,32 @@ export async function settle(tx: Executor, c: Row, user: Actor, link: { kind: Mo
 
 /** Removes the campaign with its plan, links, images and history. Credits of links that were not posted come back. */
 export async function deleteCampaign(user: Actor, id: string): Promise<{ returned: number }> {
-  return db.transaction(async (tx) => {
+  const [returned, asked] = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
     mayChange(user, c);
-    const left = await tx.select({ kind: t.linkActivities.kind, n: count() }).from(t.linkActivities).where(and(planOf(id), eq(t.linkActivities.status, "planned"))).groupBy(t.linkActivities.kind);
-    const returned = left.reduce((n, x) => n + x.n * (c.rates?.[x.kind].credits ?? 0), 0);
-    await moveCredits(tx, returned, `Links not posted in "${c.name}", which was deleted`, user.id, id);
-    await tx.delete(t.linkCampaigns).where(eq(t.linkCampaigns.id, id));
-    await log(tx, user, "link.delete", c, { returned });
-    return { returned };
+    return erase(tx, user, c);
   });
+  await tellErased(user, asked);
+  return { returned };
+}
+type Asked = { userId: string | null; name: string };
+/** Tells the users whose open requests ended with the campaign. */
+export const tellErased = (user: Actor, asked: Asked[], but?: string | null) =>
+  asked.length ? notify(asked.map((r) => r.userId).filter((x) => x !== user.id && x !== but), { kind: "link_campaign", title: `"${asked[0].name}" was deleted`, body: "Your open requests for this campaign are closed.", href: "/link-building" }) : undefined;
+/** Deletes a locked campaign. Gives the credits that came back, and the requests that were still open. */
+export async function erase(tx: Executor, user: Actor, c: Row): Promise<[returned: number, asked: Asked[]]> {
+  const id = c.id, r = t.linkRequests;
+  const left = await tx.select({ kind: t.linkActivities.kind, n: count() }).from(t.linkActivities).where(and(planOf(id), eq(t.linkActivities.status, "planned"))).groupBy(t.linkActivities.kind);
+  const returned = left.reduce((n, x) => n + x.n * (c.rates?.[x.kind].credits ?? 0), 0);
+  await moveCredits(tx, returned, `Links not posted in "${c.name}", which was deleted`, user.id, id);
+  // its requests stay: under the last name, and none of them open. An admin who deletes it grants a waiting deletion.
+  await tx.update(r).set({ campaignName: c.name }).where(eq(r.campaignId, id));
+  const ended = { decidedBy: user.id, decidedAt: new Date() };
+  const granted = isAdmin(user) ? await tx.update(r).set({ ...ended, status: "approved" }).where(and(eq(r.campaignId, id), eq(r.kind, "deletion"), eq(r.status, "pending"))).returning({ userId: r.userId, name: r.campaignName }) : [];
+  const closed = await tx.update(r).set({ ...ended, status: "closed" }).where(and(eq(r.campaignId, id), or(eq(r.status, "pending"), and(eq(r.status, "approved"), eq(r.kind, "improvement"))))).returning({ userId: r.userId, name: r.campaignName });
+  await tx.delete(t.linkCampaigns).where(eq(t.linkCampaigns.id, id));
+  await log(tx, user, "link.delete", c, { returned });
+  return [returned, [...granted, ...closed]];
 }
 
 // ---------- Load ----------
