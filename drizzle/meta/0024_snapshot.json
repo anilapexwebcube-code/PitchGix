@@ -1,5 +1,5 @@
 {
-  "id": "c703882e-259d-4023-95ae-c0b207928c36",
+  "id": "2d8294a4-fb47-43c9-989b-3234b669a59d",
   "prevId": "1255950d-b187-44bd-82a4-e1325089266f",
   "version": "7",
   "dialect": "postgresql",
@@ -977,84 +977,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.contact_enquiries": {
-      "name": "contact_enquiries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message": {
-          "name": "message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "contact_enquiries_created_idx": {
-          "name": "contact_enquiries_created_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "contact_enquiries_type_check": {
-          "name": "contact_enquiries_type_check",
-          "value": "\"contact_enquiries\".\"type\" IN ('General Support', 'Technical Issues', 'Campaign Management', 'Account Issues', 'Other')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.contacts": {
