@@ -73,7 +73,7 @@ async function Businesses({ u, sp }: { u: CurrentUser; sp: Params }) {
       </div>
       <OwnerFilter owners={owners} path={PATH} params={{ days: params.days }} />
       <Tiles rows={rows} google={google} days={days} />
-      {!google && <GoogleNote admin={isAdmin(u)} />}
+      {!google && (gbpEnabled() || isAdmin(u)) && <GoogleNote />}
       <BirdTable key={google ? "g" : "n"} rows={rows} saved={saved} days={days} google={google} canScan={canScan} canAudit={canAudit}
         owners={owners ? Object.fromEntries(owners.list.map((o) => [o.id, o.you ? "you" : o.name])) : null} />
     </div>
@@ -103,12 +103,13 @@ function Tiles({ rows, google, days }: { rows: BirdRow[]; google: boolean; days:
   );
 }
 
-function GoogleNote({ admin }: { admin: boolean }) {
+/** Google's approval is the admins' job: until it is there, members are not told about it. */
+function GoogleNote() {
   return (
     <Notice>
       <span className="font-semibold">Views, calls, website clicks and directions come from Google.</span>{" "}
       {gbpEnabled() ? <>They show up here once a business is connected. <Link href="/gmb/businesses/google" className="font-semibold underline">Connect a Google account</Link></>
-        : <>They show up here after Google approves PitchGix for its Business Profile API and you connect the profiles.{admin && <> <Link href="/gmb/businesses/google" className="font-semibold underline">See what is left to do</Link></>}</>}
+        : <>They show up here after Google approves PitchGix for its Business Profile API and you connect the profiles. <Link href="/gmb/businesses/google" className="font-semibold underline">See what is left to do</Link></>}
     </Notice>
   );
 }
@@ -233,7 +234,7 @@ async function Alerts({ u, sp }: { u: CurrentUser; sp: Params }) {
   if (!a.watched && !a.history.length) return (
     <Card><EmptyState title="No Google profile is being watched yet"
       description={gbpEnabled() ? "Connect the Google account that manages your profiles. PitchGix then looks at each one every hour, and tells you when Google suspends it or when its calls and views fall."
-        : "PitchGix will look at every connected profile once an hour, and tell you when Google suspends it or when its calls and views fall. It starts after Google approves PitchGix for its Business Profile API."}
+        : `PitchGix will look at every connected profile once an hour, and tell you when Google suspends it or when its calls and views fall. ${isAdmin(u) ? "It starts after Google approves PitchGix for its Business Profile API." : "It is not switched on yet."}`}
       action={(gbpEnabled() || isAdmin(u)) && <LinkButton href="/gmb/businesses/google">{gbpEnabled() ? "Connect a Google account" : "See what is left to do"}</LinkButton>} /></Card>
   );
   return (

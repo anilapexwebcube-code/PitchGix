@@ -37,9 +37,9 @@ function NotReady({ google, admin }: { google: boolean; admin: boolean }) {
           </>
         ) : (
           <>
-            <p className="font-semibold">Waiting for Google to approve Business Profile access, so connecting is switched off.</p>
-            <p>Google lets an app read Business Profiles only after it approves the app&apos;s Google Cloud project. {admin
-              ? <>Send Google&apos;s Basic API Access form. Once the quota for the Business Profile APIs shows 300 a minute, set <code className="rounded bg-amber-100 px-1 font-mono text-xs dark:bg-amber-500/20">GBP_API_ENABLED=1</code> in Vercel and redeploy. The steps are in <code className="rounded bg-amber-100 px-1 font-mono text-xs dark:bg-amber-500/20">docs/google-business-profile.md</code>.</>
+            <p className="font-semibold">{admin ? "Waiting for Google to approve Business Profile access, so connecting is switched off." : "Connecting Google accounts is not switched on yet."}</p>
+            <p>{admin
+              ? <>Google lets an app read Business Profiles only after it approves the app&apos;s Google Cloud project. Send Google&apos;s Basic API Access form. Once the quota for the Business Profile APIs shows 300 a minute, set <code className="rounded bg-amber-100 px-1 font-mono text-xs dark:bg-amber-500/20">GBP_API_ENABLED=1</code> in Vercel and redeploy. The steps are in <code className="rounded bg-amber-100 px-1 font-mono text-xs dark:bg-amber-500/20">docs/google-business-profile.md</code>.</>
               : "An admin is setting this up."}</p>
           </>
         )}

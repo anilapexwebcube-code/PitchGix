@@ -256,7 +256,7 @@ async function GoogleNumbers({ p, canReply, clientId }: { p: LinkedProfile; canR
   );
 }
 
-function GoogleConnection({ p, on, canReply, clientId }: { p: LinkedProfile | null; on: boolean; canReply: boolean; clientId: string }) {
+function GoogleConnection({ p, on, admin, canReply, clientId }: { p: LinkedProfile | null; on: boolean; admin: boolean; canReply: boolean; clientId: string }) {
   return (
     <Card>
       <div className="flex items-start gap-3">
@@ -268,7 +268,7 @@ function GoogleConnection({ p, on, canReply, clientId }: { p: LinkedProfile | nu
           ) : (
             <p className="mt-1 text-sm text-slate-600">Connect the Google account that manages this profile under <Link href="/gmb/businesses/google" className="font-medium text-brand-700 hover:underline">Business accounts</Link> and tick it. Its views, calls, website clicks, direction requests and reviews then show here.</p>
           )}
-          {p && !on && <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">Reading from Google is switched off until Google approves the Business Profile API for PitchGix.</p>}
+          {p && !on && <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">{admin ? "Reading from Google is switched off until Google approves the Business Profile API for PitchGix." : "Reading from Google is not switched on yet."}</p>}
           {p && on && <Suspense fallback={<p className="mt-3 text-sm text-slate-500">Reading the numbers from Google…</p>}><GoogleNumbers p={p} canReply={canReply} clientId={clientId} /></Suspense>}
         </div>
       </div>
@@ -288,7 +288,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
   const linked = await linkedProfile(u, clientId), on = gbpEnabled();
   const actions = linked && on
     ? <Suspense fallback={<ActionsHalfNote text="Reading the numbers from Google…" />}><ActionsHalf p={linked} map={b.map.score} /></Suspense>
-    : <ActionsHalfNote text={linked ? "Waiting for Google to approve the Business Profile API for PitchGix." : "Calls, direction requests and website clicks per 100 profile views, from the connected Google profile."} href={linked ? undefined : "/gmb/businesses/google"} link="Connect it" />;
+    : <ActionsHalfNote text={linked ? (isAdmin(u) ? "Waiting for Google to approve the Business Profile API for PitchGix." : "Reading from Google is not switched on yet.") : "Calls, direction requests and website clicks per 100 profile views, from the connected Google profile."} href={linked ? undefined : "/gmb/businesses/google"} link="Connect it" />;
   return (
     <>
       <PageHeader eyebrow="Business" by={<OwnerNote viewer={u} by={[["Added by", b.client.createdBy]]} />} title={b.client.name} description={where || undefined} back={{ href: "/gmb/businesses", label: "Businesses" }} />
@@ -301,7 +301,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
           <Audits b={b} canAudit={canAudit} />
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
-          <div className="space-y-5"><Schedules b={b} /><GoogleConnection p={linked} on={on} canReply={u.tools.includes("gmb_review_reply")} clientId={b.client.id} /></div>
+          <div className="space-y-5"><Schedules b={b} /><GoogleConnection p={linked} on={on} admin={isAdmin(u)} canReply={u.tools.includes("gmb_review_reply")} clientId={b.client.id} /></div>
           <Tools tools={u.tools} clientId={clientId} />
         </div>
         {b.audits.length === 0 && (

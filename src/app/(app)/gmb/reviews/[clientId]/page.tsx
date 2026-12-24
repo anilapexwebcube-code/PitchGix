@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
+import { isAdmin } from "@/lib/scope";
 import { aiEnabled } from "@/lib/ai";
 import { gbpEnabled } from "@/lib/gmb/gbp-api";
 import { monthBars } from "@/lib/gmb/reviews/rules";
@@ -85,7 +86,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
         {moved && <Notice>This business is connected to Google now. Press Refresh to bring in all its reviews; the ones read from Google Maps make way for them.</Notice>}
         {inbox && !business.connected && (
           <Notice>These are the newest {EXTENSION_READS} reviews the extension reads from Google Maps each time; older ones already saved stay here.{" "}
-            {gbpEnabled() ? <><Link href="/gmb/businesses/google" className="font-semibold underline">Connect the Google profile</Link> to bring in all of them and post replies from here.</> : "Reading all of them and posting replies from here start once Google approves PitchGix for its Business Profile API."}</Notice>
+            {gbpEnabled() ? <><Link href="/gmb/businesses/google" className="font-semibold underline">Connect the Google profile</Link> to bring in all of them and post replies from here.</> : isAdmin(u) && "Reading all of them and posting replies from here start once Google approves PitchGix for its Business Profile API."}</Notice>
         )}
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_23rem]">
           <div className="min-w-0 space-y-5">
