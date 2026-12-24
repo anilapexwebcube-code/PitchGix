@@ -162,6 +162,20 @@
       "when": 1798050886435,
       "tag": "0022_post_events_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798137883925,
+      "tag": "0023_repair_gbp_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798138071277,
+      "tag": "0024_repair_site_audit_tables",
+      "breakpoints": true
     }
   ]
 }

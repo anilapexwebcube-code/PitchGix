@@ -253,7 +253,7 @@ async function ComingUp({ searchParams }: Props) {
   return (
     <Card title="Coming up" className="flex h-full flex-col [&>:last-child]:flex-1" padded={false} description={`What runs on its own next. Times are for ${tz}.`}>
       {/* the rows share the height of the card, so few of them leave no gap */}
-      <ul className="grid h-full auto-rows-fr divide-y divide-line">
+      <ul className="grid h-full auto-rows-fr grid-cols-[minmax(0,1fr)] divide-y divide-line">
         {list.map((x) => (
           <li key={x.kind + x.id}>
             <Link href={x.href} className={row}>

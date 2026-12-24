@@ -94,6 +94,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Suspense fallback={null}><Nav /></Suspense>
         </div>
         <div className="flex flex-col gap-0.5 px-3 pt-2">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load: the public website has its own look, not the workspace's theme */}
+          <a href="/help" aria-label="Help and guides" data-tip="Help and guides" className="pgx-side-item relative flex h-10 items-center gap-3 rounded-[var(--pgx-r-ctl)] px-3 text-sm text-[var(--pgx-side-muted)] transition-colors hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)]">
+            <Icon name="help" size={SIDE_ICON} />
+            <span className="pgx-side-label flex-1 truncate">Help and guides</span>
+          </a>
           {/* a full page load: the landing page has its own security headers (its map needs them) */}
           <a href="/home" aria-label="Home page" data-tip="Home page" className="pgx-side-item relative flex h-10 items-center gap-3 rounded-[var(--pgx-r-ctl)] px-3 text-sm text-[var(--pgx-side-muted)] transition-colors hover:bg-[var(--pgx-side-hover)] hover:text-[var(--pgx-side-fg)]">
             <Icon name="home" size={SIDE_ICON} />

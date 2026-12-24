@@ -60,7 +60,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
         </CollapsibleCard>
         <div className="flex justify-end">
           <InlineAction action={deleteClient} fields={{ id: client.id }} label="Delete client" variant="danger"
-            confirm={{ title: `Delete ${client.name}?`, message: "Every audit of this client, its issues and any client links are deleted too. This cannot be undone.", confirmLabel: "Delete client", tone: "danger" }} />
+            confirm={{ title: `Delete ${client.name}?`, message: "Every audit of this client, deep audits included, is deleted with its issues and client links. So are its saved reviews, reply drafts, posts, photos, customers, review requests and private notes. This cannot be undone. Its map scans and schedules are kept, and nothing changes on Google.", confirmLabel: "Delete client", tone: "danger" }} />
         </div>
       </div>
     </>
