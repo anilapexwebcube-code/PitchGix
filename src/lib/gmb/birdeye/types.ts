@@ -37,6 +37,10 @@ export const WINDOWS = [7, 30, 60, 90] as const;
 export type Days = (typeof WINDOWS)[number];
 export const daysOf = (v: unknown): Days => WINDOWS.find((d) => String(d) === v) ?? 30;
 
+/** The alert history goes further back: a suspension is worth finding months later. */
+export const ALERT_WINDOWS = [30, 90, 180] as const;
+export const alertDaysOf = (v: unknown): number => ALERT_WINDOWS.find((d) => String(d) === v) ?? 180;
+
 export type Workspace = { id: string; name: string; ownerId: string; ownerName: string | null; count: number };
 export const WORKSPACE_MAX = 60;
 

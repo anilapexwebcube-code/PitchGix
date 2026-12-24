@@ -11,7 +11,7 @@ import { gbpEnabled } from "@/lib/gmb/gbp-api";
 import { addUp, RANGES, rangeOf } from "@/lib/gmb/birdeye/console-rules";
 import { listAlerts, listBirdRows, savedFilters } from "@/lib/gmb/birdeye/list";
 import { listSites, MOST_SITES, readSites, type SiteResult } from "@/lib/gmb/birdeye/search-console";
-import { STATUS, WINDOWS, daysOf, type BirdRow } from "@/lib/gmb/birdeye/types";
+import { ALERT_WINDOWS, STATUS, WINDOWS, alertDaysOf, daysOf, type BirdRow } from "@/lib/gmb/birdeye/types";
 import { inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
 import { googleReady } from "@/lib/site-audit/google";
 import { stopWatching } from "./actions";
@@ -37,8 +37,8 @@ const hrefOf = (q: Record<string, string | undefined>) => {
   return s.size ? `${PATH}?${s}` : PATH;
 };
 
-function DaysSwitch({ days, params }: { days: number; params: Record<string, string | undefined> }) {
-  return <nav aria-label="Days" className="pgx-seg">{WINDOWS.map((d) => <Link key={d} scroll={false} href={hrefOf({ ...params, days: d === 30 ? undefined : String(d) })} aria-current={d === days ? "true" : undefined}>{d} days</Link>)}</nav>;
+function DaysSwitch({ days, params, windows = WINDOWS, usual = 30 }: { days: number; params: Record<string, string | undefined>; windows?: readonly number[]; usual?: number }) {
+  return <nav aria-label="Days" className="pgx-seg">{windows.map((d) => <Link key={d} scroll={false} href={hrefOf({ ...params, days: d === usual ? undefined : String(d) })} aria-current={d === days ? "true" : undefined}>{d} days</Link>)}</nav>;
 }
 
 /** Percent against before, for a tile. Small numbers get no percent. */
@@ -222,12 +222,12 @@ async function SiteNumbers({ sites, range, today, fresh, showOwner }: { sites: A
 const SHOW = [["", "All"], ["status", "Suspensions and status"], ["drop", "Numbers that fell"]] as const;
 
 async function Alerts({ u, sp }: { u: CurrentUser; sp: Params }) {
-  const days = daysOf(one(sp, "days")), kind = SHOW.find(([k]) => k === one(sp, "kind"))?.[0] ?? "";
+  const days = alertDaysOf(one(sp, "days")), kind = SHOW.find(([k]) => k === one(sp, "kind"))?.[0] ?? "";
   const a = await listAlerts(u, days);
   const owners: Owners | null = ownersFrom(u, sp.by, countOwners([...new Map([...a.now, ...a.history].map((x) => ["clientId" in x ? x.clientId : x.id, x.owner])).values()], (o) => a.owners.find((x) => x.id === o)!));
   const now = ownedBy(a.now, owners, (x) => x.owner);
   const history = ownedBy(a.history, owners, (x) => x.owner).filter((x) => !kind || (x.kind === "drop") === (kind === "drop"));
-  const by = owners?.param || undefined, dayParam = days === 30 ? undefined : String(days);
+  const by = owners?.param || undefined, dayParam = days === 180 ? undefined : String(days);
   const name = (id: string | null) => (owners ? <span className="block text-xs font-normal text-slate-500">Added by {owners.nameOf(id)}</span> : null);
 
   if (!a.watched && !a.history.length) return (
@@ -262,7 +262,7 @@ async function Alerts({ u, sp }: { u: CurrentUser; sp: Params }) {
           <h2 className="text-base font-semibold text-slate-900">What happened in the last {days} days</h2>
           <div className="flex flex-wrap gap-2">
             <nav aria-label="Kind" className="pgx-seg">{SHOW.map(([k, label]) => <Link key={k || "all"} scroll={false} href={hrefOf({ tab: "alerts", by, days: dayParam, kind: k })} aria-current={k === kind ? "true" : undefined}>{label}</Link>)}</nav>
-            <DaysSwitch days={days} params={{ tab: "alerts", by, kind }} />
+            <DaysSwitch days={days} params={{ tab: "alerts", by, kind }} windows={ALERT_WINDOWS} usual={180} />
           </div>
         </div>
         <Card padded={false}>

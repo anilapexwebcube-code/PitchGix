@@ -77,7 +77,7 @@ function todoOf(f: Facts, id: string, has: (k: ToolKey) => boolean): Todo[] {
     if (f.posts_fix) add("bad", `${many(f.posts_fix, "post needs", "posts need")} you`, `/gmb/posts/${id}`);
     if (f.posts_wait) add("warn", `Approve ${many(f.posts_wait, "planned post", "planned posts")}`, `/gmb/posts/${id}`);
   }
-  if (has("gmb_audit") && f.fixes && f.audit_id) add("warn", `${many(f.fixes, "fix", "fixes")} open from the audit`, `/gmb/audit/${f.audit_id}`);
+  if (has("gmb_audit") && f.fixes && f.audit_id) add("warn", `${many(f.fixes, "fix", "fixes")} open from the audit`, `/gmb/audit/report/${f.audit_id}`);
   return out.sort((a, b) => Number(b.level === "bad") - Number(a.level === "bad"));
 }
 
@@ -109,7 +109,7 @@ export async function listBirdRows(viewer: Viewer, tools: readonly ToolKey[], da
 export type AlertNow = { id: string; name: string; owner: string | null; status: GoogleStatus; since: Date | null };
 export type AlertLine = { id: string; clientId: string; name: string; owner: string | null; kind: AlertKind; title: string; detail: string; at: Date };
 
-export async function listAlerts(viewer: Viewer, days: Days): Promise<{ now: AlertNow[]; history: AlertLine[]; watched: number; owners: { id: string | null; name: string | null }[] }> {
+export async function listAlerts(viewer: Viewer, days: number): Promise<{ now: AlertNow[]; history: AlertLine[]; watched: number; owners: { id: string | null; name: string | null }[] }> {
   const C = t.gmbClients, H = t.gbpHealth, A = t.gbpAlerts, L = t.gbpLocations;
   const [linked, history] = await Promise.all([
     db.selectDistinctOn([C.id], { id: C.id, name: C.name, owner: C.createdBy, ownerName: t.users.name, status: H.status, since: H.since })

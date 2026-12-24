@@ -1,7 +1,8 @@
 # Birdeye view: study and build notes
 
 Studied on 24 Dec 2026: Rank Networks' public page code (read with REA), its help guide and the pictures in it.
-The account used had no connected profile, so their page with real data was not seen.
+Their live page was opened on 25 Dec 2026. The account had no connected profile, so the tables were empty: the tabs, days,
+alert history (180 days) and messages were seen, the rows were not.
 
 ## What their tool does
 

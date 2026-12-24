@@ -301,6 +301,9 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       const ids = async (v: typeof m | typeof admin) => (await listBirdRows(v, tools, 30)).map((x) => x.id);
       assert.deepEqual([(await ids(m)).includes(a.id), (await ids(m)).includes(b.id)], [true, false]);
       assert.deepEqual([(await ids(r)).includes(a.id), (await ids(admin)).includes(a.id)], [false, true]);
+      const [au] = await db.insert(t.gmbAudits).values({ clientId: a.id, status: "done", profile: {} as never, score: 60, createdBy: owner.id }).returning();
+      await db.insert(t.gmbIssues).values({ auditId: au.id, checkKey: "x" });
+      assert.deepEqual((await listBirdRows(m, tools, 30)).find((x) => x.id === a.id)?.todo.map((x) => x.href), [`/gmb/audit/report/${au.id}`], "open fixes lead to the audit's report");
       await w.addWorkspace(m, "Selftest  group");
       await assert.rejects(w.addWorkspace(m, "selftest group"), /already a workspace/);
       await w.addWorkspace(r, "Selftest group"); // the same name is fine for another user
