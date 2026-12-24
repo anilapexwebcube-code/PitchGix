@@ -73,7 +73,7 @@ export async function AdminDashboard({ searchParams }: { searchParams: Promise<R
       <OwnerFilter owners={owners} path={ALL} params={sortParams(sort)} className="mb-4" />
       <AllCampaigns sort={sort} campaigns={sortRows(rows, SORT[sort.key as keyof typeof SORT], sort.dir).map((r) => ({
         id: r.id, code: campaignCode(r.number), name: r.name, business: r.businessName, status: r.status, links: r.links, left: r.links - r.posted, late: r.status === "active" ? r.overdue : 0, credits: r.credits, months: r.durationMonths,
-        submitted: r.submittedAt && day(r.submittedAt), creator: r.creator ?? null, owner: r.creator?.name ?? null,
+        submitted: r.submittedAt && day(r.submittedAt), creator: r.creator ?? null, team: r.team ?? null, website: r.website, contact: r.contact, owner: r.creator?.name ?? null,
       }))} />
     </>
   );

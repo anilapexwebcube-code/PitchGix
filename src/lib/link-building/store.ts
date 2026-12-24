@@ -371,8 +371,12 @@ export async function getCampaign(user: Actor, id: string): Promise<CampaignDeta
 }
 
 export type CampaignListItem = { id: string; number: number; name: string; status: LinkCampaignStatus; businessName: string; website: string; city: string; startDate: string | null; durationMonths: number; links: number; posted: number; overdue: number; credits: number; submittedAt: Date | null; createdAt: Date;
+  /** what Business Setup says about reaching the business; "" where nothing was entered */
+  contact: Record<"category" | "person" | "phone" | "email" | "address" | "rating" | "reviews", string>;
   /** for admins only; null when that user no longer exists */
-  creator?: Creator | null;
+  creator?: (Creator & { role: "admin" | "member"; active: boolean }) | null;
+  /** for admins only: the creator's team */
+  team?: string | null;
 };
 /** The campaigns the viewer may see, newest first. */
 export async function listCampaigns(user: Actor): Promise<CampaignListItem[]> {
@@ -382,11 +386,16 @@ export async function listCampaigns(user: Actor): Promise<CampaignListItem[]> {
     posted: sql<number>`count(*) filter (where ${a.status} = 'posted')`.mapWith(Number).as("posted"),
     overdue: sql<number>`count(*) filter (where ${a.status} = 'planned' and ${a.dueOn} < ${day})`.mapWith(Number).as("overdue"),
   }).from(a).where(eq(a.source, "plan")).groupBy(a.campaignId).as("progress");
+  const said = (k: keyof BusinessSetup) => sql<string>`coalesce(${c.business}->>${k}, '')`;
   const rows = await db.select({
+    contact: { category: said("siteCategory"), person: said("contactName"), phone: said("phone"), email: said("email"), rating: said("rating"), reviews: said("reviewCount"),
+      address: said("address"), region: said("region"), postcode: said("postcode"), country: said("country") },
     id: c.id, number: c.number, name: c.name, status: c.status, businessName: c.businessName, website: c.website, city: c.city, startDate: c.startDate, durationMonths: c.durationMonths, links: c.links, credits: c.credits, submittedAt: c.submittedAt, createdAt: c.createdAt,
-    posted: progress.posted, overdue: progress.overdue, creator: { id: t.users.id, name: t.users.name, email: t.users.email },
-  }).from(c).leftJoin(progress, eq(progress.campaignId, c.id)).leftJoin(t.users, eq(t.users.id, c.ownerId)).where(owned(user, c.ownerId)).orderBy(desc(c.createdAt));
-  return rows.map(({ creator, ...r }) => ({ ...r, posted: r.posted ?? 0, overdue: r.overdue ?? 0, ...(isAdmin(user) && { creator }) }));
+    posted: progress.posted, overdue: progress.overdue, creator: { id: t.users.id, name: t.users.name, email: t.users.email, role: t.users.role, active: t.users.active }, team: t.teams.name,
+  }).from(c).leftJoin(progress, eq(progress.campaignId, c.id)).leftJoin(t.users, eq(t.users.id, c.ownerId)).leftJoin(t.teams, eq(t.teams.id, t.users.teamId)).where(owned(user, c.ownerId)).orderBy(desc(c.createdAt));
+  // an address from Google already names the city and the rest: add only what it lacks
+  const whole = (parts: string[]) => parts.reduce((all, p) => (!p || all.toLowerCase().includes(p.toLowerCase()) ? all : all ? `${all}, ${p}` : p), "");
+  return rows.map(({ creator, team, contact: { region, postcode, country, ...x }, ...r }) => ({ ...r, contact: { ...x, address: whole([x.address, r.city, region, postcode, country]) }, posted: r.posted ?? 0, overdue: r.overdue ?? 0, ...(isAdmin(user) && { creator, team }) }));
 }
 
 export type LinkItem = { id: string; month: number | null; kind: ModuleKind; dueOn: string; targetUrl: string; anchorType: AnchorKind | null; anchorText: string | null; status: "planned" | "posted"; postedUrl: string | null; lost: boolean };

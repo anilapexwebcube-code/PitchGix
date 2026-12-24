@@ -6,12 +6,13 @@ import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Button, Card, EmptyState, Input, Select, SortTh, Table, Td, Th, cx } from "@/components/ui";
 import { STATUSES, STATUS_LABEL, STEPS, stepsFor, unsent, type Step } from "@/lib/link-building/status";
-import type { Creator } from "@/lib/link-building/store";
+import type { CampaignListItem } from "@/lib/link-building/store";
 import type { SortState } from "@/lib/sort";
 import { Progress, ViewSwitch, useView } from "../view";
 import { CampaignStatusBadge, useSteps, type Moving } from "../steps";
+import { AddedByCard, BusinessCard, type Contact } from "./details";
 
-export type AnyCampaign = Moving & { /** LB-12 */ code: string; business: string; links: number; /** past their date, not posted */ late: number; months: number; /** ready to show; null for a draft */ submitted: string | null; /** null when that user no longer exists */ creator: Creator | null };
+export type AnyCampaign = Moving & { /** LB-12 */ code: string; business: string; links: number; /** past their date, not posted */ late: number; months: number; /** ready to show; null for a draft */ submitted: string | null; /** null when that user no longer exists */ creator: NonNullable<CampaignListItem["creator"]> | null; /** the creator's team */ team: string | null; website: string; contact: Contact };
 const MENU = { id: "pgx-all-campaigns-menu", width: 192 };
 /** The steps in the menu, in order. All of them can always be clicked; one the status does not allow says why instead. */
 const MENU_STEPS: [Step, string][] = [["review", "Review"], ["approve", "Approve"], ["start", "Start Campaign"], ["pause", "Pause"], ["resume", "Resume"], ["complete", "Mark as Completed"], ["reject", "Reject"]];
@@ -81,8 +82,8 @@ export function AllCampaigns({ campaigns, sort }: { campaigns: AnyCampaign[]; so
                 <CampaignStatusBadge status={c.status} />
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div className="min-w-0"><dt className="text-xs text-slate-600">Added by</dt><dd className="truncate font-medium text-slate-900" title={c.creator?.name}>{c.creator?.name ?? "A removed user"}</dd></div>
-                <div className="min-w-0"><dt className="text-xs text-slate-600">Business</dt><dd className="truncate font-medium text-slate-900" title={c.business}>{c.business || "Not entered"}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-slate-600">Added by</dt><dd className="font-medium text-slate-900"><AddedByCard c={c} campaigns={campaigns} className="block truncate" /></dd></div>
+                <div className="min-w-0"><dt className="text-xs text-slate-600">Business</dt><dd className="font-medium text-slate-900"><BusinessCard c={c} className="block truncate" /></dd></div>
               </dl>
               <div className="my-5 flex min-h-8 flex-col justify-center"><Progress c={{ name: c.name, done: c.links - c.left, total: c.links }} unit="links" /></div>
               <dl className="mb-5 mt-auto grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface-2 py-2.5 text-center">
@@ -104,8 +105,8 @@ export function AllCampaigns({ campaigns, sort }: { campaigns: AnyCampaign[]; so
             {rows.map((c) => (
               <tr key={c.id} className="hover:bg-slate-50/60">
                 <Td className="whitespace-nowrap"><Link href={`/link-building/${c.id}`} title={c.name} className="font-medium text-slate-900 hover:text-brand-700">{c.code}</Link></Td>
-                <Td>{c.creator?.name ?? <span className="text-slate-500">A removed user</span>}</Td>
-                <Td>{c.business || <span className="text-slate-500">Not entered</span>}</Td>
+                <Td><AddedByCard c={c} campaigns={campaigns} /></Td>
+                <Td><BusinessCard c={c} /></Td>
                 <Td className="tabular-nums">{c.links.toLocaleString("en")}</Td>
                 <Td className="whitespace-nowrap">{months(c)}</Td>
                 <Td><CampaignStatusBadge status={c.status} /></Td>
