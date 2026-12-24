@@ -109,9 +109,10 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   const [submitting, setSubmitting] = useState(false);
   /** The campaign was just submitted, and the page that says so shows. */
   const [sent, setSent] = useState(false);
-  /** The business last picked on the map, and what the form held when it was last filled or saved. */
+  /** The business last picked on the map, what the form held when it was last saved, and when it was last saved or filled from the map. */
   const [picked, setPicked] = useState<Listing | null>(null);
   const [clean, setClean] = useState(business);
+  const [filled, setFilled] = useState(business);
   /** Shown in the button bar: a corner message would cover the buttons. */
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
 
@@ -149,7 +150,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   }, [unsaved]);
 
   // a declaration, because take() above needs it while the page renders
-  function load(b: BusinessSetup) { setBusiness(b); setClean(b); setChecked(false); }
+  function load(b: BusinessSetup) { setBusiness(b); setClean(b); setFilled(b); setChecked(false); }
   const setMedia = (kind: keyof MediaSet, items: Media[]) => {
     media[kind].filter((m) => !items.some((x) => x.id === m.id)).forEach((m) => { if (!m.kept) URL.revokeObjectURL(m.url); });
     setAllMedia((all) => ({ ...all, [kind]: items }));
@@ -157,10 +158,10 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
 
   async function fill(from: Listing) {
     const keys = Object.keys(from.fields) as (keyof BusinessSetup)[];
-    const typed = keys.some((k) => JSON.stringify(business[k]) !== JSON.stringify(clean[k]));
+    const typed = keys.some((k) => JSON.stringify(business[k]) !== JSON.stringify(filled[k]));
     if (typed && !(await ask({ title: "Replace what you typed?", message: `The details of "${from.fields.name}" from Google Maps will replace what is in those fields. Fields Google has no details for, your images stay.`, confirmLabel: "Fill the form" }))) return false;
     setBusiness((b) => ({ ...b, ...from.fields }));
-    setClean((c) => ({ ...c, ...from.fields }));
+    setFilled((f) => ({ ...f, ...from.fields }));
     setChecked(false);
     setPicked(from);
     setNote({ text: from.note });
@@ -171,6 +172,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     free(media);
     setAllMedia(NO_MEDIA);
     setBusiness(EMPTY);
+    setFilled(EMPTY);
     setChecked(false);
     if (!record) { setClean(EMPTY); setReached(0); }
     setNote(null);
@@ -202,6 +204,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     if ("error" in saved) return saved;
     setRecord(saved);
     setClean(business);
+    setFilled(business);
     setCleanStrategy(strategy);
 
     const next: MediaSet = { ...media };

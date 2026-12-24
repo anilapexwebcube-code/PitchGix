@@ -72,7 +72,9 @@ export function addLine(m: Month, kind: ModuleKind, limit: number): Month {
 }
 
 /** Is the business's city in the posting network? City Blog needs it. */
-export const cityOpen = (terms: Terms, city: string) => terms.cities.some((c) => slugify(c) === slugify(city));
+export const cityOpen = (terms: Terms, city: string) => !!cityKey(city) && terms.cities.some((c) => cityKey(c) === cityKey(city));
+/** Accents, capitals and hyphens do not matter. A name in another script, such as Hindi, has no slug and is compared as it is. */
+const cityKey = (s: string) => (/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(s) ? s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ") : slugify(s));
 /** Lines that count. City Blog lines are kept but not counted while the city is locked. */
 export const liveLines = (m: Month, open: boolean) => (open ? m.lines : m.lines.filter((l) => l.kind !== "city"));
 /** First and last day a module posts, counted from the start of its month. */

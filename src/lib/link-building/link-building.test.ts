@@ -4,7 +4,7 @@ import { IMAGE_MAX, imageType, measure } from "./images";
 import { readPage } from "./page-check";
 import { addDays, planLinks } from "./plan";
 import { canChange, stepsFor } from "./status";
-import { NEW_STRATEGY, anchorAdvice, checkStrategy, newTarget, summarise, type Strategy, type Terms } from "./strategy-data";
+import { NEW_STRATEGY, anchorAdvice, checkStrategy, cityOpen, newTarget, summarise, type Strategy, type Terms } from "./strategy-data";
 import { EMPTY, checkBusiness, galleryLinks, parseUrl, type BusinessSetup } from "./wizard-data";
 
 const TARGET = "https://client.example/services";
@@ -61,6 +61,12 @@ test("plan: one row for each link, with its day, page and anchor text", () => {
   assert.equal(links.find((l) => l.month === 2)?.dueOn, "2027-01-29");
   assert.equal(planLinks(strategy, business, { ...terms, cities: ["pune"] }, "2026-12-30").length, 21);
   assert.equal(addDays("2026-12-30", 3), "2027-01-02");
+});
+
+test("City Blog opens only for a city in the network, in any script", () => {
+  const net = { ...terms, cities: ["São Paulo", "पुणे"] };
+  for (const city of ["sao paulo", " São-Paulo ", "पुणे", " पुणे "]) assert.ok(cityOpen(net, city), city);
+  for (const city of ["", " ", "मुंबई", "दिल्ली", "Pune"]) assert.ok(!cityOpen(net, city), city);
 });
 
 test("a user changes a campaign until it is submitted; every step belongs to an admin", () => {

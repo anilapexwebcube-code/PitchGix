@@ -44,19 +44,19 @@ export const ALLOWANCES = {
   },
   /** Google Places Text Search or Place Details, or the public Maps page when there is no key */
   placeSearch: {
-    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check"], name: "place-search", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
+    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check", "link_building"], name: "place-search", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
     memberMessage: "You’ve searched for businesses 150 times in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool allows up to 30 business searches every 15 minutes from your network. Please try again later.",
   },
   /** Suggestions while a business name is typed (the public Maps search, no key; answers are cached for 10 minutes) */
   placeSuggest: {
-    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check"], name: "place-suggest", member: every15(300), visitor: every15(40), visitorsPerDay: 1500,
+    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check", "link_building"], name: "place-suggest", member: every15(300), visitor: every15(40), visitorsPerDay: 1500,
     memberMessage: "Suggestions are paused for a few minutes. Press the search button instead.",
     visitorMessage: "Suggestions are paused for a few minutes. Press the search button instead.",
   },
   /** Opens a Google Maps link or a review link from this server to see where it leads */
   mapsLink: {
-    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check"], name: "maps-link", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
+    tools: ["gmb_review_link", "gmb_review_reply", "gmb_suspension_check", "link_building"], name: "maps-link", member: every15(150), visitor: every15(30), visitorsPerDay: 600,
     memberMessage: "You’ve checked 150 Maps links in 15 minutes. Wait a few minutes and try again.",
     visitorMessage: "This free tool checks up to 30 Maps links every 15 minutes from your network. Please try again later.",
   },

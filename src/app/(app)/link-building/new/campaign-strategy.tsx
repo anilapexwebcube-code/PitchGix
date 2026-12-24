@@ -93,7 +93,7 @@ function ModuleRow({ line, month, change }: { line: ModuleLine; month: Month; ch
         <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Icon name={ICONS[line.kind]} size={16} className="text-brand-600" />{label}</p>
         <p className="mt-1 text-xs text-slate-600">{locked ? "Locked, so it is not counted" : <>{count(line.quantity * credits, "credit")}. {days.first === days.last ? `Posts on day ${days.first}` : `Posts from day ${days.first} to ${days.last}`}{over > 0 && `, ${count(over, "day")} into the next month`}.</>}</p>
       </div>
-      <div><span className={cell}>Quantity</span><NumberBox label={`${label} quantity`} value={line.quantity} min={1} max={limit - used(month, line.kind) + line.quantity} onChange={(quantity) => change({ quantity })} /></div>
+      <div><span className={cell}>Quantity</span><NumberBox label={`${label} quantity`} value={line.quantity} min={1} max={Math.max(1, limit - used(month, line.kind) + line.quantity)} onChange={(quantity) => change({ quantity })} /></div>
       <div><span className={cell}>Posting delay (days)</span><NumberBox label={`${label} posting delay in days`} value={line.delay} max={MONTH_DAYS - 1} onChange={(delay) => change({ delay })} /></div>
       <div className="min-w-0 max-md:col-span-2">
         <span className={cell}>Links to</span>

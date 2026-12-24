@@ -1,7 +1,7 @@
 // Link Building campaigns in the database: save, load, submit, approve, start, track and delete.
 import "server-only";
 import crypto from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne, notInArray, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { db, t, type Executor } from "@/db";
 import type { LinkCampaignStatus, LinkRates } from "@/db/schema";
 import { audit } from "@/lib/auth";
@@ -122,8 +122,14 @@ async function replan(tx: Executor, id: string, s: Strategy, b: BusinessSetup, t
     await tx.update(t.linkActivities).set({ moduleId: lines.get(open[at].line) }).where(eq(t.linkActivities.id, p.id));
     open.splice(at, 1);
   }
+  // a title or image an admin already gave to a planned link moves to the same link of the new plan
+  const same = (x: { month: number | null; kind: ModuleKind; targetUrl: string; anchorText: string | null }) => JSON.stringify([x.month, x.kind, x.targetUrl, x.anchorText]);
+  const dressed = await tx.select().from(t.linkActivities).where(and(planOf(id), eq(t.linkActivities.status, "planned"), or(ne(t.linkActivities.title, ""), isNotNull(t.linkActivities.imageId)))).orderBy(asc(t.linkActivities.dueOn), asc(t.linkActivities.id));
   await tx.delete(t.linkActivities).where(and(planOf(id), eq(t.linkActivities.status, "planned")));
-  const rows = open.map(({ line, ...x }) => ({ ...x, campaignId: id, moduleId: lines.get(line) }));
+  const rows = open.map(({ line, ...x }) => {
+    const at = dressed.findIndex((d) => same(d) === same(x)), [old] = at < 0 ? [] : dressed.splice(at, 1);
+    return { ...x, campaignId: id, moduleId: lines.get(line), title: old?.title ?? "", imageId: old?.imageId ?? null };
+  });
   for (let i = 0; i < rows.length; i += 500) await tx.insert(t.linkActivities).values(rows.slice(i, i + 500));
   return rows.length;
 }
@@ -242,6 +248,11 @@ export async function launchCampaign(user: Actor, id: string): Promise<Saved> {
     const s = await readPlan(tx, c), b = c.business, start = today(settings.timezone);
     mustBeComplete(b, s, now);
     const next = columns(b, s, now), lines = new Map(s.months.flatMap((m) => m.lines.map((l) => [l.id, l.id])));
+    // rates or cities changed in Settings since it was saved: store the new cost, so the admin confirms that one
+    if (next.credits !== c.credits || next.links !== c.links) {
+      await tx.update(t.linkCampaigns).set({ links: next.links, credits: next.credits, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id));
+      return [null, next] as const;
+    }
     await moveCredits(tx, -next.credits, `Start of "${next.name}"`, user.id, id);
     await replan(tx, id, s, b, now, start, lines);
     const [row] = await tx.update(t.linkCampaigns).set({ ...next, status: "active", rates: now.modules, startDate: start, launchedAt: new Date(), revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
@@ -249,6 +260,7 @@ export async function launchCampaign(user: Actor, id: string): Promise<Saved> {
     await log(tx, user, "link.start", row, { credits: next.credits });
     return [await saved(tx, row), row] as const;
   });
+  if (!done) throw new LinkError(`The cost changed in Settings. This campaign now needs ${campaign.credits.toLocaleString("en")} credits for ${links(campaign.links)}. Reload the page, then start it again.`, 409);
   await tell(user, [campaign.ownerId], campaign, `"${campaign.name}" has started`, `${links(campaign.links)} are planned from today`);
   return done;
 }
