@@ -41,6 +41,7 @@ export default function PrivacyPage() {
         <li>The emails PitchGix sent: recipient, subject, body and send status.</li>
         <li>For related replies and bounces only: sender address and name, subject, a short text snippet, date, and which campaign and contact it belongs to.</li>
         <li>Contacts imported by the workspace, campaigns, templates, and open, click and unsubscribe events.</li>
+        <li>When you use the Contact Us form, we store your name, email address, enquiry type, subject, message and submission time so the PitchGix team can review your request.</li>
       </ul>
       <p>Data is stored in a PostgreSQL database hosted by Supabase (Mumbai region); the application runs on Vercel.</p>
 

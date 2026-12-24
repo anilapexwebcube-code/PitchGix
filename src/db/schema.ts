@@ -13,6 +13,7 @@ import type { Cta, Happening, ImageMode, PhotoSource, Plan, PostSource, Topic } 
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
+import type { ContactEnquiryType } from "../lib/contact-enquiry";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -65,6 +66,19 @@ export const authAttempts = pgTable("auth_attempts", {
   firstAt: ts("first_at").notNull().defaultNow(),
   lockedUntil: ts("locked_until"),
 });
+
+export const contactEnquiries = pgTable("contact_enquiries", {
+  id: id(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  subject: text("subject").notNull(),
+  type: text("type").$type<ContactEnquiryType>().notNull(),
+  message: text("message").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  check("contact_enquiries_type_check", sql`${t.type} IN ('General Support', 'Technical Issues', 'Campaign Management', 'Account Issues', 'Other')`),
+  index("contact_enquiries_created_idx").on(t.createdAt),
+]);
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
@@ -671,7 +685,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "contact";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

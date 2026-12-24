@@ -6,6 +6,7 @@ import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Check, Field, Input, PageHeader, PanelSkeleton, Select, Table, Td, Th, fmtDate } from "@/components/ui";
 import { TOOLS, type ToolGroup } from "@/lib/tools";
 import Link from "next/link";
+import { ScrollToHash } from "../settings/scroll-to-hash";
 import { addMember, createTeam, deleteTeam, setMemberTeam, updateMember, updateTeam } from "./actions";
 
 const STATUS = { live: null, building: "Being built", planned: "Planned" } as const;
@@ -45,6 +46,7 @@ async function Body() {
   const members = (id: string) => users.filter((u) => u.teamId === id).length;
   const teamOptions = teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>);
   const log = await db.select().from(t.auditLog).orderBy(desc(t.auditLog.createdAt)).limit(50);
+  const enquiries = await db.select().from(t.contactEnquiries).orderBy(desc(t.contactEnquiries.createdAt)).limit(50);
   const nameOf = new Map(users.map((u) => [u.id, u.name]));
   return (
     <div className="space-y-6">
@@ -99,6 +101,27 @@ async function Body() {
           </tbody>
         </Table>
       </Card>
+      <div id="enquiries" className="scroll-mt-20">
+      <ScrollToHash />
+      <Card title="Contact enquiries" description="The latest messages sent from the public Contact Us page." padded={false}>
+        {enquiries.length ? (
+          <ul className="divide-y divide-line">
+            {enquiries.map((enquiry) => (
+              <li key={enquiry.id} className="space-y-2 px-5 py-4">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="font-medium text-slate-900">{enquiry.name}</span>
+                  <a href={`mailto:${enquiry.email}`} className="text-sm text-brand-700 underline">{enquiry.email}</a>
+                  <span className="text-xs text-slate-500">{fmtDate(enquiry.createdAt)}</span>
+                  <Badge tone="violet">{enquiry.type}</Badge>
+                </div>
+                <p className="text-sm font-medium text-slate-800">{enquiry.subject}</p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{enquiry.message}</p>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="px-5 py-6 text-sm text-slate-500">There are no contact enquiries yet.</p>}
+      </Card>
+      </div>
       <Card title="Add a team member">
         <ActionForm action={addMember} resetOnSuccess className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6 sm:items-end">
           <Field label="Name"><Input name="name" required /></Field>

@@ -19,6 +19,7 @@ export const PUBLIC_PAGES = [
   { path: "/meta-tag-generator", priority: 0.8 },
   { path: "/privacy", priority: 0.3 },
   { path: "/terms", priority: 0.3 },
+  { path: "/contact", priority: 0.5 },
 ] as const;
 
 const SHARE_IMAGE = { url: "/brand/og.png", width: 1200, height: 630, alt: "PitchGix: outreach and local SEO workspace" };

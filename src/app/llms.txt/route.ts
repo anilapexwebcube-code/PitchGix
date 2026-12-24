@@ -10,6 +10,7 @@ const ABOUT: Record<string, string> = {
   "/meta-tag-generator": "Check a page's SEO title and meta description and get three better options.",
   "/privacy": "Privacy policy.",
   "/terms": "Terms of service.",
+  "/contact": "Contact the PitchGix team: enquiry form, email, phone, WhatsApp and offices.",
 };
 
 export function GET() {
