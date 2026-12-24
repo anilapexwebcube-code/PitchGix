@@ -1,15 +1,13 @@
 "use client";
 // A user's Link Building campaigns: search, status filter, cards or a table, and a menu of actions for each campaign.
 // A campaign is only viewed here once it is submitted; admins manage it on All Campaigns.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useConfirm } from "@/components/confirm";
 import { Icon } from "@/components/icons";
 import { Button, Card, EmptyState, Input, LinkButton, Table, Td, Th, cx } from "@/components/ui";
 import type { LinkCampaignStatus } from "@/db/schema";
 import { STATUS_LABEL, canChange } from "@/lib/link-building/status";
 import { CampaignStatusBadge, useSteps } from "./steps";
-import { parseDraft, readDraft, watchDraft, writeDraft } from "@/lib/link-building/wizard-data";
 import { Progress, ViewSwitch, useView } from "./view";
 
 export type CampaignRow = {
@@ -30,27 +28,6 @@ const WAITING = (["submitted", "review", "approved", "rejected"] as const).map((
 
 const MENU = { id: "pgx-campaign-menu", width: 176 };
 const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left disabled:pointer-events-none disabled:opacity-40";
-
-/** A draft from before drafts were kept in the database. It lives in this browser until it is saved again. */
-function WizardDraft() {
-  const ask = useConfirm();
-  const draft = parseDraft(useSyncExternalStore(watchDraft, readDraft, () => ""));
-  if (!draft) return null;
-  const name = draft.business.name || "Unnamed business";
-  const discard = async () => {
-    if (await ask({ title: "Discard this draft?", message: `The unfinished campaign for "${name}" is removed from this browser. This cannot be undone.`, confirmLabel: "Discard draft", tone: "danger" })) writeDraft(null);
-  };
-  return (
-    <section aria-label="Unfinished campaign" className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-brand-200 bg-brand-50 p-4 sm:px-5">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface text-brand-600"><Icon name="templates" size={18} /></span>
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
-        <p className="text-xs text-slate-600">Unfinished campaign, saved in this browser on {new Date(draft.savedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</p>
-      </div>
-      <div className="flex gap-2"><Button variant="secondary" onClick={discard}>Discard</Button><LinkButton href="/link-building/new">Continue Setup</LinkButton></div>
-    </section>
-  );
-}
 
 const pageOf = (c: CampaignRow) => `/link-building/${c.id}`;
 const editOf = (c: CampaignRow) => `/link-building/new?id=${c.id}`;
@@ -86,7 +63,7 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
 
   const menuButton = (c: CampaignRow) => (
     <button type="button" disabled={pending} popoverTarget={MENU.id} onClick={(e) => place(c.id, e.currentTarget)} aria-label={`Actions for ${c.name}`}
-      className="pgx-press grid size-9 shrink-0 place-items-center rounded-lg text-lg leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"><span aria-hidden>⋮</span></button>
+      className="pgx-press grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"><Icon name="more" size={18} strokeWidth={3} /></button>
   );
   /** The one thing most likely wanted next; the menu has the rest. */
   const mainAction = (c: CampaignRow) => {
@@ -96,31 +73,26 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
 
   if (!campaigns.length) {
     return (
-      <>
-        <WizardDraft />
-        <Card padded={false}>
-          <EmptyState title="No campaigns yet" description="Set up a business, plan the campaign, then submit it for approval."
-            action={<LinkButton href="/link-building/new"><Icon name="plus" size={16} />Create Your First Campaign</LinkButton>} />
-        </Card>
-      </>
+      <Card padded={false}>
+        <EmptyState title="No campaigns yet" description="Set up a business, plan the campaign, then submit it for approval."
+          action={<LinkButton href="/link-building/new"><Icon name="plus" size={16} />Create Your First Campaign</LinkButton>} />
+      </Card>
     );
   }
 
   return (
     <>
-      <WizardDraft />
       <div role="search" className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-72">
           <Icon name="search" size={16} className="pointer-events-none absolute left-3.5 top-2.5 text-slate-500" />
           <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search campaigns…" aria-label="Search campaigns" style={{ paddingLeft: "2.5rem" }} />
         </div>
-        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1">
+        <div role="group" aria-label="Filter by status" className="pgx-seg">
           {[...FILTERS, ...WAITING.filter((f) => status === f.value || campaigns.some((c) => c.status === f.value))].map((f) => {
             const on = status === f.value, n = f.value ? campaigns.filter((c) => c.status === f.value).length : campaigns.length;
             return (
-              <button key={f.label} type="button" aria-pressed={on} onClick={() => setStatus(f.value)}
-                className={cx("h-9 rounded-[10px] px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", on ? "bg-selected text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
-                {f.label} <span className="ml-0.5 text-xs font-normal tabular-nums">{n}</span>
+              <button key={f.label} type="button" aria-pressed={on} onClick={() => setStatus(f.value)}>
+                {f.label} <span className="pgx-seg-n">{n}</span>
               </button>
             );
           })}

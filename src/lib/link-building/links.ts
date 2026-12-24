@@ -5,13 +5,14 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db, t } from "@/db";
 import type { LinkCampaignStatus } from "@/db/schema";
+import { ownersFrom, type Owners } from "@/lib/owners";
 import { isAdmin, owned } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { MODULES, type ModuleKind } from "./strategy-data";
 import { parseUrl } from "./wizard-data";
-import { imageAdvice, measure } from "./images";
+import { imageAdvice } from "./images";
 import { checkPage, type Health, type PageCheck } from "./page-check";
-import { LinkError, NOT_POSTED, adminOnly, dropProof, imageKind, lock, noDuplicate, note, readImage, settle, tellFinished, today, visible, type Actor, type Creator, type SavedMedia } from "./store";
+import { LinkError, NOT_POSTED, adminOnly, dropProof, imageKind, lock, log, noDuplicate, note, readImage, settle, tellFinished, today, visible, type Actor, type Creator, type SavedMedia } from "./store";
 
 const a = t.linkActivities, c = t.linkCampaigns, m = t.linkMedia, proof = alias(t.linkMedia, "proof");
 
@@ -26,20 +27,20 @@ const Filters = z.object({
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
 });
 export type LinkFilters = z.infer<typeof Filters>;
-/** Reads the filters of an address. A value that makes no sense falls back to its default. */
-export const readFilters = (p: Record<string, unknown>): LinkFilters => Filters.parse({ q: p.q, campaign: p.campaign, creator: p.creator, type: p.type, status: p.status, page: p.page });
+/** Reads the filters of an address; `me` is whose links ?by=me asks for. A value that makes no sense falls back to its default. */
+export const readFilters = (p: Record<string, unknown>, me = ""): LinkFilters => Filters.parse({ q: p.q, campaign: p.campaign, creator: p.by === "me" ? me : p.by, type: p.type, status: p.status, page: p.page });
 
 const domainOf = sql<string>`lower(substring(${a.postedUrl} from '^[a-zA-Z]+://(?:www\\.)?([^/:?#]+)'))`;
 const published = eq(a.status, "posted"), live = and(published, isNull(a.lostAt));
 const attention = and(published, or(inArray(a.health, ["warning", "broken"]), isNull(a.postedUrl), isNotNull(a.lostAt)));
 
-function matching(user: Actor, f: LinkFilters, leave: { type?: boolean; status?: boolean } = {}): SQL | undefined {
+function matching(user: Actor, f: LinkFilters, leave: { type?: boolean; status?: boolean; creator?: boolean } = {}): SQL | undefined {
   const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`, has = (x: unknown) => sql`${x} ilike ${like}`;
   return and(
     owned(user, c.ownerId),
     f.q ? or(...[a.title, sql`${a.pageCheck}->>'title'`, a.postedUrl, a.targetUrl, a.anchorText, c.name].map(has)) : undefined,
     f.campaign ? eq(a.campaignId, f.campaign) : undefined,
-    f.creator === "none" ? isNull(c.ownerId) : f.creator ? eq(c.ownerId, f.creator) : undefined,
+    leave.creator ? undefined : f.creator === "none" ? isNull(c.ownerId) : f.creator ? eq(c.ownerId, f.creator) : undefined,
     f.type && !leave.type ? eq(a.kind, f.type) : undefined,
     leave.status || f.status === "all" ? undefined : f.status === "published" ? published : f.status === "planned" ? eq(a.status, "planned") : f.status === "lost" ? isNotNull(a.lostAt) : attention,
   );
@@ -93,6 +94,13 @@ export async function listLinks(user: Actor, f: LinkFilters) {
   const counts = { citation: 0, niche: 0, city: 0, ...Object.fromEntries(kinds.map((k) => [k.kind, k.n])) } as Record<ModuleKind, number>;
   const all = counts.citation + counts.niche + counts.city, total = f.type ? counts[f.type] : all, pages = Math.max(1, Math.ceil(total / PAGE_SIZE)), page = Math.min(f.page, pages);
   return { links: await rows(user, f, PAGE_SIZE, (page - 1) * PAGE_SIZE), total, page, pages, counts: { ...counts, all }, stats: stats as LinkStats };
+}
+
+/** Whose links the other filters find, for the "Added by" filter. Null for a member. */
+export async function linkOwners(user: Actor & { name: string }, f: LinkFilters): Promise<Owners | null> {
+  if (!isAdmin(user)) return null;
+  const rows = await db.select({ id: c.ownerId, name: t.users.name, n: count() }).from(a).innerJoin(c, eq(c.id, a.campaignId)).leftJoin(t.users, eq(t.users.id, c.ownerId)).where(matching(user, f, { creator: true })).groupBy(c.ownerId, t.users.name);
+  return ownersFrom(user, f.creator, rows);
 }
 
 export type CampaignChoice = { id: string; name: string; website: string; creator?: Creator | null };
@@ -175,12 +183,14 @@ export async function saveLink(user: Actor, x: LinkInput, where: { campaignId: s
     if (old) {
       await tx.update(a).set(values).where(eq(a.id, old.id));
       if (moved || !x.posted) await dropProof(tx, old);
+      if (x.posted && old.status !== "posted") await log(tx, user, "link.posted", campaign);
       if (plan && (old.status === "posted") !== x.posted) return [{ id: old.id }, (await settle(tx, campaign, user, old, x.posted)) ? campaign : null] as const;
       if (!plan) await note(tx, campaignId, user.id, "edited", `${MODULES[x.kind].label} link added by hand was changed`);
       return [{ id: old.id }, null] as const;
     }
     const [row] = await tx.insert(a).values({ ...values, campaignId, source: "manual" }).returning({ id: a.id });
     await note(tx, campaignId, user.id, "added", `${MODULES[x.kind].label} link added by hand`);
+    await log(tx, user, "link.added", campaign);
     return [row, null] as const;
   });
   if (finished) await tellFinished(user, finished);
@@ -245,12 +255,6 @@ export type CampaignImage = SavedMedia & {
 };
 export async function listImages(user: Actor, campaign = ""): Promise<CampaignImage[]> {
   const mine = and(ne(m.kind, "proof"), campaign ? eq(m.campaignId, campaign) : undefined, owned(user, c.ownerId));
-  // images uploaded before sizes were stored are measured once
-  const old = await db.select({ id: m.id }).from(m).innerJoin(c, eq(c.id, m.campaignId)).where(and(mine, isNull(m.sha256))).limit(100);
-  for (const { id } of old) {
-    const [x] = await db.select({ data: m.data }).from(m).where(eq(m.id, id));
-    if (x) await db.update(m).set(measure(x.data)).where(eq(m.id, id));
-  }
   const [images, used] = await Promise.all([
     db.select({ id: m.id, kind: imageKind, name: m.name, size: m.size, mime: m.mime, width: m.width, height: m.height, alt: m.alt, sha256: m.sha256, createdAt: m.createdAt, campaignId: m.campaignId, campaign: c.name })
       .from(m).innerJoin(c, eq(c.id, m.campaignId)).where(mine).orderBy(desc(m.createdAt), asc(m.id)),

@@ -15,10 +15,9 @@ export function useView(key: string, fallback: View) {
 }
 
 export const ViewSwitch = ({ view, onChange, className }: { view: View; onChange: (v: View) => void; className?: string }) => (
-  <div role="group" aria-label="View" className={cx("flex rounded-[10px] border border-slate-300 bg-surface p-0.5", className)}>
+  <div role="group" aria-label="View" className={cx("pgx-seg", className)}>
     {([["cards", "grid", "Cards"], ["list", "lists", "List"]] as const).map(([v, icon, label]) => (
-      <button key={v} type="button" aria-pressed={view === v} aria-label={label} title={label} onClick={() => onChange(v)}
-        className={cx("grid h-8 w-9 place-items-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", view === v ? "bg-selected text-brand-700" : "text-slate-600 hover:text-slate-900")}><Icon name={icon} size={16} /></button>
+      <button key={v} type="button" aria-pressed={view === v} aria-label={label} title={label} onClick={() => onChange(v)}><Icon name={icon} size={16} /></button>
     ))}
   </div>
 );

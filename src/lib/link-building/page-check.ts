@@ -44,9 +44,21 @@ const page = (u: URL) => `${host(u)}${u.pathname.replace(/\/+$/, "")}${u.search}
 const plain = (s: string, max: number) => s.replaceAll("\0", "").slice(0, max).toWellFormed();
 const words = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
+/** The page without its comments: a link in a comment is not on the page. Also one pass. */
+function withoutComments(html: string): string {
+  let out = "", at = 0;
+  for (let open = html.indexOf("<!--"); open >= 0; open = html.indexOf("<!--", at)) {
+    out += html.slice(at, open);
+    const close = html.indexOf("-->", open + 4);
+    if (close < 0) return out;
+    at = close + 3;
+  }
+  return out + html.slice(at);
+}
+
 /** Reads the page. `expected` is the anchor text the link should have, if any. */
-export function readPage(html: string, at: string, target: string, expected: string | null, kind: LinkModuleKind, robotsHeader = ""): { check: Omit<PageCheck, "http">; health: Health } {
-  const want = new URL(target), links = tags(html, "a", true).flatMap((a) => {
+export function readPage(source: string, at: string, target: string, expected: string | null, kind: LinkModuleKind, robotsHeader = ""): { check: Omit<PageCheck, "http">; health: Health } {
+  const html = withoutComments(source), want = new URL(target), links = tags(html, "a", true).flatMap((a) => {
     const href = attr(a.tag, "href");
     try { return href ? [{ ...a, url: new URL(href, at) }] : []; } catch { return []; }
   });

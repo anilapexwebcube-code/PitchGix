@@ -11,7 +11,7 @@ import { getSettings } from "@/lib/settings";
 import { ANCHORS, MODULES, campaignName, checkStrategy, summarise, type AnchorKind, type Mix, type ModuleKind, type Strategy, type Target, type Terms } from "./strategy-data";
 import { checkBusiness, type BusinessSetup } from "./wizard-data";
 import type { CampaignInput } from "./input";
-import { imageType, measure } from "./images";
+import { IMAGE_MAX, IMAGE_TOO_LARGE, imageType, measure } from "./images";
 import { planLinks } from "./plan";
 import { STATUS_LABEL, STEPS, campaignCode, canChange, launched, unsent, type Step } from "./status";
 
@@ -145,12 +145,13 @@ export async function createCampaign(user: Actor, { business: b, strategy: s }: 
     const [c] = await tx.insert(t.linkCampaigns).values({ ...columns(b, s, terms), ownerId: user.id }).returning();
     await writePlan(tx, c.id, s);
     await note(tx, c.id, user.id, "created", "Draft created");
+    await log(tx, user, "link.create", c);
     return saved(tx, c);
   });
 }
 
 /** Notes in the audit log what was done to a campaign, and whose it was. It is kept when the campaign and its history are gone. */
-async function log(tx: Executor, user: Actor, action: string, c: Row, more: object = {}) {
+export async function log(tx: Executor, user: Actor, action: string, c: Row, more: object = {}) {
   const [by] = c.ownerId ? await tx.select({ name: t.users.name }).from(t.users).where(eq(t.users.id, c.ownerId)) : [];
   await tx.insert(t.auditLog).values({ userId: user.id, action, details: { id: c.id, name: c.name, owner: by?.name ?? null, ...more } });
 }
@@ -202,6 +203,7 @@ export async function submitCampaign(user: Actor, id: string): Promise<Saved> {
     mustBeComplete(c.business, s, now);
     const [row] = await tx.update(t.linkCampaigns).set({ ...columns(c.business, s, now), status: "submitted", submittedAt: new Date(), rejectReason: "", revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, "submitted", c.status === "rejected" ? "Submitted for approval again" : "Submitted for approval");
+    await log(tx, user, "link.submit", row);
     return [await saved(tx, row), row] as const;
   });
   await askAdmins(user, row);
@@ -224,6 +226,7 @@ export async function moveCampaign(user: Actor, id: string, step: Exclude<Step, 
     const judged = step === "review" || step === "approve" || step === "reject", early = step === "complete" && left ? ` with ${links(left)} not posted` : "", text = `${PAST[step].text}${early}${reason ? `: ${reason}` : ""}`;
     const [row] = await tx.update(t.linkCampaigns).set({ status: rule.to, updatedAt: new Date(), ...(judged && { reviewedBy: user.id, reviewedAt: new Date(), rejectReason: reason }), completedAt: step === "complete" ? new Date() : null }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, PAST[step].kind, text);
+    await log(tx, user, `link.${step}`, row);
     return [row, reason] as const;
   });
   await tell(user, [row.ownerId], row, `"${row.name}" ${PAST[step].told}`, why);
@@ -243,9 +246,9 @@ export async function launchCampaign(user: Actor, id: string): Promise<Saved> {
     await replan(tx, id, s, b, now, start, lines);
     const [row] = await tx.update(t.linkCampaigns).set({ ...next, status: "active", rates: now.modules, startDate: start, launchedAt: new Date(), revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, "launched", `Started with ${links(next.links)} for ${next.credits.toLocaleString("en")} credits`);
+    await log(tx, user, "link.start", row, { credits: next.credits });
     return [await saved(tx, row), row] as const;
   });
-  await audit(user.id, "link.launch", { id, credits: done.paid });
   await tell(user, [campaign.ownerId], campaign, `"${campaign.name}" has started`, `${links(campaign.links)} are planned from today`);
   return done;
 }
@@ -271,8 +274,11 @@ export async function setLinkPosted(user: Actor, id: string, linkId: string, pos
     if (!link) throw new LinkError("This link is no longer in the plan. Reload the page.", 404);
     const was = link.status === "posted";
     if (posted && url) await noDuplicate(tx, id, { url, targetUrl: link.targetUrl, anchorText: link.anchorText }, linkId);
-    await tx.update(t.linkActivities).set(posted ? { status: "posted", postedUrl: url, postedAt: link.postedAt ?? new Date(), postedBy: link.postedBy ?? user.id } : NOT_POSTED).where(mine);
-    if (!posted) await dropProof(tx, link);
+    // another page: what was checked, proved or marked as lost was the old one
+    const moved = link.postedUrl !== url;
+    await tx.update(t.linkActivities).set(posted ? { ...(moved && NOT_POSTED), status: "posted", postedUrl: url, postedAt: link.postedAt ?? new Date(), postedBy: link.postedBy ?? user.id } : NOT_POSTED).where(mine);
+    if (moved) await dropProof(tx, link);
+    if (posted && !was) await log(tx, user, "link.posted", c);
     return was !== posted && (await settle(tx, c, user, link, posted)) ? c : null;
   });
   if (finished) await tellFinished(user, finished);
@@ -393,15 +399,14 @@ export async function requestedCities(open: string[]): Promise<string[]> {
 }
 
 // ---------- Images ----------
-const MB = 1024 * 1024, MOST = { gallery: 10, link: 200 };
+const MOST = { gallery: 10, link: 200 };
 /** Checks an uploaded image and measures it. */
 export function readImage(name: string, data: Buffer) {
   const mime = imageType(data);
   if (!mime) throw new LinkError("Use a PNG, JPG or WebP image.", 415);
-  if (data.length > IMAGE_MAX) throw new LinkError("An image can have up to 5 MB.", 413);
+  if (data.length > IMAGE_MAX) throw new LinkError(IMAGE_TOO_LARGE, 413);
   return { name: name.slice(0, 200) || "image", mime, size: data.length, data, ...measure(data) };
 }
-export const IMAGE_MAX = 5 * MB;
 /** Stores an image of the business setup, or one for links, which only admins add. */
 export async function addMedia(user: Actor, id: string, kind: SavedMedia["kind"], name: string, data: Buffer): Promise<SavedMedia> {
   if (kind === "link") adminOnly(user);

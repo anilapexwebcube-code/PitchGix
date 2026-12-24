@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { requireTool, type CurrentUser } from "@/lib/auth";
 import { STATUSES, campaignCode, launched } from "@/lib/link-building/status";
 import { creditBalance, listCampaigns, type CampaignListItem } from "@/lib/link-building/store";
+import { countOwners, ownedBy, ownersFrom } from "@/lib/owners";
 import { getSettings } from "@/lib/settings";
-import { readSort, sortRows } from "@/lib/sort";
+import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { Stat, pct } from "@/components/ui";
+import { OwnerFilter } from "@/components/owner";
 import { CampaignListing } from "./campaign-listing";
 import { LinkCampaignRefresh } from "./link-campaign-refresh";
 import { AllCampaigns } from "./all/all-campaigns";
@@ -61,12 +63,14 @@ const SORT = {
 export async function AdminDashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireTool("link_building");
   if (user.role !== "admin") redirect("/link-building");
-  const [{ rows, day, balance }, params] = await Promise.all([load(user), searchParams]);
+  const [{ rows: all, day, balance }, params] = await Promise.all([load(user), searchParams]);
+  const owners = ownersFrom(user, params.by, countOwners(all, (r) => ({ id: r.creator?.id ?? null, name: r.creator?.name ?? null }))), rows = ownedBy(all, owners, (r) => r.creator?.id ?? null);
   const sort = readSort(ALL, params, Object.keys(SORT), "submitted");
   return (
     <>
       <LinkCampaignRefresh />
       <Statistics rows={rows} balance={balance} />
+      <OwnerFilter owners={owners} path={ALL} params={sortParams(sort)} className="mb-4" />
       <AllCampaigns sort={sort} campaigns={sortRows(rows, SORT[sort.key as keyof typeof SORT], sort.dir).map((r) => ({
         id: r.id, code: campaignCode(r.number), name: r.name, business: r.businessName, status: r.status, links: r.links, left: r.links - r.posted, late: r.status === "active" ? r.overdue : 0, credits: r.credits, months: r.durationMonths,
         submitted: r.submittedAt && day(r.submittedAt), creator: r.creator ?? null, owner: r.creator?.name ?? null,

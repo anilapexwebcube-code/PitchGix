@@ -8,7 +8,7 @@ import { PageHeader, PanelSkeleton } from "@/components/ui";
 import { dashboardOf } from "../link-dashboard";
 import { CampaignWizard } from "./wizard";
 
-export const metadata = { title: "Create new campaign" };
+export const metadata = { title: "New link campaign" };
 
 type SP = Promise<{ id?: string | string[] }>;
 
@@ -23,13 +23,13 @@ async function Body({ searchParams }: { searchParams: SP }) {
 }
 
 async function Title({ searchParams }: { searchParams: SP }) {
-  return (await searchParams).id ? "Edit Campaign" : "Create New Campaign";
+  return (await searchParams).id ? "Edit link campaign" : "New link campaign";
 }
 
 export default function NewCampaignPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title={<Suspense fallback="Create New Campaign"><Title searchParams={searchParams} /></Suspense>} back={{ href: "/link-building", label: "Campaigns" }} description="Set up the business, plan the campaign, then review it and submit it for approval." />
+      <PageHeader title={<Suspense fallback="New link campaign"><Title searchParams={searchParams} /></Suspense>} back={{ href: "/link-building", label: "Link campaigns" }} description="Set up the business, plan the campaign, then review it and submit it for approval." />
       <Suspense fallback={<PanelSkeleton rows={10} />}><Body searchParams={searchParams} /></Suspense>
     </>
   );

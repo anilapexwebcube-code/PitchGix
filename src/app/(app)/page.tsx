@@ -72,6 +72,13 @@ async function todos(v: View): Promise<Todo[]> {
     { n: c.postsWaiting, text: plural(c.postsWaiting, "planned post to approve", "planned posts to approve"), note: "Written by the auto posting plan", icon: "calendar", href: v.to("/gmb/posts") },
     { n: c.notes, text: plural(c.notes, "private note to read", "private notes to read"), note: "From customers, not shown on Google", icon: "megaphone", href: v.to("/gmb/get-reviews") },
     { n: c.sitesPoor, text: plural(c.sitesPoor, `website below ${POOR_SITE} health`, `websites below ${POOR_SITE} health`), note: "In the newest Site audit", icon: "globe", href: v.to("/gmb/site-audit") },
+    // admins approve, start and publish; the user of a campaign fixes one that was sent back
+    ...(v.admin ? [
+      { n: c.linksWaiting, text: plural(c.linksWaiting, "link campaign to approve", "link campaigns to approve"), note: "Sent by its user in Link Building", icon: "link" as const, href: v.to("/link-building/all") },
+      { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: v.to("/link-building/all") },
+      { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: v.to("/link-building/links?status=planned") },
+    ] : []),
+    { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.to(v.admin ? "/link-building/all" : "/link-building"), urgent: true },
   ];
   return all.filter((x) => x.n > 0);
 }
@@ -90,6 +97,7 @@ const ACTIONS: { tool: ToolKey; label: string; href: string; icon: IconName }[] 
   { tool: "gmb_review_link", label: "Make a review link", href: "/gmb/review-link", icon: "qr" },
   { tool: "gmb_suspension_check", label: "Check a profile", href: "/gmb/suspension-check", icon: "shieldAlert" },
   { tool: "outreach", label: "New campaign", href: "/campaigns/new", icon: "campaigns" },
+  { tool: "link_building", label: "New link campaign", href: "/link-building/new", icon: "link" },
 ];
 
 async function Summary({ searchParams }: Props) {
@@ -184,6 +192,7 @@ async function Numbers({ searchParams }: Props) {
     // seen by people who have few other tools
     sent && both && <Tile key="rr" icon="reply" tone="bg-emerald-50 text-emerald-700" label="Replies received" value={sent.replied} before={both.replied - sent.replied} sub={`In ${v.range} days`} href="/inbox" />,
     sent && <Tile key="c" icon="campaigns" tone="bg-violet-50 text-violet-700" label="Active campaigns" value={c.campaigns} sub="Sending now" href="/campaigns" />,
+    v.has("link_building") && <Tile key="l" icon="link" tone="bg-brand-50 text-brand-700" label="Links published" value={c.linksPosted} sub={`In ${v.range} days, ${fmt(c.linksActive)} active ${plural(c.linksActive, "campaign", "campaigns")}`} href={v.to("/link-building/links?status=published")} />,
   ].filter(Boolean).slice(0, 4);
   if (!tiles.length) return null;
   return <section aria-label="Key numbers" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-4">{tiles}</section>;
@@ -374,7 +383,7 @@ async function Recent({ searchParams, narrow = false }: Props & { narrow?: boole
 /** One live line per tool; a tool that saves nothing says what it is for. */
 const lineOf = (c: Counts, range: number): Record<ToolKey, string> => ({
   outreach: `${fmt(c.campaigns)} active ${plural(c.campaigns, "campaign", "campaigns")}`,
-  link_building: "Plan citations and blog links, and follow them",
+  link_building: c.linksActive || c.linksWaiting ? `${fmt(c.linksActive)} active, ${fmt(c.linksWaiting)} waiting for approval` : "Plan citations and blog links",
   gmb_reviews: `${fmt(c.reviews)} saved, ${fmt(c.toAnswer)} to answer`,
   gmb_get_reviews: `${fmt(c.customers)} ${plural(c.customers, "customer", "customers")}, ${fmt(c.asked)} asked in ${range} days`,
   gmb_posts: `${fmt(c.postsPlanned)} planned, ${fmt(c.posted)} posted in ${range} days`,

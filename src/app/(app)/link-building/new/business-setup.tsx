@@ -193,11 +193,11 @@ function BusinessFinder() {
 }
 
 const MB = 1024 * 1024;
+/** `max` in MB, as IMAGE_MAX on the server. */
 const IMAGE = ["image/png", "image/jpeg", "image/webp"];
 const KINDS = {
-  logo: { label: "logo", accept: IMAGE, types: "PNG, JPG or WebP", max: 5, count: 1 },
-  video: { label: "video", accept: ["video/mp4", "video/webm"], types: "MP4 or WebM", max: 100, count: 1 },
-  gallery: { label: "gallery images", accept: IMAGE, types: "PNG, JPG or WebP", max: 5, count: 10 },
+  logo: { label: "logo", accept: IMAGE, types: "PNG, JPG or WebP", max: 4, count: 1 },
+  gallery: { label: "gallery images", accept: IMAGE, types: "PNG, JPG or WebP", max: 4, count: 10 },
 };
 const SLOTS = 6;
 
@@ -238,27 +238,16 @@ const RemoveButton = ({ name, onClick }: { name: string; onClick: () => void }) 
   <button type="button" onClick={onClick} aria-label={`Remove ${name}`} className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-surface text-slate-700 shadow hover:text-red-700"><Icon name="x" size={14} /></button>
 );
 
-function VideoFile({ m, onRemove }: { m: Media; onRemove: () => void }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="relative h-24 w-44 overflow-hidden rounded-xl border border-[var(--pgx-card-border)] bg-surface-2">
-      {failed ? <p className="flex size-full flex-col justify-center p-3 pr-9 text-xs text-slate-600"><span className="truncate font-semibold text-slate-800" title={m.name}>{m.name}</span>{(m.size / MB).toFixed(1)} MB, attached. Preview not available here.</p>
-        : <video src={m.url} controls onError={() => setFailed(true)} className="size-full bg-slate-900" />}
-      <RemoveButton name={m.name} onClick={onRemove} />
-    </div>
-  );
-}
-
 function MediaAssets() {
   const { business: b, update, errors } = useWizard();
   const allLinks = galleryLinks(b.galleryUrls).filter((x) => parseUrl(x));
-  const logo = useUpload("logo"), video = useUpload("video"), gallery = useUpload("gallery", allLinks.length);
+  const logo = useUpload("logo"), gallery = useUpload("gallery", allLinks.length);
   const links = allLinks.slice(0, KINDS.gallery.count - gallery.items.length), over = allLinks.length - links.length;
   const shown = gallery.items.length + links.length;
   const tile = "rounded-xl border border-dashed border-slate-300 bg-surface-2 text-slate-600 transition-colors hover:border-brand-500 hover:text-brand-700 has-[:focus-visible]:border-brand-500 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-brand-100 flex h-24 cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs font-medium";
   const logoLink = parseUrl(b.logoUrl)?.href;
   return (
-    <Section icon="expand" title="Media Assets" note="Paste links or add files. Files stay on this computer for now.">
+    <Section icon="expand" title="Media Assets" note="Paste links or upload images. Uploaded images are stored when you save the campaign.">
       <div className={grid}>
         <div>
           <Text k="logoUrl" label="Logo URL" type="url" placeholder="https://yoursite.com/logo.png" />
@@ -270,12 +259,7 @@ function MediaAssets() {
           {logo.problem && <p role="alert" className="mt-1.5 text-xs"><Err>{logo.problem}</Err></p>}
         </div>
         <div>
-          <Text k="videoUrl" label="Video link" type="url" placeholder="https://youtube.com/watch?v=" />
-          <div className="mt-3 flex flex-wrap gap-3">
-            {video.items.map((m) => <VideoFile key={m.id} m={m} onRemove={() => video.remove(m.id)} />)}
-            <label className={cx(tile, "w-24")}>{video.input}<Icon name="plus" size={18} />{video.items.length ? "Replace" : "Add video"}</label>
-          </div>
-          {video.problem && <p role="alert" className="mt-1.5 text-xs"><Err>{video.problem}</Err></p>}
+          <Text k="videoUrl" label="Video link" type="url" placeholder="https://youtube.com/watch?v=" hint="Upload the video to YouTube or another website first, then paste its link." />
         </div>
       </div>
       <div className="mt-6">

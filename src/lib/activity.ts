@@ -19,7 +19,7 @@ export async function recordRun(spender: Spender, action: ToolRun, details: Reco
 }
 
 type D = Record<string, unknown>;
-type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Reply desk";
+type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Link building" | "Reply desk";
 /** The actions shown, in plain words. Sign-ins, settings and team changes stay in the audit log on the Team page. */
 const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "gmb.client.create": ["Businesses", "Added a business"], "gmb.client.delete": ["Businesses", "Deleted a business"],
@@ -44,10 +44,13 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "deal.create": ["Outreach", "Added a deal"], "deal.delete": ["Outreach", "Deleted a deal"], "template.create": ["Outreach", "Made a template"], "template.delete": ["Outreach", "Deleted a template"],
   "mailbox.create": ["Outreach", "Added a mailbox"], "mailbox.oauth-connect": ["Outreach", "Connected a mailbox"], "mailbox.delete": ["Outreach", "Deleted a mailbox"],
   "inbox.reply": ["Outreach", "Answered a reply"], "suppression.add": ["Outreach", "Blocked addresses"], "contacts.suppress": ["Outreach", "Blocked contacts"], "suppression.remove": ["Outreach", "Unblocked addresses"],
+  "link.create": ["Link building", "Made a link campaign"], "link.submit": ["Link building", "Sent a link campaign for approval"], "link.review": ["Link building", "Started to review a link campaign"], "link.approve": ["Link building", "Approved a link campaign"], "link.reject": ["Link building", "Rejected a link campaign"],
+  "link.start": ["Link building", "Started a link campaign"], "link.pause": ["Link building", "Paused a link campaign"], "link.resume": ["Link building", "Resumed a link campaign"], "link.complete": ["Link building", "Completed a link campaign"], "link.edit": ["Link building", "Changed another user's link campaign"], "link.delete": ["Link building", "Deleted a link campaign"],
+  "link.posted": ["Link building", "Published a planned link"], "link.added": ["Link building", "Added a link by hand"], "link.report": ["Link building", "Made a link report"], "link.credits": ["Link building", "Changed the link credits"],
   "saved_reply.create": ["Reply desk", "Saved a reply"], "saved_reply.from_ask": ["Reply desk", "Saved a reply from Ask"], "saved_reply.from_inbox": ["Reply desk", "Saved a reply from the inbox"], "saved_reply.delete": ["Reply desk", "Deleted a saved reply"],
   "knowledge.create": ["Reply desk", "Added a fact"], "knowledge.update": ["Reply desk", "Changed a fact"], "knowledge.delete": ["Reply desk", "Deleted a fact"],
 };
-export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Reply desk"];
+export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Link building", "Reply desk"];
 
 export type ActivityItem = { id: number; at: Date; userId: string | null; text: string; what: string; href: string | null };
 
@@ -78,6 +81,9 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "tool.review_link": return { what: s(d.business) || s(d.url), href: null };
     case "tool.review_reply": return { what: [s(d.business) || "Business not named", d.rating && `${s(d.rating)}-star review`].filter(Boolean).join(" · "), href: null };
     case "tool.suspension_check": return { what: [s(d.business), s(d.level) && `${s(d.level)} risk`].filter(Boolean).join(" · "), href: null };
+    case "link.credits": return { what: typeof d.amount === "number" ? `${d.amount > 0 ? "+" : ""}${d.amount.toLocaleString("en")}` : "", href: null };
+    case "link.create": case "link.submit": case "link.review": case "link.approve": case "link.reject": case "link.start": case "link.pause": case "link.resume": case "link.complete": case "link.edit": case "link.posted": case "link.added": case "link.report":
+      return { what: named(id) || s(d.name), href: live(id, `/link-building/${id}`) };
     case "campaign.start": return { what: named(id), href: live(id, `/campaigns/${id}`) };
     case "contacts.import": return { what: plural(d.created, "new contact", "new contacts"), href: null };
     case "contacts.delete": case "contacts.suppress": return { what: plural(d.count, "contact", "contacts"), href: null };
@@ -93,11 +99,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The current names behind the ids in these entries (deleted items have none). */
 async function namesFor(rows: { action: string; details: unknown }[]): Promise<Map<string, string>> {
-  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set() };
+  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set(), links: new Set() };
   const need: Record<string, [string, string]> = {
     "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("reviews.") || k.startsWith("asks.") || k.startsWith("posts.")).map((k) => [k, ["client", "business"] as [string, string]])), "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
     "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
-    "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"],
+    "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("link.")).map((k) => [k, ["links", "id"] as [string, string]])),
   };
   for (const r of rows) {
     const n = need[r.action], id = n && s((r.details as D | null)?.[n[1]]);
@@ -114,6 +120,7 @@ async function namesFor(rows: { action: string; details: unknown }[]): Promise<M
     pick("campaign", (ids) => db.select({ id: t.campaigns.id, name: t.campaigns.name }).from(t.campaigns).where(inArray(t.campaigns.id, ids))),
     pick("contact", (ids) => db.select({ id: t.contacts.id, name: t.contacts.email }).from(t.contacts).where(inArray(t.contacts.id, ids))),
     pick("deal", (ids) => db.select({ id: t.deals.id, name: t.deals.website }).from(t.deals).where(inArray(t.deals.id, ids))),
+    pick("links", (ids) => db.select({ id: t.linkCampaigns.id, name: t.linkCampaigns.name }).from(t.linkCampaigns).where(inArray(t.linkCampaigns.id, ids))),
   ]);
   return new Map(found.flat().map((x) => [x.id, x.name ?? ""]));
 }
@@ -179,6 +186,7 @@ export async function totalsPerUser(): Promise<UserTotals[]> {
     ["review request", "review requests", t.gmbReviewRequests.sentBy, "/gmb/get-reviews"],
     ["Google post", "Google posts", t.gmbPosts.createdBy, "/gmb/posts"],
     ["campaign", "campaigns", t.campaigns.ownerId, "/campaigns"],
+    ["link campaign", "link campaigns", t.linkCampaigns.ownerId, "/link-building/all"],
     ["contact", "contacts", t.contacts.createdBy, "/contacts"],
     ["list", "lists", t.lists.createdBy, "/lists"],
     ["template", "templates", t.templates.createdBy, "/templates"],

@@ -8,7 +8,7 @@ import { addDays } from "@/lib/link-building/plan";
 import { listReports } from "@/lib/link-building/reports";
 import { campaignCode, launched } from "@/lib/link-building/status";
 import { getSettings } from "@/lib/settings";
-import { Badge, Card, LinkButton, Notice, PageHeader, PanelSkeleton, Stat, cx, pct } from "@/components/ui";
+import { Badge, Card, LinkButton, Notice, PageHeader, PanelSkeleton, Stat, pct } from "@/components/ui";
 import { KINDS, MODULES, MONTH_DAYS, liveLines, mixText, monthTotals, cityOpen, blogLinks, type Target } from "@/lib/link-building/strategy-data";
 import { listLinks, readFilters } from "@/lib/link-building/links";
 import { dashboardOf } from "../link-dashboard";
@@ -50,7 +50,7 @@ async function Body({ params, searchParams }: Props) {
     ...s.pages.map((p, i) => ({ id: p.id, name: p.name || `Service page ${i + 1}`, target: p.target, links: blogLinks(s.months, p.id, open) })),
   ];
   const details: [string, string][] = [["Campaign ID", campaignCode(c.number)], ["Business", b.name], ["Website", b.website], ["Location", place], ["Submitted", c.submittedAt ? showTime(c.submittedAt) : "Not submitted"], ["Start date", c.startDate ? showDay(c.startDate) : "Set when it starts"], ["Duration", plural(months.length, "month")], ["Credits", `${c.credits.toLocaleString("en")}${started ? " used" : " needed"}`]];
-  if (c.creator !== undefined) details.push(["Created by", c.creator ? `${c.creator.name} (${c.creator.email})` : "No owner"]);
+  if (c.creator !== undefined) details.push(["Added by", c.creator ? `${c.creator.name} (${c.creator.email})` : "A removed user"]);
   if (admin && s.cityAnswer?.requested) details.push(["City Blog request", s.cityAnswer.city]);
   const home = dashboardOf(user);
   // links added by hand are not part of the plan, so an admin gets everything that was published in one list
@@ -58,7 +58,7 @@ async function Body({ params, searchParams }: Props) {
   return (
     <>
       {!admin && <LinkCampaignRefresh />}
-      <PageHeader back={{ href: home, label: admin ? "All Campaigns" : "Link Building" }} title={c.name}
+      <PageHeader back={{ href: home, label: "Link campaigns" }} title={c.name}
         description={<span className="inline-flex flex-wrap items-center gap-2"><CampaignStatusBadge status={c.status} /> {campaignCode(c.number)}, {plural(c.links, "link")} over {plural(months.length, "month")}</span>}
         actions={<CampaignActions campaign={{ id, name: c.name, status: c.status, left: links.length - posted, credits: c.credits, owner: admin ? c.creator?.name ?? null : undefined }} admin={admin} home={home} />} />
       {c.status === "rejected" ? <div className="mb-6"><Notice tone="red"><b className="font-semibold">This campaign was rejected.</b> <span className="whitespace-pre-line break-words">{c.rejectReason}</span></Notice></div>
@@ -73,12 +73,12 @@ async function Body({ params, searchParams }: Props) {
         <div className="min-w-0 space-y-6 xl:col-span-2">
           {started && (
             <Card title="Planned links" description={admin ? "Mark a link as posted once it is live." : "An admin marks each link as posted once it is live."} padded={false} actions={<LinkButton href={`/link-building/links?campaign=${id}`} size="sm" variant="secondary">Open in My Links</LinkButton>}>
-              <nav aria-label="Months" className="flex flex-wrap gap-1 border-b border-line px-5 py-3">
+              <div className="border-b border-line px-5 py-3"><nav aria-label="Months" className="pgx-seg">
                 {months.map((m, i) => {
                   const of = links.filter((l) => l.month === i + 1), on = month === i + 1;
-                  return <Link key={m.id} href={`/link-building/${id}?month=${i + 1}`} scroll={false} aria-current={on ? "page" : undefined} className={cx("rounded-[10px] px-3 py-2 text-sm font-medium", on ? "bg-selected text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>Month {i + 1} <span className="text-xs font-normal tabular-nums">{of.filter((l) => l.status === "posted").length}/{of.length}</span></Link>;
+                  return <Link key={m.id} href={`/link-building/${id}?month=${i + 1}`} scroll={false} aria-current={on ? "page" : undefined}>Month {i + 1} <span className="pgx-seg-n">{of.filter((l) => l.status === "posted").length}/{of.length}</span></Link>;
                 })}
-              </nav>
+              </nav></div>
               <LinkTable key={month} id={id} admin={admin} links={links.filter((l) => l.month === month).map((l) => ({ ...l, day: showDay(l.dueOn), late: c.status === "active" && l.status === "planned" && l.dueOn < day }))} />
             </Card>
           )}

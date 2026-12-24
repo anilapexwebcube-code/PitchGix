@@ -129,30 +129,3 @@ export function checkBusiness(b: BusinessSetup): Record<string, string> {
   if (b.schema.trim() && !isJsonObject(b.schema)) e.schema = "This is not valid JSON.";
   return e;
 }
-
-/** `strategy` is checked by readStrategy(); drafts saved before Step 2 existed have none. */
-export type Draft = { v: 1; savedAt: string; business: BusinessSetup; strategy?: unknown };
-const DRAFT_KEY = "pgx-campaign-draft", DRAFT_EVENT = "pgx-campaign-draft";
-export const readDraft = () => { try { return localStorage.getItem(DRAFT_KEY) ?? ""; } catch { return ""; } };
-export function parseDraft(raw: string): Draft | null {
-  try {
-    const d = JSON.parse(raw) as Draft;
-    // fields added since the draft was saved start empty; a draft with a field of another kind is ignored
-    const business: BusinessSetup = { ...EMPTY, ...d.business, social: { ...noSocial, ...d.business.social } };
-    return d.v === 1 && Object.keys(EMPTY).every((k) => typeof business[k as keyof BusinessSetup] === typeof EMPTY[k as keyof BusinessSetup]) ? { ...d, business } : null;
-  } catch { return null; }
-}
-/** Saves the draft, or removes it with null. False when the browser refuses to store it. */
-export function writeDraft(business: BusinessSetup | null, strategy?: unknown): boolean {
-  try {
-    if (business) localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, savedAt: new Date().toISOString(), business, strategy } satisfies Draft));
-    else localStorage.removeItem(DRAFT_KEY);
-  } catch { return false; }
-  window.dispatchEvent(new Event(DRAFT_EVENT));
-  return true;
-}
-export function watchDraft(cb: () => void) {
-  window.addEventListener("storage", cb);
-  window.addEventListener(DRAFT_EVENT, cb);
-  return () => { window.removeEventListener("storage", cb); window.removeEventListener(DRAFT_EVENT, cb); };
-}

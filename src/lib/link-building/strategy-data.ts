@@ -177,13 +177,3 @@ export function checkStrategy(s: Strategy, b: BusinessSetup, terms: Terms): Issu
   s.pages.forEach((p, i) => { if (blogLinks(s.months, p.id, open)) target(p.target, p.id, p.name || `Service page ${i + 1}`); });
   return issues;
 }
-
-/** The strategy in a saved draft, or a new one when the draft has none or it cannot be read. */
-export function readStrategy(v: unknown): Strategy {
-  const s = v as Strategy;
-  const okTarget = (t: Target) => ANCHORS.every((a) => Array.isArray(t.keywords[a.key]) && typeof t.mix[a.key] === "number");
-  try {
-    const ok = s.months.length > 0 && s.months.every((m) => okTarget(m.target) && m.lines.every((l) => l.kind in MODULES && l.quantity > 0)) && s.pages.every((p) => okTarget(p.target)) && s.months.some((m) => m.id === s.active);
-    return ok ? { ...NEW_STRATEGY, ...s } : NEW_STRATEGY;
-  } catch { return NEW_STRATEGY; }
-}

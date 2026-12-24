@@ -46,7 +46,7 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-const KIND_ICON: Record<string, "reply" | "alert" | "audit" | "bell"> = { reply: "reply", mailbox_error: "alert", gmb_issue: "audit" };
+const KIND_ICON: Record<string, "reply" | "alert" | "audit" | "link" | "bell"> = { reply: "reply", mailbox_error: "alert", gmb_issue: "audit", link_campaign: "link" };
 
 export function NotificationBell() {
   const { open, setOpen, ref } = useDropdown();

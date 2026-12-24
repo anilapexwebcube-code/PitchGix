@@ -62,7 +62,7 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   pagespeedKeyEnc: "",
   gridMonthlyCredits: 5000,
   linkRates: { citation: { limit: 50, credits: 1 }, niche: { limit: 50, credits: 5 }, city: { limit: 50, credits: 8 } },
-  linkCities: ["Austin", "New York", "Chicago", "Los Angeles", "London", "Manchester", "Sydney", "Melbourne", "Toronto", "Dubai", "Mumbai", "New Delhi", "Bengaluru", "Jaipur"],
+  linkCities: [],
 };
 
 const KEY = "workspace";

@@ -30,6 +30,16 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     throw new ToolRequestError("Send the request as JSON.", 415);
   }
+  const bytes = await readBytes(request, maxBytes);
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new ToolRequestError("The request body must be valid JSON.", 400);
+  }
+}
+
+/** The body, read only up to `maxBytes`, whatever its Content-Length says. */
+export async function readBytes(request: Request, maxBytes: number, tooLarge = "The request is too large."): Promise<Uint8Array> {
   const reader = request.body?.getReader();
   if (!reader) throw new ToolRequestError("The request is empty.", 400);
   const chunks: Uint8Array[] = [];
@@ -40,7 +50,7 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
     length += value.byteLength;
     if (length > maxBytes) {
       await reader.cancel();
-      throw new ToolRequestError("The request is too large.", 413);
+      throw new ToolRequestError(tooLarge, 413);
     }
     chunks.push(value);
   }
@@ -50,11 +60,7 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new ToolRequestError("The request body must be valid JSON.", 400);
-  }
+  return bytes;
 }
 
 /**

@@ -5,6 +5,7 @@ import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { isAdmin, type Viewer } from "./scope";
+import { getSettings } from "./settings";
 import { hasBusinesses, type ToolKey } from "./tools";
 
 const KEYS = [
@@ -12,6 +13,7 @@ const KEYS = [
   "postsPlanned", "postsWaiting", "postsAttention", "posted", "asked", "customers", "notes",
   "audits", "auditsBefore", "auditsAll", "scans", "scansBefore", "scansAll", "deeps", "deepsBefore", "deepsAll", "crawls", "crawlsBefore",
   "sites", "sitesPoor", "leadsWaiting", "leadsNew", "campaigns", "mailboxesBroken", "googleBroken",
+  "linksActive", "linksWaiting", "linksApproved", "linksRejected", "linksLate", "linksPosted",
 ] as const;
 export type Counts = Record<(typeof KEYS)[number], number>;
 
@@ -87,6 +89,17 @@ export async function dashboardCounts(v: Viewer, tools: readonly ToolKey[], sinc
   if (has("outreach")) {
     q.campaigns = sql`SELECT count(*) FROM campaigns c WHERE c.status = 'active' ${own("c.owner_id")}`;
     q.mailboxesBroken = sql`SELECT count(*) FROM mailboxes m WHERE m.status = 'error' ${own("m.owner_id")}`;
+  }
+  if (has("link_building")) {
+    const campaigns = sql`SELECT count(*) FROM link_campaigns c WHERE true ${own("c.owner_id")} AND`;
+    const links = sql`SELECT count(*) FROM link_activities x JOIN link_campaigns c ON c.id = x.campaign_id ${own("c.owner_id")} WHERE`;
+    q.linksActive = sql`${campaigns} c.status = 'active'`;
+    q.linksWaiting = sql`${campaigns} c.status IN ('submitted', 'review')`;
+    q.linksApproved = sql`${campaigns} c.status = 'approved'`;
+    q.linksRejected = sql`${campaigns} c.status = 'rejected'`;
+    // the same "late" as on the Link Building pages, in the workspace time zone
+    q.linksLate = sql`${links} c.status = 'active' AND x.source = 'plan' AND x.status = 'planned' AND x.due_on < (now() AT TIME ZONE ${(await getSettings()).timezone || "UTC"})::date`;
+    q.linksPosted = sql`${links} x.status = 'posted' AND x.posted_at >= ${since}`;
   }
 
   const asked = Object.entries(q) as [string, SQL][];

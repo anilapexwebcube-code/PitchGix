@@ -1,6 +1,11 @@
 // What can be read from an uploaded image, and advice about it.
 import { createHash } from "node:crypto";
 
+const MB = 1024 * 1024;
+/** The hosting takes requests of up to about 4.5 MB, so an image has to stay below that. */
+export const IMAGE_MAX = 4 * MB;
+export const IMAGE_TOO_LARGE = `An image can have up to ${IMAGE_MAX / MB} MB.`;
+
 /** The type read from the file itself, not from what the browser says it is. */
 export function imageType(d: Buffer): string | null {
   if (d.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";

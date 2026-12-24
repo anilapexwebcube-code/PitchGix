@@ -4,9 +4,9 @@ import { Icon } from "@/components/icons";
 import { LinkButton, PageHeader, PanelSkeleton } from "@/components/ui";
 import { LinkDashboard } from "./link-dashboard";
 
-export const metadata = { title: "Campaigns" };
+export const metadata = { title: "Link campaigns" };
 
-/** Admins create campaigns from the All Campaigns section. */
+/** Admins have the button on All campaigns, where this page sends them. */
 async function CreateButton() {
   const user = await requireTool("link_building");
   return user.role === "admin" ? null : <LinkButton href="/link-building/new"><Icon name="plus" size={16} />Create New Campaign</LinkButton>;
@@ -15,7 +15,7 @@ async function CreateButton() {
 export default function CampaignsPage() {
   return (
     <>
-      <PageHeader title="Campaign Management" description="Create, track and manage your link building campaigns in one place."
+      <PageHeader title="Link campaigns" description="Plan citations and blog links for a client, send the plan for approval and follow it here."
         actions={<Suspense><CreateButton /></Suspense>} />
       <Suspense fallback={<PanelSkeleton rows={8} />}><LinkDashboard /></Suspense>
     </>

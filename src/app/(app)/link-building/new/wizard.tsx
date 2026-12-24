@@ -1,7 +1,7 @@
 "use client";
 // Campaign wizard: the steps, the state they share and the buttons at the bottom.
 // Every step reads and changes the shared state through useWizard().
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendJson, uploadImage, type Failed } from "../client";
 import { canChange, launched, unsent } from "@/lib/link-building/status";
@@ -14,19 +14,19 @@ import { BusinessSetupStep } from "./business-setup";
 import { CampaignStrategyStep } from "./campaign-strategy";
 import type { Listing } from "./lookup";
 import { ReviewStep, SubmitDone, SubmitPopup, reviewCampaign } from "./review-launch";
-import { NEW_STRATEGY, checkStrategy, cityOpen, readStrategy, type Issue, type Strategy, type Terms } from "@/lib/link-building/strategy-data";
+import { NEW_STRATEGY, checkStrategy, cityOpen, type Issue, type Strategy, type Terms } from "@/lib/link-building/strategy-data";
 import type { LinkCampaignStatus } from "@/db/schema";
-import { EMPTY, checkBusiness, parseDraft, readDraft, watchDraft, writeDraft, type BusinessSetup } from "@/lib/link-building/wizard-data";
+import { EMPTY, checkBusiness, type BusinessSetup } from "@/lib/link-building/wizard-data";
 
-/** An image or video in the form. `file` is there until it is stored with the campaign; `kept` marks a stored one. */
+/** An image in the form. `file` is there until it is stored with the campaign; `kept` marks a stored one. */
 export type Media = { id: string; url: string; name: string; size: number; file?: File; kept?: boolean };
-export type MediaSet = { logo: Media[]; video: Media[]; gallery: Media[] };
-const NO_MEDIA: MediaSet = { logo: [], video: [], gallery: [] };
+export type MediaSet = { logo: Media[]; gallery: Media[] };
+const NO_MEDIA: MediaSet = { logo: [], gallery: [] };
 /** A campaign from the database, opened to edit. */
 export type Opened = { id: string; revision: number; status: LinkCampaignStatus; /** why an admin sent it back */ rejectReason: string; paid: number; business: BusinessSetup; strategy: Strategy; media: SavedMedia[] };
 const mediaOf = (id: string, list: SavedMedia[]): MediaSet => {
   const of = (kind: SavedMedia["kind"]) => list.filter((m) => m.kind === kind).map((m): Media => ({ id: m.id, name: m.name, size: m.size, url: `/api/link-campaigns/${id}/media/${m.id}`, kept: true }));
-  return { logo: of("logo"), video: [], gallery: of("gallery") };
+  return { logo: of("logo"), gallery: of("gallery") };
 };
 const free = (media: MediaSet) => Object.values(media).flat().forEach((m) => { if (!m.kept) URL.revokeObjectURL(m.url); });
 /** Which files are in the form. */
@@ -114,9 +114,6 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   const [clean, setClean] = useState(business);
   /** Shown in the button bar: a corner message would cover the buttons. */
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  /** The form came from the draft in this browser: saving moves it to the database. */
-  const [fromBrowser, setFromBrowser] = useState(false);
-  const draft = parseDraft(useSyncExternalStore(watchDraft, readDraft, () => ""));
 
   // the open month tab is not a change worth a warning
   const plan = (s: Strategy) => JSON.stringify({ ...s, active: "" });
@@ -161,7 +158,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   async function fill(from: Listing) {
     const keys = Object.keys(from.fields) as (keyof BusinessSetup)[];
     const typed = keys.some((k) => JSON.stringify(business[k]) !== JSON.stringify(clean[k]));
-    if (typed && !(await ask({ title: "Replace what you typed?", message: `The details of "${from.fields.name}" from Google Maps will replace what is in those fields. Fields Google has no details for, your images and video stay.`, confirmLabel: "Fill the form" }))) return false;
+    if (typed && !(await ask({ title: "Replace what you typed?", message: `The details of "${from.fields.name}" from Google Maps will replace what is in those fields. Fields Google has no details for, your images stay.`, confirmLabel: "Fill the form" }))) return false;
     setBusiness((b) => ({ ...b, ...from.fields }));
     setClean((c) => ({ ...c, ...from.fields }));
     setChecked(false);
@@ -170,7 +167,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     return true;
   }
   async function clear() {
-    if (!(await ask({ title: "Clear the whole form?", message: "Every field, image and video on this step is removed. What you saved stays as it is until you save again.", confirmLabel: "Clear all", tone: "danger" }))) return;
+    if (!(await ask({ title: "Clear the whole form?", message: "Every field and image on this step is removed. What you saved stays as it is until you save again.", confirmLabel: "Clear all", tone: "danger" }))) return;
     free(media);
     setAllMedia(NO_MEDIA);
     setBusiness(EMPTY);
@@ -206,7 +203,6 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     setRecord(saved);
     setClean(business);
     setCleanStrategy(strategy);
-    if (fromBrowser) { writeDraft(null); setFromBrowser(false); }
 
     const next: MediaSet = { ...media };
     let failed = "";
@@ -224,7 +220,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     setCleanMedia({ ...next, logo: next.logo.filter((m) => m.kept), gallery: next.gallery.filter((m) => m.kept) });
     router.refresh();
     if (failed) return { error: `Saved, but an image was not. ${failed}` };
-    return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}${media.video.length ? ", without the video file. Add a video link to keep one." : "."}` };
+    return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}.` };
   }
   async function topUp(amount: number): Promise<string | null> {
     const r = await sendJson<{ balance: number }>("POST", "/api/link-campaigns/credits", { amount });
@@ -292,7 +288,6 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   function reset() {
     free(media);
     setPicked(null);
-    setFromBrowser(false);
     setStrategyChecked(false);
     setSent(false);
     setSubmitting(false);
@@ -328,20 +323,6 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     <Ctx.Provider value={{ business, update: (change) => setBusiness((b) => ({ ...b, ...change })), fill, media, setMedia, errors, strategy, setStrategy, terms, open, status, paid, topUp: admin ? topUp : null, strategyIssues, goTo, clear, blank, fillAgain: picked && (() => void fill(picked)) }}>
       <Stepper step={step} reached={reached} wrong={[!!Object.keys(checkBusiness(business)).length, !!checkStrategy(strategy, business, terms).length]} sent={sent} go={go} />
       {!sent && opened && status === "rejected" && <div className="mb-6"><Notice tone="red"><b className="font-semibold">This campaign was rejected.</b> <span className="whitespace-pre-line break-words">{opened.rejectReason}</span></Notice></div>}
-      {draft && blank && !record && step === 0 && (
-        <div className="mb-6">
-          <Notice>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>This browser has a saved draft{draft.business.name ? ` for "${draft.business.name}"` : ""} from {new Date(draft.savedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.</span>
-              <span className="flex gap-2">
-                <Button size="sm" variant="secondary" onClick={() => writeDraft(null)}>Discard</Button>
-                <Button size="sm" onClick={() => { const saved = readStrategy(draft.strategy); load(draft.business); setFromBrowser(true); setStrategy(saved); setCleanStrategy(saved); }}>Continue draft</Button>
-              </span>
-            </div>
-          </Notice>
-        </div>
-      )}
-
       <Card padded={false}>
         {sent && record ? <SubmitDone id={record.id} restart={restart} /> : step === 0 ? <BusinessSetupStep /> : step === 1 ? <CampaignStrategyStep /> : <ReviewStep />}
 

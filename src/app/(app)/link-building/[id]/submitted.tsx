@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui";
 import type { SavedMedia } from "@/lib/link-building/store";
 import { ANCHORS, MODULES, splitAnchors, type ModuleLine, type Strategy, type Target } from "@/lib/link-building/strategy-data";
-import { DAYS, SOCIALS, parseUrl, type BusinessSetup } from "@/lib/link-building/wizard-data";
+import { DAYS, SOCIALS, galleryLinks, parseUrl, type BusinessSetup } from "@/lib/link-building/wizard-data";
 
 const None = () => <span className="font-normal text-slate-500">Not entered</span>;
 const Url = ({ url }: { url: string }) => (parseUrl(url) ? <a href={url} target="_blank" rel="noopener noreferrer" className="break-all text-brand-700 hover:underline">{url}</a> : <span className="break-all">{url}</span>);
@@ -27,7 +27,7 @@ export function BusinessDetails({ id, business: b, media }: { id: string; busine
       </a>
     ))}</span>;
   };
-  const gallery = b.galleryUrls.split(/\s+/).filter(Boolean), logo = pictures("logo"), photos = pictures("gallery"), social = SOCIALS.filter((s) => b.social[s.key]);
+  const gallery = galleryLinks(b.galleryUrls), logo = pictures("logo"), photos = pictures("gallery"), social = SOCIALS.filter((s) => b.social[s.key]);
   return (
     <Card title="Submitted business details" description="Everything entered in Business Setup" padded={false}>
       <div className="divide-y divide-line">

@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import { requireTool } from "@/lib/auth";
-import { campaignChoices, listLinks, readFilters } from "@/lib/link-building/links";
+import { campaignChoices, linkOwners, listLinks, readFilters } from "@/lib/link-building/links";
 import { today } from "@/lib/link-building/store";
 import { getSettings } from "@/lib/settings";
 import { Icon, type IconName } from "@/components/icons";
 import { Button, PageHeader, PanelSkeleton, buttonClass, cx, pct } from "@/components/ui";
+import { OwnerFilter } from "@/components/owner";
 import { LinkCampaignRefresh } from "../link-campaign-refresh";
 import { MyLinks } from "./my-links";
 import { query } from "./shared";
@@ -26,8 +27,8 @@ const Figure = ({ icon, label, value, note, bad }: { icon: IconName; label: stri
 
 async function Body({ searchParams }: Props) {
   const user = await requireTool("link_building"), admin = user.role === "admin";
-  const filters = readFilters(await searchParams);
-  const [list, campaigns, settings] = await Promise.all([listLinks(user, filters), campaignChoices(user), getSettings()]);
+  const filters = readFilters(await searchParams, user.id);
+  const [list, owners, campaigns, settings] = await Promise.all([listLinks(user, filters), linkOwners(user, filters), campaignChoices(user), getSettings()]);
   const { stats: s } = list, n = (x: number) => x.toLocaleString("en"), day = today(settings.timezone);
   const month = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
   return (
@@ -47,6 +48,7 @@ async function Body({ searchParams }: Props) {
           </dl>
         </>} />
       <LinkTabs on="/link-building/links" />
+      <OwnerFilter owners={owners} path="/link-building/links" params={{ q: filters.q, type: filters.type, status: filters.status === "all" ? "" : filters.status }} className="mb-4" />
       <MyLinks list={list} filters={{ ...filters, page: list.page }} campaigns={campaigns} today={day} admin={admin} />
     </>
   );

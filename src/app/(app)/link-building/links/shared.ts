@@ -14,7 +14,7 @@ export const query = (f: LinkFilters) => {
   const p = new URLSearchParams();
   if (f.q) p.set("q", f.q);
   if (f.campaign) p.set("campaign", f.campaign);
-  if (f.creator) p.set("creator", f.creator);
+  if (f.creator) p.set("by", f.creator);
   if (f.type) p.set("type", f.type);
   if (f.status !== "all") p.set("status", f.status);
   if (f.page > 1) p.set("page", String(f.page));

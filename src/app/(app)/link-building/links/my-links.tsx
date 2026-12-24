@@ -107,8 +107,7 @@ export function MyLinks({ list, filters, campaigns, today, admin }: { list: Awai
   };
 
   const filtered = !!(filters.q || filters.campaign || filters.creator || filters.type) || filters.status !== "all", { counts, links } = list, chosen = links.find((l) => l.id === menu?.id);
-  // an admin sees the links of every user
-  const creators = admin ? [...new Map(campaigns.map((c) => [c.creator?.id ?? "none", c.creator?.name ?? "No owner"]))].sort((a, b) => a[1].localeCompare(b[1])) : [];
+  // an admin who picked a user chooses from that user's campaigns
   const theirs = filters.creator ? campaigns.filter((c) => (c.creator?.id ?? "none") === filters.creator) : campaigns;
   return (
     <>
@@ -117,11 +116,10 @@ export function MyLinks({ list, filters, campaigns, today, admin }: { list: Awai
           <Icon name="search" size={16} className="pointer-events-none absolute left-3.5 top-2.5 text-slate-500" />
           <Input type="search" value={q} onChange={(e) => search(e.target.value)} placeholder="Search by title, domain…" aria-label="Search links" style={{ paddingLeft: "2.5rem" }} />
         </div>
-        <div role="group" aria-label="Link type" className="flex flex-wrap gap-1">
+        <div role="group" aria-label="Link type" className="pgx-seg">
           {(["", ...KINDS] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={filters.type === k} onClick={() => go({ type: k })}
-              className={cx("inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", filters.type === k ? "bg-selected text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
-              {k && <span aria-hidden className={cx("size-1.5 rounded-full", KIND[k].dot)} />}{k ? MODULES[k].label : "All"} <span className="text-xs font-normal tabular-nums">{counts[k || "all"].toLocaleString("en")}</span>
+            <button key={k} type="button" aria-pressed={filters.type === k} onClick={() => go({ type: k })}>
+              {k && <span aria-hidden className={cx("size-1.5 rounded-full", KIND[k].dot)} />}{k ? MODULES[k].label : "All"} <span className="pgx-seg-n">{counts[k || "all"].toLocaleString("en")}</span>
             </button>
           ))}
         </div>
@@ -133,10 +131,6 @@ export function MyLinks({ list, filters, campaigns, today, admin }: { list: Awai
           {STATUS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </Select>
         {admin && <>
-          <Select value={filters.creator} onChange={(e) => go({ creator: e.target.value, campaign: "" })} aria-label="Creator" className="w-full sm:w-44">
-            <option value="">All creators</option>
-            {creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </Select>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
             {links.some((l) => l.url) && <Button variant="secondary" disabled={!!checking.length} onClick={() => check(links)}><Icon name="check" size={16} />{checking.length ? `Verifying, ${checking.length} left` : "Verify links"}</Button>}
             <Button onClick={() => setForm({ link: null })} disabled={!campaigns.length} title={campaigns.length ? undefined : "There are no campaigns yet"}><Icon name="plus" size={16} />Add Link</Button>
@@ -172,7 +166,7 @@ export function MyLinks({ list, filters, campaigns, today, admin }: { list: Awai
                       </div>
                     </Td>
                     <Td><Badge tone={KIND[l.kind].tone}>{KIND[l.kind].label}</Badge>{l.source === "manual" && <span className="mt-1 block whitespace-nowrap text-xs text-slate-500">Added by hand</span>}</Td>
-                    <Td><Link href={`/link-building/${l.campaignId}`} className="block max-w-44 truncate hover:text-brand-700 hover:underline" title={l.campaign}>{l.campaign}</Link>{admin && <span className="block max-w-44 truncate text-xs text-slate-500" title={l.creator?.email}>{l.creator ? `By ${l.creator.name}` : "No owner"}</span>}</Td>
+                    <Td><Link href={`/link-building/${l.campaignId}`} className="block max-w-44 truncate hover:text-brand-700 hover:underline" title={l.campaign}>{l.campaign}</Link>{admin && <span className="block max-w-44 truncate text-xs text-slate-500" title={l.creator?.email}>{`Added by ${l.creator?.name ?? "a removed user"}`}</span>}</Td>
                     <Td>{l.domain ? <span className="block max-w-48 truncate" title={l.domain}>{l.domain}</span> : <span className="whitespace-nowrap text-slate-500">{l.status === "posted" ? "No address saved" : "Not published"}</span>}</Td>
                     <Td className="whitespace-nowrap tabular-nums">{l.status === "posted" ? showDay(l.date) : <span className="text-slate-500">Planned {showDay(l.date)}</span>}</Td>
                     <Td>
