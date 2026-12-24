@@ -43,8 +43,12 @@ export function ContactForm() {
   const [sentTo, setSentTo] = useState("");
   const done = useRef<HTMLHeadingElement>(null);
 
-  // the form is replaced by the confirmation: move the reader there with it
-  useEffect(() => { if (sentTo) done.current?.focus(); }, [sentTo]);
+  // the shorter confirmation replaces the form: move the reader there, and keep all of it clear of the sticky header
+  useEffect(() => {
+    if (!sentTo) return;
+    done.current?.focus({ preventScroll: true });
+    done.current?.parentElement?.scrollIntoView({ block: "nearest" });
+  }, [sentTo]);
 
   const check = (field: ContactField, value: string) => setErrors((e) => ({ ...e, [field]: contactFieldError(field, value) }));
 
@@ -106,7 +110,7 @@ export function ContactForm() {
 
   if (sentTo) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+      <div className="flex flex-1 scroll-mt-24 flex-col items-center justify-center py-10 text-center">
         <span className="grid size-14 place-items-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700"><Icon name="check" size={26} /></span>
         <h2 ref={done} tabIndex={-1} className="mt-5 text-xl font-bold tracking-tight text-slate-900 outline-none">Your message has been sent</h2>
         <p className="mt-2 max-w-sm text-sm leading-6 text-slate-600">
