@@ -69,14 +69,18 @@ async function EngineStatus() {
   const s = await engineState();
   const ok = engineHealthy(s);
   const last = s.lastTickAt ? new Date(s.lastTickAt).toLocaleString("en-GB", { timeZone: (await getSettings()).timezone || "UTC" }) : "never";
-  return (
-    <Link href="/settings" title={`Sending engine · last run: ${last}`}
-      className={cx("hidden h-10 items-center gap-2 rounded-xl px-2 text-xs font-medium md:inline-flex", ok ? "text-slate-600" : "text-amber-700")}>
+  const title = `Sending engine · last run: ${last}`;
+  const look = cx("pgx-label hidden h-8 items-center gap-2 rounded-full px-3 text-xs font-medium md:inline-flex", ok ? "text-slate-600" : "text-amber-700");
+  const inner = (
+    <>
       <span className={cx("size-2 rounded-full", ok ? "pgx-glow bg-emerald-500 shadow-[0_0_10px_#10b981]" : "bg-amber-500")} />
       {/* only the dot on a tablet: the words would push the top bar past the edge of the screen */}
       <span className="max-lg:sr-only">{ok ? "Engine live" : "Engine not running"}</span>
-    </Link>
+    </>
   );
+  // An admin can open the engine's settings from it; for everyone else it is only a status, not a button.
+  if (u.role === "admin") return <Link href="/settings" title={title} className={cx(look, "transition-colors hover:bg-slate-100")}>{inner}</Link>;
+  return <span role="status" title={title} className={cx(look, "cursor-default select-none")}>{inner}</span>;
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
