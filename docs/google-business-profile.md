@@ -33,13 +33,14 @@ Left for later (asked 23 Dec 2026): plan packages and a custom report domain.
 ### 1. Use the Google Cloud project you already have
 
 Use the project whose OAuth client is in PitchGix **Settings → Google** (the one Gmail mailboxes use).
-In **APIs & Services → Library**, enable these four:
+In **APIs & Services → Library**, enable these five:
 
 | API | What it gives |
 |---|---|
 | My Business Account Management API | The accounts a user manages |
 | My Business Business Information API | The locations, with their Place ID |
 | Business Profile Performance API | Views, calls, clicks, direction requests |
+| My Business Verifications API | Whether a profile is verified, suspended or disabled (Birdeye view and its alerts) |
 | Google My Business API (v4) | Reviews and review replies |
 
 These APIs cost nothing, and no billing account or card is needed.
@@ -166,7 +167,7 @@ An admin sees everything.
 
 ## Checklist
 
-- [ ] Four APIs enabled in the Cloud project
+- [ ] Five APIs enabled in the Cloud project
 - [ ] Basic API Access form sent (date: ______)
 - [ ] Quota shows 300 per minute
 - [ ] `business.manage` added to the consent screen; your team added as test users

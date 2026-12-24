@@ -290,6 +290,41 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.equal(one?.map.score, 25);
     });
 
+    await check("birdeye view: rows, workspaces, filters and alerts stay with their owner", async () => {
+      const { listBirdRows, listAlerts, saveFilters, savedFilters } = await import("../src/lib/gmb/birdeye/list");
+      const w = await import("../src/lib/gmb/birdeye/workspaces");
+      const { TOOLS } = await import("../src/lib/tools");
+      const tools = TOOLS.map((x) => x.key);
+      const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
+      const [a] = await db.insert(t.gmbClients).values({ name: "Birdeye mine", createdBy: owner.id }).returning();
+      const [b] = await db.insert(t.gmbClients).values({ name: "Birdeye theirs", createdBy: rival.id }).returning();
+      const ids = async (v: typeof m | typeof admin) => (await listBirdRows(v, tools, 30)).map((x) => x.id);
+      assert.deepEqual([(await ids(m)).includes(a.id), (await ids(m)).includes(b.id)], [true, false]);
+      assert.deepEqual([(await ids(r)).includes(a.id), (await ids(admin)).includes(a.id)], [false, true]);
+      await w.addWorkspace(m, "Selftest  group");
+      await assert.rejects(w.addWorkspace(m, "selftest group"), /already a workspace/);
+      await w.addWorkspace(r, "Selftest group"); // the same name is fine for another user
+      const [mine] = (await w.loadWorkspaces(m, null, "")).list, [theirs] = (await w.loadWorkspaces(r, null, "")).list;
+      assert.equal(mine.name, "Selftest group");
+      await w.moveBusiness(m, a.id, mine.id);
+      await assert.rejects(w.moveBusiness(r, a.id, theirs.id), /no longer exists/, "a rival cannot move the owner's business");
+      await assert.rejects(w.moveBusiness(m, a.id, theirs.id), /no longer exists/, "not into a rival's workspace");
+      await assert.rejects(w.moveBusiness(admin, a.id, theirs.id), /belongs to/, "an admin keeps it with its owner");
+      await assert.rejects(w.renameWorkspace(r, mine.id, "Taken over"), /no longer exists/);
+      await assert.rejects(w.deleteWorkspace(r, mine.id), /no longer exists/);
+      const ws = await w.loadWorkspaces(m, null, mine.id);
+      assert.deepEqual([ws.picked, w.inWorkspace([{ id: a.id }, { id: b.id }], ws).map((x) => x.id)], [mine.id, [a.id]]);
+      assert.equal((await w.loadWorkspaces(r, null, mine.id)).picked, "", "a rival's address cannot pick it");
+      await w.deleteWorkspace(m, mine.id);
+      assert.ok((await ids(m)).includes(a.id), "the business outlives its workspace");
+      await saveFilters(owner.id, [{ id: "f1", name: "Low", match: "all", rules: [{ measure: "rating", op: "below", value: "4" }] }]);
+      await assert.rejects(saveFilters(owner.id, [{ id: "f1", name: "Low", match: "all", rules: [{ measure: "x", op: "below", value: "4" }] }]), /not complete/);
+      assert.deepEqual([(await savedFilters(owner.id)).length, (await savedFilters(rival.id)).length], [1, 0]);
+      await db.insert(t.gbpAlerts).values({ clientId: a.id, kind: "drop", title: "Calls fell" });
+      const seen = async (v: typeof m | typeof admin) => (await listAlerts(v, 30)).history.some((x) => x.clientId === a.id);
+      assert.deepEqual([await seen(m), await seen(r), await seen(admin)], [true, false, true]);
+    });
+
     await check("business profiles: Google connections and invite links stay with their owner", async () => {
       const { listConnections, loadConnection, inviteLink, readInvite } = await import("../src/lib/gmb/gbp");
       const { encrypt } = await import("../src/lib/crypto");

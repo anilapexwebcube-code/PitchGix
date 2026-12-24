@@ -23,6 +23,7 @@ type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Link bui
 /** The actions shown, in plain words. Sign-ins, settings and team changes stay in the audit log on the Team page. */
 const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "gmb.client.create": ["Businesses", "Added a business"], "gmb.client.delete": ["Businesses", "Deleted a business"],
+  "gmb.workspace.create": ["Businesses", "Made a workspace"], "gmb.workspace.delete": ["Businesses", "Deleted a workspace"], "gbp.stop_watching": ["Businesses", "Stopped watching a Google profile"],
   "gbp.connect": ["Businesses", "Connected a Google account"], "gbp.invite_connected": ["Businesses", "A client connected their Google account"],
   "gbp.add": ["Businesses", "Added Google profiles"], "gbp.disconnect": ["Businesses", "Disconnected a Google account"],
   "gmb.audit.start": ["Audits and scans", "Ran a Business Profile audit"], "gmb.audit.delete": ["Audits and scans", "Deleted a Business Profile audit"],
@@ -70,7 +71,8 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "gmb.widget.create": return { what: named(id), href: live(id, `/gmb/audit-widget/${id}`) };
     case "gmb.widget.lead_run": case "gmb.widget.lead_send": return { what: named(id), href: null };
     case "gbp.add": return { what: plural(Array.isArray(d.locations) ? d.locations.length : null, "profile", "profiles"), href: null };
-    case "gbp.review_reply": return { what: named(s(d.business)), href: live(s(d.business), `/gmb/businesses/${s(d.business)}`) };
+    case "gmb.workspace.create": case "gmb.workspace.delete": return { what: s(d.name), href: null };
+    case "gbp.review_reply": case "gbp.stop_watching": return { what: named(s(d.business)), href: live(s(d.business), `/gmb/businesses/${s(d.business)}`) };
     case "reviews.read": case "reviews.reply": case "reviews.bulk_reply": case "reviews.marked": case "reviews.auto_reply": case "reviews.autopilot": case "reviews.export": case "reviews.post": case "reviews.post_sent":
       return { what: [named(s(d.business)) || (action === "reviews.export" ? "All businesses" : ""), plural(d.count, "reply", "replies"), action === "reviews.autopilot" ? (d.on ? "on" : "off") : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/reviews/${s(d.business)}`) };
     case "asks.email": case "asks.share": case "asks.add": case "asks.remove": case "asks.switch": case "asks.settings": case "asks.hook":

@@ -6,6 +6,8 @@ import { requireTool } from "@/lib/auth";
 import { ownersOf } from "@/lib/owners";
 import { t } from "@/db";
 import { listReviewBusinesses, listReviewItems, waitingDrafts, type BusinessLine } from "@/lib/gmb/reviews/store";
+import { inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
+import { WorkspaceBar } from "@/components/gmb/birdeye/workspaces";
 import { PAGE_SIZE, SHOW, showOf } from "@/lib/gmb/reviews/types";
 import { Card, EmptyState, Input, PageHeader, PanelSkeleton, Select, buttonClass, cx } from "@/components/ui";
 import { BrandGradient, CountUp, GlowCard } from "@/components/premium";
@@ -58,24 +60,27 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
   const owners = await ownersOf(u, sp.by, t.gmbClients, t.gmbClients.createdBy);
   const show = showOf(sp.show), q = one("q").trim().slice(0, 100), stars = [1, 2, 3, 4, 5].find((n) => String(n) === one("stars"));
   const page = Math.min(2000, Math.max(1, Math.floor(Number(one("page")) || 1)));
-  const [businesses, waiting] = await Promise.all([listReviewBusinesses(u, owners), waitingDrafts(u, owners)]);
+  const [everyBusiness, everyWaiting, ws] = await Promise.all([listReviewBusinesses(u, owners), waitingDrafts(u, owners), loadWorkspaces(u, owners, sp.ws)]);
+  const businesses = inWorkspace(everyBusiness, ws), waiting = everyWaiting.filter((d) => !ws.picked || businesses.some((b) => b.id === d.business.id));
   const business = businesses.find((b) => b.id === one("business"))?.id;
-  const { items, total } = await listReviewItems(u, owners, { show, business, stars, q, page });
+  const { items, total } = await listReviewItems(u, owners, { show, business, stars, q, page, within: ws.picked ? businesses.map((b) => b.id) : undefined });
   const read = businesses.filter((b) => b.source);
   const sum = (f: (b: BusinessLine) => number) => businesses.reduce((a, b) => a + f(b), 0);
   const waitingAll = sum((b) => b.waiting);
   const filtered = !!(q || business || stars || show !== "all");
-  const params = { by: owners?.param || undefined, show: show === "all" ? undefined : show, business, stars: stars ? String(stars) : undefined, q: q || undefined };
+  const params = { by: owners?.param || undefined, ws: ws.picked || undefined, show: show === "all" ? undefined : show, business, stars: stars ? String(stars) : undefined, q: q || undefined };
   const cards = [...businesses].sort((a, b) => Number(!!b.source) - Number(!!a.source) || b.unanswered - a.unanswered || a.name.localeCompare(b.name));
   const allCards = one("all") === "1";
 
-  if (!businesses.length && !owners?.by) return (
+  if (!everyBusiness.length && !owners?.by) return (
     <Card><EmptyState title="Bring your first reviews in" description="Type the name of a business and pick it from Google's list. Then PitchGix reads its reviews and helps you answer them." action={<AddBusiness className="w-80 max-w-full text-left" />} /></Card>
   );
 
   return (
     <div className="space-y-6">
       <OwnerFilter owners={owners} path="/gmb/reviews" params={{ show: params.show, stars: params.stars, q: params.q }} />
+      <WorkspaceBar path="/gmb/reviews" params={{ by: params.by, show: params.show, stars: params.stars, q: params.q }} me={u.id} picked={ws.picked} all={everyBusiness.length} none={everyBusiness.filter((b) => !ws.of.has(b.id)).length}
+        list={ws.list.map((w) => ({ ...w, shown: everyBusiness.filter((b) => ws.of.get(b.id) === w.id).length }))} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile icon="building" label="Businesses" value={businesses.length} note={`${read.length} with reviews read`} tone="bg-brand-50 text-brand-700" />
         <Tile icon="reviews" label="Reviews saved" value={sum((b) => b.saved)} note="Kept even if one is deleted on Google" tone="bg-violet-50 text-violet-700 dark:bg-violet-400/10 dark:text-violet-300" />
@@ -99,7 +104,7 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
           </div>
         </div>
         {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(allCards ? cards : cards.slice(0, FIRST)).map((b) => <BusinessCard key={b.id} b={b} owner={owners ? owners.nameOf(b.ownerId) : undefined} />)}</div>
-          : <Card><EmptyState title="No businesses" description="This user has not added a business yet." /></Card>}
+          : <Card><EmptyState title="No businesses" description={ws.picked ? "This workspace has no business yet. Pick it on a card in All businesses." : "This user has not added a business yet."} /></Card>}
         {cards.length > FIRST && <p className="mt-3 text-sm"><Link scroll={false} href={{ pathname: "/gmb/reviews", query: clean({ ...params, all: allCards ? undefined : "1" }) }} className="font-medium text-brand-700 hover:underline">{allCards ? "Show fewer" : `Show all ${cards.length} businesses`}</Link></p>}
       </section>
 
@@ -108,14 +113,18 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
           <div><h2 className="text-base font-semibold text-slate-900">Latest reviews</h2><p className="text-sm text-slate-500">{total.toLocaleString("en-US")} shown, newest first</p></div>
           <Form action="/gmb/reviews" role="search" scroll={false} className="flex flex-wrap items-center gap-2">
             <OwnerInput owners={owners} />
+            {ws.picked && <input type="hidden" name="ws" value={ws.picked} />}
             <Input name="q" type="search" defaultValue={q} key={q} placeholder="Search words or a name…" aria-label="Search reviews" className="w-52 min-w-0" />
             <Select name="business" defaultValue={business ?? ""} aria-label="Business" className="w-48">
-              <option value="">All businesses</option>{read.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              <option value="">All businesses</option>
+              {/* grouped by workspace when there are any */}
+              {ws.list.map((w) => ({ w, list: read.filter((b) => ws.of.get(b.id) === w.id) })).filter((g) => g.list.length).map((g) => <optgroup key={g.w.id} label={g.w.name}>{g.list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</optgroup>)}
+              {read.filter((b) => !ws.of.has(b.id)).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
             <Select name="stars" defaultValue={stars ? String(stars) : ""} aria-label="Rating" className="w-32"><option value="">Any rating</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} {n === 1 ? "star" : "stars"}</option>)}</Select>
             <Select name="show" defaultValue={show} aria-label="Which reviews" className="w-36">{SHOW.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>
             <button className={buttonClass("secondary")}>Apply</button>
-            {filtered && <Link scroll={false} href={{ pathname: "/gmb/reviews", query: clean({ by: params.by }) }} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
+            {filtered && <Link scroll={false} href={{ pathname: "/gmb/reviews", query: clean({ by: params.by, ws: params.ws }) }} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
           </Form>
         </div>
         {items.length ? <ReviewFeed showBusiness rows={items.map((x) => ({ review: x.review, business: x.business, owner: owners ? owners.nameOf(x.ownerId) : undefined }))} />

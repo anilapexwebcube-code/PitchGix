@@ -63,6 +63,9 @@ export async function saveConnection(ownerId: string, a: { email: string; refres
 
 const tokens = new Map<string, { token: string; until: number }>();
 
+/** Google no longer accepts the sign-in: the account must be connected again. */
+export class ConnectionEnded extends Error {}
+
 async function accessToken(c: GbpConnection): Promise<string> {
   const hit = tokens.get(c.id);
   if (hit && hit.until > Date.now() + 60_000) return hit.token;
@@ -74,7 +77,7 @@ async function accessToken(c: GbpConnection): Promise<string> {
   } catch (e) {
     const msg = e instanceof GoogleAuthError ? "Google ended this connection. Connect the account again." : (e as Error).message;
     if (e instanceof GoogleAuthError) await db.update(t.gbpConnections).set({ lastError: msg }).where(eq(t.gbpConnections.id, c.id));
-    throw new Error(msg);
+    throw e instanceof GoogleAuthError ? new ConnectionEnded(msg) : new Error(msg);
   }
 }
 
@@ -219,6 +222,12 @@ export async function linkedBusinesses(viewer: Viewer) {
 export async function withProfile<T>(p: LinkedProfile, fn: (token: string, parent: string) => Promise<T>): Promise<T> {
   const token = await accessToken(p.connection);
   try { return await fn(token, `${p.account}/${p.location}`); } catch (e) { await needsReconnect(p.connection, e); throw e instanceof GbpError ? new Error(plainGbpError(e)) : e; }
+}
+
+/** Like withProfile, but Google's own error comes through: the status check has to tell "gone" from "busy". */
+export async function withProfileRaw<T>(p: LinkedProfile, fn: (token: string) => Promise<T>): Promise<T> {
+  const token = await accessToken(p.connection);
+  try { return await fn(token); } catch (e) { await needsReconnect(p.connection, e); throw e; }
 }
 
 export type ProfileNumbers = { now: Totals; before: Totals; score: number | null; from: string; to: string };

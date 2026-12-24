@@ -169,6 +169,13 @@
       "when": 1798127420020,
       "tag": "0023_link_building",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798136024896,
+      "tag": "0024_birdeye",
+      "breakpoints": true
     }
   ]
 }

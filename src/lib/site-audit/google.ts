@@ -174,6 +174,20 @@ export async function readGsc(link: GoogleLink, site: string, inspect: string[])
   };
 }
 
+export type GscDay = { day: string; clicks: number; impressions: number; position: number };
+const analytics = (link: GoogleLink, site: string, body: object) => call<Raw>(link, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`, { type: "web", ...body });
+
+/** A property's clicks, views and position day by day. Google leaves out days without views and days it has not finished. */
+export async function gscDays(link: GoogleLink, site: string, startDate: string, endDate: string): Promise<GscDay[]> {
+  const r = await analytics(link, site, { startDate, endDate, dimensions: ["date"], rowLimit: 1000 });
+  return (r.rows ?? []).map((x) => ({ day: x.keys?.[0] ?? "", clicks: x.clicks, impressions: x.impressions, position: x.position })).filter((x) => x.day).sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** The search that brought the most clicks. */
+export async function gscTopQuery(link: GoogleLink, site: string, startDate: string, endDate: string): Promise<GscRow | null> {
+  return rows(await analytics(link, site, { startDate, endDate, dimensions: ["query"], rowLimit: 1 }))[0] ?? null;
+}
+
 type GaRaw = { rows?: { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] }[] };
 const num = (v?: string) => Number(v ?? 0) || 0;
 

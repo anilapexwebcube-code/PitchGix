@@ -19,6 +19,7 @@ const ACCOUNTS = "https://mybusinessaccountmanagement.googleapis.com/v1";
 const INFO = "https://mybusinessbusinessinformation.googleapis.com/v1";
 const PERF = "https://businessprofileperformance.googleapis.com/v1";
 const V4 = "https://mybusiness.googleapis.com/v4";
+const VERIFY = "https://mybusinessverifications.googleapis.com/v1";
 
 export class GbpError extends Error {
   constructor(public status: number, public reason: string, message: string) { super(message); this.name = "GbpError"; }
@@ -110,6 +111,17 @@ export async function listLocations(token: string, account: string, f?: Fetch): 
 export async function getLocation(token: string, location: string, f?: Fetch): Promise<GbpLocation> {
   if (!/^locations\/\d+$/.test(location)) throw new Error("Not a Business Profile location name.");
   return call<GbpLocation>(token, `${INFO}/${location}?readMask=${encodeURIComponent(READ_MASK)}`, {}, f);
+}
+
+/** Google's answer to "may the owner manage this profile, and if not, why?". Needs the My Business Verifications API. */
+export type MerchantState = {
+  hasVoiceOfMerchant?: boolean; hasBusinessAuthority?: boolean;
+  complyWithGuidelines?: { recommendationReason?: string };
+  waitForVoiceOfMerchant?: object; resolveOwnershipConflict?: object; verify?: { hasPendingVerification?: boolean };
+};
+export async function merchantState(token: string, location: string, f?: Fetch): Promise<MerchantState> {
+  if (!/^locations\/\d+$/.test(location)) throw new Error("Not a Business Profile location name.");
+  return call<MerchantState>(token, `${VERIFY}/${location}/VoiceOfMerchantState`, {}, f);
 }
 
 // ---------- performance ----------

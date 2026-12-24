@@ -10,6 +10,8 @@ import { Initials, OwnerFilter, OwnerGroups, OwnerInput } from "@/components/own
 import { BUSINESS_TOOLS } from "@/lib/tools";
 import { listBusinesses, type BusinessCard, type FoundListing } from "@/lib/gmb/businesses";
 import { connectedProfile } from "@/lib/gmb/gbp";
+import { inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
+import { WorkspaceBar, WorkspacePicker } from "@/components/gmb/birdeye/workspaces";
 import { plainName } from "@/lib/gmb/business-match";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { Rating, RankValue, ScoreRing, dayText } from "@/components/gmb/business-parts";
@@ -22,7 +24,7 @@ import { addFromScan } from "./actions";
 export const metadata = { title: "Businesses" };
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-function BusinessTile({ b, showOwner, google, alsoBy = [] }: { b: BusinessCard; showOwner: boolean; google?: string; alsoBy?: string[] }) {
+function BusinessTile({ b, showOwner, google, alsoBy = [], workspaces, workspace }: { b: BusinessCard; showOwner: boolean; google?: string; alsoBy?: string[]; /** its owner's workspaces */ workspaces: { id: string; name: string }[]; workspace: string }) {
   const where = [b.category, b.city].filter(Boolean).join(" · ");
   return (
     <GlowCard near={false} className="pgx-lift relative flex h-full flex-col border border-slate-200 bg-surface p-5">
@@ -51,6 +53,8 @@ function BusinessTile({ b, showOwner, google, alsoBy = [] }: { b: BusinessCard; 
         {alsoBy.length > 0 && <span title={`The same Google listing is also in the list of ${alsoBy.join(", ")}`}><Badge tone="amber">Also added by {alsoBy.length === 1 ? alsoBy[0] : `${alsoBy.length} users`}</Badge></span>}
         {!showOwner && <span className="ml-auto text-slate-500">{dayText(b.lastActivity)}</span>}
       </div>
+      {/* above the link that covers the card */}
+      {workspaces.length > 0 && <div className="relative z-10 mt-3 w-fit max-w-full"><WorkspacePicker business={b.id} name={b.name} value={workspace} options={workspaces} /></div>}
       {showOwner && (
         <p className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs text-slate-600">
           <Initials name={b.ownerName ?? "?"} /><span className="min-w-0 truncate">Added by <span className="font-semibold text-slate-800">{b.ownerName ?? "a removed user"}</span></span>
@@ -90,7 +94,8 @@ async function Body({ searchParams }: { searchParams: Search }) {
 
   // an admin: who added what, and the other users who have the same listing
   const owners = ownersFrom(u, (await searchParams).by, countOwners(all, (b) => ({ id: b.ownerId, name: b.ownerName })));
-  const businesses = ownedBy(all, owners, (b) => b.ownerId);
+  const ws = await loadWorkspaces(u, owners, (await searchParams).ws);
+  const mine = ownedBy(all, owners, (b) => b.ownerId), businesses = inWorkspace(mine, ws);
   const sharedBy = new Map<string, Set<string>>();
   for (const b of all) if (b.listing) sharedBy.set(b.listing, (sharedBy.get(b.listing) ?? new Set()).add(b.ownerName ?? REMOVED_USER));
   const alsoBy = (b: BusinessCard) => (admin && b.listing ? [...(sharedBy.get(b.listing) ?? [])].filter((n) => n !== (b.ownerName ?? REMOVED_USER)) : []);
@@ -99,7 +104,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
   const shown = needle ? businesses.filter((b) => plainName(`${b.name} ${b.city} ${b.category}`).includes(needle)) : businesses;
   const tiles = (list: BusinessCard[]) => (
     <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {list.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} google={google.get(b.id)} alsoBy={alsoBy(b)} /></li>)}
+      {list.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} google={google.get(b.id)} alsoBy={alsoBy(b)} workspaces={ws.list.filter((w) => w.ownerId === b.ownerId)} workspace={ws.of.get(b.id) ?? ""} /></li>)}
     </ul>
   );
   const withMap = businesses.filter((b) => b.map?.score != null);
@@ -139,15 +144,18 @@ async function Body({ searchParams }: { searchParams: Search }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Form action="/gmb/businesses" role="search" className="flex flex-wrap items-center gap-2">
               <OwnerInput owners={owners} />
+              {ws.picked && <input type="hidden" name="ws" value={ws.picked} />}
               <Input name="q" type="search" defaultValue={q} key={q} placeholder="Name, city or category" aria-label="Search businesses" className="w-64 min-w-0" />
               <button className={buttonClass("secondary")}>Search</button>
-              {q && <Link href={`/gmb/businesses${owners?.param ? `?by=${owners.param}` : ""}`} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
+              {q && <Link href={{ pathname: "/gmb/businesses", query: { ...(owners?.param ? { by: owners.param } : {}), ...(ws.picked ? { ws: ws.picked } : {}) } }} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
             </Form>
             <OwnerFilter owners={owners} path="/gmb/businesses" params={{ q }} />
           </div>
+          <WorkspaceBar path="/gmb/businesses" params={{ q, by: owners?.param }} me={u.id} picked={ws.picked} all={mine.length} none={mine.filter((b) => !ws.of.has(b.id)).length}
+            list={ws.list.map((w) => ({ ...w, shown: mine.filter((b) => ws.of.get(b.id) === w.id).length }))} />
           {shown.length ? (
             <OwnerGroups owners={owners} rows={shown} idOf={(b) => b.ownerId} noun={["business", "businesses"]}>{tiles}</OwnerGroups>
-          ) : <Card><EmptyState title={q ? `No business matches “${q}”` : "No business here"} description={q ? "Search by the name, the city or the category." : "This user has not added a business yet."} /></Card>}
+          ) : <Card><EmptyState title={q ? `No business matches “${q}”` : "No business here"} description={q ? "Search by the name, the city or the category." : ws.picked ? "This workspace has no business yet. Pick it on a business's card." : "This user has not added a business yet."} /></Card>}
         </section>
       )}
 

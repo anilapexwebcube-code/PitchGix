@@ -52,6 +52,7 @@ export const GMB_ALL: MenuItem = { href: "/gmb", label: "All GMB tools", icon: "
 export const GMB_BUSINESSES: MenuItem[] = [
   // not lit on /gmb/businesses/google, which has its own item
   { href: "/gmb/businesses", label: "All businesses", icon: "building", section: "Businesses", not: "/gmb/businesses/google" },
+  { href: "/gmb/birdeye", label: "Birdeye view", icon: "binoculars", section: "Businesses" },
   { href: "/gmb/businesses/google", label: "Business accounts", icon: "store", section: "Businesses" },
 ];
 export const ADMIN_MENU: MenuItem[] = [

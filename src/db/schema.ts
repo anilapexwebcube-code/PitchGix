@@ -10,6 +10,7 @@ import type { DeepGoal, DeepRival } from "../lib/gmb/deep/types";
 import type { GridBusiness } from "../lib/gmb/grid/types";
 import type { AskChannel as ReviewAskChannel, CustomerSource, CustomerStatus } from "../lib/gmb/asks/types";
 import type { Cta, Happening, ImageMode, PhotoSource, Plan, PostSource, Topic } from "../lib/gmb/posts/types";
+import type { AlertKind, GoogleStatus, SavedFilter } from "../lib/gmb/birdeye/types";
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
@@ -806,6 +807,68 @@ export const gbpInvites = pgTable("gbp_invites", {
   expiresAt: ts("expires_at").notNull(),
   createdAt: createdAt(),
 });
+
+// ---------- Birdeye view (/gmb/birdeye) ----------
+
+/** A user's group of businesses ("AU clients"). Deleting one leaves its businesses, in no workspace. */
+export const gmbWorkspaces = pgTable("gmb_workspaces", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("gmb_workspaces_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`)]);
+
+/** Which workspace a business is in: one at most. */
+export const gmbWorkspaceItems = pgTable("gmb_workspace_items", {
+  clientId: uuid("client_id").primaryKey().references(() => gmbClients.id, { onDelete: "cascade" }),
+  workspaceId: uuid("workspace_id").notNull().references(() => gmbWorkspaces.id, { onDelete: "cascade" }),
+}, (t) => [index("gmb_workspace_items_workspace_idx").on(t.workspaceId)]);
+
+/** A user's saved filters of the Birdeye view. */
+export const birdeyeFilters = pgTable("birdeye_filters", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  filters: jsonb("filters").$type<SavedFilter[]>().notNull().default([]),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** What Google says about a connected profile, looked at every hour. */
+export const gbpHealth = pgTable("gbp_health", {
+  clientId: uuid("client_id").primaryKey().references(() => gmbClients.id, { onDelete: "cascade" }),
+  /** the profile these numbers are of: another one starts afresh */
+  locationName: text("location_name").notNull(),
+  status: text("status").$type<GoogleStatus>(),
+  since: ts("since"),
+  /** a status seen once that still has to be seen again before it counts */
+  seen: text("seen").$type<GoogleStatus>(),
+  checkedAt: ts("checked_at"),
+  /** the last time the daily numbers were read */
+  numbersAt: ts("numbers_at"),
+  nextAt: ts("next_at").notNull().defaultNow(),
+  /** the last alert about falling numbers */
+  droppedAt: ts("dropped_at"),
+  error: text("error").notNull().default(""),
+}, (t) => [index("gbp_health_next_idx").on(t.nextAt)]);
+
+/** Google's numbers of a connected profile, a row a day. */
+export const gbpDaily = pgTable("gbp_daily", {
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  day: date("day", { mode: "string" }).notNull(),
+  search: integer("search").notNull().default(0),
+  maps: integer("maps").notNull().default(0),
+  calls: integer("calls").notNull().default(0),
+  website: integer("website").notNull().default(0),
+  directions: integer("directions").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.clientId, t.day] })]);
+
+/** What happened to a connected profile on Google. */
+export const gbpAlerts = pgTable("gbp_alerts", {
+  id: id(),
+  clientId: uuid("client_id").notNull().references(() => gmbClients.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<AlertKind>().notNull(),
+  title: text("title").notNull(),
+  detail: text("detail").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("gbp_alerts_client_idx").on(t.clientId, t.createdAt)]);
 
 // ---------- Reviews inbox (/gmb/reviews) ----------
 // Everything hangs off the business (gmb_clients), so whoever owns the business owns its reviews.

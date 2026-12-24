@@ -215,11 +215,12 @@ function filterOf(show: Show): SQL | undefined {
   }
 }
 
-export type FeedFilter = { show: Show; business?: string; stars?: number; q?: string; page: number };
+export type FeedFilter = { show: Show; business?: string; /** only these businesses: the picked workspace */ within?: string[]; stars?: number; q?: string; page: number };
 
 const whereOf = (viewer: Viewer, owners: Owners | null, f: Omit<FeedFilter, "page">) => and(
   current, byOwner(viewer, owners, t.gmbClients.createdBy), filterOf(f.show),
   f.business && isUuid(f.business) ? eq(t.gmbReviews.clientId, f.business) : undefined,
+  f.within ? inArray(t.gmbReviews.clientId, f.within) : undefined,
   f.stars ? eq(t.gmbReviews.stars, f.stars) : undefined,
   f.q ? or(sql`${t.gmbReviews.comment} ilike ${`%${f.q.replace(/[\\%_]/g, "\\$&")}%`}`, sql`${t.gmbReviews.reviewer} ilike ${`%${f.q.replace(/[\\%_]/g, "\\$&")}%`}`) : undefined,
 );
