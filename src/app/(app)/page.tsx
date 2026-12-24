@@ -374,6 +374,7 @@ async function Recent({ searchParams, narrow = false }: Props & { narrow?: boole
 /** One live line per tool; a tool that saves nothing says what it is for. */
 const lineOf = (c: Counts, range: number): Record<ToolKey, string> => ({
   outreach: `${fmt(c.campaigns)} active ${plural(c.campaigns, "campaign", "campaigns")}`,
+  link_building: "Plan citations and blog links, and follow them",
   gmb_reviews: `${fmt(c.reviews)} saved, ${fmt(c.toAnswer)} to answer`,
   gmb_get_reviews: `${fmt(c.customers)} ${plural(c.customers, "customer", "customers")}, ${fmt(c.asked)} asked in ${range} days`,
   gmb_posts: `${fmt(c.postsPlanned)} planned, ${fmt(c.posted)} posted in ${range} days`,
@@ -392,7 +393,7 @@ async function Tools({ searchParams }: Props) {
   const v = await view(searchParams), [c, { labels }] = await Promise.all([counts(v), getLook()]);
   const line = lineOf(c, v.range), order = Object.keys(GMB_MENU);
   const mine = TOOLS.filter((x) => v.has(x.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-  const name = (x: (typeof TOOLS)[number]) => (x.key === "outreach" ? labels["menu:sales"] ?? MENUS.sales : labels[x.href] ?? GMB_MENU[x.key]?.label ?? x.label);
+  const name = (x: (typeof TOOLS)[number]) => (x.key === "outreach" ? labels["menu:sales"] ?? MENUS.sales : x.key === "link_building" ? labels["menu:links"] ?? MENUS.links : labels[x.href] ?? GMB_MENU[x.key]?.label ?? x.label);
   return (
     <section aria-labelledby="tools">
       <h2 id="tools" className="mb-3 text-base font-semibold text-slate-900">Your tools</h2>

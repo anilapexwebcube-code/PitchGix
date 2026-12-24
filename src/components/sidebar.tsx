@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
-import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, MENUS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
+import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `themes`: this person may pick a theme. */
@@ -31,8 +31,9 @@ function groupsFor(access: Access, labels: Labels): Group[] {
   const named = (items: Item[]) => items.map((x) => ({ ...x, label: labels[x.href] ?? x.label, section: x.section && (labels[`section:${x.section}`] ?? x.section) }));
   const gmb = GMB_TOOL_ITEMS.filter((x) => (access.tools as readonly string[]).includes(x.tool));
   return [
-    ...(access.tools.includes("outreach") ? [{ key: "sales", label: labels["menu:sales"] ?? MENUS.sales, icon: "megaphone" as const, items: named(OUTREACH_MENU) }] : []),
-    ...(gmb.length ? [{ key: "gmb", label: labels["menu:gmb"] ?? MENUS.gmb, icon: "store" as const, items: named([GMB_ALL, ...(hasBusinesses(access.tools) ? GMB_BUSINESSES : []), ...gmb]) }] : []),
+    ...(access.tools.includes("outreach") ? [{ key: "sales", label: labels["menu:sales"] ?? MENUS.sales, icon: MENU_ICONS.sales, items: named(OUTREACH_MENU) }] : []),
+    ...(gmb.length ? [{ key: "gmb", label: labels["menu:gmb"] ?? MENUS.gmb, icon: MENU_ICONS.gmb, items: named([GMB_ALL, ...(hasBusinesses(access.tools) ? GMB_BUSINESSES : []), ...gmb]) }] : []),
+    ...(access.tools.includes("link_building") ? [{ key: "links", label: labels["menu:links"] ?? MENUS.links, icon: MENU_ICONS.links, items: named(LINK_MENU) }] : []),
   ];
 }
 

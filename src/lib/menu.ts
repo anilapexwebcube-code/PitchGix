@@ -21,6 +21,12 @@ export const OUTREACH_MENU: MenuItem[] = [
   { href: "/suppression", label: "Do-not-contact", icon: "block", section: "Sending" },
 ];
 
+export const LINK_MENU: MenuItem[] = [
+  { href: "/link-building", label: "Link campaigns", icon: "campaigns", section: "Plan", not: "/link-building/links" },
+  { href: "/link-building/links", label: "My Links", icon: "link", section: "Links", not: "/link-building/links/images" },
+  { href: "/link-building/links/images", label: "Link images", icon: "image", section: "Links" },
+];
+
 // GMB Tools menu: each tool's category, its place in the menu, and a shorter name where the menu needs one
 export const GMB_MENU: Record<string, { section: string; label?: string }> = {
   gmb_audit: { section: "Audit tools", label: "Business profile audit" },
@@ -54,7 +60,9 @@ export const ADMIN_MENU: MenuItem[] = [
   { href: "/appearance", label: "Appearance", icon: "palette" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
-export const MENUS = { sales: "Sales Engagement", gmb: "GMB Tools" } as const;
+export const MENUS = { sales: "Sales Engagement", gmb: "GMB Tools", links: "Link Building" } as const;
+
+export const MENU_ICONS: Record<keyof typeof MENUS, IconName> = { sales: "megaphone", gmb: "store", links: "link" };
 
 /** An admin's own names. Keys: a page's address, "menu:sales", or "section:Outreach". Missing = the usual name. */
 export type Labels = Record<string, string>;
@@ -63,11 +71,12 @@ const gmbItems = [GMB_ALL, ...GMB_BUSINESSES, ...GMB_TOOL_ITEMS];
 
 /** Everything that can be renamed, in groups, for the Appearance page. */
 export const RENAMABLE: { title: string; items: { key: string; label: string; icon?: IconName }[] }[] = [
-  { title: "Menus", items: [{ key: HOME.href, label: HOME.label, icon: HOME.icon }, ...Object.entries(MENUS).map(([k, label]) => ({ key: `menu:${k}`, label, icon: k === "sales" ? "megaphone" as const : "store" as const }))] },
+  { title: "Menus", items: [{ key: HOME.href, label: HOME.label, icon: HOME.icon }, ...(Object.keys(MENUS) as (keyof typeof MENUS)[]).map((k) => ({ key: `menu:${k}`, label: MENUS[k], icon: MENU_ICONS[k] }))] },
   { title: MENUS.sales, items: OUTREACH_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
   { title: MENUS.gmb, items: gmbItems.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
+  { title: MENUS.links, items: LINK_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
   { title: "Admin", items: ADMIN_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
-  { title: "Category headings", items: [...new Set([...sectionsOf(OUTREACH_MENU), ...sectionsOf(gmbItems)])].map((s) => ({ key: `section:${s}`, label: s })) },
+  { title: "Category headings", items: [...new Set([...sectionsOf(OUTREACH_MENU), ...sectionsOf(gmbItems), ...sectionsOf(LINK_MENU)])].map((s) => ({ key: `section:${s}`, label: s })) },
 ];
 export const RENAMABLE_KEYS = new Set(RENAMABLE.flatMap((g) => g.items.map((x) => x.key)));
 export const LABEL_MAX = 28;

@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews" | "gmb_get_reviews" | "gmb_posts";
+export type ToolKey = "outreach" | "link_building" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews" | "gmb_get_reviews" | "gmb_posts";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -19,6 +19,10 @@ export const TOOLS: Tool[] = [
   {
     key: "outreach", label: "Sales Engagement", group: "Outreach", href: "/sales", icon: "campaigns", status: "live",
     description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
+  },
+  {
+    key: "link_building", label: "Link Building", group: "Outreach", href: "/link-building", icon: "link", status: "live",
+    description: "Plan a client's citations and blog links month by month, send the plan to an admin to approve, and follow every published link: page checks, proof and CSV reports.",
   },
   {
     key: "gmb_reviews", label: "Reviews", group: "GMB", href: "/gmb/reviews", icon: "reviews", status: "live",
