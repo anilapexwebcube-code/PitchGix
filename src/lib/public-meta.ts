@@ -17,6 +17,7 @@ export const PUBLIC_PAGES = [
   { path: "/ai-review-response-generator", priority: 0.8 },
   { path: "/google-review-link", priority: 0.8 },
   { path: "/meta-tag-generator", priority: 0.8 },
+  { path: "/help", priority: 0.7 },
   { path: "/privacy", priority: 0.3 },
   { path: "/terms", priority: 0.3 },
   { path: "/contact", priority: 0.5 },
@@ -25,7 +26,7 @@ export const PUBLIC_PAGES = [
 const SHARE_IMAGE = { url: "/brand/og.png", width: 1200, height: 630, alt: "PitchGix: outreach and local SEO workspace" };
 
 /** `title` gets " · PitchGix" from the root layout unless `absolute` is set. */
-export function publicMeta(o: { title: string; description: string; path: (typeof PUBLIC_PAGES)[number]["path"]; absolute?: boolean }): Metadata {
+export function publicMeta(o: { title: string; description: string; path: (typeof PUBLIC_PAGES)[number]["path"] | `/help/${string}`; absolute?: boolean }): Metadata {
   const full = o.absolute ? o.title : `${o.title} · PitchGix`;
   return {
     title: o.absolute ? { absolute: o.title } : o.title,

@@ -46,6 +46,7 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
           <Brand onHome={onHome} />
           <nav className="foot-links flex flex-wrap gap-x-6 gap-y-3 text-[.925rem]" aria-label="Site">
             <Link href="/free-tools">Free tools</Link>
+            <Link href="/help">Help and guides</Link>
             <Link href="/contact">Contact Us</Link>
             <Link href="/privacy">Privacy Policy</Link>
             <Link href="/terms">Terms of Service</Link>

@@ -8,6 +8,7 @@ const ABOUT: Record<string, string> = {
   "/ai-review-response-generator": "Write a reply to a Google review with AI.",
   "/google-review-link": "Make a direct Google review link and QR code for a business.",
   "/meta-tag-generator": "Check a page's SEO title and meta description and get three better options.",
+  "/help": "Step-by-step guides to every tool in the app and to the free tools.",
   "/privacy": "Privacy policy.",
   "/terms": "Terms of service.",
   "/contact": "Contact the PitchGix team: enquiry form, email, phone, WhatsApp and offices.",
