@@ -107,7 +107,7 @@ async function Devices({ userId, current }: { userId: string; current: string })
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
-              <Td><span className="font-medium text-slate-900">{device(r.userAgent)}</span>{r.id === current && <Badge tone="green">this device</Badge>}</Td>
+              <Td><span className="font-medium text-slate-900 mr-2">{device(r.userAgent)}</span>{r.id === current && <Badge tone="green">this device</Badge>}</Td>
               <Td className="font-mono text-xs">{r.ip || "-"}</Td>
               <Td className="text-xs">{fmtDate(r.lastSeenAt)}</Td>
               <Td className="text-xs">{fmtDate(r.createdAt)}</Td>
