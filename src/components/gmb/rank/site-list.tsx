@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { deleteSitesAction, tagSitesAction } from "@/app/(app)/gmb/rank-alerts/actions";
 import { Icon } from "@/components/icons";
+import { PersonCard } from "@/components/person-card";
 import { Badge, Card, Select, cx } from "@/components/ui";
 import { GROUPS, countryName, shown, siteName } from "@/lib/gmb/rank/rules";
 import type { TrackerCard } from "@/lib/gmb/rank/store";
@@ -36,7 +37,7 @@ export function SiteList({ rows, owners }: { rows: TrackerCard[]; /** who added 
   }, [rows, q, tag, sort, owners]);
   const known = [...new Set(rows.flatMap((r) => r.tags))], picked = list.filter((x) => on.includes(x.id)), all = list.length > 0 && picked.length === list.length;
   const flip = (id: string) => setOn((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])), tick = (x: TrackerCard) => <input type="checkbox" checked={on.includes(x.id)} onChange={() => flip(x.id)} aria-label={`Tick ${nameOf(x)}`} />;
-  const title = (x: TrackerCard) => <div className="min-w-0"><Link href={`${PATH}/${x.id}`} className="block break-words font-semibold text-slate-900 hover:text-brand-700 hover:underline">{nameOf(x)}</Link><p className="text-xs text-slate-600"><Where x={x} /></p>{owners && <p className="text-xs text-slate-500">Added by {owners[x.owner] ?? "a removed user"}</p>}{x.tags.length > 0 && <p className="mt-1.5 flex flex-wrap gap-1"><Tags tags={x.tags} /></p>}</div>;
+  const title = (x: TrackerCard) => <div className="min-w-0"><Link href={`${PATH}/${x.id}`} className="block break-words font-semibold text-slate-900 hover:text-brand-700 hover:underline">{nameOf(x)}</Link><p className="text-xs text-slate-600"><Where x={x} /></p>{owners && <p className="text-xs text-slate-500">Added by {owners[x.owner] ? <PersonCard kind="user" id={x.owner} name={owners[x.owner]} /> : "a removed user"}</p>}{x.tags.length > 0 && <p className="mt-1.5 flex flex-wrap gap-1"><Tags tags={x.tags} /></p>}</div>;
   return (
     <section aria-label="Websites" className="space-y-3">
       <div className="flex flex-wrap items-center gap-3"><Search value={q} onChange={setQ} label="Find a website, business or tag" className="min-w-56 flex-1 sm:max-w-80" /><label className="flex items-center gap-2 text-sm text-slate-700 sm:ml-auto">Sort by <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="w-52">{SORT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></label></div>

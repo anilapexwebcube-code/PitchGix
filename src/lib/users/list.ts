@@ -72,16 +72,28 @@ export async function loadUser(viewer: Pick<CurrentUser, "role">, id: string): P
   adminOnly(viewer);
   return userOf(id);
 }
-// both halves of the user page ask for the user: read and counted once
-const userOf = cache(async (id: string): Promise<UserProfile | null> => {
+
+/** The same for a hover card: the last counted numbers at once, counted again behind the answer when they are old. */
+export async function glanceUser(viewer: Pick<CurrentUser, "role">, id: string): Promise<UserProfile | null> {
+  adminOnly(viewer);
   if (!isUuid(id)) return null;
-  const read = async () => (await db.execute<UserProfile>(sql`
+  const u = await readUser(id);
+  if (u && !u.counted_at) return userOf(id);
+  if (u && Date.now() - new Date(u.counted_at!).getTime() > 10 * 60_000) after(() => refreshUserStats([id]).catch((e) => console.error("[users] count", e)));
+  return u;
+}
+
+const readUser = async (id: string) => (await db.execute<UserProfile>(sql`
     SELECT u.id, u.name, u.email, u.role, u.active, u.team_id, t.name AS team, u.created_at, u.last_login_at, u.totp_enabled_at IS NOT NULL AS two_step,
       s.businesses, s.checks, s.contacts, s.campaigns, s.waiting, coalesce(s.last_active_at, u.last_login_at) AS last_active_at, s.counted_at
     FROM users u LEFT JOIN user_stats s ON s.user_id = u.id LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = ${id}`)).rows[0] ?? null;
-  const u = await read();
+
+// both halves of the user page ask for the user: read and counted once
+const userOf = cache(async (id: string): Promise<UserProfile | null> => {
+  if (!isUuid(id)) return null;
+  const u = await readUser(id);
   if (!u || (u.counted_at && Date.now() - new Date(u.counted_at).getTime() < 60_000)) return u;
   const work = refreshUserStats([id]).then(() => true, (e) => { console.error("[users] count", e); return false; });
   after(() => work);
-  return (await Promise.race([work, new Promise<false>((r) => setTimeout(() => r(false), 1500))])) ? read() : u;
+  return (await Promise.race([work, new Promise<false>((r) => setTimeout(() => r(false), 1500))])) ? readUser(id) : u;
 });

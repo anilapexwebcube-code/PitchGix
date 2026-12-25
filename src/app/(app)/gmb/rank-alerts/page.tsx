@@ -11,7 +11,7 @@ import { googleReady } from "@/lib/site-audit/google";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Stat } from "@/components/ui";
 import { BrandGradient, CountUp, GlowLink } from "@/components/premium";
 import { Icon, InlineIcon } from "@/components/icons";
-import { OwnerFilter } from "@/components/owner";
+import { OwnerFilter, UserName } from "@/components/owner";
 import { dayText } from "@/components/gmb/business-parts";
 import { AlertList } from "@/components/gmb/rank/alert-list";
 import { Connect } from "@/components/gmb/rank/connect";
@@ -70,7 +70,7 @@ async function Maps({ u, sp }: { u: CurrentUser; sp: Params }) {
     <div className="space-y-4">
       <OwnerFilter owners={owners} path={PATH} params={{ tab: "maps" }} />
       <p className="text-sm text-slate-600">Each scheduled map scan is compared with the one before it, keyword by keyword, over the same points. All alerts are off until you switch them on.</p>
-      {list.length ? list.map((s) => <MapRulesCard key={s.id} id={s.id} business={s.business} active={s.active} start={s.rules} mailbox={owners?.other ? "the owner of this scan" : mail?.to ?? ""} owner={owners?.all ? owners.nameOf(s.owner) : undefined}
+      {list.length ? list.map((s) => <MapRulesCard key={s.id} id={s.id} business={s.business} active={s.active} start={s.rules} mailbox={owners?.other ? "the owner of this scan" : mail?.to ?? ""} owner={owners?.all ? <UserName id={s.owner} name={owners.nameOf(s.owner)} /> : undefined}
         about={`${words(s.keywords.length, "keyword")}, ${words(s.points, "point")}${s.active ? `, next scan ${dayText(s.next)}` : ""}`} />)
         : <Card><EmptyState title="No scheduled map scan yet" description="Map alerts work on scans that repeat. Schedule one for a business, and switch its alerts on here." action={<LinkButton href="/gmb/grid-scan/new"><Icon name="plus" size={16} /> Schedule a map scan</LinkButton>} /></Card>}
     </div>

@@ -12,6 +12,7 @@ import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { formatMoney, sumByCurrency } from "@/lib/price";
 import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, SortTh, Stat, Table, Td, Th, cx, fmtDate } from "@/components/ui";
 import { Board, type BoardDeal } from "./board";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Deals" };
 const MAX = 1000;
@@ -98,7 +99,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   <tr key={d.id} className="hover:bg-slate-50">
                     <Td><Link href={`/deals/${d.id}`} className="font-medium text-slate-900 hover:text-brand-700">{d.website}</Link></Td>
                     <Td><span className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span></Td>
-                    <Td className="text-slate-600">{email ?? "-"}</Td>
+                    <Td className="text-slate-600">{email && d.contactId ? <PersonCard kind="contact" id={d.contactId} name={email} href={`/contacts/${d.contactId}`} className="hover:text-brand-700" /> : "-"}</Td>
                     <Td className="text-slate-600">{d.client || "-"}</Td>
                     <Td className="text-right tabular-nums">{formatMoney(d.quotedPrice, d.currency)}</Td>
                     <Td className="text-right tabular-nums font-medium">{formatMoney(d.finalPrice, d.currency)}</Td>

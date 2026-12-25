@@ -24,6 +24,7 @@ import { ReplyComposer } from "../reply-composer";
 /** "USD 120" from a numeric column value; "" when empty. */
 const money = (cur: string, v: string | null) => (v ? `${cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "");
 import { OwnerNote } from "@/components/owner";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Conversation" };
 
@@ -98,7 +99,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
     <>
       <PageHeader back={{ href: "/inbox", label: "Inbox" }} title={name || contact.email} by={<OwnerNote viewer={user} by={[["Contact added by", contact.createdBy]]} />}
         description={<span className="inline-flex flex-wrap items-center gap-2">
-          <Link href={`/contacts/${contact.id}`} className="hover:underline">{contact.email}</Link>
+          <PersonCard kind="contact" id={contact.id} name={name || contact.email} href={`/contacts/${contact.id}`} className="hover:underline">{contact.email}</PersonCard>
           {contact.domain && <span className="text-slate-400">· {contact.domain}</span>}
           {st && deal && <Link href={`/deals/${deal.id}`} className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", st.tone)}>{st.label}</Link>}
         </span>}

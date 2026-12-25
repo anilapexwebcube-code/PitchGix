@@ -22,6 +22,7 @@ import { addContactsFromList, deleteCampaign, duplicateCampaign, enrollmentBulk,
 import { CampaignFields } from "../settings-fields";
 import { SequenceEditor } from "../sequence-editor";
 import { OwnerNote } from "@/components/owner";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Campaign" };
 const TABS = ["overview", "sequence", "contacts", "settings"] as const;
@@ -218,7 +219,7 @@ async function Contacts({ c, sp }: { c: Campaign; sp: SP }) {
                 {rows.map(({ e, email, contactId, mailbox }) => (
                   <tr key={e.id}>
                     <Td><input type="checkbox" name="ids" value={e.id} aria-label={`Select ${email}`} /></Td>
-                    <Td><Link href={`/contacts/${contactId}`} className="font-medium text-slate-900 hover:text-brand-700">{email}</Link></Td>
+                    <Td><PersonCard kind="contact" id={contactId} name={email} href={`/contacts/${contactId}`} className="font-medium text-slate-900 hover:text-brand-700" /></Td>
                     <Td><StatusBadge status={e.status} />{e.statusReason && <span className="mt-1 block max-w-xs text-xs text-slate-500">{e.statusReason}</span>}</Td>
                     <Td className="text-xs tabular-nums">{Math.min(e.nextStep, steps)} / {steps} sent</Td>
                     <Td className="text-xs">{e.status === "active" ? (e.nextSendAt ? fmtDate(e.nextSendAt) : "-") : "-"}</Td>

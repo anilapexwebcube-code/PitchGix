@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireAnyTool } from "@/lib/auth";
 import { REMOVED_USER, ownersFor, viewAs } from "@/lib/owners";
-import { Initials } from "@/components/owner";
+import { Initials, UserName } from "@/components/owner";
 import { CARDS_MAX, ListBar, emptyFor, readQ } from "@/components/list-bar";
 import { PageLinks } from "@/components/page-links";
 import { countText } from "@/lib/count";
@@ -59,7 +59,7 @@ function BusinessTile({ b, showOwner, google, alsoBy = [], workspaces, workspace
       {workspaces.length > 0 && <div className="relative z-10 mt-3 w-fit max-w-full"><WorkspacePicker business={b.id} name={b.name} value={workspace} options={workspaces} /></div>}
       {showOwner && (
         <p className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs text-slate-600">
-          <Initials name={b.ownerName ?? "?"} /><span className="min-w-0 truncate">Added by <span className="font-semibold text-slate-800">{b.ownerName ?? "a removed user"}</span></span>
+          <Initials name={b.ownerName ?? "?"} /><span className="min-w-0 truncate">Added by <span className="relative z-10"><UserName id={b.ownerName ? b.ownerId : null} name={b.ownerName ?? "a removed user"} className="font-semibold text-slate-800" /></span></span>
           <span className="ml-auto shrink-0 text-slate-500">{dayText(b.lastActivity)}</span>
         </p>
       )}

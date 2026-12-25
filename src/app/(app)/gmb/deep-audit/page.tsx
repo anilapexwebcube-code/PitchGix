@@ -57,7 +57,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                   <span>{r.rivals.length} {r.rivals.length === 1 ? "competitor" : "competitors"}</span>
                   <span>{dayText(r.createdAt)}</span>
                 </p>
-                <AddedBy owners={owners} id={r.ownerId} label="Run by" />
+                <AddedBy owners={owners} id={r.ownerId} label="Run by" within />
               </Link>
             </GlowCard>
           </li>

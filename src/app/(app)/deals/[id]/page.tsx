@@ -13,6 +13,7 @@ import { DealForm } from "../deal-form";
 import { deleteDeal } from "../actions";
 import { DealActivity } from "../deal-activity";
 import { OwnerNote } from "@/components/owner";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Deal" };
 
@@ -34,7 +35,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
         description={<span className="inline-flex flex-wrap items-center gap-2">
           <span className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span>
           {deal.finalPrice ? <b>{formatMoney(deal.finalPrice, deal.currency)}</b> : deal.quotedPrice ? <span>quoted {formatMoney(deal.quotedPrice, deal.currency)}</span> : null}
-          {contact && <Link href={`/inbox/${contact.id}`} className="text-brand-700 hover:underline">Conversation with {contact.email}</Link>}
+          {contact && <PersonCard kind="contact" id={contact.id} name={contact.email} href={`/inbox/${contact.id}`} className="text-brand-700 hover:underline">Conversation with {contact.email}</PersonCard>}
           {campaign && <Link href={`/campaigns/${campaign.id}`} className="text-slate-500 hover:underline">from {campaign.name}</Link>}
         </span>}
         actions={<InlineAction action={deleteDeal} fields={{ id }} label="Delete" variant="danger" confirm={{ title: "Delete this deal?", message: "The deal and its activity history are deleted. The contact and the emails stay. This cannot be undone.", confirmLabel: "Delete deal", tone: "danger" }} />} />

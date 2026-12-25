@@ -13,6 +13,7 @@ import { PageLinks } from "@/components/page-links";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, StatusBadge, Table, Td, Th, fmtDate, buttonClass } from "@/components/ui";
 import { bulkContacts } from "./actions";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Contacts" };
 const PAGE = 50;
@@ -89,8 +90,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   <tr key={c.id} className="hover:bg-slate-50/60">
                     <Td><input type="checkbox" name="ids" value={c.id} aria-label={`Select ${c.email}`} /></Td>
                     <Td>
-                      <Link href={`/contacts/${c.id}`} className="font-medium text-slate-900 hover:text-brand-700">{c.email}</Link>
-                      <p className="text-xs text-slate-500">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "No name"}{c.company ? ` · ${c.company}` : ""}</p>
+                      <PersonCard kind="contact" id={c.id} name={c.email} href={`/contacts/${c.id}`} className="group block w-fit max-w-full">
+                        <span className="block font-medium text-slate-900 group-hover:text-brand-700">{c.email}</span>
+                        <span className="block text-xs text-slate-500">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "No name"}{c.company ? ` · ${c.company}` : ""}</span>
+                      </PersonCard>
                     </Td>
                     <Td>{c.domain}</Td>
                     <Td><StatusBadge status={c.status} /></Td>

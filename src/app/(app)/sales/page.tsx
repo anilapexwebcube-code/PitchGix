@@ -4,7 +4,7 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { owned, ownerOf, type Viewer } from "@/lib/scope";
 import { nameOwners, ownersFor, viewAs, type Owners } from "@/lib/owners";
-import { OwnerFilter } from "@/components/owner";
+import { OwnerFilter, UserName } from "@/components/owner";
 import { getSettings } from "@/lib/settings";
 import { campaignTable, dailySeries, recentActivity, sentTodayBy, totalsSince, type Totals } from "@/lib/stats";
 import { effectiveDailyLimit } from "@/lib/schedule";
@@ -14,6 +14,7 @@ import { stageInfo } from "@/lib/deal-stages";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Ring, Skeleton, Stat, StatusBadge, Table, Td, Th, cx, pct } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { DailyBars } from "@/components/bar-chart";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Sales dashboard" };
 const RANGES = [7, 30, 90];
@@ -148,12 +149,12 @@ async function Waiting({ searchParams }: { searchParams: Promise<SP> }) {
                     <span className={cx("grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold", avatarTone(r.email))}>
                       {(name || r.email).slice(0, 2).toUpperCase()}
                     </span>
-                    <span className="min-w-0">
+                    <PersonCard kind="contact" id={r.contact_id} name={name || r.email} within className="min-w-0">
                       <span className="flex items-center gap-1.5 truncate font-semibold text-slate-900">
                         {name || r.email.split("@")[0]}{r.unread > 0 && <span className="size-1.5 rounded-full bg-brand-500" aria-label="Unread" />}
                       </span>
                       <span className="block truncate text-xs text-slate-500">{r.domain || r.email}</span>
-                    </span>
+                    </PersonCard>
                   </Link>
                 </Td>
                 <Td><p className="max-w-[230px] truncate text-slate-500">{r.snippet}</p></Td>
@@ -256,7 +257,7 @@ async function Activity({ searchParams }: { searchParams: Promise<SP> }) {
             <span className={cx("grid size-8 shrink-0 place-items-center rounded-[var(--pgx-r-ctl)]", a.tint)}><Icon name={a.icon} size={15} strokeWidth={2.2} /></span>
             <div className="min-w-0">
               <p className="truncate">
-                {r.contact_id ? <Link href={`/contacts/${r.contact_id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.email}</Link> : <b>Someone</b>} {a.text}
+                {r.contact_id ? <PersonCard kind="contact" id={r.contact_id} name={r.email ?? "this contact"} href={`/contacts/${r.contact_id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.email}</PersonCard> : <b>Someone</b>} {a.text}
               </p>
               <p className="truncate text-xs text-slate-500">{ago(r.created_at, true)}{r.campaign ? ` · ${r.campaign}` : ""}</p>
             </div>
@@ -289,7 +290,7 @@ async function Campaigns({ searchParams }: { searchParams: Promise<SP> }) {
       <tbody>
         {rows.map((c) => (
           <tr key={c.id}>
-            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link>{owners?.all && <span className="block text-xs text-slate-500">Added by {c.owner_id === u.id ? "you" : owners.nameOf(c.owner_id)}</span>}</Td>
+            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link>{owners?.all && <span className="block text-xs text-slate-500">Added by {c.owner_id === u.id ? "you" : <UserName id={c.owner_id} name={owners.nameOf(c.owner_id)} />}</span>}</Td>
             <Td><StatusBadge status={c.status} /></Td>
             <Td className="text-right tabular-nums">{c.sent}</Td>
             <Td className="text-right tabular-nums">{pct(c.opened, c.sent)}</Td>

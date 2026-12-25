@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
-import { Initials, OwnerFilter, OwnerInput } from "@/components/owner";
+import { Initials, OwnerFilter, OwnerInput, UserName } from "@/components/owner";
 import { stageInfo } from "@/lib/deal-stages";
 import { NEEDS_REPLY, inboxBase, inboxScope } from "@/lib/inbox-queries";
 import { htmlToText } from "@/lib/template";
@@ -13,6 +13,7 @@ import { INTENT_LABEL, PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE } from "@/lib/a
 import type { ReplyIntent, ReplyPriority } from "@/db/schema";
 import { Icon } from "@/components/icons";
 import { Badge, Card, EmptyState, Input, PageHeader, PanelSkeleton, buttonClass, cx, fmtDate } from "@/components/ui";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Inbox" };
 const AVATAR = ["bg-brand-50 text-brand-700", "bg-violet-50 text-violet-700", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-800", "bg-sky-50 text-sky-700", "bg-red-50 text-red-700"];
@@ -143,7 +144,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-3">
                         <p className={cx("truncate text-sm", r.unread ? "font-semibold text-slate-900" : "font-medium text-slate-700")}>
-                          {name || r.email} {name && <span className="font-normal text-slate-400">{r.email}</span>}
+                          <PersonCard kind="contact" id={r.contact_id} name={name || r.email} within>{name || r.email} {name && <span className="font-normal text-slate-400">{r.email}</span>}</PersonCard>
                           {r.n > 1 && <span className="ml-1 font-normal text-slate-400">({r.n})</span>}
                         </p>
                         <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-slate-500">
@@ -161,7 +162,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                         {r.campaign && <Badge tone="gray">{r.campaign}</Badge>}
                         {r.written && <Badge tone={r.written === "bounced" ? "red" : "blue"}>{r.written === "bounced" ? "Did not arrive" : "Sent, no answer yet"}</Badge>}
                         {r.last_out && r.last_in && r.last_out > r.last_in && <Badge tone="green">{owners?.other && r.owner_id !== user.id ? "Replied" : "You replied"}</Badge>}
-                        {owners?.all && <span className="inline-flex items-center gap-1.5 text-xs text-slate-600"><Initials name={owners.nameOf(r.owner_id)} size={18} />Contact of <span className="font-semibold text-slate-800">{owners.nameOf(r.owner_id)}</span></span>}
+                        {owners?.all && <span className="inline-flex items-center gap-1.5 text-xs text-slate-600"><Initials name={owners.nameOf(r.owner_id)} size={18} />Contact of <UserName id={r.owner_id} name={owners.nameOf(r.owner_id)} within className="font-semibold text-slate-800" /></span>}
                       </div>
                     </div>
                   </Link>

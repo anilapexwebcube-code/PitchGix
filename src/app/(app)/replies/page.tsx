@@ -5,8 +5,9 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { inMine, myMailboxIds, owned, ownerOf } from "@/lib/scope";
 import { byOwner, nameOwners, ownersFor, viewAs } from "@/lib/owners";
-import { Initials, OwnerFilter } from "@/components/owner";
+import { Initials, OwnerFilter, UserName } from "@/components/owner";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, fmtDate } from "@/components/ui";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Mail log" };
 const PAGE = 50;
@@ -59,7 +60,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="min-w-0">
                     {m.contactId && contactOk
-                      ? <Link href={`/contacts/${m.contactId}`} className="font-medium text-slate-900 hover:text-brand-700">{m.fromName || m.fromEmail}</Link>
+                      ? <PersonCard kind="contact" id={m.contactId} name={m.fromName || m.fromEmail} href={`/contacts/${m.contactId}`} className="font-medium text-slate-900 hover:text-brand-700" />
                       : <span className="font-medium text-slate-900">{m.fromName || m.fromEmail}</span>}
                     {m.fromName && <span className="ml-2 text-xs text-slate-500">{m.fromEmail}</span>}
                   </div>
@@ -69,7 +70,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                 {m.snippet && <p className="mt-1 line-clamp-3 text-sm text-slate-600">{m.snippet}</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <Badge tone="gray">to {mailbox}</Badge>
-                  {owners?.all && <span className="inline-flex items-center gap-1.5"><Initials name={owners.nameOf(ownerId)} size={18} />Mailbox of <span className="font-semibold text-slate-800">{owners.nameOf(ownerId)}</span></span>}
+                  {owners?.all && <span className="inline-flex items-center gap-1.5"><Initials name={owners.nameOf(ownerId)} size={18} />Mailbox of <UserName id={ownerId} name={owners.nameOf(ownerId)} className="font-semibold text-slate-800" /></span>}
                   {campaign && m.campaignId && <Link href={`/campaigns/${m.campaignId}`}><Badge tone="blue">{campaign}</Badge></Link>}
                   {m.kind === "unsubscribe" && <Badge tone="amber">Added to do-not-contact</Badge>}
                   {!m.contactId && <span>Not matched to a contact</span>}

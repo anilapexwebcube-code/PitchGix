@@ -21,7 +21,7 @@ import { Card, EmptyState, LinkButton, PanelSkeleton, Skeleton, Table, Td, Th, b
 import { Icon, InlineIcon, type IconName } from "@/components/icons";
 import { AuroraBackdrop, BrandGradient, CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { DailyBars } from "@/components/bar-chart";
-import { Initials, OwnerFilter } from "@/components/owner";
+import { Initials, OwnerFilter, UserName } from "@/components/owner";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { Rating, ScoreRing } from "@/components/gmb/business-parts";
 
@@ -314,7 +314,7 @@ async function Businesses({ searchParams }: Props) {
                 <Td className="whitespace-nowrap">{b.rating != null ? <Rating rating={b.rating} reviews={b.reviews} /> : <span className="text-xs text-slate-500">No rating yet</span>}</Td>
                 <Td>{b.map?.score != null ? <ScoreRing score={b.map.score} size={42} label={`Map score ${b.map.score} of 50`} /> : <span className="text-xs text-slate-500">No scan yet</span>}</Td>
                 <Td>{b.audit?.score != null ? <ScoreRing score={b.audit.score} max={100} size={42} label={`Profile audit score ${b.audit.score} of 100`} /> : <span className="text-xs text-slate-500">No audit yet</span>}</Td>
-                {v.everyone && <Td className="whitespace-nowrap text-[0.8125rem] text-slate-600">{b.ownerId === v.u.id ? "You" : b.ownerName ?? "A removed user"}</Td>}
+                {v.everyone && <Td className="whitespace-nowrap text-[0.8125rem] text-slate-600">{b.ownerId === v.u.id ? "You" : <UserName id={b.ownerName ? b.ownerId : null} name={b.ownerName ?? "A removed user"} />}</Td>}
                 <Td className="whitespace-nowrap pr-5 text-right text-xs tabular-nums text-slate-500">{ago(b.lastActivity)}</Td>
               </tr>
             ))}
@@ -348,7 +348,7 @@ async function People({ searchParams }: Props) {
             <Link href={`/users/${u.id}`} className="group flex items-center gap-3 text-sm">
               <Initials name={u.name} size={32} />
               <span className="min-w-0 flex-1">
-                <span className="mb-1 flex items-baseline justify-between gap-3"><span className="truncate font-medium text-slate-900 group-hover:text-brand-700">{u.name}{u.id === v.u.id && <span className="font-normal text-slate-500"> (you)</span>}</span><span className="shrink-0 text-xs text-slate-500"><b className="font-semibold tabular-nums text-slate-900">{fmt(u.n)}</b>{u.last ? ` · ${ago(u.last)}` : ""}</span></span>
+                <span className="mb-1 flex items-baseline justify-between gap-3"><span className="truncate font-medium text-slate-900 group-hover:text-brand-700"><UserName id={u.id} name={u.name} within />{u.id === v.u.id && <span className="font-normal text-slate-500"> (you)</span>}</span><span className="shrink-0 text-xs text-slate-500"><b className="font-semibold tabular-nums text-slate-900">{fmt(u.n)}</b>{u.last ? ` · ${ago(u.last)}` : ""}</span></span>
                 <span className="block h-1.5 rounded-full bg-[var(--pgx-track)]"><span className="pgx-bar block h-1.5 rounded-full bg-[var(--pgx-chart)]" style={{ width: `${(u.n / top) * 100}%` }} /></span>
               </span>
             </Link>
@@ -370,7 +370,7 @@ async function Recent({ searchParams, narrow = false }: Props & { narrow?: boole
               {v.everyone && <Initials name={i.userName ?? "Removed user"} size={28} />}
               <span className="min-w-0 flex-1 text-slate-600">
                 <span className="line-clamp-2 break-words">{i.text}{i.what && <>: {i.href ? <Link href={i.href} className="font-medium text-brand-700 hover:underline">{i.what}</Link> : <span className="font-medium text-slate-900">{i.what}</span>}</>}</span>
-                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : i.userName ?? "A removed user"}</span>}
+                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : <UserName id={i.userName ? i.userId : null} name={i.userName ?? "A removed user"} />}</span>}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-slate-500">{ago(i.at)}</span>
             </li>

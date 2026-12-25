@@ -21,7 +21,7 @@ import { Badge, Card, EmptyState, Input, LinkButton, Notice, PageHeader, PanelSk
 import { BrandGradient, CountUp } from "@/components/premium";
 import { Icon } from "@/components/icons";
 import { InlineAction } from "@/components/forms";
-import { OwnerFilter, OwnerInput } from "@/components/owner";
+import { OwnerFilter, OwnerInput, UserName } from "@/components/owner";
 import { dayText } from "@/components/gmb/business-parts";
 import { WorkspaceBar } from "@/components/gmb/birdeye/workspaces";
 import { BirdTable } from "@/components/gmb/birdeye/table";
@@ -235,7 +235,7 @@ async function Alerts({ u, sp }: { u: CurrentUser; sp: Params }) {
   await nameOwners(owners, [...a.now, ...a.history].map((x) => x.owner));
   const history = a.history.filter((x) => !kind || (x.kind === "drop") === (kind === "drop"));
   const by = owners?.param || undefined, dayParam = days === 180 ? undefined : String(days);
-  const name = (id: string | null) => (owners?.all ? <span className="block text-xs font-normal text-slate-500">Added by {owners.nameOf(id)}</span> : null);
+  const name = (id: string | null) => (owners?.all ? <span className="block text-xs font-normal text-slate-500">Added by <UserName id={id} name={owners.nameOf(id)} /></span> : null);
 
   if (!a.watched && !a.history.length) return (
     <div className="space-y-5">

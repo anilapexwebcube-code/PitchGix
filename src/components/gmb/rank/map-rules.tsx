@@ -1,6 +1,6 @@
 "use client";
 // Alerts for one scheduled map scan: three rules with a number each, and where to send them.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { saveMapAction } from "@/app/(app)/gmb/rank-alerts/actions";
 import { Icon, type IconName } from "@/components/icons";
 import { toast } from "@/components/toast";
@@ -10,7 +10,7 @@ import { Toggle, ToggleRow } from "./parts";
 
 const ICON: Record<MapRuleId, IconName> = { voiceDrop: "eye", top3Rise: "sortUp", rankWorse: "sortDown" };
 
-export function MapRulesCard({ id, business, about, active, start, mailbox, owner }: { id: string; business: string; about: string; active: boolean; start: MapRules; mailbox: string; owner?: string }) {
+export function MapRulesCard({ id, business, about, active, start, mailbox, owner }: { id: string; business: string; about: string; active: boolean; start: MapRules; mailbox: string; owner?: ReactNode }) {
   const [saved, setSaved] = useState(start), [now, setNow] = useState(start), [busy, setBusy] = useState(false);
   const count = MAP_RULES.filter((r) => saved[r.id].on).length, [open, setOpen] = useState(false);
   const dirty = JSON.stringify(saved) !== JSON.stringify(now);

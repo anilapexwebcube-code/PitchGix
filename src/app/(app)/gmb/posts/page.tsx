@@ -1,5 +1,6 @@
 // Posts calendar: every business, what is planned there and what waits for a person.
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { UserName } from "@/components/owner";
 import Link from "next/link";
 import { requireTool } from "@/lib/auth";
 import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
@@ -25,7 +26,7 @@ function Tile({ icon, label, value, note, tone }: { icon: IconName; label: strin
   );
 }
 
-function BusinessCard({ b, owner }: { b: PostBusiness; owner?: string }) {
+function BusinessCard({ b, owner }: { b: PostBusiness; owner?: ReactNode }) {
   const used = b.upcoming + b.waiting + b.attention + b.posted > 0 || b.plan;
   return (
     <GlowCard className="flex h-full flex-col gap-3 p-4">
@@ -67,7 +68,7 @@ async function Overview({ searchParams }: { searchParams: Promise<Record<string,
       </div>
       <section aria-label="Businesses">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><h2 className="pt-1.5 text-base font-semibold text-slate-900">Businesses</h2>{add}</div>
-        {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.slice(0, CARDS_MAX).map((b) => <BusinessCard key={b.id} b={b} owner={owners?.all ? owners.nameOf(b.ownerId) : undefined} />)}</div>
+        {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.slice(0, CARDS_MAX).map((b) => <BusinessCard key={b.id} b={b} owner={owners?.all ? <UserName id={b.ownerId} name={owners.nameOf(b.ownerId)} /> : undefined} />)}</div>
           : <Card><EmptyState title="No businesses" {...emptyFor(owners, q, "businesses")} /></Card>}
       </section>
     </div>

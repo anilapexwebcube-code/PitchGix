@@ -1,5 +1,5 @@
 // Reviews: every business's Google reviews in one list, newest first, with the replies that wait for a person.
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import Form from "next/form";
 import { requireTool } from "@/lib/auth";
@@ -14,7 +14,7 @@ import { PAGE_SIZE, SHOW, showOf } from "@/lib/gmb/reviews/types";
 import { Card, EmptyState, Input, PageHeader, PanelSkeleton, Select, buttonClass, cx } from "@/components/ui";
 import { BrandGradient, CountUp, GlowCard } from "@/components/premium";
 import { Icon, type IconName } from "@/components/icons";
-import { OwnerInput } from "@/components/owner";
+import { OwnerInput, UserName } from "@/components/owner";
 import { dayText } from "@/components/gmb/business-parts";
 import { AddBusiness } from "@/components/gmb/reviews/add-business";
 import { ReadReviews } from "@/components/gmb/reviews/read-reviews";
@@ -35,7 +35,7 @@ function Tile({ icon, label, value, note, tone }: { icon: IconName; label: strin
   );
 }
 
-function BusinessCard({ b, owner }: { b: BusinessLine; owner?: string }) {
+function BusinessCard({ b, owner }: { b: BusinessLine; owner?: ReactNode }) {
   return (
     <GlowCard near={false} className="flex h-full flex-col gap-3 rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-4 shadow-[var(--pgx-card-shadow)]">
       <div className="flex items-start gap-3">
@@ -109,7 +109,7 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
             {read.length > 1 && <ReadReviews businesses={read.slice(0, 25).map((b) => ({ id: b.id, name: b.name, connected: b.connected, readUrl: b.readUrl }))} label={read.length > 25 ? "Read the first 25 again" : "Read all again"} />}
           </div>
         </div>
-        {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.slice(0, allCards ? CARDS_MAX : FIRST).map((b) => <BusinessCard key={b.id} b={b} owner={owners?.all ? owners.nameOf(b.ownerId) : undefined} />)}</div>
+        {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.slice(0, allCards ? CARDS_MAX : FIRST).map((b) => <BusinessCard key={b.id} b={b} owner={owners?.all ? <UserName id={b.ownerId} name={owners.nameOf(b.ownerId)} /> : undefined} />)}</div>
           : <Card><EmptyState title="No businesses" description={ws.picked ? "This workspace has no business yet. Pick it on a card in All businesses." : emptyFor(owners, biz, "businesses")?.description} /></Card>}
         {cards.length > FIRST && <p className="mt-3 text-sm"><Link scroll={false} href={{ pathname: "/gmb/reviews", query: clean({ ...params, all: allCards ? undefined : "1" }) }} className="font-medium text-brand-700 hover:underline">{allCards ? "Show fewer" : cards.length > CARDS_MAX ? `Show ${CARDS_MAX} of ${cards.length} businesses` : `Show all ${cards.length} businesses`}</Link></p>}
       </section>
@@ -134,7 +134,7 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
             {filtered && <Link scroll={false} href={{ pathname: "/gmb/reviews", query: clean({ by: params.by, ws: params.ws }) }} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
           </Form>
         </div>
-        {items.length ? <ReviewFeed showBusiness rows={items.map((x) => ({ review: x.review, business: x.business, owner: owners?.all ? owners.nameOf(x.ownerId) : undefined }))} />
+        {items.length ? <ReviewFeed showBusiness rows={items.map((x) => ({ review: x.review, business: x.business, owner: owners?.all ? <UserName id={x.ownerId} name={owners.nameOf(x.ownerId)} /> : undefined }))} />
           : <Card><EmptyState title={filtered ? "No review matches" : "No reviews yet"} description={filtered ? "Try another word, rating or business." : "Press Read reviews on a business above."} /></Card>}
         <Pager path="/gmb/reviews" params={params} page={page} pages={Math.ceil(total / PAGE_SIZE)} />
       </section>

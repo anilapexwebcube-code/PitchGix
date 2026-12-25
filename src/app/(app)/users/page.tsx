@@ -13,6 +13,7 @@ import { PageLinks } from "@/components/page-links";
 import { Icon } from "@/components/icons";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, buttonClass } from "@/components/ui";
 import { dayText } from "@/components/gmb/business-parts";
+import { PersonCard } from "@/components/person-card";
 
 export const metadata = { title: "Users" };
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -25,10 +26,10 @@ function Row({ u, me }: { u: UserRow; me: string }) {
   return (
     <tr className="hover:bg-surface-2">
       <Td>
-        <Link href={`/users/${u.id}`} className="group flex min-w-44 max-w-60 items-center gap-3">
+        <PersonCard kind="user" id={u.id} name={u.name} href={`/users/${u.id}`} className="group flex min-w-44 max-w-60 items-center gap-3">
           <Initials name={u.name} size={34} />
           <span className="min-w-0"><span className="block truncate font-semibold text-slate-900 group-hover:text-brand-700">{u.name}{u.id === me && <span className="font-normal text-slate-500"> (you)</span>}</span><span title={u.email} className="block truncate text-xs text-slate-500">{u.email}</span></span>
-        </Link>
+        </PersonCard>
       </Td>
       <Td><span className="flex flex-wrap items-center gap-1.5"><Badge tone={u.role === "admin" ? "violet" : "gray"}>{u.role === "admin" ? "Admin" : "Member"}</Badge>{!u.active && <Badge tone="amber">Disabled</Badge>}</span><span className="mt-1 block whitespace-nowrap text-xs text-slate-500">{u.team ?? (u.role === "admin" ? "Every tool" : "No team")}</span></Td>
       <Td className="text-right tabular-nums"><Num n={u.businesses} /></Td>

@@ -7,7 +7,7 @@ import { visibleTo } from "@/lib/reply-desk";
 import type { PickerReply } from "@/lib/saved-replies";
 import { isAdmin } from "@/lib/scope";
 import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
-import { Initials, OwnerFilter } from "@/components/owner";
+import { Initials, OwnerFilter, UserName } from "@/components/owner";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, fmtDate } from "@/components/ui";
 import { DeskTabs } from "../tabs";
 import { AskBox, type PastAsk } from "./ask-box";
@@ -32,7 +32,7 @@ async function Everyone({ searchParams }: { searchParams: Search }) {
             <li key={r.id} className="px-5 py-3">
               <details>
                 <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800"><Initials name={owners!.nameOf(r.userId)} />{owners!.nameOf(r.userId)}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800"><Initials name={owners!.nameOf(r.userId)} /><UserName id={r.userId} name={owners!.nameOf(r.userId)} within /></span>
                   <span className="min-w-0 flex-1 basis-60 truncate text-slate-700">{r.message}</span>
                   {r.source === "extension" && <Badge tone="blue">Extension</Badge>}
                   <span className="text-xs text-slate-500">{fmtDate(r.createdAt)}</span>

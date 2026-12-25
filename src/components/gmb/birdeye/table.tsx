@@ -4,6 +4,7 @@ import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { PersonCard } from "@/components/person-card";
 import { EmptyState, Td, buttonClass, cx } from "@/components/ui";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { RankValue } from "@/components/gmb/business-parts";
@@ -107,7 +108,7 @@ export function BirdTable({ rows, saved, days, google, owners, canScan, canAudit
                             <span className="hidden sm:block"><BizPhoto name={b.name} photo={b.photo || undefined} size={36} /></span>
                             <div className="min-w-0">
                               <Link href={`/gmb/businesses/${b.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{b.name}</Link>
-                              <p className="line-clamp-1 text-xs text-slate-500">{[b.sub, owners && `Added by ${owners[b.owner ?? "none"] ?? "a removed user"}`].filter(Boolean).join(" · ") || "Business"}</p>
+                              <p className="line-clamp-1 text-xs text-slate-500">{owners ? <>{b.sub && `${b.sub} · `}Added by {b.owner && owners[b.owner] ? <PersonCard kind="user" id={b.owner} name={owners[b.owner]} /> : "a removed user"}</> : b.sub || "Business"}</p>
                               {share != null && (
                                 <p className="mt-1.5 flex items-center gap-2 whitespace-nowrap text-xs tabular-nums text-slate-500">
                                   <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[var(--pgx-track)]" aria-hidden><span className="block h-full rounded-full bg-[var(--pgx-chart)]" style={{ width: `${share}%` }} /></span>{share}% of views

@@ -7,7 +7,7 @@ import { requireTool } from "@/lib/auth";
 import { owned } from "@/lib/scope";
 import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
 import { LIST_MAX } from "@/components/list-bar";
-import { Initials, OwnerFilter, OwnerInput } from "@/components/owner";
+import { Initials, OwnerFilter, OwnerInput, UserName } from "@/components/owner";
 import { InlineAction, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, Input, LinkButton, PageHeader, PanelSkeleton, Textarea, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "../tabs";
@@ -64,7 +64,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                   <li key={f.id} className="flex gap-4 px-5 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="whitespace-pre-wrap text-sm text-slate-800">{f.content}</p>
-                      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">{owners?.all && <span className="inline-flex items-center gap-1.5"><Initials name={owners.nameOf(f.createdBy)} size={18} />Added by <span className="font-semibold text-slate-800">{owners.nameOf(f.createdBy)}</span></span>}Updated {fmtDate(f.updatedAt)}</p>
+                      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">{owners?.all && <span className="inline-flex items-center gap-1.5"><Initials name={owners.nameOf(f.createdBy)} size={18} />Added by <UserName id={f.createdBy} name={owners.nameOf(f.createdBy)} className="font-semibold text-slate-800" /></span>}Updated {fmtDate(f.updatedAt)}</p>
                     </div>
                     <div className="flex shrink-0 items-start gap-1">
                       <LinkButton href={`/reply-desk/knowledge?edit=${f.id}${owners?.param ? `&by=${owners.param}` : ""}`} variant="ghost" size="sm" scroll={false}>Edit</LinkButton>

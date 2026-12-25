@@ -1,6 +1,6 @@
 "use client";
 // The list of reviews: read, answer one, or tick several and answer them together.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Badge, Button, Select, Textarea, buttonClass, cx } from "@/components/ui";
 import { GlowButton, GlowCard, ShimmerText } from "@/components/premium";
@@ -16,7 +16,7 @@ import { PostDialog } from "./post-dialog";
 
 /** What templates are filled with. */
 export type Fill = { city: string; services: string[] };
-export type FeedRow = { review: ReviewItem; business: ReviewBusiness; owner?: string };
+export type FeedRow = { review: ReviewItem; business: ReviewBusiness; owner?: ReactNode };
 
 const STATE: Record<string, { label: string; tone: "green" | "blue" | "red" | "gray"; title: string }> = {
   live: { label: "Replied", tone: "green", title: "The reply is on Google." },

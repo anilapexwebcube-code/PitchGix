@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, EmptyState, fmtDate } from "./ui";
+import { PersonCard } from "./person-card";
 
 type Row = {
   id: number; type: string; created_at: Date | string; is_bot: boolean; bot_reason: string | null; detail: string | null; url: string | null;
@@ -26,7 +27,7 @@ export function ActivityList({ rows }: { rows: Row[] }) {
         return (
           <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm">
             <Badge tone={r.is_bot ? "gray" : l.tone} title={r.bot_reason || undefined}>{l.text}{r.is_bot ? " (bot?)" : ""}</Badge>
-            {r.contact_id ? <Link href={`/contacts/${r.contact_id}`} className="font-medium text-slate-800 hover:text-brand-700">{r.email}</Link> : <span className="text-slate-500">-</span>}
+            {r.contact_id ? <PersonCard kind="contact" id={r.contact_id} name={r.email ?? "this contact"} href={`/contacts/${r.contact_id}`} className="font-medium text-slate-800 hover:text-brand-700">{r.email}</PersonCard> : <span className="text-slate-500">-</span>}
             {r.campaign && <Link href={`/campaigns/${r.campaign_id}`} className="text-xs text-slate-500 hover:text-slate-800">{r.campaign}</Link>}
             {r.url && <span className="max-w-xs truncate text-xs text-slate-500" title={r.url}>{r.url}</span>}
             {r.detail && r.type !== "open" && <span className="max-w-md truncate text-xs text-slate-500" title={r.detail}>{r.detail}</span>}

@@ -8,7 +8,7 @@ import { requireTool } from "@/lib/auth";
 import { isAdmin } from "@/lib/scope";
 import { blockedBy, suppressionVisibleTo } from "@/lib/suppression";
 import { nameOwners, ownersFor } from "@/lib/owners";
-import { Initials, OwnerFilter, OwnerInput } from "@/components/owner";
+import { Initials, OwnerFilter, OwnerInput, UserName } from "@/components/owner";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
 import { addSuppressions, removeSuppressions } from "./actions";
@@ -78,7 +78,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                       <Td className="text-xs text-slate-500"><span className="block max-w-xs truncate" title={r.note}>{r.note || "-"}</span></Td>
                       <Td className="text-xs text-slate-500">{fmtDate(r.createdAt)}</Td>
                       {owners && <Td className="whitespace-nowrap text-xs">{adders.get(r.id)
-                        ? <span className="flex items-center gap-2 font-medium text-slate-700"><Initials name={owners.nameOf(adders.get(r.id))} />{owners.nameOf(adders.get(r.id))}</span>
+                        ? <span className="flex items-center gap-2 font-medium text-slate-700"><Initials name={owners.nameOf(adders.get(r.id))} /><UserName id={adders.get(r.id)} name={owners.nameOf(adders.get(r.id))} /></span>
                         : <span className="text-slate-500">{r.reason === "manual" ? "Not recorded" : "Automatic"}</span>}</Td>}
                     </tr>
                   ))}

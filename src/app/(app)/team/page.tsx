@@ -12,6 +12,7 @@ import { Badge, Card, Check, Field, Input, PageHeader, PanelSkeleton, Select, Ta
 import { TOOLS, type ToolGroup } from "@/lib/tools";
 import Link from "next/link";
 import { addMember, createTeam, deleteTeam, setMemberTeam, updateMember, updateTeam } from "./actions";
+import { PersonCard } from "@/components/person-card";
 
 const STATUS = { live: null, building: "Being built", planned: "Planned" } as const;
 
@@ -74,7 +75,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
-                <Td><p className="font-medium text-slate-900"><Link href={`/users/${u.id}`} className="hover:text-brand-700">{u.name}</Link>{u.id === me.id && <span className="text-slate-400"> (you)</span>}</p><p className="text-xs text-slate-500">{u.email}</p></Td>
+                <Td><p className="font-medium text-slate-900"><PersonCard kind="user" id={u.id} name={u.name} href={`/users/${u.id}`} className="hover:text-brand-700" />{u.id === me.id && <span className="text-slate-400"> (you)</span>}</p><p className="text-xs text-slate-500">{u.email}</p></Td>
                 <Td><Badge tone={u.role === "admin" ? "violet" : "gray"}>{u.role}</Badge></Td>
                 <Td>
                   <ActionForm key={u.teamId ?? "none"} action={setMemberTeam} className="flex items-center gap-2">
