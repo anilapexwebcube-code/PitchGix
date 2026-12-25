@@ -13,7 +13,7 @@ const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t
 // The signed-in app's sections (folders of src/app/(app)) and the APIs. A visitor who is not signed in is sent
 // to the sign-in page only for these; any other address (a mistyped or old link) gets the 404 page. Every app
 // page checks the session itself too, so a section missing here still lands on sign-in, just one step later.
-const APP = /^\/(account|activity|appearance|campaigns|contacts|deals|extension|gmb|inbox|link-building|lists|mailboxes|replies|reply-desk|sales|settings|suppression|team|templates|welcome|api)(\/|$)/;
+const APP = /^\/(account|activity|appearance|campaigns|contacts|deals|extension|gmb|inbox|link-building|lists|mailboxes|replies|reply-desk|sales|settings|support|suppression|team|templates|welcome|api)(\/|$)/;
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
