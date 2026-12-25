@@ -1,5 +1,6 @@
 // Local test database: a real PostgreSQL 18 server that runs from node_modules (no install needed).
-// Data lives in ./.data/pg. Runs migrations on start, then stays up until Ctrl+C.
+// Data lives in ./.data/pg. Runs migrations on it at the start (never on the
+// database in .env, which can be the live one), then stays up until Ctrl+C.
 import path from "node:path";
 import fs from "node:fs";
 import EmbeddedPostgres from "embedded-postgres";
@@ -32,7 +33,7 @@ async function main() {
     console.warn(`[db] WARNING: the local database uses ${rows[0]?.e} encoding, so text such as "₹" or "→" cannot be saved.`);
     console.warn("[db] Stop this, delete the .data/pg folder (local test data only) and run npm run db:start again.");
   }
-  await runMigrations();
+  await runMigrations(`postgres://outreach:${encodeURIComponent(password!)}@127.0.0.1:${port}/outreach`);
   console.log("[db] ready. Press Ctrl+C to stop.");
 }
 
