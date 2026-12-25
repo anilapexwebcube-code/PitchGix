@@ -1,15 +1,16 @@
 import "server-only";
 // What a user does with conversations: archive, star, snooze, spam, trash, labels. A conversation is one contact, and only
 // its owner changes it. Archiving uses contacts.inbox_done_at, so what is put away also stops counting as "needs a reply".
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { notify } from "../notify";
 import { isUuid } from "../scope";
-import { actOnBox, labelBox, snoozeBox, splitIds, wakeBox } from "./box";
+import { deleteGmailLabel, renameGmailLabel } from "../mail/gmail-feed";
+import { actOnBox, actOnContacts, labelBox, snoozeBox, snoozeContacts, splitIds, wakeBox } from "./box";
 import { mailReady, needMail } from "./ready";
 import { LABEL_COLORS, type Label, type LabelColor, type ThreadAct } from "./shared";
 
-const th = t.mailThreads, l = t.mailLabels, tl = t.mailThreadLabels;
+const th = t.mailThreads, l = t.mailLabels, tl = t.mailThreadLabels, ln = t.mailLabelLinks;
 
 async function myContacts(userId: string, ids: string[]): Promise<string[]> {
   const ok = [...new Set(ids.filter(isUuid))].slice(0, 200);
@@ -35,6 +36,7 @@ export async function actOnThreads(userId: string, threadIds: string[], act: Thr
   await actOnBox(box, act);
   if (!contacts.length && box.length) return box.length;
   const ids = await myContacts(userId, contacts), now = new Date();
+  await actOnContacts(userId, ids, act); // their emails in the mailbox itself
   if (act === "read") { await db.update(t.inboundMessages).set({ readAt: now }).where(and(myReplies(userId, ids), isNull(t.inboundMessages.readAt))); return ids.length; }
   if (act === "unread") {
     // the newest reply of each
@@ -70,6 +72,7 @@ export async function snoozeThreads(userId: string, threadIds: string[], until: 
   await snoozeBox(box, until);
   if (!contacts.length && box.length) return box.length;
   const ids = await myContacts(userId, contacts), now = new Date();
+  await snoozeContacts(userId, ids);
   await setState(ids, { snoozedUntil: until, snoozedAt: now, trashedAt: null, spamAt: null });
   await setDone(ids, now);
   return ids.length;
@@ -119,21 +122,38 @@ export async function saveLabel(userId: string, o: { id?: string; name: string; 
   const old = isUuid(o.id) ? await db.query.mailLabels.findFirst({ where: and(eq(l.id, o.id), eq(l.ownerId, userId)) }) : undefined;
   if (!old) throw new Error("Label not found.");
   if (name.toLowerCase().startsWith(`${old.name.toLowerCase()}/`)) throw new Error("A label cannot be inside itself.");
-  return db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     const [row] = await tx.update(l).set({ name, color: color(o.color) }).where(eq(l.id, old.id)).returning(out);
     // the labels inside it move along
     if (name !== old.name) await tx.update(l).set({ name: sql`left(${name} || substr(${l.name}, ${old.name.length + 1}), 160)` })
       .where(and(eq(l.ownerId, userId), sql`lower(left(${l.name}, ${old.name.length + 1})) = ${`${old.name}/`.toLowerCase()}`));
     return row;
   }).catch(taken);
+  if (name !== old.name) await renameThere(userId, old.id);
+  return row;
 }
 
-/** Deletes a label and the ones inside it. The conversations stay. */
+/** The label and the ones inside it get their new names in Gmail too. A name that cannot be changed there stays; the label still belongs together. */
+async function renameThere(userId: string, labelId: string) {
+  const [{ name }] = await db.select({ name: l.name }).from(l).where(eq(l.id, labelId));
+  const rows = await linksOf(userId, sql`(${l.id} = ${labelId} OR lower(left(${l.name}, ${name.length + 1})) = ${`${name}/`.toLowerCase()})`);
+  for (const r of rows.filter((x) => x.link.name !== x.name)) {
+    try { await renameGmailLabel(r.mb, r.link.remote, r.name); await db.update(ln).set({ name: r.name }).where(and(eq(ln.mailboxId, r.mb.id), eq(ln.remote, r.link.remote))); }
+    catch (e) { console.error(`[labels] ${r.mb.email}:`, e); }
+  }
+}
+/** The user's Gmail labels behind labels here, where PitchGix may change them. */
+const linksOf = (userId: string, which: SQL) => db.select({ link: ln, name: l.name, mb: t.mailboxes }).from(ln).innerJoin(l, eq(l.id, ln.labelId)).innerJoin(t.mailboxes, eq(t.mailboxes.id, ln.mailboxId)).innerJoin(t.mailFeeds, eq(t.mailFeeds.mailboxId, ln.mailboxId))
+  .where(and(eq(l.ownerId, userId), eq(t.mailboxes.provider, "gmail"), eq(t.mailFeeds.write, true), which));
+
+/** Deletes a label and the ones inside it, in Gmail too. The conversations stay. Folders and Outlook categories stay in the mailbox and are not shown here any more. */
 export async function deleteLabel(userId: string, id: string): Promise<void> {
   await needMail();
   const old = isUuid(id) ? await db.query.mailLabels.findFirst({ where: and(eq(l.id, id), eq(l.ownerId, userId)) }) : undefined;
   if (!old) throw new Error("Label not found.");
-  await db.delete(l).where(and(eq(l.ownerId, userId), sql`(${l.id} = ${id} OR lower(left(${l.name}, ${old.name.length + 1})) = ${`${old.name}/`.toLowerCase()})`));
+  const which = sql`(${l.id} = ${id} OR lower(left(${l.name}, ${old.name.length + 1})) = ${`${old.name}/`.toLowerCase()})`;
+  for (const r of await linksOf(userId, which)) await deleteGmailLabel(r.mb, r.link.remote).catch((e) => { console.error(`[labels] ${r.mb.email}:`, e); throw new Error(`${r.mb.email} could not be reached, so the label was not deleted. Try again in a minute.`); });
+  await db.delete(l).where(and(eq(l.ownerId, userId), which));
 }
 
 export async function labelThreads(userId: string, threadIds: string[], labelId: string, on: boolean): Promise<number> {
@@ -141,9 +161,9 @@ export async function labelThreads(userId: string, threadIds: string[], labelId:
   const label = isUuid(labelId) ? await db.query.mailLabels.findFirst({ where: and(eq(l.id, labelId), eq(l.ownerId, userId)) }) : undefined;
   if (!label) throw new Error("Label not found.");
   const { box, contacts } = await splitIds(userId, threadIds);
-  await labelBox(box, labelId, on);
-  if (!contacts.length && box.length) return box.length;
-  const ids = await myContacts(userId, contacts);
+  const ids = !contacts.length && box.length ? [] : await myContacts(userId, contacts);
+  await labelBox(userId, box, label, on, ids);
+  if (!ids.length) return box.length;
   if (on) await db.insert(tl).values(ids.map((contactId) => ({ contactId, labelId }))).onConflictDoNothing();
   else await db.delete(tl).where(and(eq(tl.labelId, labelId), inArray(tl.contactId, ids)));
   return ids.length;
@@ -156,4 +176,14 @@ export async function threadState(contactId: string) {
     db.select({ id: l.id, name: l.name, color: l.color }).from(tl).innerJoin(l, eq(l.id, tl.labelId)).where(eq(tl.contactId, contactId)).orderBy(asc(sql`lower(${l.name})`)),
   ]);
   return { ...(state ?? { starredAt: null, important: null, snoozedUntil: null, snoozedAt: null, spamAt: null, trashedAt: null }), labels };
+}
+
+export type LabelRow = Label & { /** conversations */ n: number; /** mailboxes that have it themselves */ where: string[]; gmail: boolean };
+export async function labelTable(userId: string): Promise<LabelRow[]> {
+  const r = await db.execute<LabelRow>(sql`
+    SELECT l.id, l.name, l.color, (SELECT count(*)::int FROM mail_thread_labels x WHERE x.label_id = l.id) + (SELECT count(*)::int FROM box_thread_labels x JOIN box_threads k ON k.id = x.thread_id AND k.contact_id IS NULL WHERE x.label_id = l.id) AS n,
+      ARRAY(SELECT DISTINCT m.email FROM mail_label_links k JOIN mailboxes m ON m.id = k.mailbox_id WHERE k.label_id = l.id ORDER BY 1) AS "where",
+      EXISTS (SELECT 1 FROM mail_label_links k JOIN mailboxes m ON m.id = k.mailbox_id AND m.provider = 'gmail' JOIN mail_feeds f ON f.mailbox_id = m.id AND f.write WHERE k.label_id = l.id) AS gmail
+    FROM mail_labels l WHERE l.owner_id = ${userId} ORDER BY lower(l.name)`);
+  return r.rows;
 }

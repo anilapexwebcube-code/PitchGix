@@ -47,7 +47,7 @@ export async function quoteOf(userId: string, options: Draft["options"] | undefi
   const from = s.kind === "in" ? (s.m.fromName ? `${s.m.fromName} <${s.m.fromEmail}>` : s.m.fromEmail) : s.mb.email;
   const at = s.kind === "in" ? s.m.receivedAt : s.m.sentAt;
   // only its preview is kept here: the text comes from the mailbox
-  const read = s.box ? await originalOf(userId, s.box.id).then((o) => o.text || htmlToText(o.html || ""), () => "") : "";
+  const read = s.box && !options.quoted ? await originalOf(userId, s.box.id).then((o) => o.text || htmlToText(o.html || ""), () => "") : "";
   const body = s.kind === "in" ? paragraphs((s.m.bodyText || read || s.m.snippet).slice(0, 100_000)) : s.m.campaignId ? paragraphs(htmlToText(s.m.bodyHtml).split("\n").filter((l) => !/\/[tu]\/|unsubscribe/i.test(l)).join("\n")) // without its tracking and unsubscribe links: those are personal
     : s.m.bodyHtml.replace(/<img\b[^>]*\/api\/mail\/files\/[^>]*>/gi, "[picture]"); // such a picture opens only in PitchGix; a forward takes it along as a file
   if (options.mode === "forward") {
@@ -61,7 +61,7 @@ export async function quoteOf(userId: string, options: Draft["options"] | undefi
     where: and(eq(t.messages.contactId, s.m.contactId), eq(t.messages.mailboxId, mb.id), isNotNull(t.messages.messageIdHeader)), orderBy: asc(t.messages.sentAt),
   }) : undefined;
   return {
-    html, inReplyTo: s.m.messageIdHeader, references: [...new Set([first?.messageIdHeader, s.m.messageIdHeader].filter((x): x is string => !!x))],
+    html: options.quoted ? "" : html, inReplyTo: s.m.messageIdHeader, references: [...new Set([first?.messageIdHeader, s.m.messageIdHeader].filter((x): x is string => !!x))],
     threadId: mb.provider === "gmail" && s.mb.id === mb.id ? s.m.threadId : null,
     answers: s.kind === "in" && s.m.fromEmail.toLowerCase() === to,
   };

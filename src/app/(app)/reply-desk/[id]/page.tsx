@@ -26,7 +26,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   const by = reply.createdBy ? await db.query.users.findFirst({ where: eq(t.users.id, reply.createdBy), columns: { name: true } }) : null;
   return (
     <>
-      <PageHeader title={reply.title} back={{ href: "/reply-desk", label: "Reply Desk" }}
+      <PageHeader title={reply.title} back={{ href: "/reply-desk", label: "Get Replies" }}
         description={`Used ${reply.useCount} time${reply.useCount === 1 ? "" : "s"}${reply.lastUsedAt ? `, last on ${fmtDate(reply.lastUsedAt)}` : ""}${by ? ` · created by ${by.name}` : ""}`}
         actions={<>
           <InlineAction action={duplicateSavedReply} fields={{ id: reply.id }} label="Duplicate" />

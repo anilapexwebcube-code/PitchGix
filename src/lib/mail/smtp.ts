@@ -45,7 +45,7 @@ function transport(mb: Mailbox) {
   });
 }
 
-function imap(mb: Mailbox) {
+export function imap(mb: Mailbox) {
   return new ImapFlow({
     host: mb.imapHost!, port: mb.imapPort!, secure: !!mb.imapSecure,
     auth: { user: mb.username || mb.email, pass: password(mb) },
@@ -99,7 +99,7 @@ async function appendToSent(mb: Mailbox, raw: Buffer) {
 const HEADER_NAMES = ["from", "subject", "in-reply-to", "references", "auto-submitted", "x-autoreply", "x-autorespond",
   "precedence", "content-type", "x-failed-recipients", "message-id"];
 
-function parseHeaderBlock(buf?: Buffer): Record<string, string> {
+export function parseHeaderBlock(buf?: Buffer): Record<string, string> {
   const out: Record<string, string> = {};
   if (!buf) return out;
   const unfolded = buf.toString("utf8").replace(/\r?\n[ \t]+/g, " ");
@@ -113,14 +113,14 @@ function parseHeaderBlock(buf?: Buffer): Record<string, string> {
   return out;
 }
 
-/** One received email as it arrived, or null when it is no longer in the inbox. `id` is "uidvalidity:uid". */
+/** One received email as it arrived, or null when it is no longer there. `id` is "uidvalidity:uid" for the inbox, with ":folder" behind it elsewhere. */
 export async function readSmtpOriginal(mb: Mailbox, id: string): Promise<Buffer | null> {
   if (!mb.imapHost) return null;
-  const [validity, uid] = id.split(":");
+  const [validity, uid, folder] = id.split(":");
   const c = imap(mb);
   await c.connect();
   try {
-    const lock = await c.getMailboxLock("INBOX");
+    const lock = await c.getMailboxLock(folder ? decodeURIComponent(folder) : "INBOX");
     try {
       if (!c.mailbox || String(c.mailbox.uidValidity) !== validity) return null;
       const msg = await c.fetchOne(uid, { uid: true, source: { maxLength: 40_000_000 } }, { uid: true });

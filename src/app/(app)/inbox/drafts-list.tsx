@@ -20,7 +20,7 @@ export function DraftsList({ rows, scheduled }: { rows: Row[]; scheduled: boolea
   const [busy, start] = useTransition();
   const chosen = picked.filter((id) => rows.some((r) => r.id === id)), all = rows.length > 0 && chosen.length === rows.length;
   async function remove(ids: string[]) {
-    if (!(await ask({ title: ids.length > 1 ? `Discard ${ids.length} emails?` : "Discard this email?", message: `${scheduled ? "It will not be sent. " : ""}The text and files are deleted. This cannot be undone.`, confirmLabel: "Discard", tone: "danger" }))) return;
+    if (!(await ask({ title: ids.length > 1 ? `Discard ${ids.length} emails?` : "Discard this email?", message: `${scheduled ? "It will not be sent. " : ""}${ids.some((id) => rows.find((r) => r.id === id)?.mailbox) ? "A draft from your mailbox goes to its trash. " : ""}What was written in PitchGix is deleted and cannot be brought back.`, confirmLabel: "Discard", tone: "danger" }))) return;
     start(async () => { const r = await deleteDraftsAction(ids).catch(() => null); if (r?.ok) { setPicked([]); toast.success("Discarded."); } else toast.error(r?.error || "PitchGix could not be reached. Try again."); });
   }
   const sendNow = (id: string) => start(async () => {
@@ -46,6 +46,7 @@ export function DraftsList({ rows, scheduled }: { rows: Row[]; scheduled: boolea
                 {!scheduled && <span className="font-medium text-red-700">Draft </span>}<span className="text-slate-800">{r.to.replace(/\s*<[^>]*>/g, "").replace(/[,\s]+$/, "") || "(no address yet)"}</span>
               </button>
               <p className="min-w-0 flex-1 truncate text-sm"><span className="font-medium text-slate-800">{r.subject || "(no subject)"}</span>{r.snippet && <span className="text-slate-500"> - {r.snippet}</span>}</p>
+              {r.mailbox && <span className="pgx-label w-fit max-w-56 shrink-0 truncate rounded px-1.5 py-px text-xs" title="This draft was begun in the mailbox itself">{r.mailbox}</span>}
               {r.error && <p className="min-w-0 truncate text-xs text-red-700 md:max-w-72" title={r.error}>{r.error}</p>}
             </div>
             <span className={cx("flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-slate-500 max-md:absolute max-md:right-3 max-md:top-2.5", scheduled && "font-medium text-amber-700", "md:group-focus-within:opacity-0 md:group-hover:opacity-0")}>

@@ -139,7 +139,7 @@ export function AnswerButtons({ id }: { id: string }) {
   );
 }
 
-/** One email of a Gmail conversation. Closed it is one line; open it is read from Google. */
+/** One email of a conversation of the mailbox. Closed it is one line; open it is read from there, or from the kept text. */
 export function BoxMail({ id, from, email, to, at, snippet, out, start: first, newest }: { id: string; from: string; email: string; to: string; at: string; snippet: string; out: boolean; /** open at the start */ start: boolean; newest?: boolean }) {
   const browser = useBrowser();
   const [open, setOpen] = useState(first), [o, setO] = useState<Original | null>(null), [error, setError] = useState(""), [pictures, setPictures] = useState(false);

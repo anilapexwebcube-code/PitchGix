@@ -16,7 +16,7 @@ export async function call<T>(mb: Mailbox, path: string, init?: RequestInit): Pr
     ...init,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers || {}) },
   });
-  if (res.ok) return (await res.json()) as T;
+  if (res.ok) return (await res.text().then((x) => (x ? JSON.parse(x) : {}))) as T; // some changes answer with nothing
   const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; status?: string } };
   const msg = `Gmail API ${res.status}: ${body.error?.message || res.statusText}`;
   if (res.status === 401) { forgetToken(mb.id); throw new MailboxAuthError(msg); }

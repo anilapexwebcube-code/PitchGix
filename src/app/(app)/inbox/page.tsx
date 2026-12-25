@@ -19,6 +19,7 @@ import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, cx, fmtDate } from 
 import { AllMail } from "./all-mail";
 import { DraftsList } from "./drafts-list";
 import { MailList } from "./mail-list";
+import { needsUpdate } from "./needs-update";
 import { MailSearch } from "./mail-search";
 
 export const metadata = { title: "Inbox" };
@@ -32,9 +33,9 @@ const EMPTY: Partial<Record<Folder, [string, string]>> = {
   important: ["Nothing is important right now", "Emails the AI ranks as urgent or high, and the ones you mark yourself, are listed here."],
   sent: ["No sent emails yet", "Emails you write with Compose and answers you send are listed here."],
   scheduled: ["Nothing is scheduled", "In Compose, open the arrow next to Send to pick a time."],
-  drafts: ["No drafts", "An email you have not finished is saved here by itself."],
+  drafts: ["No drafts", "An email you have not finished is saved here by itself. Drafts from your connected mailboxes are listed here too."],
   archived: ["Nothing is archived", "Archived conversations leave the inbox. A new reply brings them back."],
-  spam: ["No spam here", "Conversations you report as spam stay out of the inbox, also when they write again."],
+  spam: ["No spam here", "Spam of your connected mailboxes is listed here. Conversations you report as spam stay out of the inbox, also when they write again."],
   trash: ["Trash is empty", "Deleted conversations are kept here. A new reply brings one back to the inbox."],
 };
 
@@ -53,6 +54,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const tab: Tab = folder === "inbox" && !label && !q && sp.tab && sp.tab in TABS ? (sp.tab as Tab) : "primary";
   const pri = sp.pri === "none" || PRIORITIES.includes(sp.pri as ReplyPriority) ? sp.pri! : "", byPriority = sp.sort === "priority";
   const by = owners?.param ? `&by=${owners.param}` : "";
+
+  // the folder is in the menu, but its table is not in the database yet
+  if (!ready && own && asked in FOLDERS && !BASIC_FOLDERS.includes(asked)) return needsUpdate(FOLDERS[asked], user.role === "admin");
 
   const asDraft = folder === "drafts" || folder === "scheduled";
   const [counts, feeds, mail, drafts, updates] = await Promise.all([
@@ -123,7 +127,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         </Card>
         {tab === "notices" && <p className="mt-3 text-xs text-slate-500">The number next to Bounces counts the last 7 days. See everything by kind in the <Link href="/replies" className="underline">mail log</Link>.</p>}
         {folder === "important" && !label && <p className="mt-3 text-xs text-slate-500">The AI reads an email when someone opens the conversation.</p>}
-        {!ready && user.role === "admin" && <p className="mt-3 text-xs text-slate-500">Stars, labels, snooze, drafts, files and send later start after the database updates 0029 and 0030.</p>}
+        {!ready && user.role === "admin" && <p className="mt-3 text-xs text-slate-500">Stars, labels, snooze, drafts, files, send later and all mail of your mailboxes start after the database updates 0029, 0030 and 0031.</p>}
       </div>
     </>
   );

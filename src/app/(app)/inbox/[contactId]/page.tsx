@@ -25,7 +25,7 @@ import { mailReady } from "@/lib/webmail/ready";
 import { fileSize } from "@/lib/webmail/shared";
 import { myLabels, threadState } from "@/lib/webmail/threads";
 import { filesOfMessages } from "@/lib/webmail/files";
-import { boxMailsOf } from "@/lib/webmail/box";
+import { actOnContacts, boxMailsOf, pushMine } from "@/lib/webmail/box";
 
 /** "USD 120" from a numeric column value; "" when empty. */
 const money = (cur: string, v: string | null) => (v ? `${cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "");
@@ -65,8 +65,11 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   ]);
   const unread = inbound.some((m) => m.kind === "reply" && !m.readAt);
   if (unread) {
-    after(() => db.update(t.inboundMessages).set({ readAt: new Date() })
-      .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"), isNull(t.inboundMessages.readAt), myInbound)));
+    after(async () => {
+      await db.update(t.inboundMessages).set({ readAt: new Date() })
+        .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"), isNull(t.inboundMessages.readAt), myInbound));
+      if (contact.createdBy === user.id) { await actOnContacts(user.id, [contactId], "read"); await pushMine(user.id); }
+    });
   }
 
   const copies = await copiesOfMessages(out.filter(({ m }) => m.sentByUserId && !m.campaignId).map(({ m }) => m.id));
@@ -86,7 +89,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
       type: m.kind, price: m.priceMentioned, mine: mineBoxes.has(m.mailboxId),
     })),
     ...others.map(({ m, email }): Item => m.out
-      ? { kind: "out", id: m.id, at: m.at, subject: m.subject, text: m.snippet, from: `${email}, in Gmail`, status: "sent", manual: true, copies: m.to ? `To: ${m.to}` : "", opens: 0, clicks: 0, html: "", files: [], mine: true, box: true }
+      ? { kind: "out", id: m.id, at: m.at, subject: m.subject, text: m.snippet, from: `${email}, not from PitchGix`, status: "sent", manual: true, copies: m.to ? `To: ${m.to}` : "", opens: 0, clicks: 0, html: "", files: [], mine: true, box: true }
       : { kind: "in", id: m.id, at: m.at, subject: m.subject, text: m.snippet, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail, type: "reply", price: null, mine: true, box: true }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 

@@ -135,7 +135,7 @@ async function Body() {
               <li>Open <b>console.cloud.google.com</b> (signed in with your Google account) <Then /> create a project, e.g. &quot;PitchGix&quot;. No billing account is needed.</li>
               <li>APIs &amp; Services <Then /> Library <Then /> <b>Gmail API</b> <Then /> Enable.</li>
               <li>Google Auth Platform (OAuth consent screen) <Then /> Get started: app name, support email, Audience <b>External</b> (a free @gmail.com account has no &quot;Internal&quot; option; that is only for Workspace).</li>
-              <li>Data Access <Then /> Add or remove scopes <Then /> add <code>gmail.send</code> and <code>gmail.readonly</code> (sending, and finding replies and bounces).</li>
+              <li>Data Access <Then /> Add or remove scopes <Then /> add <code>gmail.send</code>, <code>gmail.readonly</code> and <code>gmail.modify</code> (sending, reading, and sorting: read, star, archive, spam, trash, labels).</li>
               <li>Audience <Then /> <b>Publish app</b> (status &quot;In production&quot;). Do not submit for verification. In &quot;Testing&quot; the login expires every 7 days; in production it does not. Google allows unverified apps for personal use by you and people you know.</li>
               <li>Clients <Then /> Create client <Then /> <b>Web application</b> <Then /> Authorized redirect URI:<code className="mt-1 block break-all rounded bg-slate-100 px-2 py-1 text-slate-800">{redirectUri("gmail")}</code></li>
               <li>Paste the Client ID and Client secret below and Save. Then Mailboxes <Then /> Add mailbox <Then /> Google (OAuth). Google will show &quot;Google hasn&apos;t verified this app&quot;: click <b>Advanced <Then /> Go to … (unsafe)</b> <Then /> Continue.</li>

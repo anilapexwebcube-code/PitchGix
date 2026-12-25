@@ -1,10 +1,10 @@
-// A Gmail conversation that is not with a contact: read from Google, answered from here. Only the mailbox's owner opens it.
+// A conversation of a mailbox that is not with a contact: read from the mailbox, answered from here. Only the mailbox's owner opens it.
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
 import { requireTool } from "@/lib/auth";
-import { actOnBox, openBox } from "@/lib/webmail/box";
+import { actOnBox, openBox, pushMine } from "@/lib/webmail/box";
 import { myLabels } from "@/lib/webmail/threads";
 import { AnswerButtons, BoxMail, ThreadBar } from "../../thread-tools";
 
@@ -16,7 +16,7 @@ async function Body({ params }: { params: Promise<{ threadId: string }> }) {
   if (!x) notFound();
   if (x.contactId) redirect(`/inbox/${x.contactId}`); // it goes on with a contact since then
   const labels = await myLabels(user.id), last = x.mails.at(-1);
-  if (x.unread) after(() => actOnBox([x.id], "read"));
+  if (x.unread) after(async () => { await actOnBox([x.id], "read"); await pushMine(user.id); });
   return (
     <>
       <PageHeader back={{ href: "/inbox", label: "Inbox" }} title={x.subject || "(no subject)"} description={`${x.mails.length} email${x.mails.length === 1 ? "" : "s"} in ${x.mailbox}`} />

@@ -14,6 +14,8 @@ import type { Folder } from "./shared";
 
 export const TABS = { primary: "Primary", promotions: "Promotions", social: "Social", updates: "Updates", needs: "Needs reply", unread: "Unread", notices: "Bounces and auto-replies" } as const;
 export type Tab = keyof typeof TABS;
+/** Drafts that were begun in the mailbox itself and not opened here yet. An opened one keeps its id. */
+export const boxDrafts = (userId: string) => sql`FROM box_mails k JOIN box_threads x ON x.id = k.thread_id AND x.owner_id = ${userId} WHERE 'DRAFT' = ANY(k.labels) AND NOT 'TRASH' = ANY(k.labels) AND k.mailbox_id IN (SELECT id FROM mailboxes WHERE owner_id = ${userId}) AND NOT EXISTS (SELECT 1 FROM mail_drafts d WHERE d.id = k.id)`;
 /** Gmail's own categories: they exist once all mail of a Google mailbox is shown. */
 export const CATEGORY_TABS: Tab[] = ["promotions", "social", "updates"];
 
@@ -87,7 +89,7 @@ export type ListAsk = {
 /** The viewer's own Gmail conversations for this folder. `a.own` must say so: an admin who looks at someone else's inbox never gets them. */
 function boxWhere(v: Viewer, a: ListAsk, found: string[]): SQL | null {
   if (!a.own || a.byPriority) return null;
-  const shown = sql`NOT x.spam AND NOT x.trash`, asleep = sql`x.snoozed_until IS NOT NULL`;
+  const shown = sql`NOT x.spam AND NOT x.trash AND x.n > 0`, asleep = sql`x.snoozed_until IS NOT NULL`;
   const inbox = a.tab === "needs" ? null : a.tab === "unread" ? sql`(x.inbox AND x.unread > 0)` : sql`(x.inbox AND x.category = ${a.tab ?? "primary"})`;
   const folder = a.labelIds ? (a.labelIds.length ? sql`(${shown} AND EXISTS (SELECT 1 FROM box_thread_labels bl WHERE bl.thread_id = x.id AND bl.label_id IN (${sql.join(a.labelIds.map((i) => sql`${i}::uuid`), sql`, `)})))` : null) : ({
     inbox, starred: sql`(x.starred AND ${shown})`, snoozed: asleep, important: sql`(x.important AND ${shown})`, sent: sql`(x.sent_at IS NOT NULL AND ${shown})`, all: shown,
@@ -186,7 +188,7 @@ const countsOf = cache(async (id: string, role: Viewer["role"], own: boolean): P
              count(*) FILTER (WHERE ${SNOOZED} AND ${SHOWN})::int AS snoozed, count(*) FILTER (WHERE ${SPAM} AND i.unread > 0)::int AS spam ${from}`),
     db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM inbound_messages WHERE kind <> 'reply' AND received_at > now() - interval '7 days' ${s.inbound}`),
     ready ? db.execute<{ drafts: number; scheduled: number; failed: number }>(sql`
-      SELECT count(*) FILTER (WHERE status = 'draft')::int AS drafts, count(*) FILTER (WHERE status <> 'draft')::int AS scheduled, count(*) FILTER (WHERE status = 'draft' AND error IS NOT NULL)::int AS failed FROM mail_drafts WHERE owner_id = ${id}`) : null,
+      SELECT count(*) FILTER (WHERE status = 'draft')::int + (SELECT count(*)::int ${boxDrafts(id)}) AS drafts, count(*) FILTER (WHERE status <> 'draft')::int AS scheduled, count(*) FILTER (WHERE status = 'draft' AND error IS NOT NULL)::int AS failed FROM mail_drafts WHERE owner_id = ${id}`) : null,
     ready ? db.execute<{ id: string; n: number }>(sql`
       SELECT id, sum(n)::int AS n FROM (
         SELECT x.label_id AS id, count(DISTINCT x.contact_id) AS n FROM mail_thread_labels x JOIN mail_labels ml ON ml.id = x.label_id AND ml.owner_id = ${id}

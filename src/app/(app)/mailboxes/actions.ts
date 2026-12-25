@@ -13,6 +13,7 @@ import { newMessageId } from "@/lib/mail/compose";
 import { htmlToText } from "@/lib/template";
 import { checkDomain } from "@/lib/dns-check";
 import { getSettings } from "@/lib/settings";
+import { startFeed } from "@/lib/webmail/box";
 import { forgetToken } from "@/lib/mail/oauth";
 import { isUuid, owned, type Viewer } from "@/lib/scope";
 import type { ActionResult } from "@/components/forms";
@@ -89,6 +90,7 @@ export async function createSmtpMailbox(_p: ActionResult, f: FormData): Promise<
     await verifyMailbox({ ...draft, id: "new" } as unknown as Mailbox);
     const [row] = await db.insert(t.mailboxes).values(draft).returning({ id: t.mailboxes.id });
     id = row.id;
+    await startFeed({ ...draft, id }, true).catch((e) => console.error("[all mail] could not start", e));
     await audit(user.id, "mailbox.create", { email: conn.email, provider: "smtp" });
   });
   if (res?.ok && id) redirect(`/mailboxes/${id}?created=1`);
@@ -131,6 +133,7 @@ export async function updateSmtpConnection(_p: ActionResult, f: FormData): Promi
     };
     await verifyMailbox({ ...mb, ...next });
     await db.update(t.mailboxes).set({ ...next, status: "active", lastError: null }).where(eq(t.mailboxes.id, id));
+    if (!mb.imapHost && conn.imapHost) await startFeed({ ...mb, ...next }, true).catch((e) => console.error("[all mail] could not start", e)); // it can be read from now on
     await audit(user.id, "mailbox.connection", { email: conn.email });
     return "Connection works and is saved.";
   });

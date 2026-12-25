@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { audit, requireTool } from "./auth";
 import { encrypt, randomToken, sign, verify } from "./crypto";
+import { startFeed } from "./webmail/box";
 import { authUrl, exchangeCode, forgetToken, type OAuthProvider } from "./mail/oauth";
 import { getSettings } from "./settings";
 import { isAdmin } from "./scope";
@@ -61,6 +62,8 @@ export async function finishOAuth(p: OAuthProvider, params: URLSearchParams) {
     }).returning({ id: t.mailboxes.id });
     id = row.id;
   }
+  // all its mail comes in from here on; the engine and the open inbox read it
+  await startFeed({ id, ownerId: existing?.ownerId ?? user.id, provider: p, imapHost: null }, acct.write).catch((e) => console.error("[all mail] could not start", e));
   await audit(user.id, "mailbox.oauth-connect", { email: acct.email, provider: p });
   redirect(`/mailboxes/${id}?connected=1`);
 }

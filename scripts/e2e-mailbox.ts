@@ -14,7 +14,15 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "")) throw
 // ---------- Google ----------
 type G = { id: string; threadId: string; labelIds: string[]; internalDate: string; snippet: string; from: string; to: string; subject: string; text: string };
 const google = new Map<string, G>(), history: object[] = [];
-let calls = 0, forget = false;
+const gLabels = new Map([["Label_7", "AT Updates"], ["Label_8", "AT Updates/PPT"]]);
+let calls = 0, forget = false, refuse = false;
+/** What PitchGix changes in Google; Google then tells it as a change, too. */
+function change(id: string, add: string[], drop: string[]) {
+  const g = google.get(id);
+  if (!g) return;
+  g.labelIds = [...new Set([...g.labelIds, ...add])].filter((l) => !drop.includes(l));
+  history.push({ labelsAdded: [{ message: { id }, labelIds: add }], labelsRemoved: [{ message: { id }, labelIds: drop }] });
+}
 const mail = (id: string, thread: string, minutes: number, o: Partial<G> = {}) => {
   const g: G = { id, threadId: thread, labelIds: ["INBOX", "UNREAD"], internalDate: String(Date.now() - minutes * 60_000), snippet: `Preview &amp; ${id}`, from: `Dev Roy <dev@${tag}.example>`, to: `me@${tag}.gmail.test`, subject: `Subject ${thread}`, text: `Whole text of ${id}`, ...o };
   google.set(id, g);
@@ -28,6 +36,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.host !== "gmail.googleapis.com") { if (u.hostname === "127.0.0.1") return realFetch(input, init); throw new Error(`No internet in this test: ${u.host}`); }
   calls++;
   const p = u.pathname.replace("/gmail/v1/users/me", ""), q = u.searchParams;
+  if (p === "/labels" && init?.method !== "POST") return json({ labels: [{ id: "INBOX", name: "INBOX", type: "system" }, ...[...gLabels].map(([id, name]) => ({ id, name, type: "user", color: { backgroundColor: "#16a765" } }))] });
+  if (init?.method) {
+    if (refuse) return json({ error: { message: "Request had insufficient authentication scopes." } }, 403);
+    const body = init.body ? JSON.parse(String(init.body)) : {}, [, kind, id, what] = p.split("/");
+    if (kind === "labels" && init.method === "POST") { gLabels.set("Label_9", body.name); return json({ id: "Label_9", name: body.name }); }
+    if (kind === "labels" && init.method === "PATCH") { gLabels.set(id, body.name); return json({ id }); }
+    if (kind === "labels" && init.method === "DELETE") { gLabels.delete(id); return new Response(null, { status: 204 }); }
+    if (id === "batchModify") { for (const x of body.ids) change(x, body.addLabelIds, body.removeLabelIds); return new Response(null, { status: 204 }); }
+    if (what === "trash") { change(id, ["TRASH"], ["INBOX"]); return json({ id }); }
+    if (what === "untrash") { change(id, [], ["TRASH"]); return json({ id }); }
+    throw new Error(`Google does not know ${init.method} ${p}`);
+  }
   if (p === "/profile") return json({ historyId: String(1000 + history.length), messagesTotal: google.size });
   if (p === "/history") {
     if (forget) return json({ error: { message: "Requested entity was not found." } }, 404);
@@ -89,14 +109,15 @@ try {
   // ---- reading the mailbox ----
   for (let i = 0; i < 120; i++) mail(`m${i}`, `t${i}`, 1000 + i, i % 3 === 0 ? { labelIds: ["INBOX", "CATEGORY_PROMOTIONS"] } : {});
   mail("a1", "talk", 30); mail("a2", "talk", 20, { from: `Me <me@${tag}.gmail.test>`, to: `dev@${tag}.example`, labelIds: ["SENT"] }); mail("a3", "talk", 10, { text: "the zebra price" });
-  mail("s1", "junk", 5, { labelIds: ["SPAM", "UNREAD"] }); mail("d1", "draft", 1, { labelIds: ["DRAFT"] });
+  mail("s1", "junk", 5, { labelIds: ["SPAM", "UNREAD"] }); mail("d1", "draft", 1, { labelIds: ["DRAFT"], from: `me@${tag}.gmail.test`, to: `Dev Roy <dev@${tag}.example>`, subject: "Half written", text: "I wanted to say" });
+  google.get("m5")!.labelIds.push("Label_8");
   assert.deepEqual(await box.feedsOf(me.id).then((x) => x.map((f) => f.on)), [false], "off until the owner turns it on");
   assert.equal((await list()).total, 0);
   await assert.rejects(box.switchFeed(other.id, gm.id, true), /not found/);
   await box.switchFeed(me.id, gm.id, true);
   const began = Date.now(), first = await read();
   assert.ok(first.complete, "all of it was read");
-  assert.equal((await db.select({ n: sql<number>`count(*)::int` }).from(t.boxMails).where(eq(t.boxMails.mailboxId, gm.id)))[0].n, 124, "all but the draft");
+  assert.equal((await db.select({ n: sql<number>`count(*)::int` }).from(t.boxMails).where(eq(t.boxMails.mailboxId, gm.id)))[0].n, 125, "all, with the draft and the spam");
   console.log(`  reading 125 emails: ok, ${((Date.now() - began) / 1000).toFixed(1)} s`);
 
   // ---- the list ----
@@ -126,7 +147,7 @@ try {
   assert.match((await showOriginal(me.id, talk.mails[2].id, true)).html, /spy\.example/);
   await assert.rejects(originalOf(other.id, talk.mails[2].id), /not found/);
   await saveLabel(me.id, { name: "Friends", color: "blue" });
-  const label = (await db.query.mailLabels.findFirst({ where: eq(t.mailLabels.ownerId, me.id) }))!;
+  const label = (await db.query.mailLabels.findFirst({ where: and(eq(t.mailLabels.ownerId, me.id), eq(t.mailLabels.name, "Friends")) }))!;
   await labelThreads(me.id, [top.id], label.id, true);
   await actOnThreads(me.id, [top.id], "read");
   await actOnThreads(me.id, [top.id], "star");
@@ -142,6 +163,56 @@ try {
   await actOnThreads(me.id, [top.id], "archive");
   assert.equal((await list({ tab: "primary" })).total, 80);
   console.log("  open, labels, star, snooze, archive: ok");
+
+  // ---- drafts and labels that are in Gmail, and what is done here is done there ----
+  const { listDrafts, openDraft, deleteDrafts } = await import("../src/lib/webmail/drafts");
+  const { deleteLabel, labelTable } = await import("../src/lib/webmail/threads");
+  const g = (id: string) => google.get(id)!.labelIds, rowOf = async (subject: string, o: Partial<ListAsk> = {}) => (await list({ folder: "all", search: parseSearch(`subject:"${subject}"`), ...o })).rows.find((x) => x.subject === subject)!;
+  assert.equal((await db.select().from(t.mailChanges)).length, 0, "without the permission nothing waits for Google");
+  assert.ok(g("a3").includes("INBOX") && g("a3").includes("UNREAD"));
+  const table = await labelTable(me.id), ppt = table.find((l) => l.name === "AT Updates/PPT")!;
+  assert.deepEqual(table.map((l) => [l.name, l.n, l.where.length]), [["AT Updates", 0, 1], ["AT Updates/PPT", 1, 1], ["Friends", 1, 0]]);
+  assert.deepEqual(await subjects({ folder: "all", labelIds: [ppt.id] }), ["Subject t5"]);
+  await box.startFeed(gm, true);
+  assert.deepEqual((await box.feedsOf(me.id)).map((f) => [f.on, f.write]), [[true, true]], "an SMTP mailbox without IMAP cannot be read");
+  const five = await rowOf("Subject t5");
+  await actOnThreads(me.id, [five.id], "star"); await actOnThreads(me.id, [five.id], "read"); await actOnThreads(me.id, [five.id], "archive");
+  await labelThreads(me.id, [five.id], label.id, true); await labelThreads(me.id, [five.id], ppt.id, false);
+  await box.pushMine(me.id);
+  assert.deepEqual([g("m5").sort(), gLabels.get("Label_9")], [["Label_9", "STARRED"], "Friends"], "star, read, archive and a new label");
+  await actOnThreads(me.id, [five.id], "trash"); await box.pushMine(me.id);
+  assert.ok(g("m5").includes("TRASH"));
+  assert.deepEqual(await subjects({ folder: "trash" }), ["Subject t5"]);
+  await actOnThreads(me.id, [five.id], "restore"); await actOnThreads(me.id, [five.id], "unread"); await actOnThreads(me.id, [five.id], "unstar"); await box.pushMine(me.id);
+  assert.deepEqual(g("m5").sort(), ["INBOX", "Label_9", "UNREAD"]);
+  await actOnThreads(me.id, [(await rowOf("Subject junk", { folder: "spam" })).id], "notspam"); await box.pushMine(me.id);
+  assert.ok(g("s1").includes("INBOX") && !g("s1").includes("SPAM"));
+  await actOnThreads(me.id, [(await rowOf("Subject junk")).id], "spam"); await box.pushMine(me.id);
+  assert.ok(g("s1").includes("SPAM") && !g("s1").includes("INBOX"));
+  await saveLabel(me.id, { id: label.id, name: "Good friends", color: "blue" });
+  assert.equal(gLabels.get("Label_9"), "Good friends", "a new name goes to Google");
+  await deleteLabel(me.id, label.id);
+  assert.ok(!gLabels.has("Label_9"));
+  const [dr] = (await listDrafts(me.id, false, "", 1, 50)).rows;
+  assert.deepEqual([dr.subject, dr.mailbox, (await mailCounts(v, true)).drafts], ["Half written", gm.email, 1]);
+  assert.equal(await openDraft(other.id, dr.id), null);
+  const opened = (await openDraft(me.id, dr.id))!;
+  assert.ok(/I wanted to say/.test(opened.html) && opened.to.includes(`dev@${tag}.example`) && opened.mailboxId === gm.id);
+  assert.deepEqual((await listDrafts(me.id, false, "", 1, 50)).rows.map((x) => [x.id, x.mailbox]), [[dr.id, null]], "it is listed once");
+  await deleteDrafts(me.id, [dr.id]); await box.pushMine(me.id);
+  assert.ok(g("d1").includes("TRASH"));
+  assert.equal((await listDrafts(me.id, false, "", 1, 50)).total, 0);
+  assert.deepEqual((await list({ folder: "all" })).rows.filter((x) => x.subject === "Half written"), [], "a draft is no conversation");
+  const kept = await db.select().from(t.boxTexts);
+  assert.ok(kept.some((x) => x.mailId === talk.mails[2].id && /zebra/.test(x.html)), "an opened email is kept");
+  refuse = true;
+  await actOnThreads(me.id, [five.id], "star");
+  const quietly = console.error; console.error = () => {}; await box.pushMine(me.id); console.error = quietly;
+  refuse = false;
+  assert.deepEqual([(await box.feedsOf(me.id))[0].write, (await db.select().from(t.mailChanges)).length], [false, 0], "the permission was taken away: it asks to connect again");
+  await read();
+  assert.equal((await list({ tab: "primary" })).total, 80, "Google's own report of these changes changes nothing");
+  console.log("  drafts, labels and changes in Gmail: ok");
 
   // ---- what happens in Gmail ----
   mail("n1", "fresh", 0); history.push({ messagesAdded: [{ message: { id: "n1", labelIds: ["INBOX"] } }] });
@@ -170,6 +241,11 @@ try {
   const after = (await list({ folder: "all" })).rows.filter((r) => r.subject.includes("fresh"));
   assert.deepEqual(after.map((r) => [r.box, r.id]), [[false, person.id]], "one conversation, not two");
   assert.equal(after[0].answered, true);
+  await box.startFeed(gm, true);
+  await actOnThreads(me.id, [person.id], "trash"); await box.pushMine(me.id);
+  assert.ok(google.get("n1")!.labelIds.includes("TRASH"), "a conversation with a contact goes to the trash in Gmail too");
+  await actOnThreads(me.id, [person.id], "restore"); await box.pushMine(me.id);
+  assert.ok(google.get("n1")!.labelIds.includes("INBOX"));
   console.log("  answering a Gmail conversation: ok");
 
   // ---- tracking ----
@@ -235,7 +311,7 @@ try {
   await box.switchFeed(me.id, gm.id, false);
   assert.equal((await db.select({ id: t.boxThreads.id }).from(t.boxThreads).where(eq(t.boxThreads.ownerId, me.id))).length, 0, "nothing is left");
   assert.ok((await list({ folder: "all" })).rows.some((r) => r.id === person.id), "the conversation with the contact stays");
-  void and;
+
   console.log("  switched off: ok\n\nE2E mailbox: all checks passed.");
 } catch (e) {
   console.error("\nE2E mailbox FAILED:", e); process.exitCode = 1;

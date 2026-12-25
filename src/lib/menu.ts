@@ -10,13 +10,13 @@ export const HOME: MenuItem = { href: "/", label: "Dashboard", icon: "dashboard"
 
 export const OUTREACH_MENU: MenuItem[] = [
   { href: "/sales", label: "Sales dashboard", icon: "dashboard", section: "Overview" },
+  { href: "/inbox", label: "Inbox", icon: "inbox", count: "inbox", section: "Inbox" },
+  { href: "/tracking", label: "Email tracking", icon: "eye", section: "Inbox" },
   { href: "/campaigns", label: "Campaigns", icon: "campaigns", section: "Outreach" },
   { href: "/contacts", label: "Contacts", icon: "contacts", section: "Outreach" },
   { href: "/lists", label: "Lists", icon: "lists", section: "Outreach" },
   { href: "/templates", label: "Templates", icon: "templates", section: "Outreach" },
-  { href: "/inbox", label: "Inbox", icon: "inbox", count: "inbox", section: "Inbox" },
-  { href: "/reply-desk", label: "Reply Desk", icon: "replyDesk", section: "Inbox" },
-  { href: "/tracking", label: "Email tracking", icon: "eye", section: "Inbox" },
+  { href: "/reply-desk", label: "Get Replies", icon: "replyDesk", section: "Outreach" },
   { href: "/deals", label: "Deals", icon: "deals", section: "Pipeline" },
   { href: "/mailboxes", label: "Mailboxes", icon: "mailboxes", section: "Sending" },
   { href: "/suppression", label: "Do-not-contact", icon: "block", section: "Sending" },

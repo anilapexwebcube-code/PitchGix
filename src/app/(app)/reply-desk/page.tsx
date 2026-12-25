@@ -12,7 +12,7 @@ import { OwnerCell, OwnerFilter, OwnerInput } from "@/components/owner";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { DeskTabs } from "./tabs";
 
-export const metadata = { title: "Reply Desk" };
+export const metadata = { title: "Get Replies" };
 type SP = { q?: string; cat?: string; sort?: string; dir?: string; by?: string };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
@@ -124,7 +124,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 export default function ReplyDeskPage({ searchParams }: PageProps<"/reply-desk">) {
   return (
     <>
-      <PageHeader title="Reply Desk" description="Ready answers for client questions. Type / in any inbox reply to use one."
+      <PageHeader title="Get Replies" description="Ready answers for client questions. Type / in any inbox reply to use one."
         actions={<LinkButton href="/reply-desk/new">New saved reply</LinkButton>} />
       <Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
     </>

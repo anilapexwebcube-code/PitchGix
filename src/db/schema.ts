@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, primaryKey, index, uniqueIndex, numeric, real, date, customType, check,
+  pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, serial, primaryKey, index, uniqueIndex, numeric, real, date, customType, check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { PageCheck } from "../lib/link-building/page-check";
@@ -1558,6 +1558,10 @@ export type DraftOptions = {
   used: string[];
   /** shows whether it was opened and which link was clicked; not set = as in the workspace settings */
   track?: boolean;
+  /** it began as a draft in the mailbox itself: that email (box_mails), which goes to the trash once this one is sent or discarded */
+  from?: string;
+  /** the answered email is already quoted in the text */
+  quoted?: boolean;
   /** set: it goes to many people, each gets an email of their own. `to` then holds pasted addresses. */
   bulk?: BulkOptions;
 };
@@ -1616,6 +1620,17 @@ export type FeedState = {
   page?: string; ids?: string[]; oldest?: number; end?: boolean;
   /** Gmail lost our position: emails that are already here are read again */
   again?: boolean;
+  /** Outlook and IMAP: how far each folder is read */
+  folders?: Record<string, FeedFolder>;
+  /** when the folders and labels were last looked up (ms) */
+  foldersAt?: number;
+};
+export type FeedFolder = {
+  name: string; /** what its emails are: INBOX, SENT, DRAFT, SPAM, TRASH, "" for the archive, or box:... */ label: string; count: number;
+  /** Outlook: the next page, and where changes start */
+  next?: string; delta?: string;
+  /** IMAP: uidValidity, the newest and oldest uid that were read, and the server's change counter */
+  v?: string; high?: number; low?: number; mod?: string;
 };
 export const mailFeeds = pgTable("mail_feeds", {
   mailboxId: uuid("mailbox_id").primaryKey().references(() => mailboxes.id, { onDelete: "cascade" }),
@@ -1626,6 +1641,8 @@ export const mailFeeds = pgTable("mail_feeds", {
   /** emails in the mailbox when it was switched on */
   total: integer("total").notNull().default(0),
   loaded: integer("loaded").notNull().default(0),
+  /** PitchGix may change this mailbox: what is done here is done there too */
+  write: boolean("write").notNull().default(false),
   checkedAt: ts("checked_at"),
   /** one reader at a time: the engine or the open inbox */
   busyUntil: ts("busy_until"),
@@ -1683,10 +1700,40 @@ export const boxMails = pgTable("box_mails", {
   subject: text("subject").notNull().default(""),
   snippet: text("snippet").notNull().default(""),
   at: ts("at").notNull(),
-  /** Gmail's labels: INBOX, UNREAD, STARRED, SENT, SPAM, TRASH, CATEGORY_... */
+  /** in Gmail's words, also for other mailboxes: INBOX, UNREAD, STARRED, IMPORTANT, SENT, DRAFT, SPAM, TRASH, CATEGORY_..., Label_...; tag:... = an Outlook category, box:... = a folder of the user's own */
   labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
   files: boolean("files").notNull().default(false),
-}, (t) => [uniqueIndex("box_mails_provider_uq").on(t.mailboxId, t.providerId), index("box_mails_thread_idx").on(t.threadId, t.at)]);
+}, (t) => [uniqueIndex("box_mails_provider_uq").on(t.mailboxId, t.providerId), index("box_mails_thread_idx").on(t.threadId, t.at),
+  index("box_mails_header_idx").on(t.mailboxId, t.messageIdHeader), index("box_mails_draft_idx").on(t.mailboxId, t.at).where(sql`'DRAFT' = ANY(labels)`)]);
+
+/** The text of an email, kept from the first time it is opened. Its files stay in the mailbox. */
+export const boxTexts = pgTable("box_texts", {
+  mailId: uuid("mail_id").primaryKey().references(() => boxMails.id, { onDelete: "cascade" }),
+  html: text("html").notNull().default(""),
+  to: text("to_line").notNull().default(""),
+  cc: text("cc_line").notNull().default(""),
+  files: jsonb("files").$type<{ n: number; name: string; size: string }[]>().notNull().default([]),
+  createdAt: createdAt(),
+});
+
+/** What the user did here and the mailbox itself still has to be told. */
+export const mailChanges = pgTable("mail_changes", {
+  id: serial("id").primaryKey(),
+  mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
+  mailId: uuid("mail_id").notNull().references(() => boxMails.id, { onDelete: "cascade" }),
+  add: text("add").array().notNull(),
+  drop: text("drop").array().notNull(),
+  tries: integer("tries").notNull().default(0),
+  busyUntil: ts("busy_until"),
+}, (t) => [index("mail_changes_mailbox_idx").on(t.mailboxId, t.id), index("mail_changes_mail_idx").on(t.mailId)]);
+
+/** A label of the mailbox itself (Gmail label, Outlook category, folder) and the label it is here. No label: deleted here, not to be made again. */
+export const mailLabelLinks = pgTable("mail_label_links", {
+  mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
+  remote: text("remote").notNull(),
+  name: text("name").notNull(),
+  labelId: uuid("label_id").references(() => mailLabels.id, { onDelete: "set null" }),
+}, (t) => [primaryKey({ columns: [t.mailboxId, t.remote] }), index("mail_label_links_label_idx").on(t.labelId)]);
 
 export const boxThreadLabels = pgTable("box_thread_labels", {
   threadId: uuid("thread_id").notNull().references(() => boxThreads.id, { onDelete: "cascade" }),

@@ -7,11 +7,12 @@ import {
   MailboxAuthError, RecipientRejectedError, type InboundMail, type Mailbox, type OutgoingMail, type SendResult, type SyncResult,
 } from "./types";
 
-const API = "https://graph.microsoft.com/v1.0";
+export const API = "https://graph.microsoft.com/v1.0";
 
-async function call(mb: Mailbox, path: string, init?: RequestInit): Promise<Response> {
+export async function call(mb: Mailbox, path: string, init?: RequestInit): Promise<Response> {
   const token = await accessToken(mb);
   const res = await fetch(path.startsWith("http") ? path : API + path, {
+    ...(init?.method ? {} : { signal: AbortSignal.timeout(20_000) }), // a send is never given up on: it may have gone through
     ...init,
     headers: { Authorization: `Bearer ${token}`, Prefer: 'IdType="ImmutableId"', ...(init?.headers || {}) },
   });

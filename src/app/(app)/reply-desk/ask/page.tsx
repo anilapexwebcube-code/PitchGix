@@ -12,7 +12,7 @@ import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, fmtDate
 import { DeskTabs } from "../tabs";
 import { AskBox, type PastAsk } from "./ask-box";
 
-export const metadata = { title: "Ask · Reply Desk" };
+export const metadata = { title: "Ask · Get Replies" };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -76,7 +76,7 @@ async function Body() {
 export default function AskPage({ searchParams }: PageProps<"/reply-desk/ask">) {
   return (
     <>
-      <PageHeader title="Reply Desk" description="Got a question on WhatsApp, LinkedIn or a call? Paste it here and get the best answer from your saved replies and Knowledge."
+      <PageHeader title="Get Replies" description="Got a question on WhatsApp, LinkedIn or a call? Paste it here and get the best answer from your saved replies and Knowledge."
         actions={<LinkButton href="/reply-desk/new" variant="secondary">New saved reply</LinkButton>} />
       <Suspense fallback={<PanelSkeleton />}><Body /></Suspense>
       <Suspense fallback={null}><Everyone searchParams={searchParams} /></Suspense>

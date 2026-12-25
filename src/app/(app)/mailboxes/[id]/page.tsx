@@ -79,7 +79,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
         </div>
         <div className="space-y-6">
           {feed && (
-            <Card title="All mail in the inbox" description="Shows every email of this Google mailbox in PitchGix, not only answers.">
+            <Card title="All mail in the inbox" description="Shows every email of this mailbox in PitchGix, not only answers.">
               <AllMailSwitch feed={feed} />
             </Card>
           )}

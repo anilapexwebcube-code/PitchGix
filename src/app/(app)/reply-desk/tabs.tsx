@@ -18,7 +18,7 @@ export async function DeskTabs({ viewer, active }: { viewer: Viewer; active: "re
     { key: "extension", href: "/extension", label: "Extension", n: null },
   ] as const;
   return (
-    <nav aria-label="Reply Desk" className="pgx-seg mb-4">
+    <nav aria-label="Get Replies" className="pgx-seg mb-4">
       {tabs.map((x) => (
         <Link key={x.key} href={x.href} aria-current={x.key === active ? "page" : undefined}>
           {x.label} {x.n !== null && <span className="pgx-seg-n">{x.n}</span>}

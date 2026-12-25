@@ -8,9 +8,11 @@ import { MailboxAuthError, type Mailbox } from "./types";
 
 export type OAuthProvider = "gmail" | "microsoft";
 
+const GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify";
 export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/gmail.readonly",
+  GMAIL_MODIFY, // archive, star, spam, trash and labels are done in Gmail too
 ];
 export const MICROSOFT_SCOPES = ["offline_access", "User.Read", "Mail.Send", "Mail.ReadWrite"];
 
@@ -44,7 +46,7 @@ export async function authUrl(p: OAuthProvider, state: string, loginHint?: strin
   return `https://login.microsoftonline.com/${encodeURIComponent(c.tenant)}/oauth2/v2.0/authorize?${q}`;
 }
 
-type TokenResponse = { access_token: string; refresh_token?: string; expires_in: number; error?: string; error_description?: string };
+type TokenResponse = { access_token: string; refresh_token?: string; expires_in: number; scope?: string; error?: string; error_description?: string };
 
 async function tokenRequest(p: OAuthProvider, body: Record<string, string>): Promise<TokenResponse> {
   const c = await clientFor(p);
@@ -80,7 +82,7 @@ export async function exchangeCode(p: OAuthProvider, code: string) {
     name = j.displayName || "";
   }
   if (!email) throw new Error("Could not read the account's email address.");
-  return { email: email.toLowerCase(), name, refreshToken: tok.refresh_token };
+  return { email: email.toLowerCase(), name, refreshToken: tok.refresh_token, /** the mailbox may be changed from here */ write: p === "microsoft" || !!tok.scope?.split(" ").includes(GMAIL_MODIFY) };
 }
 
 const cache = new Map<string, { token: string; until: number }>();

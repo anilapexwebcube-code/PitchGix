@@ -103,7 +103,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
 export default function KnowledgePage({ searchParams }: PageProps<"/reply-desk/knowledge">) {
   return (
     <>
-      <PageHeader title="Reply Desk" description="The facts you answer clients with, in one place. Private to you."
+      <PageHeader title="Get Replies" description="The facts you answer clients with, in one place. Private to you."
         actions={<LinkButton href="/reply-desk/new" variant="secondary">New saved reply</LinkButton>} />
       <Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
     </>

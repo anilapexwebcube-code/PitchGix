@@ -16,7 +16,7 @@ async function Body() {
 export default function NewSavedReplyPage() {
   return (
     <>
-      <PageHeader title="New saved reply" back={{ href: "/reply-desk", label: "Reply Desk" }} />
+      <PageHeader title="New saved reply" back={{ href: "/reply-desk", label: "Get Replies" }} />
       <Suspense fallback={<PanelSkeleton rows={8} />}><Body /></Suspense>
     </>
   );

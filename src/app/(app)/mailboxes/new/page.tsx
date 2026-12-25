@@ -44,6 +44,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ type?: string; e
               sendDays: [1, 2, 3, 4, 5], timezone: s.timezone || SETTINGS_DEFAULTS.timezone, warmupEnabled: true, warmupStart: 5, warmupIncrement: 2, signatureHtml: "",
             }} />
           </Card>
+          <AllMailNote />
           <SubmitButton pendingText="Testing login…">Test login & save mailbox</SubmitButton>
         </ActionForm>
       ) : (
@@ -52,6 +53,11 @@ async function Body({ searchParams }: { searchParams: Promise<{ type?: string; e
     </>
   );
 }
+
+/** What happens with the mail after connecting. */
+const AllMailNote = () => (
+  <p className="mb-4 rounded-lg border border-[var(--pgx-card-border)] bg-surface px-3.5 py-2.5 text-sm text-slate-600">All mail of this account then appears in your inbox: old and new, with drafts, spam, trash and labels. Only you see it, no admin. You can switch this off on the page of the mailbox.</p>
+);
 
 function OAuthPanel({ provider, configured }: { provider: "gmail" | "microsoft"; configured: boolean }) {
   const name = provider === "gmail" ? "Google" : "Microsoft";
@@ -67,13 +73,14 @@ function OAuthPanel({ provider, configured }: { provider: "gmail" | "microsoft";
     );
   }
   return (
-    <Card title={`Connect a ${name} account`} description="You will be sent to the provider's sign-in page and asked to allow sending and reading mail.">
+    <Card title={`Connect a ${name} account`} description="You will be sent to the provider's sign-in page and asked to allow sending, reading and sorting mail.">
       <p className="mb-4 text-sm text-slate-600">
         {provider === "gmail"
-          ? "Permissions requested: send email (gmail.send) and read email (gmail.readonly) - reading is needed to find replies and bounces."
-          : "Permissions requested: Mail.Send, Mail.ReadWrite (to create the message before sending and find replies), User.Read and offline_access."}
+          ? "Permissions requested: send email (gmail.send), read email (gmail.readonly) and sort it (gmail.modify: read, star, archive, spam, trash, labels). Nothing is ever deleted for good."
+          : "Permissions requested: Mail.Send, Mail.ReadWrite (to read your mail, sort it and create a message before sending), User.Read and offline_access."}
         {" "}Sending rules can be changed after connecting.
       </p>
+      <AllMailNote />
       <a href={`/api/oauth/${provider === "gmail" ? "google" : "microsoft"}/start`} className={buttonClass("primary")}>Continue to {name}</a>
     </Card>
   );

@@ -22,6 +22,7 @@
     "e2e:compose": "tsx --conditions=react-server scripts/e2e-compose.ts",
     "e2e:inbox": "tsx --conditions=react-server scripts/e2e-inbox.ts",
     "e2e:mailbox": "tsx --conditions=react-server scripts/e2e-mailbox.ts",
+    "e2e:outlook": "tsx --conditions=react-server scripts/e2e-outlook.ts",
     "ext:zip": "node scripts/zip-extension.mjs"
   },
   "dependencies": {
