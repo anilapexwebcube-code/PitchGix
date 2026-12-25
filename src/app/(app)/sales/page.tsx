@@ -1,12 +1,13 @@
 import { Suspense, cache } from "react";
 import Link from "next/link";
-import { sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { isAdmin, owned, ownerOf } from "@/lib/scope";
+import { owned, ownerOf, type Viewer } from "@/lib/scope";
+import { nameOwners, ownersFor, viewAs, type Owners } from "@/lib/owners";
+import { OwnerFilter } from "@/components/owner";
 import { getSettings } from "@/lib/settings";
-import { campaignTable, dailySeries, recentActivity, totals, type Totals } from "@/lib/stats";
-import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
+import { campaignTable, dailySeries, recentActivity, sentTodayBy, totalsSince, type Totals } from "@/lib/stats";
+import { effectiveDailyLimit } from "@/lib/schedule";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { waitingReplies } from "@/lib/inbox-queries";
 import { stageInfo } from "@/lib/deal-stages";
@@ -17,6 +18,7 @@ import { DailyBars } from "@/components/bar-chart";
 export const metadata = { title: "Sales dashboard" };
 const RANGES = [7, 30, 90];
 const daysAgo = (days: number) => new Date(Date.now() - days * 86400_000);
+type SP = { range?: string; by?: string };
 const rangeOf = (v?: string) => (RANGES.includes(Number(v)) ? Number(v) : 30);
 
 /** "12m", "3h", "2d" (with "ago" when asked), else a date. */
@@ -30,14 +32,17 @@ function ago(d: Date | string, suffix = false) {
 const AVATAR = ["bg-brand-50 text-brand-700", "bg-violet-50 text-violet-700", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-800", "bg-sky-50 text-sky-700", "bg-red-50 text-red-700"];
 const avatarTone = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length];
 
-/** Each of the viewer's mailboxes (an admin: all) with emails sent today against today's limit (one query set per request). */
-const mailboxesToday = cache(async (userId: string, admin: boolean) => {
-  const mbs = await db.select().from(t.mailboxes).where(owned({ id: userId, role: admin ? "admin" : "member" }, ownerOf.mailboxes)).orderBy(t.mailboxes.email);
-  return Promise.all(mbs.map(async (mb) => {
-    const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
-      .where(sql`${t.messages.mailboxId} = ${mb.id} AND ${t.messages.status} = 'sent' AND ${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`);
-    return { mb, sent: r[0]?.n ?? 0, limit: mb.status === "active" ? effectiveDailyLimit(mb) : 0 };
-  }));
+/** Whose sales: an admin starts with their own and can pick a user or everyone (?by=). */
+async function view(searchParams: Promise<SP>) {
+  const u = await requireTool("outreach"), sp = await searchParams, owners = await ownersFor(u, sp.by), range = rangeOf(sp.range);
+  const to = (path: string) => (owners?.param ? `${path}${path.includes("?") ? "&" : "?"}by=${owners.param}` : path);
+  return { u, owners, viewer: viewAs(u, owners), range, to };
+}
+
+/** The mailboxes with emails sent today against today's limit (read once per request). */
+const mailboxesToday = cache(async (id: string, role: Viewer["role"]) => {
+  const mbs = await db.select().from(t.mailboxes).where(owned({ id, role }, ownerOf.mailboxes)).orderBy(t.mailboxes.email).limit(1000), sent = await sentTodayBy(mbs);
+  return mbs.map((mb) => ({ mb, sent: sent.get(mb.id) ?? 0, limit: mb.status === "active" ? effectiveDailyLimit(mb) : 0 }));
 });
 
 // ---------- header ----------
@@ -52,11 +57,11 @@ async function Greeting() {
   return <>{part}, {u.name.split(/\s+/)[0]} · {day}</>;
 }
 
-function RangeTabs({ range }: { range: number }) {
+function RangeTabs({ range, owners = null }: { range: number; owners?: Owners | null }) {
   return (
     <nav aria-label="Time range" className="pgx-seg">
       {RANGES.map((r) => (
-        <Link key={r} href={`/sales?range=${r}`} scroll={false} aria-current={r === range ? "true" : undefined}>
+        <Link key={r} href={`/sales?range=${r}${owners?.param ? `&by=${owners.param}` : ""}`} scroll={false} aria-current={r === range ? "true" : undefined}>
           {r} days
         </Link>
       ))}
@@ -64,8 +69,9 @@ function RangeTabs({ range }: { range: number }) {
   );
 }
 
-async function Range({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  return <RangeTabs range={rangeOf((await searchParams).range)} />;
+async function Range({ searchParams }: { searchParams: Promise<SP> }) {
+  const { owners, range } = await view(searchParams);
+  return <><OwnerFilter owners={owners} path="/sales" params={{ range: range === 30 ? undefined : String(range) }} /><RangeTabs range={range} owners={owners} /></>;
 }
 
 // ---------- KPIs ----------
@@ -80,12 +86,10 @@ function ptsDelta(cur: number, curD: number, prev: number, prevD: number, higher
 }
 const minus = (a: Totals, b: Totals) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k as keyof Totals] - b[k as keyof Totals]])) as Totals;
 
-async function Kpis({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const user = await requireTool("outreach");
-  const range = rangeOf((await searchParams).range);
-  // the viewer's own numbers (an admin: everyone's)
-  const [cur, both, boxes] = await Promise.all([
-    totals({ since: daysAgo(range), viewer: user }), totals({ since: daysAgo(range * 2), viewer: user }), mailboxesToday(user.id, isAdmin(user)),
+async function Kpis({ searchParams }: { searchParams: Promise<SP> }) {
+  const { viewer, range } = await view(searchParams);
+  const [[cur, both], boxes] = await Promise.all([
+    totalsSince(viewer, daysAgo(range), daysAgo(range * 2)), mailboxesToday(viewer.id, viewer.role),
   ]);
   const prev = minus(both, cur);
   const sentToday = boxes.reduce((a, b) => a + b.sent, 0);
@@ -125,9 +129,9 @@ function KpiSkeleton() {
 // ---------- replies waiting ----------
 
 const WAIT = 6;
-async function Waiting() {
-  const user = await requireTool("outreach");
-  const rows = await waitingReplies(user, WAIT + 1);
+async function Waiting({ searchParams }: { searchParams: Promise<SP> }) {
+  const { viewer, to } = await view(searchParams);
+  const rows = await waitingReplies(viewer, WAIT + 1);
   if (!rows.length) return <EmptyState title="You're all caught up" description="Replies to your campaigns that need an answer show up here." />;
   return (
     <>
@@ -166,7 +170,7 @@ async function Waiting() {
       </Table>
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-3 text-[0.8125rem] text-slate-500">
         <span>{rows.length > WAIT ? `Newest ${WAIT} shown` : `${rows.length} waiting`}</span>
-        <Link href="/inbox" className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:text-brand-700">Open inbox <Icon name="arrowRight" size={14} /></Link>
+        <Link href={to("/inbox")} className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:text-brand-700">Open inbox <Icon name="arrowRight" size={14} /></Link>
       </div>
     </>
   );
@@ -174,9 +178,9 @@ async function Waiting() {
 
 // ---------- engine and mailboxes ----------
 
-async function Engine() {
-  const user = await requireTool("outreach");
-  const [s, boxes, tz] = await Promise.all([engineState(), mailboxesToday(user.id, isAdmin(user)), getSettings().then((x) => x.timezone || "UTC")]);
+async function Engine({ searchParams }: { searchParams: Promise<SP> }) {
+  const { viewer } = await view(searchParams);
+  const [s, boxes, tz] = await Promise.all([engineState(), mailboxesToday(viewer.id, viewer.role), getSettings().then((x) => x.timezone || "UTC")]);
   const ok = engineHealthy(s);
   const sent = boxes.reduce((a, b) => a + b.sent, 0);
   const cap = boxes.reduce((a, b) => a + b.limit, 0);
@@ -239,9 +243,9 @@ const ACT: Record<string, { icon: IconName; tint: string; text: string }> = {
   unsubscribe: { icon: "block", tint: "bg-amber-50 text-amber-800", text: "unsubscribed" },
 };
 
-async function Activity() {
-  const user = await requireTool("outreach");
-  const rows = (await recentActivity(12, undefined, user)).filter((r) => !r.is_bot).slice(0, 6);
+async function Activity({ searchParams }: { searchParams: Promise<SP> }) {
+  const { viewer } = await view(searchParams);
+  const rows = (await recentActivity(12, undefined, viewer)).filter((r) => !r.is_bot).slice(0, 6);
   if (!rows.length) return <p className="px-5 pb-5 text-sm text-slate-500">Opens, clicks and replies appear here as they happen.</p>;
   return (
     <ol className="space-y-3.5 px-5 pb-5 text-[0.8125rem] leading-snug">
@@ -265,10 +269,9 @@ async function Activity() {
 
 // ---------- chart and campaigns ----------
 
-async function SentChart({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const user = await requireTool("outreach");
-  const range = rangeOf((await searchParams).range);
-  const series = await dailySeries(range, undefined, user);
+async function SentChart({ searchParams }: { searchParams: Promise<SP> }) {
+  const { viewer, range } = await view(searchParams);
+  const series = await dailySeries(range, undefined, viewer);
   return (
     <Card title="Emails sent per day" description={`Last ${range} days. Opens are an estimate: some mail apps block or pre-load images.`}>
       <DailyBars label="Emails sent" data={series.map((d) => ({ day: d.day, value: d.sent }))} />
@@ -276,9 +279,9 @@ async function SentChart({ searchParams }: { searchParams: Promise<{ range?: str
   );
 }
 
-async function Campaigns() {
-  const user = await requireTool("outreach");
-  const rows = (await campaignTable(user)).slice(0, 8), admin = user.role === "admin";
+async function Campaigns({ searchParams }: { searchParams: Promise<SP> }) {
+  const { u, owners, viewer } = await view(searchParams), rows = await campaignTable(viewer, { limit: 8 });
+  await nameOwners(owners, rows.map((c) => c.owner_id));
   if (!rows.length) return <EmptyState title="No campaigns yet" action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />;
   return (
     <Table>
@@ -286,7 +289,7 @@ async function Campaigns() {
       <tbody>
         {rows.map((c) => (
           <tr key={c.id}>
-            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link>{admin && <span className="block text-xs text-slate-500">Added by {c.owner_id === user.id ? "you" : c.owner_name ?? "a removed user"}</span>}</Td>
+            <Td className="pl-5"><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/campaigns/${c.id}`}>{c.name}</Link>{owners?.all && <span className="block text-xs text-slate-500">Added by {c.owner_id === u.id ? "you" : owners.nameOf(c.owner_id)}</span>}</Td>
             <Td><StatusBadge status={c.status} /></Td>
             <Td className="text-right tabular-nums">{c.sent}</Td>
             <Td className="text-right tabular-nums">{pct(c.opened, c.sent)}</Td>
@@ -299,7 +302,7 @@ async function Campaigns() {
 }
 
 export default function DashboardPage({ searchParams }: PageProps<"/sales">) {
-  const sp = searchParams as Promise<{ range?: string }>;
+  const sp = searchParams as Promise<SP>;
   return (
     <>
       <PageHeader title="Sales dashboard" eyebrow={<Suspense fallback={<span className="invisible">.</span>}><Greeting /></Suspense>}
@@ -312,15 +315,15 @@ export default function DashboardPage({ searchParams }: PageProps<"/sales">) {
             <h2 className="text-[0.9375rem] font-semibold text-slate-900">Replies waiting for you</h2>
             <p className="mt-0.5 text-[0.8125rem] text-slate-500">Prices found in replies are filled in for you.</p>
           </header>
-          <Suspense fallback={<div className="px-5 pb-5"><PanelSkeleton rows={5} /></div>}><Waiting /></Suspense>
+          <Suspense fallback={<div className="px-5 pb-5"><PanelSkeleton rows={5} /></div>}><Waiting searchParams={sp} /></Suspense>
         </section>
         <div className="flex flex-col gap-4">
           <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.25s]">
-            <Suspense fallback={<div className="p-5"><Skeleton className="h-40" /></div>}><Engine /></Suspense>
+            <Suspense fallback={<div className="p-5"><Skeleton className="h-40" /></div>}><Engine searchParams={sp} /></Suspense>
           </section>
           <section className="pgx-lift pgx-rise rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)] [animation-delay:.3s]">
             <h2 className="px-5 pb-3.5 pt-5 text-[0.9375rem] font-semibold text-slate-900">Live activity</h2>
-            <Suspense fallback={<div className="px-5 pb-5"><Skeleton className="h-32" /></div>}><Activity /></Suspense>
+            <Suspense fallback={<div className="px-5 pb-5"><Skeleton className="h-32" /></div>}><Activity searchParams={sp} /></Suspense>
           </section>
         </div>
       </div>
@@ -329,7 +332,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/sales">) {
         <Suspense fallback={<PanelSkeleton rows={6} />}><SentChart searchParams={sp} /></Suspense>
         <Card title="Campaigns" padded={false} className="overflow-hidden"
           actions={<Link href="/campaigns" className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-brand-600 hover:text-brand-700">View all <Icon name="arrowRight" size={14} /></Link>}>
-          <Suspense fallback={<div className="p-5"><PanelSkeleton /></div>}><Campaigns /></Suspense>
+          <Suspense fallback={<div className="p-5"><PanelSkeleton /></div>}><Campaigns searchParams={sp} /></Suspense>
         </Card>
       </div>
     </>

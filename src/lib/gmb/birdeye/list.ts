@@ -1,7 +1,7 @@
 import "server-only";
 // The Birdeye view's table: every business of the viewer with its Google numbers, reviews, map rank, audit and what
 // waits to be done. A member gets only their own businesses, and to-dos only for the tools they have.
-import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { owned, type Viewer } from "@/lib/scope";
 import type { ToolKey } from "@/lib/tools";
@@ -81,14 +81,14 @@ function todoOf(f: Facts, id: string, has: (k: ToolKey) => boolean): Todo[] {
   return out.sort((a, b) => Number(b.level === "bad") - Number(a.level === "bad"));
 }
 
-export async function listBirdRows(viewer: Viewer, tools: readonly ToolKey[], days: Days): Promise<BirdRow[]> {
-  const { businesses } = await listBusinesses(viewer);
+export async function listBirdRows(viewer: Viewer, tools: readonly ToolKey[], days: Days, o: { q?: string; workspace?: string } = {}): Promise<{ rows: BirdRow[]; capped: boolean; more: boolean; total: number }> {
+  const { businesses, capped, more, total } = await listBusinesses(viewer, o), page = { capped, more, total };
   const ids = businesses.map((b) => b.id);
-  if (!ids.length) return [];
+  if (!ids.length) return { rows: [], ...page };
   const f = await facts(ids);
   const n = await sums(ids.filter((id) => f.get(id)?.linked), days);
   const has = (k: ToolKey) => tools.includes(k);
-  return businesses.flatMap((b): BirdRow[] => {
+  const rows = businesses.flatMap((b): BirdRow[] => {
     const x = f.get(b.id), s = n.get(b.id);
     if (!x) return []; // deleted a moment ago
     const nums = (k: "now" | "was"): Nums => ({ views: s![`${k}_views`], calls: s![`${k}_calls`], website: s![`${k}_website`], directions: s![`${k}_directions`] });
@@ -102,6 +102,7 @@ export async function listBirdRows(viewer: Viewer, tools: readonly ToolKey[], da
       checked: !!(x.source || x.audit_id || x.linked), todo: todoOf(x, b.id, has),
     }];
   });
+  return { rows, ...page };
 }
 
 // ---------- alerts ----------
@@ -109,20 +110,21 @@ export async function listBirdRows(viewer: Viewer, tools: readonly ToolKey[], da
 export type AlertNow = { id: string; name: string; owner: string | null; status: GoogleStatus; since: Date | null };
 export type AlertLine = { id: string; clientId: string; name: string; owner: string | null; kind: AlertKind; title: string; detail: string; at: Date };
 
-export async function listAlerts(viewer: Viewer, days: number): Promise<{ now: AlertNow[]; history: AlertLine[]; watched: number; owners: { id: string | null; name: string | null }[] }> {
+export async function listAlerts(viewer: Viewer, days: number): Promise<{ now: AlertNow[]; history: AlertLine[]; watched: number }> {
   const C = t.gmbClients, H = t.gbpHealth, A = t.gbpAlerts, L = t.gbpLocations;
-  const [linked, history] = await Promise.all([
-    db.selectDistinctOn([C.id], { id: C.id, name: C.name, owner: C.createdBy, ownerName: t.users.name, status: H.status, since: H.since })
-      .from(L).innerJoin(C, eq(C.id, L.clientId)).leftJoin(t.users, eq(t.users.id, C.createdBy)).leftJoin(H, and(eq(H.clientId, C.id), eq(H.locationName, L.locationName)))
-      .where(and(isNull(L.removedAt), owned(viewer, C.createdBy))).orderBy(C.id, L.createdAt),
-    db.select({ id: A.id, clientId: C.id, name: C.name, owner: C.createdBy, ownerName: t.users.name, kind: A.kind, title: A.title, detail: A.detail, at: A.createdAt })
-      .from(A).innerJoin(C, eq(C.id, A.clientId)).leftJoin(t.users, eq(t.users.id, C.createdBy))
+  const [[watched], now, history] = await Promise.all([
+    db.select({ n: sql<number>`count(distinct ${L.clientId})::int` }).from(L).innerJoin(C, eq(C.id, L.clientId)).where(and(isNull(L.removedAt), owned(viewer, C.createdBy))),
+    // the problems first, so the limit never hides one behind the healthy profiles
+    db.selectDistinctOn([C.id], { id: C.id, name: C.name, owner: C.createdBy, status: H.status, since: H.since })
+      .from(H).innerJoin(C, eq(C.id, H.clientId)).innerJoin(L, and(eq(L.clientId, C.id), eq(L.locationName, H.locationName), isNull(L.removedAt)))
+      .where(and(ne(H.status, "ok"), owned(viewer, C.createdBy))).orderBy(C.id, L.createdAt).limit(500),
+    db.select({ id: A.id, clientId: C.id, name: C.name, owner: C.createdBy, kind: A.kind, title: A.title, detail: A.detail, at: A.createdAt })
+      .from(A).innerJoin(C, eq(C.id, A.clientId))
       .where(and(owned(viewer, C.createdBy), gte(A.createdAt, sql`now() - make_interval(days => ${days})`))).orderBy(desc(A.createdAt)).limit(500),
   ]);
-  const owners = new Map([...linked, ...history].map((x) => [x.owner, { id: x.owner, name: x.ownerName }]));
   return {
-    now: linked.flatMap(({ status, ...x }) => (isProblem(status) ? [{ ...x, status }] : [])).sort((a, b) => STATUS[b.status].rank - STATUS[a.status].rank || a.name.localeCompare(b.name)),
-    history, watched: linked.length, owners: [...owners.values()],
+    now: now.flatMap(({ status, ...x }) => (isProblem(status) ? [{ ...x, status }] : [])).sort((a, b) => STATUS[b.status].rank - STATUS[a.status].rank || a.name.localeCompare(b.name)),
+    history, watched: watched.n,
   };
 }
 

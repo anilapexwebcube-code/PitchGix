@@ -56,6 +56,7 @@ export const GMB_BUSINESSES: MenuItem[] = [
   { href: "/gmb/businesses/google", label: "Business accounts", icon: "store", section: "Businesses" },
 ];
 export const ADMIN_MENU: MenuItem[] = [
+  { href: "/users", label: "Users", icon: "contacts" },
   { href: "/activity", label: "Activity", icon: "clock" },
   { href: "/team", label: "Team", icon: "team" },
   { href: "/appearance", label: "Appearance", icon: "palette" },

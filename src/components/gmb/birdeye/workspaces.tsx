@@ -14,7 +14,7 @@ import type { Workspace } from "@/lib/gmb/birdeye/types";
 type Chip = Workspace & { shown: number };
 
 export function WorkspaceBar({ list, picked, all, none, path, params = {}, me }: {
-  list: Chip[]; picked: string; all: number; none: number; path: string; me: string;
+  list: Chip[]; picked: string; all: string; none: string; path: string; me: string;
   /** the page's other settings, kept when the workspace changes */
   params?: Record<string, string | undefined>;
 }) {
@@ -23,7 +23,7 @@ export function WorkspaceBar({ list, picked, all, none, path, params = {}, me }:
     const q = new URLSearchParams(Object.entries({ ...params, ws: ws || undefined }).filter((e): e is [string, string] => !!e[1]));
     return q.size ? `${path}?${q}` : path;
   };
-  const chips = [{ id: "", name: "All", n: all }, ...list.map((w) => ({ id: w.id, name: w.ownerId === me ? w.name : `${w.name} (${w.ownerName ?? "another user"})`, n: w.shown })), { id: "none", name: "Not in a workspace", n: none }];
+  const chips = [{ id: "", name: "All", n: all }, ...list.map((w) => ({ id: w.id, name: w.ownerId === me ? w.name : `${w.name} (${w.ownerName ?? "another user"})`, n: w.shown.toLocaleString("en-US") })), { id: "none", name: "Not in a workspace", n: none }];
   return (
     <div className="flex flex-wrap items-center gap-2">
       {list.length > 0 && (

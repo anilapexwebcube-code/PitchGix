@@ -6,7 +6,8 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import type { Viewer } from "@/lib/scope";
-import { byOwner, ownersOf, type Owners } from "@/lib/owners";
+import { COUNT_CAP, countText, countUpTo } from "@/lib/count";
+import { byOwner, nameOwners, ownersFor, type Owners } from "@/lib/owners";
 import { OwnerCell, OwnerFilter, OwnerInput } from "@/components/owner";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { describe } from "@/lib/gmb/grid/schedule";
@@ -35,31 +36,30 @@ async function Body({ searchParams }: { searchParams: Search }) {
   const match = <C extends typeof t.gridScans.config | typeof t.gridSchedules.config>(config: C) =>
     q ? sql`(${config}->'business'->>'name' ILIKE ${like} OR (${config}->'keywords')::text ILIKE ${like})` : undefined;
 
-  const owners = scheduled ? await ownersOf(u, sp.by, t.gridSchedules, t.gridSchedules.createdBy) : await ownersOf(u, sp.by, t.gridScans, t.gridScans.createdBy);
-  // the other tab keeps the picked user (it shows everyone when that user has nothing there)
+  const owners = await ownersFor(u, sp.by);
   const by = owners?.param ? `by=${owners.param}` : "";
-  const [[scans], [plans]] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int`, done: sql<number>`(count(*) filter (where ${t.gridScans.status} = 'done'))::int` }).from(t.gridScans).where(byOwner(u, owners, t.gridScans.createdBy)),
-    db.select({ n: sql<number>`count(*)::int` }).from(t.gridSchedules).where(byOwner(u, owners, t.gridSchedules.createdBy)),
+  const mine = byOwner(u, owners, t.gridScans.createdBy);
+  const [scans, open, plans] = await Promise.all([
+    countUpTo(t.gridScans, mine), countUpTo(t.gridScans, and(mine, eq(t.gridScans.status, "running"))), countUpTo(t.gridSchedules, byOwner(u, owners, t.gridSchedules.createdBy)),
   ]);
   const tab = (href: string, on: boolean, label: string, n: number) => (
-    <Link href={href} aria-current={on ? "page" : undefined}>{label} <span className="pgx-seg-n">{n}</span></Link>
+    <Link href={href} aria-current={on ? "page" : undefined}>{label} <span className="pgx-seg-n">{countText(n)}</span></Link>
   );
 
   return (
     <div className="space-y-4">
       <CreditsLine />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Scans" className="pgx-seg">{tab(`/gmb/grid-scan${by && `?${by}`}`, !scheduled, "Scans", scans.n)}{tab(`/gmb/grid-scan?tab=scheduled${by && `&${by}`}`, scheduled, "Scheduled", plans.n)}</nav>
+        <nav aria-label="Scans" className="pgx-seg">{tab(`/gmb/grid-scan${by && `?${by}`}`, !scheduled, "Scans", scans)}{tab(`/gmb/grid-scan?tab=scheduled${by && `&${by}`}`, scheduled, "Scheduled", plans)}</nav>
         <Form action="/gmb/grid-scan" className="flex flex-wrap items-center gap-2" role="search">
           {scheduled && <input type="hidden" name="tab" value="scheduled" />}
           <OwnerInput owners={owners} />
           <Input name="q" type="search" defaultValue={q} key={q} placeholder="Business or keyword" aria-label="Search by business or keyword" className="w-56 min-w-0" />
           <button className={buttonClass("secondary")}>Search</button>
-          {!scheduled && <span className="whitespace-nowrap text-xs text-slate-500">{scans.done} finished</span>}
+          {!scheduled && scans <= COUNT_CAP && <span className="whitespace-nowrap text-xs text-slate-500">{countText(scans - open)} finished</span>}
         </Form>
       </div>
-      <OwnerFilter owners={owners} path="/gmb/grid-scan" params={{ tab: scheduled ? "scheduled" : undefined, q }} label={scheduled ? "Scheduled by" : "Run by"} />
+      <OwnerFilter owners={owners} path="/gmb/grid-scan" params={{ tab: scheduled ? "scheduled" : undefined, q }} />
       {scheduled ? <Schedules where={match(t.gridSchedules.config)} q={q} viewer={u} owners={owners} /> : <Scans where={match(t.gridScans.config)} q={q} viewer={u} owners={owners} />}
     </div>
   );
@@ -70,14 +70,15 @@ async function Scans({ where, q, viewer, owners }: { where: ReturnType<typeof sq
     .from(t.gridScans).where(and(where, byOwner(viewer, owners, t.gridScans.createdBy))).orderBy(desc(t.gridScans.createdAt)).limit(LIMIT);
   if (!rows.length) {
     return <Card>{q ? <EmptyState title={`No scan matches “${q}”`} description="Search by the business name or by a keyword." />
-      : owners?.by ? <EmptyState title="No scans here" description="This user has not run a scan." />
+      : owners?.other ? <EmptyState title="No scans here" description={owners.all ? "No user has run a scan yet." : `${owners.name} has not run a scan yet.`} />
       : <EmptyState title="No scans yet" description="Pick a business and a keyword, and see its Google Maps rank from every point around it." action={<LinkButton href="/gmb/grid-scan/new">New scan</LinkButton>} />}</Card>;
   }
+  await nameOwners(owners, rows.map((r) => r.ownerId));
   const results = await db.select({ scanId: t.gridResults.scanId, avg: t.gridResults.avgRank, done: t.gridResults.done }).from(t.gridResults).where(inArray(t.gridResults.scanId, rows.map((r) => r.id)));
   return (
     <Card padded={false}>
       <Table>
-        <thead><tr><Th className="text-right">Average rank</Th><Th>Business</Th><Th>Keywords</Th><Th>Grid</Th><Th>Status</Th><Th>Date</Th>{owners && <Th>Run by</Th>}<Th><span className="sr-only">Actions</span></Th></tr></thead>
+        <thead><tr><Th className="text-right">Average rank</Th><Th>Business</Th><Th>Keywords</Th><Th>Grid</Th><Th>Status</Th><Th>Date</Th>{owners?.all && <Th>Run by</Th>}<Th><span className="sr-only">Actions</span></Th></tr></thead>
         <tbody>
           {rows.map((r) => {
             const mine = results.filter((x) => x.scanId === r.id), avgs = mine.flatMap((x) => (x.avg != null ? [x.avg] : []));
@@ -109,18 +110,18 @@ async function Scans({ where, q, viewer, owners }: { where: ReturnType<typeof sq
 }
 
 async function Schedules({ where, q, viewer, owners }: { where: ReturnType<typeof sql> | undefined; q: string; viewer: Viewer; owners: Owners | null }) {
-  const last = db.selectDistinctOn([t.gridScans.scheduleId], { scheduleId: t.gridScans.scheduleId, id: t.gridScans.id.getSQL().mapWith(String).as("last_id") })
-    .from(t.gridScans).where(sql`${t.gridScans.scheduleId} is not null`).orderBy(t.gridScans.scheduleId, desc(t.gridScans.createdAt)).as("last");
+  const last = db.select({ id: t.gridScans.id.getSQL().mapWith(String).as("last_id") }).from(t.gridScans).where(eq(t.gridScans.scheduleId, t.gridSchedules.id)).orderBy(desc(t.gridScans.createdAt)).limit(1).as("last");
   const rows = await db.select({ s: t.gridSchedules, lastId: last.id }).from(t.gridSchedules)
-    .leftJoin(last, eq(last.scheduleId, t.gridSchedules.id))
+    .leftJoinLateral(last, sql`true`)
     .where(and(where, byOwner(viewer, owners, t.gridSchedules.createdBy))).orderBy(desc(t.gridSchedules.active), t.gridSchedules.nextRunAt).limit(LIMIT);
   if (!rows.length) {
-    return <Card>{q ? <EmptyState title={`No schedule matches “${q}”`} /> : owners?.by ? <EmptyState title="Nothing is scheduled by this user" /> : <EmptyState title="Nothing is scheduled" description="Open a finished scan and press Schedule, or choose “On a schedule” when you make a new scan." />}</Card>;
+    return <Card>{q ? <EmptyState title={`No schedule matches “${q}”`} /> : owners?.other ? <EmptyState title="Nothing is scheduled" description={owners.all ? "No user has scheduled a scan yet." : `${owners.name} has not scheduled a scan.`} /> : <EmptyState title="Nothing is scheduled" description="Open a finished scan and press Schedule, or choose “On a schedule” when you make a new scan." />}</Card>;
   }
+  await nameOwners(owners, rows.map(({ s }) => s.createdBy));
   return (
     <Card padded={false}>
       <Table>
-        <thead><tr><Th>Business</Th><Th>Keywords</Th><Th>Runs</Th><Th>Next run</Th><Th>Last scan</Th>{owners && <Th>Scheduled by</Th>}<Th><span className="sr-only">Actions</span></Th></tr></thead>
+        <thead><tr><Th>Business</Th><Th>Keywords</Th><Th>Runs</Th><Th>Next run</Th><Th>Last scan</Th>{owners?.all && <Th>Scheduled by</Th>}<Th><span className="sr-only">Actions</span></Th></tr></thead>
         <tbody>
           {rows.map(({ s, lastId }) => (
             <tr key={s.id} className="hover:bg-surface-2">

@@ -4,41 +4,40 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { isAdmin } from "@/lib/scope";
-import { countOwners, ownedBy, ownersFrom } from "@/lib/owners";
-import { OwnerCell, OwnerFilter } from "@/components/owner";
+import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
+import { OwnerCell } from "@/components/owner";
+import { LIST_MAX, ListBar, emptyFor, likeOf, readQ } from "@/components/list-bar";
 import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, SortTh, Table, Td, Th, fmtDate } from "@/components/ui";
 import { createList, deleteList } from "../contacts/actions";
 
 export const metadata = { title: "Lists" };
-type SP = { sort?: string; dir?: string; by?: string };
-type Row = { id: string; name: string; description: string; created_at: Date; total: number; active: number; created_by: string | null; owner: string | null };
+type SP = { sort?: string; dir?: string; by?: string; q?: string };
+type Row = { id: string; name: string; description: string; created_at: Date; total: number; active: number; created_by: string | null };
 const GET = { name: (l: Row) => l.name, contacts: (l: Row) => l.total, emailable: (l: Row) => l.active, created: (l: Row) => new Date(l.created_at) };
 
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
   const sp = await searchParams;
   const s = readSort("/lists", sp, Object.keys(GET), "created");
-  // a member sees only their own lists; an admin sees everyone's
-  const mine = isAdmin(user) ? sql`` : sql`WHERE l.created_by = ${user.id}`;
-  const seen = (await db.execute<Row>(sql`
-    SELECT l.id, l.name, l.description, l.created_at, l.created_by, u.name AS owner,
-      count(lc.contact_id)::int AS total,
-      count(lc.contact_id) FILTER (WHERE c.status = 'active')::int AS active
-    FROM lists l LEFT JOIN list_contacts lc ON lc.list_id = l.id LEFT JOIN contacts c ON c.id = lc.contact_id LEFT JOIN users u ON u.id = l.created_by
-    ${mine}
-    GROUP BY l.id, u.name ORDER BY l.created_at DESC`)).rows;
-  const owners = ownersFrom(user, sp.by, countOwners(seen, (l) => ({ id: l.created_by, name: l.owner })));
-  const all = ownedBy(seen, owners, (l) => l.created_by);
+  const owners = await ownersFor(user, sp.by), v = viewAs(user, owners), q = readQ(sp.q);
+  const found = (await db.execute<Row>(sql`
+    SELECT l.id, l.name, l.description, l.created_at, l.created_by, n.total, n.active
+    FROM (SELECT * FROM lists WHERE ${isAdmin(v) ? sql`true` : sql`created_by = ${v.id}`} ${q ? sql`AND name ILIKE ${likeOf(q)}` : sql``} ORDER BY created_at DESC LIMIT ${LIST_MAX + 1}) l
+    CROSS JOIN LATERAL (SELECT count(*)::int AS total, count(*) FILTER (WHERE c.status = 'active')::int AS active
+      FROM list_contacts lc JOIN contacts c ON c.id = lc.contact_id WHERE lc.list_id = l.id) n
+    ORDER BY l.created_at DESC`)).rows;
+  const all = found.slice(0, LIST_MAX);
+  await nameOwners(owners, all.map((l) => l.created_by));
   const rows = sortRows(all, GET[s.key as keyof typeof GET], s.dir);
   return (
     <div className="space-y-6">
       <Card padded={false}>
-        <OwnerFilter owners={owners} path="/lists" params={sortParams(s)} className="border-b border-line px-5 py-3" />
-        {rows.length === 0 ? <EmptyState title="No lists yet" description="Lists group contacts for a campaign - e.g. one list per niche or per finder export." /> : (
+        <ListBar owners={owners} path="/lists" params={sortParams(s)} q={q} shown={found.length} className="border-b border-line px-5 py-3" />
+        {rows.length === 0 ? <EmptyState title="No lists yet" description="Lists group contacts for a campaign - e.g. one list per niche or per finder export." {...emptyFor(owners, q, "lists")} /> : (
           <Table id="lists">
-            <thead><tr><SortTh k="name" s={s}>List</SortTh><SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="emailable" s={s} first="desc" className="text-right">Emailable</SortTh><SortTh k="created" s={s} first="desc">Created</SortTh>{owners && <Th>Added by</Th>}<Th /></tr></thead>
+            <thead><tr><SortTh k="name" s={s}>List</SortTh><SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="emailable" s={s} first="desc" className="text-right">Emailable</SortTh><SortTh k="created" s={s} first="desc">Created</SortTh>{owners?.all && <Th>Added by</Th>}<Th /></tr></thead>
             <tbody>
               {rows.map((l) => (
                 <tr key={l.id}>

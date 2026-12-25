@@ -1,47 +1,49 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { desc, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { byOwner, ownersOf } from "@/lib/owners";
-import { OwnerCell, OwnerFilter } from "@/components/owner";
+import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
+import { OwnerCell } from "@/components/owner";
+import { LIST_MAX, ListBar, emptyFor, likeOf, readQ } from "@/components/list-bar";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Business Profile audit" };
 
 async function Body({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await requireTool("gmb_audit");
-  const owners = await ownersOf(u, (await searchParams).by, t.gmbClients, t.gmbClients.createdBy);
-  const last = db.select({
-    clientId: t.gmbAudits.clientId,
-    score: t.gmbAudits.score,
-    at: t.gmbAudits.createdAt,
-    n: sql<number>`count(*) over (partition by ${t.gmbAudits.clientId})`.as("n"),
-    rn: sql<number>`row_number() over (partition by ${t.gmbAudits.clientId} order by ${t.gmbAudits.createdAt} desc)`.as("rn"),
-  }).from(t.gmbAudits).as("last");
-  const rows = await db.select({
-    id: t.gmbClients.id, name: t.gmbClients.name, city: t.gmbClients.city, website: t.gmbClients.website,
-    score: last.score, at: last.at, n: last.n, ownerId: t.gmbClients.createdBy,
-  }).from(t.gmbClients)
-    .leftJoin(last, sql`${last.clientId} = ${t.gmbClients.id} and ${last.rn} = 1`)
-    // only the user's own clients (an admin sees every one)
-    .where(byOwner(u, owners, t.gmbClients.createdBy))
-    .orderBy(desc(sql`coalesce(${last.at}, ${t.gmbClients.createdAt})`))
-    .limit(500);
-  if (!rows.length && !owners?.by) {
+  const sp = await searchParams, q = readQ(sp.q);
+  const owners = await ownersFor(u, sp.by);
+  const G = t.gmbClients, A = t.gmbAudits;
+  const last = db.select({ score: A.score, at: A.createdAt }).from(A).where(eq(A.clientId, G.id)).orderBy(desc(A.createdAt)).limit(1).as("last");
+  const found = await db.select({
+    id: G.id, name: G.name, city: G.city, website: G.website, score: last.score, at: last.at, ownerId: G.createdBy,
+    n: sql<number>`(select count(*)::int from ${A} a where a.client_id = ${G.id})`,
+  }).from(G).leftJoinLateral(last, sql`true`)
+    // only the user's own clients
+    .where(and(byOwner(u, owners, G.createdBy), q ? or(ilike(G.name, likeOf(q)), ilike(G.city, likeOf(q)), ilike(G.website, likeOf(q))) : undefined))
+    // everyone's: the newest clients, because the last audit of every user's client would have to be read first
+    .orderBy(owners?.all ? desc(G.updatedAt) : desc(sql`coalesce(${last.at}, ${G.createdAt})`))
+    .limit(LIST_MAX + 1);
+  const rows = found.slice(0, LIST_MAX);
+  await nameOwners(owners, rows.map((r) => r.ownerId));
+  if (!rows.length && !owners?.other && !q) {
     return (
+      <div className="space-y-4">
+      <ListBar owners={owners} path="/gmb/audit" shown={0} />
       <Card>
         <EmptyState title="No clients yet" description="Add a business, read its Google Business Profile, and the audit checks the profile, website, speed and AI access."
           action={<LinkButton href="/gmb/audit/new">Add a client</LinkButton>} />
       </Card>
+      </div>
     );
   }
   return (
     <div className="space-y-4">
-    <OwnerFilter owners={owners} path="/gmb/audit" />
+    <ListBar owners={owners} path="/gmb/audit" q={q} shown={found.length} placeholder="Name, city or website…" />
     <Card padded={false}>
-      {!rows.length ? <EmptyState title="No clients here" description="This user has not added a client yet." /> : <Table>
-        <thead><tr><Th>Client</Th><Th>City</Th><Th>Website</Th><Th className="text-right">Last score</Th><Th className="text-right">Audits</Th><Th>Last audit</Th>{owners && <Th>Added by</Th>}</tr></thead>
+      {!rows.length ? <EmptyState title="No clients here" {...emptyFor(owners, q, "clients")} /> : <Table>
+        <thead><tr><Th>Client</Th><Th>City</Th><Th>Website</Th><Th className="text-right">Last score</Th><Th className="text-right">Audits</Th><Th>Last audit</Th>{owners?.all && <Th>Added by</Th>}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="hover:bg-surface-2">

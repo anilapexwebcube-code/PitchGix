@@ -9,6 +9,7 @@ import { asksTick } from "@/lib/gmb/asks/work";
 import { healthTick } from "@/lib/gmb/birdeye/health";
 import { calendarTick, pictureTick } from "@/lib/gmb/posts/work";
 import { reviewsTick } from "@/lib/gmb/reviews/work";
+import { userStatsTick } from "@/lib/users/stats";
 import { widgetTick } from "@/lib/gmb/widget/run";
 import { siteAuditTick } from "@/lib/site-audit/run";
 
@@ -46,6 +47,7 @@ async function handle(req: Request) {
     ]);
     // audit widget requests: free reports and full audits move on, and are emailed when done
     await widgetTick(started + 52_000).catch((e) => console.error("[audit widget] tick", e));
+    await userStatsTick(started + 55_000).catch((e) => console.error("[users] tick", e));
   });
   return Response.json({ ok: !r.error, ...r }, { headers: { "Cache-Control": "no-store" } });
 }

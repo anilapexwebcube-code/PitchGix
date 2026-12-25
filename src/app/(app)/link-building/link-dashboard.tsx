@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireTool, type CurrentUser } from "@/lib/auth";
 import { STATUSES, campaignCode, launched } from "@/lib/link-building/status";
 import { creditBalance, listCampaigns, type CampaignListItem } from "@/lib/link-building/store";
-import { countOwners, ownedBy, ownersFrom } from "@/lib/owners";
+import { ownersFor } from "@/lib/owners";
 import { getSettings } from "@/lib/settings";
 import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { Stat, pct } from "@/components/ui";
@@ -64,7 +64,8 @@ export async function AdminDashboard({ searchParams }: { searchParams: Promise<R
   const user = await requireTool("link_building");
   if (user.role !== "admin") redirect("/link-building");
   const [{ rows: all, day, balance }, params] = await Promise.all([load(user), searchParams]);
-  const owners = ownersFrom(user, params.by, countOwners(all, (r) => ({ id: r.creator?.id ?? null, name: r.creator?.name ?? null }))), rows = ownedBy(all, owners, (r) => r.creator?.id ?? null);
+  // admins approve and run every user's campaigns, so this page starts with all of them
+  const owners = await ownersFor(user, params.by, "all"), rows = owners?.by ? all.filter((r) => r.creator?.id === owners.by) : all;
   const sort = readSort(ALL, params, Object.keys(SORT), "submitted");
   return (
     <>

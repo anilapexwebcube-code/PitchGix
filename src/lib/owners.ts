@@ -1,69 +1,74 @@
-// "Who added this?" for admins. An admin sees every user's data, so each list tells them whose it is and
-// can be narrowed to one user with ?by=. A member only ever sees their own data: ownersOf() gives them null,
-// and byOwner() falls back to the normal ownership filter, whatever the address says.
+// "Whose data am I looking at?" for admins. An admin starts with their own data in every tool, and can look at one
+// user's or everyone's with ?by=. A member only ever sees their own: ownersFor() gives them null, and byOwner()
+// falls back to the normal ownership filter, whatever the address says.
+//
+// Nothing here counts or lists the users: with thousands of them, only the names on the screen are read.
 import "server-only";
-import { eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
+import { cache } from "react";
+import { eq, inArray, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, t } from "@/db";
-import { isAdmin, owned, type Viewer } from "./scope";
+import { isAdmin, isUuid, owned, type Viewer } from "./scope";
 
 /** Rows whose user was deleted. */
-export const NO_OWNER = "none";
 export const REMOVED_USER = "A removed user";
 
-export type Owner = { id: string; name: string; you: boolean; count: number };
 export type Owners = {
-  list: Owner[];
-  total: number;
-  /** the picked user's id, NO_OWNER, or "" for everyone */
+  /** the user whose data shows, or "" for everyone's */
   by: string;
-  /** the same as it is written in the address ("me" for the admin) */
+  /** the same as it is written in the address; "" for what the page starts with */
   param: string;
+  /** everyone's data shows: each row then says whose it is */
+  all: boolean;
+  /** another user's data, or everyone's */
+  other: boolean;
+  /** what the page shows without a choice */
+  start: "mine" | "all";
+  me: string;
+  /** the picked user's name */
+  name: string;
+  names: Map<string, string>;
+  /** Known for the picked user, and for the ids given to nameOwners(). */
   nameOf: (id: string | null | undefined) => string;
 };
 
-/** The filter's state from a count per user. You come first, then the others by name. */
-export function ownersFrom(viewer: Viewer & { name: string }, rawBy: unknown, counts: { id: string | null; name: string | null; n: number }[]): Owners | null {
+const nameById = cache(async (id: string) => (await db.select({ name: t.users.name }).from(t.users).where(eq(t.users.id, id)).limit(1))[0]?.name);
+
+/** The admin's choice (?by=me, ?by=all or ?by=<user id>). Null for a member. An unknown user counts as no choice. */
+export async function ownersFor(viewer: Viewer & { name: string }, rawBy: unknown, start: "mine" | "all" = "mine"): Promise<Owners | null> {
   if (!isAdmin(viewer)) return null;
-  const list = counts.map((c) => ({ id: c.id ?? NO_OWNER, name: c.name ?? REMOVED_USER, you: c.id === viewer.id, count: c.n }));
-  if (!list.some((o) => o.you)) list.push({ id: viewer.id, name: viewer.name, you: true, count: 0 });
-  list.sort((a, b) => Number(b.you) - Number(a.you) || Number(a.id === NO_OWNER) - Number(b.id === NO_OWNER) || a.name.localeCompare(b.name));
   const raw = typeof rawBy === "string" ? rawBy : "";
-  const wanted = raw === "me" ? viewer.id : raw;
-  const by = list.some((o) => o.id === wanted) ? wanted : "";
-  const names = new Map(list.map((o) => [o.id, o.name]));
-  return { list, total: list.reduce((a, o) => a + o.count, 0), by, param: by === viewer.id ? "me" : by, nameOf: (id) => names.get(id ?? NO_OWNER) ?? REMOVED_USER };
+  let by = raw === "me" || raw === viewer.id ? viewer.id : raw === "all" ? "" : start === "mine" ? viewer.id : "", name = viewer.name;
+  if (isUuid(raw) && raw !== viewer.id) {
+    const found = await nameById(raw);
+    if (found !== undefined) { by = raw; name = found; }
+  }
+  const names = new Map([[viewer.id, viewer.name], ...(by ? [[by, name] as const] : [])]);
+  return {
+    by, all: !by, other: by !== viewer.id, start, me: viewer.id, name: by ? name : "", names,
+    param: !by ? (start === "all" ? "" : "all") : by === viewer.id ? (start === "mine" ? "" : "me") : by,
+    nameOf: (id) => (id ? names.get(id) : undefined) ?? REMOVED_USER,
+  };
 }
 
-/** The users who have rows in a table, with how many each has. Null for a member (one query, admins only). */
-export async function ownersOf(viewer: Viewer & { name: string }, rawBy: unknown, table: PgTable, column: AnyPgColumn, where?: SQL): Promise<Owners | null> {
-  if (!isAdmin(viewer)) return null;
-  const rows = await db.select({ id: sql<string | null>`${column}`, name: t.users.name, n: sql<number>`count(*)::int` })
-    .from(table).leftJoin(t.users, eq(t.users.id, column)).where(where).groupBy(column, t.users.name);
-  return ownersFrom(viewer, rawBy, rows);
+/** Reads the names behind the given ids, once, so nameOf() knows them. Nothing to do while one user is picked. */
+export async function nameOwners(owners: Owners | null, ids: (string | null)[]) {
+  if (!owners?.all) return;
+  for (const [id, name] of await userNames(ids.filter((id) => id && !owners.names.has(id)))) owners.names.set(id, name);
 }
 
-/** The rows to show: a member's own; an admin's picked user, or everyone's. */
-export function byOwner(viewer: Viewer, owners: Owners | null, column: AnyPgColumn): SQL | undefined {
-  if (!isAdmin(viewer)) return owned(viewer, column);
-  if (!owners?.by) return undefined;
-  return owners.by === NO_OWNER ? isNull(column) : eq(column, owners.by);
-}
+/**
+ * The rows to show, as a viewer: a member themself; an admin who looks at one user gets exactly what that user
+ * would, which also lets the database use the indexes by user; an admin who looks at everyone stays an admin.
+ */
+export const viewAs = (viewer: Viewer, owners: Owners | null): Viewer => (isAdmin(viewer) && owners?.by ? { id: owners.by, role: "member" } : { id: viewer.id, role: viewer.role });
 
-/** Names of the given users, for a line on one item's own page. */
+/** The same as a filter on an owner column. */
+export const byOwner = (viewer: Viewer, owners: Owners | null, column: AnyPgColumn): SQL | undefined => owned(viewAs(viewer, owners), column);
+
+/** Names of the given users. */
 export async function userNames(ids: (string | null)[]): Promise<Map<string, string>> {
   const clean = [...new Set(ids.filter((x): x is string => !!x))];
   if (!clean.length) return new Map();
   return new Map((await db.select({ id: t.users.id, name: t.users.name }).from(t.users).where(inArray(t.users.id, clean))).map((u) => [u.id, u.name]));
 }
-
-/** The count per user of rows already loaded, for ownersFrom(). */
-export function countOwners<T>(rows: T[], of: (row: T) => { id: string | null; name: string | null }) {
-  const m = new Map<string | null, { id: string | null; name: string | null; n: number }>();
-  for (const r of rows) { const o = of(r); m.set(o.id, { ...o, n: (m.get(o.id)?.n ?? 0) + 1 }); }
-  return [...m.values()];
-}
-
-/** The rows of the picked user. */
-export const ownedBy = <T,>(rows: T[], owners: Owners | null, idOf: (row: T) => string | null) =>
-  (owners?.by ? rows.filter((r) => (idOf(r) ?? NO_OWNER) === owners.by) : rows);

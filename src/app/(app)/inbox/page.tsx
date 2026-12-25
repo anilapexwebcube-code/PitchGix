@@ -4,8 +4,7 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { isAdmin } from "@/lib/scope";
-import { NO_OWNER, ownersFrom } from "@/lib/owners";
+import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
 import { Initials, OwnerFilter, OwnerInput } from "@/components/owner";
 import { stageInfo } from "@/lib/deal-stages";
 import { NEEDS_REPLY, inboxBase, inboxScope } from "@/lib/inbox-queries";
@@ -43,11 +42,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
     done: sql`NOT ((o.last_out IS NULL OR o.last_out < i.last_in) AND (c.inbox_done_at IS NULL OR c.inbox_done_at < i.last_in))`,
   }[tab];
   const search = q ? sql`AND (c.email ILIKE ${"%" + q + "%"} OR c.domain ILIKE ${"%" + q + "%"} OR c.first_name ILIKE ${"%" + q + "%"})` : sql``;
-  // a member sees only their own contacts' replies in their own mailboxes; an admin sees all
-  const owners = isAdmin(user) ? ownersFrom(user, sp.by, (await db.execute<{ id: string | null; name: string | null; n: number }>(sql`
-    SELECT c.created_by AS id, u.name, count(*)::int AS n ${inboxBase(user)} LEFT JOIN users u ON u.id = c.created_by GROUP BY c.created_by, u.name`)).rows) : null;
-  const base = inboxBase(user, !owners?.by ? undefined : owners.by === NO_OWNER ? sql`AND c.created_by IS NULL` : sql`AND c.created_by = ${owners.by}`);
-  const mine = inboxScope(user);
+  // a user's inbox is the replies of their own contacts in their own mailboxes
+  const owners = await ownersFor(user, sp.by), v = viewAs(user, owners);
+  const base = inboxBase(v), mine = inboxScope(v);
   const priFilter = !pri ? sql`` : pri === "none" ? sql`AND li.ai IS NULL` : sql`AND li.ai->>'priority' = ${pri}`;
   const order = byPriority
     ? sql`ORDER BY CASE li.ai->>'priority' WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 WHEN 'low' THEN 4 ELSE 3 END, i.last_in DESC`
@@ -71,6 +68,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   ]);
   const cnt = counts.rows[0] ?? { needs: 0, unread: 0, all: 0, done: 0 };
   const rows = list.rows;
+  await nameOwners(owners, rows.map((r) => r.owner_id));
   const total = pri
     ? (await db.execute<{ n: number }>(sql`
         SELECT count(*)::int AS n ${base}
@@ -119,7 +117,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
         </span>
         <span className="text-xs text-slate-400">AI reads a reply when someone opens the conversation.</span>
       </div>
-      <OwnerFilter owners={owners} path="/inbox" params={keep} label="Contacts of" className="mb-3" />
+      <OwnerFilter owners={owners} path="/inbox" params={keep} className="mb-3" />
       <Card padded={false}>
         {!rows.length ? (
           <EmptyState title={tab === "needs" ? "You're all caught up" : "No conversations here"}
@@ -157,8 +155,8 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
                         {st && <span className={cx("pgx-label inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium", st.tone)}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>}
                         {r.price && <Badge tone="amber" dot>Price: {r.price}</Badge>}
                         {r.campaign && <Badge tone="gray">{r.campaign}</Badge>}
-                        {r.last_out && r.last_out > r.last_in && <Badge tone="green">{owners && r.owner_id !== user.id ? "Replied" : "You replied"}</Badge>}
-                        {owners && <span className="inline-flex items-center gap-1.5 text-xs text-slate-600"><Initials name={owners.nameOf(r.owner_id)} size={18} />Contact of <span className="font-semibold text-slate-800">{owners.nameOf(r.owner_id)}</span></span>}
+                        {r.last_out && r.last_out > r.last_in && <Badge tone="green">{owners?.other && r.owner_id !== user.id ? "Replied" : "You replied"}</Badge>}
+                        {owners?.all && <span className="inline-flex items-center gap-1.5 text-xs text-slate-600"><Initials name={owners.nameOf(r.owner_id)} size={18} />Contact of <span className="font-semibold text-slate-800">{owners.nameOf(r.owner_id)}</span></span>}
                       </div>
                     </div>
                   </Link>

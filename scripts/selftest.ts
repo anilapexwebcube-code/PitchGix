@@ -298,12 +298,12 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
       const [a] = await db.insert(t.gmbClients).values({ name: "Birdeye mine", createdBy: owner.id }).returning();
       const [b] = await db.insert(t.gmbClients).values({ name: "Birdeye theirs", createdBy: rival.id }).returning();
-      const ids = async (v: typeof m | typeof admin) => (await listBirdRows(v, tools, 30)).map((x) => x.id);
+      const ids = async (v: typeof m | typeof admin) => (await listBirdRows(v, tools, 30)).rows.map((x) => x.id);
       assert.deepEqual([(await ids(m)).includes(a.id), (await ids(m)).includes(b.id)], [true, false]);
       assert.deepEqual([(await ids(r)).includes(a.id), (await ids(admin)).includes(a.id)], [false, true]);
       const [au] = await db.insert(t.gmbAudits).values({ clientId: a.id, status: "done", profile: {} as never, score: 60, createdBy: owner.id }).returning();
       await db.insert(t.gmbIssues).values({ auditId: au.id, checkKey: "x" });
-      assert.deepEqual((await listBirdRows(m, tools, 30)).find((x) => x.id === a.id)?.todo.map((x) => x.href), [`/gmb/audit/report/${au.id}`], "open fixes lead to the audit's report");
+      assert.deepEqual((await listBirdRows(m, tools, 30)).rows.find((x) => x.id === a.id)?.todo.map((x) => x.href), [`/gmb/audit/report/${au.id}`], "open fixes lead to the audit's report");
       await w.addWorkspace(m, "Selftest  group");
       await assert.rejects(w.addWorkspace(m, "selftest group"), /already a workspace/);
       await w.addWorkspace(r, "Selftest group"); // the same name is fine for another user
@@ -326,6 +326,36 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       await db.insert(t.gbpAlerts).values({ clientId: a.id, kind: "drop", title: "Calls fell" });
       const seen = async (v: typeof m | typeof admin) => (await listAlerts(v, 30)).history.some((x) => x.clientId === a.id);
       assert.deepEqual([await seen(m), await seen(r), await seen(admin)], [true, false, true]);
+    });
+
+    await check("users: only admins list users and open their data; an admin starts with their own", async () => {
+      const { ownersFor, viewAs } = await import("../src/lib/owners");
+      const list = await import("../src/lib/users/list"), data = await import("../src/lib/users/data"), { refreshUserStats } = await import("../src/lib/users/stats");
+      const member = { ...rival, role: "member" as const, name: "Rival" }, admin = { ...rival, role: "admin" as const, name: "Rival" };
+      // whose data
+      assert.equal(await ownersFor(member, owner.id), null, "a member's address changes nothing");
+      assert.deepEqual(viewAs(member, null), { id: rival.id, role: "member" });
+      const start = await ownersFor(admin, undefined), all = await ownersFor(admin, "all"), one = await ownersFor(admin, owner.id), odd = await ownersFor(admin, "no-such-user");
+      assert.deepEqual([start, all, one, odd].map((o) => viewAs(admin, o)), [{ id: rival.id, role: "member" }, { id: rival.id, role: "admin" }, { id: owner.id, role: "member" }, { id: rival.id, role: "member" }]);
+      // the users themselves
+      const f = { q: owner.email, sort: "name" as const, dir: "asc" as const, page: 1 };
+      await assert.rejects(list.listUsers(member, f), /Only an admin/);
+      await assert.rejects(list.findUsers(member, ""), /Only an admin/);
+      await assert.rejects(list.loadUser(member, owner.id), /Only an admin/);
+      await assert.rejects(data.dataCounts(member, owner.id), /Only an admin/);
+      await assert.rejects(data.dataRows(member, owner.id, "contacts", {}), /Only an admin/);
+      await refreshUserStats([owner.id]);
+      const found = await list.listUsers(admin, f), counts = await data.dataCounts(admin, owner.id);
+      assert.deepEqual([found.total, found.rows[0].id, found.rows[0].businesses], [1, owner.id, counts.businesses]);
+      assert.deepEqual((await list.findUsers(admin, owner.email)).people.map((x) => x.id), [owner.id]);
+      // every kind of data reads, searches and turns the page, and its count is what the list holds
+      for (const { key } of data.DATA_KINDS) {
+        const { rows, next } = await data.dataRows(admin, owner.id, key, {});
+        assert.equal(rows.length, Math.min(counts[key], data.DATA_PAGE), `${key}: as many rows as counted`);
+        await data.dataRows(admin, owner.id, key, { q: "no such words", after: next ?? undefined });
+      }
+      assert.ok(counts.contacts > 0 && counts.scans > 0, "the test data shows");
+      assert.equal((await data.dataRows(admin, rival.id, "businesses", {})).rows.some((x) => x.name === "Selftest Cafe"), false, "each user has only their own");
     });
 
     await check("business profiles: Google connections and invite links stay with their owner", async () => {
@@ -356,24 +386,24 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       await s.ensureInbox(biz.id, "google");
       assert.deepEqual(await s.saveReviews(biz.id, "google", [row("a", 5, "Great"), row("b", 1, "Bad"), row("c", 4, "Fine", "Thanks")], true), { added: 3, edited: 0, deleted: 0, replied: 0, changed: 0 });
       const all = { show: "all" as const, page: 1 };
-      const mine = await s.listReviewItems(m, null, { ...all, business: biz.id });
+      const mine = await s.listReviewItems(m, { ...all, business: biz.id });
       assert.equal(mine.total, 3);
-      assert.equal((await s.listReviewItems(r, null, { ...all, business: biz.id })).total, 0, "the rival sees none of them");
-      assert.equal((await s.listReviewItems(admin, null, { ...all, business: biz.id })).total, 3, "an admin does");
+      assert.equal((await s.listReviewItems(r, { ...all, business: biz.id })).total, 0, "the rival sees none of them");
+      assert.equal((await s.listReviewItems(admin, { ...all, business: biz.id })).total, 3, "an admin does");
       assert.equal(await s.loadReview(r, mine.items[0].review.id), null, "the rival cannot open one by id");
       assert.equal(await s.loadClient(r, biz.id), null);
       const again = await s.saveReviews(biz.id, "google", [row("a", 2, "Not so great"), row("b", 1, "Bad", "Sorry")], false);
       assert.deepEqual([again.added, again.edited, again.deleted, again.replied], [0, 1, 0, 1], "a partial read deletes nothing");
       assert.equal((await s.saveReviews(biz.id, "google", [row("a", 2, "Not so great"), row("b", 1, "Bad", "Sorry")], true)).deleted, 1);
-      const [gone] = (await s.listReviewItems(m, null, { show: "deleted", business: biz.id, page: 1 })).items;
+      const [gone] = (await s.listReviewItems(m, { show: "deleted", business: biz.id, page: 1 })).items;
       assert.equal(gone.review.comment, "Fine", "the deleted review's copy is kept");
-      const [edited] = (await s.listReviewItems(m, null, { show: "edited", business: biz.id, page: 1 })).items;
+      const [edited] = (await s.listReviewItems(m, { show: "edited", business: biz.id, page: 1 })).items;
       assert.deepEqual([edited.review.history[0].stars, edited.review.history[0].comment], [5, "Great"]);
       const full = (await s.loadReview(m, edited.review.id))!.review;
       await w.keepDraft(full, "Thank you.", "test");
-      assert.equal((await s.waitingDrafts(m, null, biz.id)).length, 1);
-      assert.equal((await s.waitingDrafts(r, null)).length, 0, "the rival sees no waiting reply");
-      const [d] = await s.waitingDrafts(m, null, biz.id);
+      assert.equal((await s.waitingDrafts(m, biz.id)).length, 1);
+      assert.equal((await s.waitingDrafts(r)).length, 0, "the rival sees no waiting reply");
+      const [d] = await s.waitingDrafts(m, biz.id);
       const token = w.approvalLink(d.id, 0).split("/r/review-reply/")[1];
       assert.equal((await w.readApproval(token))?.draft.id, d.id);
       assert.equal(await w.readApproval(token.slice(0, -2) + "xx"), null, "a changed link is refused");
@@ -392,7 +422,7 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       const { suppress } = await import("../src/lib/suppression");
       const m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
       const [biz] = await db.insert(t.gmbClients).values({ name: "Selftest Asks", placeId: "ChIJi66dXhW3bTkRjlG2imORc7c", createdBy: owner.id }).returning();
-      const has = async (v: typeof m | typeof admin) => (await a.listAskBusinesses(v, null)).some((b) => b.id === biz.id);
+      const has = async (v: typeof m | typeof admin) => (await a.listAskBusinesses(v)).list.some((b) => b.id === biz.id);
       assert.deepEqual([await has(m), await has(r), await has(admin)], [true, false, true]);
       assert.equal(await loadClient(r, biz.id), null);
       let ask = await a.ensureAsk(biz.id);
@@ -435,7 +465,7 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       const sharp = (await import("sharp")).default;
       const P = t.gmbPosts, m = { id: owner.id, role: "member" as const }, r = { id: rival.id, role: "member" as const }, admin = { id: rival.id, role: "admin" as const };
       const [biz] = await db.insert(t.gmbClients).values({ name: "Selftest Posts", createdBy: owner.id }).returning();
-      const has = async (v: typeof m | typeof admin) => (await s.listPostBusinesses(v, null)).some((b) => b.id === biz.id);
+      const has = async (v: typeof m | typeof admin) => (await s.listPostBusinesses(v)).list.some((b) => b.id === biz.id);
       assert.deepEqual([await has(m), await has(r), await has(admin)], [true, false, true]);
       let plan = await s.ensurePlan(biz.id);
       assert.deepEqual([plan.enabled, plan.saved, plan.approve], [false, false, true], "off until it is set up, and people approve first");

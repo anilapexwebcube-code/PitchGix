@@ -6,20 +6,22 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { getLook } from "@/lib/look/store";
-import { totals } from "@/lib/stats";
+import { totalsSince } from "@/lib/stats";
 import { needsReplyCount } from "@/lib/inbox-queries";
 import { recentWork, workPerDay, workPerUser } from "@/lib/activity";
 import { comingUp, dashboardCounts, POOR_SITE, type Counts, type Upcoming } from "@/lib/dashboard";
 import { listBusinesses } from "@/lib/gmb/businesses";
+import { countText } from "@/lib/count";
 import { showTime } from "@/lib/gmb/posts/rules";
 import { hasBusinesses, TOOLS, type ToolKey } from "@/lib/tools";
+import { ownersFor, viewAs } from "@/lib/owners";
 import type { Viewer } from "@/lib/scope";
 import { GMB_MENU, MENUS } from "@/lib/menu";
 import { Card, EmptyState, LinkButton, PanelSkeleton, Skeleton, Table, Td, Th, buttonClass, cx } from "@/components/ui";
 import { Icon, InlineIcon, type IconName } from "@/components/icons";
 import { AuroraBackdrop, BrandGradient, CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { DailyBars } from "@/components/bar-chart";
-import { Initials } from "@/components/owner";
+import { Initials, OwnerFilter } from "@/components/owner";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { Rating, ScoreRing } from "@/components/gmb/business-parts";
 
@@ -34,24 +36,34 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 // ---------- who is looking, at what ----------
 
-/** The user, the days and whose data: an admin starts with everyone's and can pick only their own (?by=me). */
+/** The user, the days and whose data: an admin starts with their own and can pick a user or everyone (?by=). */
 async function view(searchParams: Search) {
   const u = await requireUser();
   if (!u.tools.length) redirect("/welcome");
   const sp = await searchParams;
   const range = RANGES.includes(Number(sp.range)) ? Number(sp.range) : 30;
-  const admin = u.role === "admin", mine = admin && sp.by === "me";
-  const viewer: Viewer = { id: u.id, role: admin && !mine ? "admin" : "member" };
-  /** The same choice on the page a link opens. */
-  const to = (path: string) => (mine ? `${path}${path.includes("?") ? "&" : "?"}by=me` : path);
-  return { u, tools: u.tools, admin, mine, everyone: admin && !mine, viewer, range, to, has: (k: ToolKey) => u.tools.includes(k) };
+  const owners = await ownersFor(u, sp.by), admin = !!owners, seen = viewAs(u, owners);
+  const viewer: Viewer = { id: seen.id, role: owners?.all ? "admin" : "member" };
+  const withBy = (path: string, by: string | undefined) => (by ? `${path}${path.includes("?") ? "&" : "?"}by=${by}` : path);
+  return {
+    u, tools: u.tools, admin, owners, viewer, range, everyone: !!owners?.all,
+    /** the admin's own data (a member's always is) */
+    own: !owners?.other,
+    /** another user's name, while an admin looks at their data */
+    person: owners && !owners.all && owners.other ? owners.name : "",
+    /** The same choice on the page a link opens. */
+    to: (path: string) => withBy(path, owners?.param),
+    /** The same for the admin pages that start with everyone's data. */
+    toAll: (path: string) => withBy(path, owners && !owners.all ? (owners.other ? owners.by : "me") : ""),
+    has: (k: ToolKey) => u.tools.includes(k),
+  };
 }
 type View = Awaited<ReturnType<typeof view>>;
 
 // one query for the page, however many parts ask for it
-const countsFor = cache((id: string, role: Viewer["role"], tools: string, range: number) =>
-  dashboardCounts({ id, role }, tools.split(",") as ToolKey[], daysAgo(range), daysAgo(2 * range)));
-const counts = (v: View) => countsFor(v.viewer.id, v.viewer.role, v.tools.join(), v.range);
+const countsFor = cache((id: string, role: Viewer["role"], tools: string, range: number, adminLinks: boolean) =>
+  dashboardCounts({ id, role }, tools.split(",") as ToolKey[], daysAgo(range), daysAgo(2 * range), { adminLinks }));
+const counts = (v: View) => countsFor(v.viewer.id, v.viewer.role, v.tools.join(), v.range, v.admin && v.own);
 const waitingFor = cache((id: string, role: Viewer["role"]) => needsReplyCount({ id, role }));
 const zone = cache(async () => (await getSettings()).timezone || "UTC");
 
@@ -61,6 +73,7 @@ type Todo = { n: number; text: string; note: string; icon: IconName; href: strin
 
 async function todos(v: View): Promise<Todo[]> {
   const [c, replies] = await Promise.all([counts(v), v.has("outreach") ? waitingFor(v.viewer.id, v.viewer.role) : 0]);
+  const links = (path: string) => (v.person ? v.toAll(path) : path);
   const all: Todo[] = [
     { n: c.mailboxesBroken, text: plural(c.mailboxesBroken, "mailbox has stopped", "mailboxes have stopped"), note: "No email goes out from it until it is fixed", icon: "mailboxes", href: v.to("/mailboxes"), urgent: true },
     { n: c.googleBroken, text: plural(c.googleBroken, "Google account to connect again", "Google accounts to connect again"), note: "Google refused the sign-in", icon: "store", href: "/gmb/businesses/google", urgent: true },
@@ -72,13 +85,13 @@ async function todos(v: View): Promise<Todo[]> {
     { n: c.postsWaiting, text: plural(c.postsWaiting, "planned post to approve", "planned posts to approve"), note: "Written by the auto posting plan", icon: "calendar", href: v.to("/gmb/posts") },
     { n: c.notes, text: plural(c.notes, "private note to read", "private notes to read"), note: "From customers, not shown on Google", icon: "megaphone", href: v.to("/gmb/get-reviews") },
     { n: c.sitesPoor, text: plural(c.sitesPoor, `website below ${POOR_SITE} health`, `websites below ${POOR_SITE} health`), note: "In the newest Site audit", icon: "globe", href: v.to("/gmb/site-audit") },
-    // admins approve, start and publish; the user of a campaign fixes one that was sent back
+    // admins approve, start and publish everyone's; the user of a campaign fixes one that was sent back
     ...(v.admin ? [
-      { n: c.linksWaiting, text: plural(c.linksWaiting, "link campaign to approve", "link campaigns to approve"), note: "Sent by its user in Link Building", icon: "link" as const, href: v.to("/link-building/all") },
-      { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: v.to("/link-building/all") },
-      { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: v.to("/link-building/links?status=planned") },
+      { n: c.linksWaiting, text: plural(c.linksWaiting, "link campaign to approve", "link campaigns to approve"), note: "Sent by its user in Link Building", icon: "link" as const, href: links("/link-building/all") },
+      { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: links("/link-building/all") },
+      { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: links("/link-building/links?status=planned") },
     ] : []),
-    { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.to(v.admin ? "/link-building/all" : "/link-building"), urgent: true },
+    { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.admin ? v.toAll("/link-building/all") : "/link-building", urgent: true },
   ];
   return all.filter((x) => x.n > 0);
 }
@@ -102,7 +115,7 @@ const ACTIONS: { tool: ToolKey; label: string; href: string; icon: IconName }[] 
 
 async function Summary({ searchParams }: Props) {
   const v = await view(searchParams), n = (await todos(v)).reduce((a, x) => a + x.n, 0);
-  return <>{n ? <><strong className="font-semibold text-slate-900">{fmt(n)} {plural(n, "thing needs", "things need")} you</strong> right now.</> : "Nothing is waiting for you right now."}{v.everyone && " You see every user's data."}</>;
+  return <>{n ? <><strong className="font-semibold text-slate-900">{fmt(n)} {plural(n, "thing needs", "things need")} {v.person || "you"}</strong> right now.</> : `Nothing is waiting for ${v.person || "you"} right now.`}{v.everyone && " You see every user's data."}{v.person && <> You see {v.person}&apos;s data.</>}</>;
 }
 
 async function Hero({ searchParams }: Props) {
@@ -125,22 +138,12 @@ async function Hero({ searchParams }: Props) {
 
 async function Filters({ searchParams }: Props) {
   const v = await view(searchParams);
-  const href = (p: { range?: number; mine?: boolean }) => {
-    const q = new URLSearchParams(), range = p.range ?? v.range;
-    if (range !== 30) q.set("range", String(range));
-    if (p.mine ?? v.mine) q.set("by", "me");
-    return q.size ? `/?${q}` : "/";
-  };
+  const href = (range: number) => v.to(range === 30 ? "/" : `/?range=${range}`);
   return (
     <>
-      {v.admin && (
-        <nav aria-label="Whose data" className="pgx-seg">
-          <Link href={href({ mine: false })} scroll={false} aria-current={v.mine ? undefined : "true"}>All users</Link>
-          <Link href={href({ mine: true })} scroll={false} aria-current={v.mine ? "true" : undefined}>Only mine</Link>
-        </nav>
-      )}
+      <OwnerFilter owners={v.owners} path="/" params={{ range: v.range === 30 ? undefined : String(v.range) }} />
       <nav aria-label="Time range" className="pgx-seg">
-        {RANGES.map((r) => <Link key={r} href={href({ range: r })} scroll={false} aria-current={r === v.range ? "true" : undefined}>{r} days</Link>)}
+        {RANGES.map((r) => <Link key={r} href={href(r)} scroll={false} aria-current={r === v.range ? "true" : undefined}>{r} days</Link>)}
       </nav>
     </>
   );
@@ -175,23 +178,23 @@ const AUDIT_TOOLS: ToolKey[] = ["gmb_audit", "gmb_grid_scan", "gmb_deep_audit", 
 
 async function Numbers({ searchParams }: Props) {
   const v = await view(searchParams);
-  const [c, sent, both] = await Promise.all([
+  const [c, mail] = await Promise.all([
     counts(v),
-    v.has("outreach") ? totals({ since: daysAgo(v.range), viewer: v.viewer }) : null,
-    v.has("outreach") ? totals({ since: daysAgo(v.range * 2), viewer: v.viewer }) : null,
+    v.has("outreach") ? totalsSince(v.viewer, daysAgo(v.range), daysAgo(v.range * 2)) : null,
   ]);
+  const [sent, both] = mail ?? [null, null];
   const audits = c.audits + c.scans + c.deeps + c.crawls;
   const auditTool = TOOLS.find((x) => x.key === [...AUDIT_TOOLS].sort((a, b) => auditCount(c, b) - auditCount(c, a)).find((k) => v.has(k)));
   const tiles = [
     hasBusinesses(v.tools) && <Tile key="b" icon="building" tone="bg-brand-50 text-brand-700" label="Businesses" value={c.businesses} sub={c.businessesNew ? `${fmt(c.businessesNew)} added in ${v.range} days` : `None added in ${v.range} days`} href={v.to("/gmb/businesses")} />,
     v.has("gmb_reviews") && <Tile key="r" icon="reviews" tone="bg-amber-50 text-amber-800" label="Average rating" value={c.reviews ? c.rating : null} decimals={1} sub={c.reviews ? `${fmt(c.reviews)} reviews saved, ${fmt(c.reviewsNew)} new` : "No reviews read yet"} href={v.to("/gmb/reviews")} />,
     auditTool && <Tile key="a" icon="audit" tone="bg-violet-50 text-violet-700" label="Audits and scans" value={audits} before={c.auditsBefore + c.scansBefore + c.deepsBefore + c.crawlsBefore} sub={`In ${v.range} days`} href={v.to(auditTool.href)} />,
-    sent && both && <Tile key="s" icon="send" tone="bg-sky-50 text-sky-700" label="Emails sent" value={sent.sent} before={both.sent - sent.sent} sub={sent.sent ? `${((sent.replied / sent.sent) * 100).toFixed(1)}% replied, in ${v.range} days` : `None in ${v.range} days`} href="/sales" />,
+    sent && both && <Tile key="s" icon="send" tone="bg-sky-50 text-sky-700" label="Emails sent" value={sent.sent} before={both.sent - sent.sent} sub={sent.sent ? `${((sent.replied / sent.sent) * 100).toFixed(1)}% replied, in ${v.range} days` : `None in ${v.range} days`} href={v.to("/sales")} />,
     v.has("gmb_posts") && <Tile key="p" icon="calendar" tone="bg-emerald-50 text-emerald-700" label="Posts on Google" value={c.posted} sub={`In ${v.range} days, ${fmt(c.postsPlanned)} planned`} href={v.to("/gmb/posts")} />,
     v.has("gmb_get_reviews") && <Tile key="g" icon="megaphone" tone="bg-sky-50 text-sky-700" label="Reviews asked for" value={c.asked} sub={`In ${v.range} days`} href={v.to("/gmb/get-reviews")} />,
     // seen by people who have few other tools
-    sent && both && <Tile key="rr" icon="reply" tone="bg-emerald-50 text-emerald-700" label="Replies received" value={sent.replied} before={both.replied - sent.replied} sub={`In ${v.range} days`} href="/inbox" />,
-    sent && <Tile key="c" icon="campaigns" tone="bg-violet-50 text-violet-700" label="Active campaigns" value={c.campaigns} sub="Sending now" href="/campaigns" />,
+    sent && both && <Tile key="rr" icon="reply" tone="bg-emerald-50 text-emerald-700" label="Replies received" value={sent.replied} before={both.replied - sent.replied} sub={`In ${v.range} days`} href={v.to("/inbox")} />,
+    sent && <Tile key="c" icon="campaigns" tone="bg-violet-50 text-violet-700" label="Active campaigns" value={c.campaigns} sub="Sending now" href={v.to("/campaigns")} />,
     v.has("link_building") && <Tile key="l" icon="link" tone="bg-brand-50 text-brand-700" label="Links published" value={c.linksPosted} sub={`In ${v.range} days, ${fmt(c.linksActive)} active ${plural(c.linksActive, "campaign", "campaigns")}`} href={v.to("/link-building/links?status=published")} />,
   ].filter(Boolean).slice(0, 4);
   if (!tiles.length) return null;
@@ -202,16 +205,16 @@ const auditCount = (c: Counts, k: ToolKey) => ({ gmb_audit: c.audits, gmb_grid_s
 // ---------- needs you ----------
 
 async function NeedsYou({ searchParams }: Props) {
-  const list = await todos(await view(searchParams));
+  const v = await view(searchParams), list = await todos(v);
   if (!list.length) {
     return (
       <Card>
-        <p className="flex items-center gap-3 text-sm text-slate-600"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Icon name="check" size={18} /></span><span><b className="font-semibold text-slate-900">You are all caught up.</b> Reviews, replies, requests and posts that need you show up here.</span></p>
+        <p className="flex items-center gap-3 text-sm text-slate-600"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Icon name="check" size={18} /></span><span><b className="font-semibold text-slate-900">{v.own ? "You are all caught up." : v.person ? `Nothing waits for ${v.person}.` : "Nothing waits for any user."}</b> Reviews, replies, requests and posts that need {v.own ? "you" : "a person"} show up here.</span></p>
       </Card>
     );
   }
   return (
-    <Card title="Needs you" description="Everything that waits for a person, from every tool.">
+    <Card title={v.own ? "Needs you" : v.person ? `Waiting for ${v.person}` : "Waiting, for all users"} description="Everything that waits for a person, from every tool.">
       <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,270px),1fr))] gap-3">
         {list.map((x) => (
           <li key={x.text}>
@@ -237,7 +240,7 @@ async function Work({ searchParams }: Props) {
   const n = series.reduce((a, d) => a + d.value, 0);
   return (
     <Card title="Work per day" className="h-full" description={`${fmt(n)} ${plural(n, "thing", "things")} done in ${v.range} days${v.everyone ? " by all users" : ""}: audits, scans, replies, posts, campaigns and more.`}
-      actions={v.admin && <More href={v.to("/activity")}>All activity</More>}>
+      actions={v.admin && <More href={v.toAll("/activity")}>All activity</More>}>
       <DailyBars label="Things done" data={series} />
     </Card>
   );
@@ -289,10 +292,10 @@ async function ComingUp({ searchParams }: Props) {
 
 async function Businesses({ searchParams }: Props) {
   const v = await view(searchParams);
-  const { businesses } = await listBusinesses(v.viewer), rows = businesses.slice(0, 6);
+  const { businesses, total } = await listBusinesses(v.viewer, { limit: 60 }), rows = businesses.slice(0, 6);
   return (
-    <Card title={v.everyone ? "Businesses" : "Your businesses"} padded={false} description="The ones worked on last, with the score of the newest scan and audit."
-      actions={<More href={v.to("/gmb/businesses")}>{businesses.length > rows.length ? `All ${fmt(businesses.length)}` : "View all"}</More>}>
+    <Card title={v.own ? "Your businesses" : "Businesses"} padded={false} description="The ones worked on last, with the score of the newest scan and audit."
+      actions={<More href={v.to("/gmb/businesses")}>{total > rows.length ? `All ${countText(total)}` : "View all"}</More>}>
       {rows.length ? (
         <Table>
           <thead><tr><Th className="pl-5">Business</Th><Th>Google rating</Th><Th>Map score</Th><Th>Profile audit</Th>{v.everyone && <Th>Added by</Th>}<Th className="pr-5 text-right">Last work</Th></tr></thead>
@@ -335,14 +338,14 @@ function ago(d: Date) {
 async function People({ searchParams }: Props) {
   const v = await view(searchParams);
   if (!v.everyone) return null;
-  const users = await workPerUser(daysAgo(v.range)), top = Math.max(1, users[0]?.n ?? 1);
+  const users = await workPerUser(daysAgo(v.range), 5), top = Math.max(1, users[0]?.n ?? 1);
   if (users.length < 2) return null;
   return (
-    <Card title="Who did what" className="h-full" description={`Things done per user in ${v.range} days.`} actions={<More href="/activity">Details</More>}>
+    <Card title="Who did what" className="h-full" description={`Things done per user in ${v.range} days.`} actions={<More href="/users">All users</More>}>
       <ul className="space-y-3.5">
-        {users.slice(0, 5).map((u) => (
+        {users.map((u) => (
           <li key={u.id}>
-            <Link href={`/activity?by=${u.id === v.u.id ? "me" : u.id}`} className="group flex items-center gap-3 text-sm">
+            <Link href={`/users/${u.id}`} className="group flex items-center gap-3 text-sm">
               <Initials name={u.name} size={32} />
               <span className="min-w-0 flex-1">
                 <span className="mb-1 flex items-baseline justify-between gap-3"><span className="truncate font-medium text-slate-900 group-hover:text-brand-700">{u.name}{u.id === v.u.id && <span className="font-normal text-slate-500"> (you)</span>}</span><span className="shrink-0 text-xs text-slate-500"><b className="font-semibold tabular-nums text-slate-900">{fmt(u.n)}</b>{u.last ? ` · ${ago(u.last)}` : ""}</span></span>
@@ -359,7 +362,7 @@ async function People({ searchParams }: Props) {
 async function Recent({ searchParams, narrow = false }: Props & { narrow?: boolean }) {
   const v = await view(searchParams), items = await recentWork(v.viewer, narrow ? 4 : v.everyone ? 5 : 8);
   return (
-    <Card title={v.everyone ? "Latest work" : "Your latest work"} padded={false} className="h-full">
+    <Card title={v.own ? "Your latest work" : "Latest work"} padded={false} className="h-full">
       {items.length ? (
         <ol className={v.everyone || narrow ? "divide-y divide-line" : "grid grid-cols-1 gap-x-6 py-1.5 lg:grid-cols-2"}>
           {items.map((i) => (

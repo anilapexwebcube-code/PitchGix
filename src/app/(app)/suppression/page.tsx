@@ -7,7 +7,7 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { isAdmin } from "@/lib/scope";
 import { blockedBy, suppressionVisibleTo } from "@/lib/suppression";
-import { ownersFrom } from "@/lib/owners";
+import { nameOwners, ownersFor } from "@/lib/owners";
 import { Initials, OwnerFilter, OwnerInput } from "@/components/owner";
 import { ActionForm, SelectAllBox, SubmitButton } from "@/components/forms";
 import { Badge, Card, EmptyState, Field, Input, PageHeader, PanelSkeleton, Select, SortTh, Table, Td, Textarea, Th, buttonClass, fmtDate } from "@/components/ui";
@@ -29,12 +29,10 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   if (sp.q?.trim()) conds.push(ilike(t.suppressions.value, `%${sp.q.trim().replace(/[%_]/g, "\\$&")}%`));
   if (sp.reason && sp.reason in TONE) conds.push(eq(t.suppressions.reason, sp.reason as "manual"));
   // an admin: who blocked each entry by hand
-  const owners = isAdmin(user) ? ownersFrom(user, sp.by, (await db.execute<{ id: string; name: string | null; n: number }>(sql`
-    SELECT b.user_id AS id, u.name, count(*)::int AS n FROM ${blockedBy} b JOIN users u ON u.id = b.user_id GROUP BY b.user_id, u.name`)).rows) : null;
+  const owners = await ownersFor(user, sp.by, "all");
   if (owners?.by) conds.push(sql`${t.suppressions.id} IN (SELECT b.id FROM ${blockedBy} b WHERE b.user_id = ${owners.by})`);
   const where = conds.length ? and(...conds) : undefined;
   const s = readSort("/suppression", sp, Object.keys(SORT), "added");
-  const everything = owners ? await db.$count(t.suppressions) : 0;
   const [rows, [{ n }], counts] = await Promise.all([
     db.select().from(t.suppressions).where(where).orderBy(orderSql(SORT[s.key as keyof typeof SORT], s.dir), desc(t.suppressions.id)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: sql<number>`count(*)::int` }).from(t.suppressions).where(where),
@@ -43,6 +41,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const adders = new Map(owners && rows.length
     ? (await db.execute<{ id: string; user_id: string | null }>(sql`SELECT b.id, b.user_id FROM ${blockedBy} b WHERE b.id IN (${sql.join(rows.map((r) => sql`${r.id}`), sql`, `)})`)).rows.map((r) => [r.id, r.user_id])
     : []);
+  await nameOwners(owners, [...adders.values()]);
   const qs = (p: number) => "?" + new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.reason ? { reason: sp.reason } : {}), ...(owners?.param ? { by: owners.param } : {}), ...sortParams(s), page: String(p) });
 
   return (
@@ -58,7 +57,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           <button className={buttonClass("secondary")}>Filter</button>
           {(sp.q || sp.reason) && <Link href={`/suppression${owners?.param ? `?by=${owners.param}` : ""}`} className="px-2 text-sm text-slate-500 hover:text-slate-800">Clear</Link>}
         </Form>
-        <OwnerFilter owners={owners} path="/suppression" params={{ q: sp.q, reason: sp.reason, ...sortParams(s) }} label="Blocked by" allLabel="All entries" total={everything} className="mb-4" />
+        <OwnerFilter owners={owners} path="/suppression" params={{ q: sp.q, reason: sp.reason, ...sortParams(s) }} label="Blocked by" allLabel="All entries" className="mb-4" />
         <Card padded={false} description={`${n} entr${n === 1 ? "y" : "ies"}`}>
           {rows.length === 0 ? (
             <EmptyState title="Nothing here" description="Unsubscribes and hard bounces are added automatically. You can also block emails or whole domains yourself." />

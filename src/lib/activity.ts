@@ -2,10 +2,10 @@
 // table and the owner columns. The tools that keep no result (meta tags, review link, review replies,
 // suspension check) leave one entry per run here: who, when, and the business or page. Never the text itself.
 import "server-only";
-import { and, desc, eq, gte, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import type { Spender } from "@/lib/gmb/tool-allowance";
-import { byOwner, ownersOf } from "./owners";
+import { byOwner, nameOwners, ownersFor } from "./owners";
 import type { CurrentUser } from "./auth";
 import { owned, type Viewer } from "./scope";
 
@@ -51,6 +51,7 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "saved_reply.create": ["Reply desk", "Saved a reply"], "saved_reply.from_ask": ["Reply desk", "Saved a reply from Ask"], "saved_reply.from_inbox": ["Reply desk", "Saved a reply from the inbox"], "saved_reply.delete": ["Reply desk", "Deleted a saved reply"],
   "knowledge.create": ["Reply desk", "Added a fact"], "knowledge.update": ["Reply desk", "Changed a fact"], "knowledge.delete": ["Reply desk", "Deleted a fact"],
 };
+export const SHOWN_ACTIONS = Object.keys(ACTIONS);
 export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Link building", "Reply desk"];
 
 export type ActivityItem = { id: number; at: Date; userId: string | null; text: string; what: string; href: string | null };
@@ -127,24 +128,25 @@ async function namesFor(rows: { action: string; details: unknown }[]): Promise<M
   return new Map(found.flat().map((x) => [x.id, x.name ?? ""]));
 }
 
-/** One page of entries, newest first, with the users to filter by. Admins only: a member gets null. */
-export async function listActivity(viewer: CurrentUser, o: { by: unknown; kind?: string; actions?: string[]; limit: number; page?: number }) {
+/**
+ * One page of entries, newest first. Admins only: a member gets null. `before` is the id the page starts after, so
+ * the oldest page is as quick as the newest; `next` is that id for the page that follows, if there is one.
+ */
+export async function listActivity(viewer: CurrentUser, o: { by: unknown; start?: "mine" | "all"; kind?: string; actions?: string[]; limit: number; before?: number }) {
   if (viewer.role !== "admin") return null;
-  const actions = o.actions ?? Object.keys(ACTIONS).filter((a) => !o.kind || ACTIONS[a][0] === o.kind);
-  const shown = inArray(t.auditLog.action, actions);
-  const owners = await ownersOf(viewer, o.by, t.auditLog, t.auditLog.userId, shown);
-  const where = and(shown, byOwner(viewer, owners, t.auditLog.userId));
-  const [rows, total] = await Promise.all([
-    db.select().from(t.auditLog).where(where).orderBy(desc(t.auditLog.id)).limit(o.limit).offset(((o.page ?? 1) - 1) * o.limit),
-    db.$count(t.auditLog, where),
-  ]);
-  const names = await namesFor(rows);
+  const actions = o.actions ?? SHOWN_ACTIONS.filter((a) => !o.kind || ACTIONS[a][0] === o.kind);
+  const owners = (await ownersFor(viewer, o.by, o.start ?? "all"))!;
+  const found = await db.select().from(t.auditLog)
+    .where(and(inArray(t.auditLog.action, actions), byOwner(viewer, owners, t.auditLog.userId), o.before ? lt(t.auditLog.id, o.before) : undefined))
+    .orderBy(desc(t.auditLog.id)).limit(o.limit + 1);
+  const rows = found.slice(0, o.limit);
+  const [names] = await Promise.all([namesFor(rows), nameOwners(owners, rows.map((r) => r.userId))]);
   const items: ActivityItem[] = rows.map((r) => ({ id: r.id, at: r.createdAt, userId: r.userId, text: ACTIONS[r.action]?.[1] ?? r.action, ...describe(r.action, (r.details ?? {}) as D, names) }));
-  return { owners: owners!, items, total };
+  return { owners, items, next: found.length > o.limit ? rows[rows.length - 1].id : null };
 }
 
 /** The viewer's own entries of a list (an admin: everyone's). Used by the main dashboard. */
-const workOf = (viewer: Viewer, since?: Date) => and(inArray(t.auditLog.action, Object.keys(ACTIONS)), owned(viewer, t.auditLog.userId), since ? gte(t.auditLog.createdAt, since) : undefined);
+const workOf = (viewer: Viewer, since?: Date) => and(inArray(t.auditLog.action, SHOWN_ACTIONS), owned(viewer, t.auditLog.userId), since ? gte(t.auditLog.createdAt, since) : undefined);
 
 /** The newest entries, with who did each. */
 export async function recentWork(viewer: Viewer, limit: number): Promise<(ActivityItem & { userName: string | null })[]> {
@@ -166,48 +168,10 @@ export async function workPerDay(viewer: Viewer, days: number, tz: string): Prom
   return r.rows;
 }
 
-/** Admins: how much each active user did since a day, the busiest first. */
-export async function workPerUser(since: Date): Promise<{ id: string; name: string; n: number; last: Date | null }[]> {
-  return db.select({ id: t.users.id, name: t.users.name, n: sql<number>`count(${t.auditLog.id})::int`, last: sql<Date | null>`max(${t.auditLog.createdAt})`.mapWith(t.auditLog.createdAt) })
-    .from(t.users).leftJoin(t.auditLog, and(eq(t.auditLog.userId, t.users.id), inArray(t.auditLog.action, Object.keys(ACTIONS)), gte(t.auditLog.createdAt, since)))
-    .where(eq(t.users.active, true)).groupBy(t.users.id, t.users.name).orderBy(sql`3 desc`, t.users.name);
-}
-
-/** How much each user has now, per kind of data. `path` opens that list for the user. */
-export type UserTotals = { id: string; name: string; role: string; active: boolean; totals: { label: string; n: number; path: string | null }[] };
-export async function totalsPerUser(): Promise<UserTotals[]> {
-  const kinds: [one: string, many: string, column: AnyColumn, path: string | null][] = [
-    ["business", "businesses", t.gmbClients.createdBy, "/gmb/businesses"],
-    ["profile audit", "profile audits", t.gmbAudits.createdBy, null],
-    ["deep audit", "deep audits", t.gmbDeepAudits.createdBy, "/gmb/deep-audit"],
-    ["map scan", "map scans", t.gridScans.createdBy, "/gmb/grid-scan"],
-    ["scheduled scan", "scheduled scans", t.gridSchedules.createdBy, "/gmb/grid-scan?tab=scheduled"],
-    ["website", "websites", t.siteProjects.createdBy, "/gmb/site-audit"],
-    ["audit form", "audit forms", t.auditWidgets.ownerId, "/gmb/audit-widget"],
-    ["Google account", "Google accounts", t.gbpConnections.ownerId, null],
-    ["review request", "review requests", t.gmbReviewRequests.sentBy, "/gmb/get-reviews"],
-    ["Google post", "Google posts", t.gmbPosts.createdBy, "/gmb/posts"],
-    ["campaign", "campaigns", t.campaigns.ownerId, "/campaigns"],
-    ["link campaign", "link campaigns", t.linkCampaigns.ownerId, "/link-building/all"],
-    ["contact", "contacts", t.contacts.createdBy, "/contacts"],
-    ["list", "lists", t.lists.createdBy, "/lists"],
-    ["template", "templates", t.templates.createdBy, "/templates"],
-    ["mailbox", "mailboxes", t.mailboxes.ownerId, "/mailboxes"],
-    ["deal", "deals", t.deals.ownerId, "/deals"],
-    ["saved reply", "saved replies", t.savedReplies.createdBy, "/reply-desk"],
-    ["fact", "facts", t.knowledgeFacts.createdBy, "/reply-desk/knowledge"],
-    ["question asked", "questions asked", t.deskQueries.userId, "/reply-desk/ask"],
-    ["AI request", "AI requests", t.aiUsage.userId, null],
-  ];
-  const [users, counts] = await Promise.all([
-    db.select({ id: t.users.id, name: t.users.name, role: t.users.role, active: t.users.active }).from(t.users).orderBy(t.users.createdAt),
-    db.execute<{ k: number; id: string; n: number }>(sql.join(kinds.map(([, , c], i) => sql`SELECT ${sql.raw(String(i))}::int AS k, ${c} AS id, count(*)::int AS n FROM ${c.table} WHERE ${c} IS NOT NULL GROUP BY ${c}`), sql` UNION ALL `)),
-  ]);
-  return users.map((u) => ({
-    ...u,
-    totals: counts.rows.filter((r) => r.id === u.id).sort((a, b) => a.k - b.k).map((r) => {
-      const [one, many, , path] = kinds[r.k];
-      return { label: r.n === 1 ? one : many, n: r.n, path };
-    }),
-  }));
+/** Admins: the users who did the most since a day. */
+export async function workPerUser(since: Date, limit: number): Promise<{ id: string; name: string; n: number; last: Date | null }[]> {
+  const done = db.select({ userId: t.auditLog.userId, n: sql<number>`count(*)::int`.as("n"), last: sql<Date | null>`max(${t.auditLog.createdAt})`.mapWith(t.auditLog.createdAt).as("last") })
+    .from(t.auditLog).where(and(inArray(t.auditLog.action, SHOWN_ACTIONS), gte(t.auditLog.createdAt, since))).groupBy(t.auditLog.userId).as("done");
+  return db.select({ id: t.users.id, name: t.users.name, n: done.n, last: done.last }).from(done).innerJoin(t.users, eq(t.users.id, done.userId))
+    .where(eq(t.users.active, true)).orderBy(desc(done.n), t.users.name).limit(limit);
 }

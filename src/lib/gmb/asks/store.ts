@@ -1,11 +1,11 @@
 import "server-only";
 // Get reviews: a business's settings, its customers and the lists the pages show. The caller has checked with
-// loadClient() that the viewer may open the business; the overview goes through byOwner().
+// loadClient() that the viewer may open the business; the overview goes through pickClients().
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { randomToken } from "@/lib/crypto";
 import { env } from "@/lib/env";
-import { byOwner, type Owners } from "@/lib/owners";
+import { pickClients } from "@/lib/gmb/pick";
 import { startOfLocalDay } from "@/lib/schedule";
 import type { Viewer } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
@@ -150,17 +150,19 @@ export async function listNotes(clientId: string): Promise<NoteItem[]> {
 
 export type AskBusiness = { id: string; name: string; address: string; ownerId: string | null; link: string | null; enabled: boolean; error: string; customers: number; asked: number; likely: number; notes: number };
 /** Every business the viewer may open, with what was asked and what came back. */
-export async function listAskBusinesses(viewer: Viewer, owners: Owners | null): Promise<AskBusiness[]> {
-  const g = t.gmbClients, N = t.gmbReviewNotes;
+export async function listAskBusinesses(viewer: Viewer, q = ""): Promise<{ list: AskBusiness[]; more: boolean }> {
+  const g = t.gmbClients, N = t.gmbReviewNotes, { ids, more } = await pickClients(viewer, { q, always: true });
+  if (!ids.length) return { list: [], more };
   const [rows, customers, requests, notes] = await Promise.all([
-    db.select({ id: g.id, name: g.name, address: g.address, placeId: g.placeId, mapsUrl: g.mapsUrl, ownerId: g.createdBy, enabled: A.enabled, error: A.lastError }).from(g).leftJoin(A, eq(A.clientId, g.id)).where(byOwner(viewer, owners, g.createdBy)).orderBy(asc(g.name)).limit(2000),
-    db.select({ id: C.clientId, n: sql<number>`count(*)::int` }).from(C).innerJoin(g, eq(g.id, C.clientId)).where(byOwner(viewer, owners, g.createdBy)).groupBy(C.clientId),
-    db.select({ id: R.clientId, asked: sql<number>`count(*)::int`, likely: sql<number>`count(${R.reviewedAt})::int` }).from(R).innerJoin(g, eq(g.id, R.clientId)).where(and(byOwner(viewer, owners, g.createdBy), eq(R.reminder, false), ne(R.status, "failed"))).groupBy(R.clientId),
-    db.select({ id: N.clientId, n: sql<number>`count(*)::int` }).from(N).innerJoin(g, eq(g.id, N.clientId)).where(and(byOwner(viewer, owners, g.createdBy), isNull(N.readAt))).groupBy(N.clientId),
+    db.select({ id: g.id, name: g.name, address: g.address, placeId: g.placeId, mapsUrl: g.mapsUrl, ownerId: g.createdBy, enabled: A.enabled, error: A.lastError }).from(g).leftJoin(A, eq(A.clientId, g.id)).where(inArray(g.id, ids)).orderBy(asc(g.name)),
+    db.select({ id: C.clientId, n: sql<number>`count(*)::int` }).from(C).where(inArray(C.clientId, ids)).groupBy(C.clientId),
+    db.select({ id: R.clientId, asked: sql<number>`count(*)::int`, likely: sql<number>`count(${R.reviewedAt})::int` }).from(R).where(and(inArray(R.clientId, ids), eq(R.reminder, false), ne(R.status, "failed"))).groupBy(R.clientId),
+    db.select({ id: N.clientId, n: sql<number>`count(*)::int` }).from(N).where(and(inArray(N.clientId, ids), isNull(N.readAt))).groupBy(N.clientId),
   ]);
   const cu = new Map(customers.map((x) => [x.id, x.n])), re = new Map(requests.map((x) => [x.id, x])), no = new Map(notes.map((x) => [x.id, x.n]));
-  return rows.map((r) => ({
+  const list = rows.map((r) => ({
     id: r.id, name: r.name, address: r.address, ownerId: r.ownerId, link: reviewLinkOf(r), enabled: !!r.enabled, error: r.enabled ? r.error ?? "" : "",
     customers: cu.get(r.id) ?? 0, asked: re.get(r.id)?.asked ?? 0, likely: re.get(r.id)?.likely ?? 0, notes: no.get(r.id) ?? 0,
   }));
+  return { list, more };
 }

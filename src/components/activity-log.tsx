@@ -34,7 +34,7 @@ export async function ToolRuns({ action, path, searchParams, note }: { action: T
     <Card title="Who used this tool" className="mt-8" padded={false}
       description={note ?? "Only admins see this. Who ran it, when and for what; the result itself is not saved."}
       actions={<Link href="/activity" className="text-sm font-medium text-brand-700 hover:underline">All activity</Link>}>
-      <OwnerFilter owners={log.owners} path={path} label="Used by" className="border-b border-line px-5 py-3" />
+      <OwnerFilter owners={log.owners} path={path} className="border-b border-line px-5 py-3" />
       {log.items.length ? <ActivityRows items={log.items} owners={log.owners} /> : <EmptyState title="No runs recorded yet" description="Each run by a signed-in user shows here from now on. Visitors of the free page are not listed." />}
     </Card>
   );

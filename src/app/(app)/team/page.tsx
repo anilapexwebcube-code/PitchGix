@@ -1,9 +1,14 @@
 import { Suspense } from "react";
-import { desc, sql } from "drizzle-orm";
+import { desc, ilike, or, sql } from "drizzle-orm";
+import Form from "next/form";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { userNames } from "@/lib/owners";
+import { countUpTo } from "@/lib/count";
+import { likeOf, readQ } from "@/components/list-bar";
+import { PageLinks } from "@/components/page-links";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
-import { Badge, Card, Check, Field, Input, PageHeader, PanelSkeleton, Select, Table, Td, Th, fmtDate } from "@/components/ui";
+import { Badge, Card, Check, Field, Input, PageHeader, PanelSkeleton, Select, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { TOOLS, type ToolGroup } from "@/lib/tools";
 import Link from "next/link";
 import { addMember, createTeam, deleteTeam, setMemberTeam, updateMember, updateTeam } from "./actions";
@@ -30,8 +35,10 @@ function ToolChecks({ selected }: { selected: readonly string[] }) {
 }
 
 export const metadata = { title: "Team" };
+const PER = 25;
+type Search = Promise<Record<string, string | string[] | undefined>>;
 
-async function Body() {
+async function Body({ searchParams }: { searchParams: Search }) {
   const me = await requireUser();
   const own = (
     <Card title="Your account">
@@ -40,21 +47,34 @@ async function Body() {
   );
   if (me.role !== "admin") return own;
 
-  const users = await db.select().from(t.users).orderBy(t.users.createdAt);
+  const sp = await searchParams, q = readQ(sp.q), page = Math.min(100_000, Math.max(1, Math.floor(Number(sp.page)) || 1));
+  const where = q ? or(ilike(t.users.name, likeOf(q)), ilike(t.users.email, likeOf(q))) : undefined;
+  const [users, total, perTeam] = await Promise.all([
+    db.select().from(t.users).where(where).orderBy(t.users.createdAt, t.users.id).limit(PER).offset((page - 1) * PER),
+    countUpTo(t.users, where),
+    db.select({ id: t.users.teamId, n: sql<number>`count(*)::int` }).from(t.users).groupBy(t.users.teamId),
+  ]);
+  const href = (p: number) => `/team?${new URLSearchParams(Object.entries({ q, page: p > 1 ? String(p) : "" }).filter(([, v]) => v))}`;
   const teams = await db.select().from(t.teams).orderBy(sql`lower(${t.teams.name})`);
-  const members = (id: string) => users.filter((u) => u.teamId === id).length;
+  const members = (id: string) => perTeam.find((x) => x.id === id)?.n ?? 0;
   const teamOptions = teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>);
-  const log = await db.select().from(t.auditLog).orderBy(desc(t.auditLog.createdAt)).limit(50);
-  const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  const log = await db.select().from(t.auditLog).orderBy(desc(t.auditLog.id)).limit(50);
+  const nameOf = await userNames(log.map((l) => l.userId));
   return (
     <div className="space-y-6">
-      <Card title="Members" padded={false}>
+      <Card title="Members" padded={false} description="Who can sign in, and which team's tools they see. What each one has is on the Users page.">
+        <Form action="/team" role="search" className="flex flex-wrap items-center gap-2 px-5 py-4">
+          <Input name="q" type="search" key={q} defaultValue={q} maxLength={100} placeholder="Name or email…" aria-label="Search members" className="w-64 min-w-0 flex-1 sm:flex-none" />
+          <button className={buttonClass("secondary")}>Search</button>
+          {q && <Link href="/team" className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
+          {q && !users.length && <span className="text-sm text-slate-600">No member matches.</span>}
+        </Form>
         <Table>
           <thead><tr><Th>Name</Th><Th>Role</Th><Th>Team</Th><Th>Status</Th><Th>Two-step</Th><Th>Last sign-in</Th><Th>Actions</Th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
-                <Td><p className="font-medium text-slate-900">{u.name}{u.id === me.id && <span className="text-slate-400"> (you)</span>}</p><p className="text-xs text-slate-500">{u.email}</p></Td>
+                <Td><p className="font-medium text-slate-900"><Link href={`/users/${u.id}`} className="hover:text-brand-700">{u.name}</Link>{u.id === me.id && <span className="text-slate-400"> (you)</span>}</p><p className="text-xs text-slate-500">{u.email}</p></Td>
                 <Td><Badge tone={u.role === "admin" ? "violet" : "gray"}>{u.role}</Badge></Td>
                 <Td>
                   <ActionForm key={u.teamId ?? "none"} action={setMemberTeam} className="flex items-center gap-2">
@@ -98,6 +118,7 @@ async function Body() {
             ))}
           </tbody>
         </Table>
+        <PageLinks page={page} per={PER} n={total} shown={users.length} href={href} />
       </Card>
       <Card title="Add a team member">
         <ActionForm action={addMember} resetOnSuccess className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6 sm:items-end">
@@ -162,11 +183,11 @@ async function Body() {
   );
 }
 
-export default function TeamPage() {
+export default function TeamPage({ searchParams }: PageProps<"/team">) {
   return (
     <>
       <PageHeader title="Team" description="Who can use PitchGix, which tools each team sees, and what changed recently." />
-      <Suspense fallback={<PanelSkeleton rows={8} />}><Body /></Suspense>
+      <Suspense fallback={<PanelSkeleton rows={8} />}><Body searchParams={searchParams as Search} /></Suspense>
     </>
   );
 }

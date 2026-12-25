@@ -3,6 +3,7 @@ import "server-only";
 // A business can only be in a workspace of the user it belongs to; an admin sees every user's.
 import { and, eq, sql } from "drizzle-orm";
 import { db, t } from "@/db";
+import { COUNT_CAP, countText } from "@/lib/count";
 import { byOwner, type Owners } from "@/lib/owners";
 import { isAdmin, isUuid, owned, type Viewer } from "@/lib/scope";
 import { WORKSPACE_MAX, type Workspace } from "./types";
@@ -18,7 +19,9 @@ export type Workspaces = {
   picked: string;
 };
 
+/** Of one user: while an admin looks at everyone's businesses there are no workspaces, only when a user is picked. */
 export async function loadWorkspaces(viewer: Viewer, owners: Owners | null, raw: unknown): Promise<Workspaces> {
+  if (owners?.all) return { list: [], of: new Map(), picked: "" };
   const mine = byOwner(viewer, owners, W.ownerId);
   const [list, items] = await Promise.all([
     db.select({ id: W.id, name: W.name, ownerId: W.ownerId, ownerName: t.users.name }).from(W).innerJoin(t.users, eq(t.users.id, W.ownerId)).where(mine).orderBy(sql`lower(${W.name})`).limit(500),
@@ -33,6 +36,18 @@ export async function loadWorkspaces(viewer: Viewer, owners: Owners | null, raw:
 /** The rows of the picked workspace. */
 export const inWorkspace = <T extends { id: string }>(rows: T[], ws: Workspaces): T[] =>
   (!ws.picked ? rows : rows.filter((r) => (ws.of.get(r.id) ?? NO_WORKSPACE) === ws.picked));
+
+/**
+ * The numbers on the workspace chips. `capped`: the list holds only part of the user's businesses, so the numbers come
+ * from the database; otherwise they count the rows on the page.
+ */
+export function chipCounts(ws: Workspaces, rows: { id: string }[], capped: boolean, total: number) {
+  const n = (id: string) => (capped ? ws.list.find((w) => w.id === id)?.count ?? 0 : rows.filter((r) => ws.of.get(r.id) === id).length);
+  const list = ws.list.map((w) => ({ ...w, shown: n(w.id) }));
+  if (!capped) return { list, all: String(rows.length), none: String(rows.filter((r) => !ws.of.has(r.id)).length) };
+  const rest = Math.max(0, total - list.reduce((a, w) => a + w.shown, 0));
+  return { list, all: countText(total), none: total > COUNT_CAP ? `${rest.toLocaleString("en-US")}+` : countText(rest) };
+}
 
 function cleanName(raw: string) {
   const name = raw.replace(/\s+/g, " ").trim();

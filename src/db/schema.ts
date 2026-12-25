@@ -49,6 +49,23 @@ export const users = pgTable("users", {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("users_email_uq").on(sql`lower(${t.email})`)]);
 
+/**
+ * How much each user has, for sorting the admins' Users table without counting every row of every user. Written by
+ * refreshUserStats() (src/lib/users/stats.ts) from the real rows; safe to empty at any time.
+ */
+export const userStats = pgTable("user_stats", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  businesses: integer("businesses").notNull().default(0),
+  /** profile audits, deep audits, map scans and website crawls */
+  checks: integer("checks").notNull().default(0),
+  contacts: integer("contacts").notNull().default(0),
+  campaigns: integer("campaigns").notNull().default(0),
+  /** what waits for this user, the same things as "Needs you" on their dashboard */
+  waiting: integer("waiting").notNull().default(0),
+  lastActiveAt: ts("last_active_at"),
+  countedAt: ts("counted_at").notNull().defaultNow(),
+}, (t) => [index("user_stats_counted_idx").on(t.countedAt)]);
+
 export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(), // sha256 of the cookie token
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -79,7 +96,7 @@ export const auditLog = pgTable("audit_log", {
   action: text("action").notNull(),
   details: jsonb("details"),
   createdAt: createdAt(),
-}, (t) => [index("audit_created_idx").on(t.createdAt)]);
+}, (t) => [index("audit_created_idx").on(t.createdAt), index("audit_user_idx").on(t.userId, t.id), index("audit_action_idx").on(t.action, t.id)]);
 
 // ---------- Mailboxes ----------
 export type MailboxProvider = "smtp" | "gmail" | "microsoft";
@@ -150,6 +167,7 @@ export const contacts = pgTable("contacts", {
   uniqueIndex("contacts_owner_email_uq").on(t.createdBy, sql`lower(${t.email})`),
   index("contacts_domain_idx").on(t.domain),
   index("contacts_created_idx").on(t.createdAt),
+  index("contacts_owner_created_idx").on(t.createdBy, t.createdAt, t.id),
 ]);
 
 export const lists = pgTable("lists", {
@@ -184,7 +202,7 @@ export const templates = pgTable("templates", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [index("templates_owner_idx").on(t.createdBy)]);
+}, (t) => [index("templates_owner_idx").on(t.createdBy, t.updatedAt)]);
 
 // ---------- Campaigns ----------
 export type CampaignStatus = "draft" | "active" | "paused" | "completed";
@@ -270,7 +288,7 @@ export const messages = pgTable("messages", {
 }, (t) => [
   index("messages_mailbox_sent_idx").on(t.mailboxId, t.sentAt),
   index("messages_campaign_idx").on(t.campaignId),
-  index("messages_contact_idx").on(t.contactId),
+  index("messages_contact_idx").on(t.contactId, t.sentAt),
   index("messages_msgid_idx").on(t.messageIdHeader),
   index("messages_thread_idx").on(t.threadId),
   index("messages_sent_idx").on(t.sentAt),
@@ -296,6 +314,7 @@ export const events = pgTable("events", {
   index("events_message_idx").on(t.messageId),
   index("events_contact_idx").on(t.contactId),
   index("events_campaign_type_idx").on(t.campaignId, t.type),
+  index("events_mailbox_idx").on(t.mailboxId, t.createdAt),
 ]);
 
 // Replies (and bounce notices) found in the connected inboxes.
@@ -333,6 +352,7 @@ export const inboundMessages = pgTable("inbound_messages", {
   index("inbound_contact_idx").on(t.contactId, t.receivedAt),
   uniqueIndex("inbound_provider_uq").on(t.mailboxId, t.providerId),
   index("inbound_received_idx").on(t.receivedAt),
+  index("inbound_mailbox_idx").on(t.mailboxId, t.receivedAt),
 ]);
 
 // ---------- Deals (guest post / PR price negotiation) ----------
@@ -360,7 +380,8 @@ export const deals = pgTable("deals", {
 }, (t) => [
   index("deals_stage_idx").on(t.stage, t.stageChangedAt),
   index("deals_contact_idx").on(t.contactId),
-  index("deals_owner_idx").on(t.ownerId),
+  index("deals_owner_idx").on(t.ownerId, t.updatedAt),
+  index("deals_updated_idx").on(t.updatedAt),
 ]);
 
 export const dealActivity = pgTable("deal_activity", {
@@ -427,7 +448,7 @@ export const aiUsage = pgTable("ai_usage", {
   inputTokens: integer("input_tokens").notNull().default(0),
   outputTokens: integer("output_tokens").notNull().default(0),
   createdAt: createdAt(),
-}, (t) => [index("ai_usage_created_idx").on(t.createdAt)]);
+}, (t) => [index("ai_usage_created_idx").on(t.createdAt), index("ai_usage_user_idx").on(t.userId, t.id)]);
 
 // ---------- Reply Desk phase 3: Ask box and browser extension ----------
 export type AskChannel = "whatsapp" | "linkedin" | "email" | "other";
@@ -450,7 +471,7 @@ export const deskQueries = pgTable("desk_queries", {
   /** set by the teammate: did the answer help? */
   helpful: boolean("helpful"),
   createdAt: createdAt(),
-}, (t) => [index("desk_queries_user_idx").on(t.userId, t.createdAt)]);
+}, (t) => [index("desk_queries_user_idx").on(t.userId, t.createdAt), index("desk_queries_created_idx").on(t.createdAt)]);
 
 /** Personal access tokens for the browser extension. Only a hash is stored. */
 export const apiTokens = pgTable("api_tokens", {
@@ -485,7 +506,8 @@ export const gmbClients = pgTable("gmb_clients", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [index("gmb_clients_name_idx").on(sql`lower(${t.name})`), index("gmb_clients_owner_idx").on(t.createdBy)]);
+}, (t) => [index("gmb_clients_name_idx").on(sql`lower(${t.name})`), index("gmb_clients_owner_idx").on(t.createdBy, t.updatedAt), index("gmb_clients_updated_idx").on(t.updatedAt),
+  index("gmb_clients_place_idx").on(t.placeId).where(sql`${t.placeId} <> ''`)]);
 
 /** One audit of a client: what the teammate read from the profile, the automatic checks, the score. */
 export const gmbAudits = pgTable("gmb_audits", {
@@ -919,7 +941,7 @@ export const gmbReviews = pgTable("gmb_reviews", {
   deletedAt: ts("deleted_at"),
   firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("gmb_reviews_client_key_idx").on(t.clientId, t.source, t.key), index("gmb_reviews_client_at_idx").on(t.clientId, t.reviewedAt)]);
+}, (t) => [uniqueIndex("gmb_reviews_client_key_idx").on(t.clientId, t.source, t.key), index("gmb_reviews_client_at_idx").on(t.clientId, t.reviewedAt), index("gmb_reviews_at_idx").on(t.reviewedAt.desc().nullsLast())]);
 
 /** A reply written for a review that waits for a person, or that the autopilot posted. One per review. */
 export const gmbReviewDrafts = pgTable("gmb_review_drafts", {

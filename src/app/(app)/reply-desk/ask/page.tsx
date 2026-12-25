@@ -6,7 +6,7 @@ import { aiEnabled } from "@/lib/ai";
 import { visibleTo } from "@/lib/reply-desk";
 import type { PickerReply } from "@/lib/saved-replies";
 import { isAdmin } from "@/lib/scope";
-import { byOwner, ownersOf } from "@/lib/owners";
+import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
 import { Initials, OwnerFilter } from "@/components/owner";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, fmtDate } from "@/components/ui";
 import { DeskTabs } from "../tabs";
@@ -20,11 +20,12 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 async function Everyone({ searchParams }: { searchParams: Search }) {
   const user = await requireTool("outreach");
   if (!isAdmin(user)) return null;
-  const owners = await ownersOf(user, (await searchParams).by, t.deskQueries, t.deskQueries.userId);
+  const owners = await ownersFor(user, (await searchParams).by, "all");
   const rows = await db.select().from(t.deskQueries).where(byOwner(user, owners, t.deskQueries.userId)).orderBy(desc(t.deskQueries.createdAt)).limit(100);
+  await nameOwners(owners, rows.map((r) => r.userId));
   return (
     <Card title="Questions from all users" description="Only admins see this list. The newest 100 are shown." padded={false} className="mt-6">
-      <OwnerFilter owners={owners} path="/reply-desk/ask" label="Asked by" className="border-b border-line px-5 py-3" />
+      <OwnerFilter owners={owners} path="/reply-desk/ask" className="border-b border-line px-5 py-3" />
       {!rows.length ? <EmptyState title="No questions yet" description="A question asked in the Ask box or the browser extension shows here." /> : (
         <ul className="divide-y divide-line">
           {rows.map((r) => (

@@ -1,32 +1,34 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { sql } from "drizzle-orm";
+import { and, ilike } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { byOwner, ownersOf } from "@/lib/owners";
-import { OwnerCell, OwnerFilter } from "@/components/owner";
+import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
+import { OwnerCell } from "@/components/owner";
+import { LIST_MAX, ListBar, emptyFor, likeOf, readQ } from "@/components/list-bar";
 import { readSort, sortParams, sortRows } from "@/lib/sort";
-import { effectiveDailyLimit, startOfLocalDay } from "@/lib/schedule";
+import { effectiveDailyLimit } from "@/lib/schedule";
+import { sentTodayBy } from "@/lib/stats";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, Th, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Mailboxes" };
 const PROVIDER = { smtp: "SMTP / IMAP", gmail: "Gmail API", microsoft: "Microsoft 365" } as const;
-type SP = { sort?: string; dir?: string; by?: string };
+type SP = { sort?: string; dir?: string; by?: string; q?: string };
 
 async function List({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
   const sp = await searchParams;
-  const owners = await ownersOf(user, sp.by, t.mailboxes, t.mailboxes.ownerId);
-  const mbs = await db.select().from(t.mailboxes).where(byOwner(user, owners, t.mailboxes.ownerId)).orderBy(t.mailboxes.email);
+  const owners = await ownersFor(user, sp.by), q = readQ(sp.q);
+  const found = await db.select().from(t.mailboxes).where(and(byOwner(user, owners, t.mailboxes.ownerId), q ? ilike(t.mailboxes.email, likeOf(q)) : undefined)).orderBy(t.mailboxes.email).limit(LIST_MAX + 1);
+  const mbs = found.slice(0, LIST_MAX);
+  const bar = (p = {}) => <ListBar owners={owners} path="/mailboxes" params={p} q={q} shown={found.length} placeholder="Search by email…" className="border-b border-line px-5 py-3" />;
   if (!mbs.length) {
-    return <EmptyState title="No mailboxes yet" description="Connect the email accounts your team sends from. Each one gets its own daily limit, sending window and warm-up."
-      action={<LinkButton href="/mailboxes/new">Add mailbox</LinkButton>} />;
+    return <>{bar()}<EmptyState title="No mailboxes yet" description="Connect the email accounts your team sends from. Each one gets its own daily limit, sending window and warm-up."
+      action={<LinkButton href="/mailboxes/new">Add mailbox</LinkButton>} {...emptyFor(owners, q, "mailboxes")} /></>;
   }
-  const all = await Promise.all(mbs.map(async (mb) => {
-    const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.messages)
-      .where(sql`${t.messages.mailboxId} = ${mb.id} AND ${t.messages.status} = 'sent' AND ${t.messages.sentAt} >= ${startOfLocalDay(mb.timezone)}`);
-    return { mb, today: r[0]?.n ?? 0, limit: effectiveDailyLimit(mb) };
-  }));
+  const sent = await sentTodayBy(mbs);
+  const all = mbs.map((mb) => ({ mb, today: sent.get(mb.id) ?? 0, limit: effectiveDailyLimit(mb) }));
+  await nameOwners(owners, mbs.map((mb) => mb.ownerId));
   type Row = (typeof all)[number];
   const GET = {
     email: (r: Row) => r.mb.email, connection: (r: Row) => PROVIDER[r.mb.provider], status: (r: Row) => r.mb.status,
@@ -37,10 +39,10 @@ async function List({ searchParams }: { searchParams: Promise<SP> }) {
   const capacity = rows.reduce((a, r) => a + (r.mb.status === "active" ? r.limit : 0), 0);
   return (
     <>
-      <OwnerFilter owners={owners} path="/mailboxes" params={sortParams(s)} className="border-b border-line px-5 py-3" />
+      {bar(sortParams(s))}
       <p className="px-5 pt-4 text-sm text-slate-600">Total sending capacity today (active mailboxes): <strong className="text-slate-900">{capacity}</strong> emails</p>
       <Table id="mailboxes">
-        <thead><tr><SortTh k="email" s={s}>Mailbox</SortTh><SortTh k="connection" s={s}>Connection</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="today" s={s} first="desc" className="text-right">Sent today</SortTh><SortTh k="window" s={s}>Window</SortTh><SortTh k="sync" s={s} first="desc">Last inbox sync</SortTh>{owners && <Th>Added by</Th>}</tr></thead>
+        <thead><tr><SortTh k="email" s={s}>Mailbox</SortTh><SortTh k="connection" s={s}>Connection</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="today" s={s} first="desc" className="text-right">Sent today</SortTh><SortTh k="window" s={s}>Window</SortTh><SortTh k="sync" s={s} first="desc">Last inbox sync</SortTh>{owners?.all && <Th>Added by</Th>}</tr></thead>
         <tbody>
           {rows.map(({ mb, today, limit }) => (
             <tr key={mb.id}>

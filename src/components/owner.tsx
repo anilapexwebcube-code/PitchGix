@@ -1,8 +1,8 @@
-// "Added by" for admins: the filter above a list, the name on a card or in a table, and groups of cards per user.
-// Members never see any of it (their `owners` is null).
+// "Whose data?" for admins: the picker above a list, and, while everyone's data shows, the name on a card or in a
+// table and groups of cards per user. Members never see any of it (their `owners` is null).
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { REMOVED_USER, userNames, type Owners } from "@/lib/owners";
+import { OwnerPicker } from "./owner-picker";
 import { isAdmin, type Viewer } from "@/lib/scope";
 import { Td, cx } from "./ui";
 
@@ -12,28 +12,15 @@ export function Initials({ name, size = 20 }: { name: string; size?: number }) {
   return <span aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.42 }} className="grid shrink-0 place-items-center rounded-full bg-brand-100 font-semibold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">{text}</span>;
 }
 
-/** One pill per user. `params` are the page's other settings (search, tab, sort), kept when the user changes. */
-export function OwnerFilter({ owners, path, params = {}, label = "Added by", allLabel = "All users", total, className }: {
-  owners: Owners | null; path: string; params?: Record<string, string | undefined>; label?: string; className?: string;
-  /** for a list that also has rows no user added */
-  allLabel?: string; total?: number;
+/** "Viewing: My data", for admins: one button, however many users there are. `params` are the page's other settings (search, tab, sort), kept when the user changes. */
+export function OwnerFilter({ owners, path, params = {}, label = "Viewing", allLabel = "All users", className }: {
+  owners: Owners | null; path: string; params?: Record<string, string | undefined>; label?: string; allLabel?: string; className?: string;
 }) {
-  if (!owners || (owners.list.length < 2 && !owners.by)) return null;
-  const href = (by: string) => {
-    const q = new URLSearchParams(Object.entries({ ...params, page: undefined, by }).filter((e): e is [string, string] => !!e[1]));
-    return q.size ? `${path}?${q}` : path;
-  };
-  const pills = [{ v: "", label: allLabel, count: total ?? owners.total, on: !owners.by },
-    ...owners.list.map((o) => ({ v: o.you ? "me" : o.id, label: o.you ? `${o.name} (you)` : o.name, count: o.count, on: owners.by === o.id }))];
+  if (!owners) return null;
   return (
-    <nav aria-label={label} className={cx("flex flex-wrap items-center gap-1.5 text-sm", className)}>
-      <span className="mr-1 text-xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
-      <span className="pgx-seg">{pills.map((p) => (
-        <Link key={p.v || "all"} href={href(p.v)} scroll={false} aria-current={p.on ? "true" : undefined}>
-          {p.label} <span className="pgx-seg-n">{p.count}</span>
-        </Link>
-      ))}</span>
-    </nav>
+    <OwnerPicker className={className} label={label} allLabel={allLabel} path={path} start={owners.start} me={owners.me}
+      params={Object.fromEntries(Object.entries(params).filter((e): e is [string, string] => !!e[1] && e[0] !== "page" && e[0] !== "by"))}
+      now={owners.all ? { v: "all", name: allLabel } : owners.by === owners.me ? { v: "me", name: "My data" } : { v: owners.by, name: owners.name }} />
   );
 }
 
@@ -42,7 +29,8 @@ export const OwnerInput = ({ owners }: { owners: Owners | null }) => (owners?.pa
 
 /** The last line of a card. */
 export function AddedBy({ owners, id, label = "Added by", end, className }: { owners: Owners | null; id: string | null; label?: string; end?: ReactNode; className?: string }) {
-  if (!owners) return null;
+  if (!owners?.all && !end) return null;
+  if (!owners?.all) return <p className={cx("border-t border-line pt-3 text-xs text-slate-500", className)}>{end}</p>;
   const name = owners.nameOf(id);
   return (
     <p className={cx("flex items-center gap-2 border-t border-line pt-3 text-xs text-slate-600", className)}>
@@ -52,32 +40,11 @@ export function AddedBy({ owners, id, label = "Added by", end, className }: { ow
   );
 }
 
-/** The user's name in a table, under an "Added by" heading that only admins get. */
+/** The user's name in a table, under an "Added by" heading: only while everyone's data shows (`owners?.all`). */
 export function OwnerCell({ owners, id, className }: { owners: Owners | null; id: string | null; className?: string }) {
-  if (!owners) return null;
+  if (!owners?.all) return null;
   const name = owners.nameOf(id);
   return <Td className={className}><span className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-slate-700"><Initials name={name} />{name}</span></Td>;
-}
-
-/** Cards in one block per user while an admin looks at everyone; one plain block otherwise. */
-export function OwnerGroups<T>({ owners, rows, idOf, noun, children }: { owners: Owners | null; rows: T[]; idOf: (row: T) => string | null; noun: [string, string]; children: (rows: T[]) => ReactNode }) {
-  const groups = owners && !owners.by
-    ? owners.list.map((o) => ({ ...o, rows: rows.filter((r) => (idOf(r) ?? "none") === o.id) })).filter((g) => g.rows.length)
-    : [];
-  if (!groups.length || (groups.length === 1 && groups[0].you)) return <>{children(rows)}</>;
-  return (
-    <div className="space-y-6">
-      {groups.map((g) => (
-        <section key={g.id} aria-label={`Added by ${g.name}`} className="space-y-3">
-          <h2 className="flex items-center gap-2.5 text-sm font-semibold text-slate-900">
-            <Initials name={g.name} size={28} />{g.name}{g.you && <span className="font-normal text-slate-500">(you)</span>}
-            <span className="font-normal text-slate-500">· {g.rows.length} {g.rows.length === 1 ? noun[0] : noun[1]}</span>
-          </h2>
-          {children(g.rows)}
-        </section>
-      ))}
-    </div>
-  );
 }
 
 /** "Added by <name>" on one item's own page. Pass every user who had a part in it, e.g. who added it and who ran it. */

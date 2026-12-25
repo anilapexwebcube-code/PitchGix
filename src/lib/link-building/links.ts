@@ -5,7 +5,6 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db, t } from "@/db";
 import type { LinkCampaignStatus } from "@/db/schema";
-import { ownersFrom, type Owners } from "@/lib/owners";
 import { isAdmin, owned } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { MODULES, type ModuleKind } from "./strategy-data";
@@ -20,8 +19,8 @@ const a = t.linkActivities, c = t.linkCampaigns, m = t.linkMedia, proof = alias(
 const Filters = z.object({
   q: z.string().trim().max(200).catch(""),
   campaign: z.uuid().or(z.literal("")).catch(""),
-  /** a user, or "none" for campaigns whose user no longer exists. A member only ever gets their own. */
-  creator: z.guid().or(z.enum(["", "none"])).catch(""),
+  /** a user. A member only ever gets their own. */
+  creator: z.guid().or(z.literal("")).catch(""),
   type: z.enum(["", "citation", "niche", "city"]).catch(""),
   status: z.enum(["published", "planned", "lost", "attention", "all"]).catch("all"),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
@@ -34,13 +33,13 @@ const domainOf = sql<string>`lower(substring(${a.postedUrl} from '^[a-zA-Z]+://(
 const published = eq(a.status, "posted"), live = and(published, isNull(a.lostAt));
 const attention = and(published, or(inArray(a.health, ["warning", "broken"]), isNull(a.postedUrl), isNotNull(a.lostAt)));
 
-function matching(user: Actor, f: LinkFilters, leave: { type?: boolean; status?: boolean; creator?: boolean } = {}): SQL | undefined {
+function matching(user: Actor, f: LinkFilters, leave: { type?: boolean; status?: boolean } = {}): SQL | undefined {
   const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`, has = (x: unknown) => sql`${x} ilike ${like}`;
   return and(
     owned(user, c.ownerId),
     f.q ? or(...[a.title, sql`${a.pageCheck}->>'title'`, a.postedUrl, a.targetUrl, a.anchorText, c.name].map(has)) : undefined,
     f.campaign ? eq(a.campaignId, f.campaign) : undefined,
-    leave.creator ? undefined : f.creator === "none" ? isNull(c.ownerId) : f.creator ? eq(c.ownerId, f.creator) : undefined,
+    f.creator ? eq(c.ownerId, f.creator) : undefined,
     f.type && !leave.type ? eq(a.kind, f.type) : undefined,
     leave.status || f.status === "all" ? undefined : f.status === "published" ? published : f.status === "planned" ? eq(a.status, "planned") : f.status === "lost" ? isNotNull(a.lostAt) : attention,
   );
@@ -94,13 +93,6 @@ export async function listLinks(user: Actor, f: LinkFilters) {
   const counts = { citation: 0, niche: 0, city: 0, ...Object.fromEntries(kinds.map((k) => [k.kind, k.n])) } as Record<ModuleKind, number>;
   const all = counts.citation + counts.niche + counts.city, total = f.type ? counts[f.type] : all, pages = Math.max(1, Math.ceil(total / PAGE_SIZE)), page = Math.min(f.page, pages);
   return { links: await rows(user, f, PAGE_SIZE, (page - 1) * PAGE_SIZE), total, page, pages, counts: { ...counts, all }, stats: stats as LinkStats };
-}
-
-/** Whose links the other filters find, for the "Added by" filter. Null for a member. */
-export async function linkOwners(user: Actor & { name: string }, f: LinkFilters): Promise<Owners | null> {
-  if (!isAdmin(user)) return null;
-  const rows = await db.select({ id: c.ownerId, name: t.users.name, n: count() }).from(a).innerJoin(c, eq(c.id, a.campaignId)).leftJoin(t.users, eq(t.users.id, c.ownerId)).where(matching(user, f, { creator: true })).groupBy(c.ownerId, t.users.name);
-  return ownersFrom(user, f.creator, rows);
 }
 
 export type CampaignChoice = { id: string; name: string; website: string; creator?: Creator | null };

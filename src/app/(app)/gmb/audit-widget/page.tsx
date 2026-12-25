@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { and, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { db, t } from "@/db";
-import { requireTool } from "@/lib/auth";
-import { byOwner, ownersOf } from "@/lib/owners";
-import { AddedBy, OwnerCell, OwnerFilter, OwnerGroups } from "@/components/owner";
+import { requireTool, type CurrentUser } from "@/lib/auth";
+import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
+import { emptyFor } from "@/components/list-bar";
+import { AddedBy, OwnerCell, OwnerFilter } from "@/components/owner";
 import { InlineAction } from "@/components/forms";
 import { Badge, EmptyState, PageHeader, PanelSkeleton, Table, Td, Th } from "@/components/ui";
 import { BrandGradient, GlowCard } from "@/components/premium";
@@ -23,15 +24,26 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-medium text-slate-700 hover:border-brand-400";
 
+/** The admin's choice; a link to another user's form opens that user's requests. */
+async function choice(u: CurrentUser, sp: Awaited<Search>) {
+  const id = !sp.by && u.role === "admin" && typeof sp.widget === "string" && UUID.test(sp.widget) ? sp.widget : null;
+  const owner = id ? (await db.select({ id: t.auditWidgets.ownerId }).from(t.auditWidgets).where(eq(t.auditWidgets.id, id)))[0]?.id : null;
+  return ownersFor(u, sp.by ?? owner);
+}
+
 async function Widgets({ searchParams }: { searchParams: Search }) {
   const u = await requireTool(TOOL);
-  const owners = await ownersOf(u, (await searchParams).by, t.auditWidgets, t.auditWidgets.ownerId);
+  const owners = await choice(u, await searchParams);
   const widgets = await db.select().from(t.auditWidgets).where(byOwner(u, owners, t.auditWidgets.ownerId)).orderBy(desc(t.auditWidgets.createdAt)).limit(50);
-  if (!widgets.length && !owners?.by) return (
+  await nameOwners(owners, widgets.map((w) => w.ownerId));
+  if (!widgets.length && !owners?.other) return (
+    <div className="space-y-5">
+    <OwnerFilter owners={owners} path="/gmb/audit-widget" />
     <GlowCard>
       <EmptyState title="No audit forms yet" description="Make a form, paste its code on your website, and every visitor who asks for a free audit becomes a request here."
         action={<Link href="/gmb/audit-widget/new" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-btn px-3.5 text-sm font-semibold text-btn-fg hover:bg-btn-hover"><Icon name="plus" size={15} /> New form</Link>} />
     </GlowCard>
+    </div>
   );
   const ids = widgets.map((w) => w.id);
   const live = and(inArray(t.auditRequests.widgetId, ids), ne(t.auditRequests.stage, "blocked"));
@@ -77,8 +89,8 @@ async function Widgets({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-5">
       <OwnerFilter owners={owners} path="/gmb/audit-widget" />
-      {widgets.length ? <OwnerGroups owners={owners} rows={widgets} idOf={(w) => w.ownerId} noun={["form", "forms"]}>{cards}</OwnerGroups>
-        : <GlowCard><EmptyState title="No audit forms here" description="This user has not made a form yet." /></GlowCard>}
+      {widgets.length ? cards(widgets)
+        : <GlowCard><EmptyState title="No audit forms here" {...emptyFor(owners, "", "forms")} /></GlowCard>}
     </div>
   );
 }
@@ -87,21 +99,25 @@ async function Leads({ searchParams }: { searchParams: Search }) {
   const u = await requireTool(TOOL);
   const sp = await searchParams;
   const pick = typeof sp.widget === "string" && UUID.test(sp.widget) ? sp.widget : null;
-  const owners = await ownersOf(u, sp.by, t.auditWidgets, t.auditWidgets.ownerId);
+  const owners = await choice(u, sp);
   const by = owners?.param ?? "";
   const widgets = await db.select({ id: t.auditWidgets.id, name: t.auditWidgets.name, autoSend: t.auditWidgets.autoSendReport, mailbox: t.auditWidgets.mailboxId })
-    .from(t.auditWidgets).where(byOwner(u, owners, t.auditWidgets.ownerId)).orderBy(t.auditWidgets.name);
+    .from(t.auditWidgets).where(byOwner(u, owners, t.auditWidgets.ownerId)).orderBy(desc(t.auditWidgets.createdAt)).limit(50);
   const byId = new Map(widgets.map((w) => [w.id, w]));
   const rows = await db.select().from(t.auditRequests)
     .where(and(byOwner(u, owners, t.auditRequests.ownerId), pick ? eq(t.auditRequests.widgetId, pick) : undefined))
     .orderBy(desc(t.auditRequests.createdAt)).limit(200);
+  await nameOwners(owners, rows.map((r) => r.ownerId));
+  // in everyone's view a request can belong to a form that is not among the newest
+  const rest = [...new Set(rows.map((r) => r.widgetId))].filter((id) => !byId.has(id));
+  if (rest.length) for (const w of await db.select({ id: t.auditWidgets.id, name: t.auditWidgets.name, autoSend: t.auditWidgets.autoSendReport, mailbox: t.auditWidgets.mailboxId }).from(t.auditWidgets).where(inArray(t.auditWidgets.id, rest))) byId.set(w.id, w);
   const audits = u.tools.includes("gmb_audit"), deep = u.tools.includes("gmb_deep_audit");
   const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-line text-slate-600 hover:border-brand-400"}`;
   return (
     <section className="mt-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">Audit requests</h2>
-        {widgets.length > 1 && (
+        {widgets.length > 1 && !owners?.all && (
           <nav aria-label="Filter by form" className="flex flex-wrap gap-1.5">
             <Link href={`/gmb/audit-widget${by && `?by=${by}`}`} className={chip(!pick)}>All forms</Link>
             {widgets.map((w) => <Link key={w.id} href={`/gmb/audit-widget?widget=${w.id}${by && `&by=${by}`}`} className={chip(pick === w.id)}>{w.name}</Link>)}
@@ -113,7 +129,7 @@ async function Leads({ searchParams }: { searchParams: Search }) {
       ) : (
         <GlowCard className="overflow-hidden">
           <Table>
-            <thead><tr><Th>Person</Th><Th>Business and request</Th><Th>Score</Th><Th>Status</Th><Th>Where from</Th>{owners && <Th>Form of</Th>}<Th className="text-right">Actions</Th></tr></thead>
+            <thead><tr><Th>Person</Th><Th>Business and request</Th><Th>Score</Th><Th>Status</Th><Th>Where from</Th>{owners?.all && <Th>Form of</Th>}<Th className="text-right">Actions</Th></tr></thead>
             <tbody>
               {rows.map((r) => {
                 const w = byId.get(r.widgetId);

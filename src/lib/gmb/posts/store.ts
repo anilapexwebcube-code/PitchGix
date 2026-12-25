@@ -1,12 +1,12 @@
 import "server-only";
 // Posts calendar: a business's plan, its posts, its photos and the lists the pages show. The caller has checked with
-// loadClient() that the viewer may open the business; the overview goes through byOwner().
-import { and, asc, desc, eq, gte, isNull, ne, notExists, or, sql } from "drizzle-orm";
+// loadClient() that the viewer may open the business; the overview goes through pickClients().
+import { and, asc, desc, eq, gte, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { db, t } from "@/db";
 import { randomToken } from "@/lib/crypto";
 import { env } from "@/lib/env";
-import { byOwner, type Owners } from "@/lib/owners";
+import { pickClients } from "@/lib/gmb/pick";
 import { isUuid, owned, type Viewer } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { connectedIds, type Client } from "../reviews/store";
@@ -162,10 +162,11 @@ export async function picturesUsed(userId: string): Promise<{ used: number; max:
 
 export type PostBusiness = { id: string; name: string; address: string; ownerId: string | null; connected: boolean; plan: boolean; error: string; upcoming: number; waiting: number; attention: number; posted: number; nextAt: string | null; timezone: string };
 
-export async function listPostBusinesses(viewer: Viewer, owners: Owners | null): Promise<PostBusiness[]> {
-  const g = t.gmbClients, mine = byOwner(viewer, owners, g.createdBy);
+export async function listPostBusinesses(viewer: Viewer, q = ""): Promise<{ list: PostBusiness[]; more: boolean }> {
+  const g = t.gmbClients, { ids, more } = await pickClients(viewer, { q, always: true });
+  if (!ids.length) return { list: [], more };
   const [rows, posts] = await Promise.all([
-    db.select({ id: g.id, name: g.name, address: g.address, ownerId: g.createdBy, plan: L.enabled, error: L.lastError, timezone: L.timezone }).from(g).leftJoin(L, eq(L.clientId, g.id)).where(mine).orderBy(asc(g.name)).limit(2000),
+    db.select({ id: g.id, name: g.name, address: g.address, ownerId: g.createdBy, plan: L.enabled, error: L.lastError, timezone: L.timezone }).from(g).leftJoin(L, eq(L.clientId, g.id)).where(inArray(g.id, ids)).orderBy(asc(g.name)),
     db.select({
       id: P.clientId,
       upcoming: sql<number>`count(*) filter (where ${P.status} = 'scheduled')::int`,
@@ -173,14 +174,15 @@ export async function listPostBusinesses(viewer: Viewer, owners: Owners | null):
       attention: sql<number>`count(*) filter (where ${P.status} in ('due', 'failed') or (${P.status} = 'draft' and ${P.returnedAt} is not null))::int`,
       posted: sql<number>`count(*) filter (where ${P.status} = 'posted' and ${P.postedAt} > now() - interval '30 days')::int`,
       nextAt: sql<string | null>`min(${P.scheduledAt}) filter (where ${P.status} = 'scheduled')`,
-    }).from(P).innerJoin(g, eq(g.id, P.clientId)).where(mine).groupBy(P.clientId),
+    }).from(P).where(inArray(P.clientId, ids)).groupBy(P.clientId),
   ]);
   const by = new Map(posts.map((x) => [x.id, x])), linked = await connectedIds(rows.map((r) => r.id));
-  return rows.map((r) => {
+  const list = rows.map((r) => {
     const x = by.get(r.id);
     return { id: r.id, name: r.name, address: r.address, ownerId: r.ownerId, connected: linked.has(r.id), plan: !!r.plan, error: r.plan ? r.error ?? "" : "", timezone: r.timezone ?? "UTC",
       upcoming: x?.upcoming ?? 0, waiting: x?.waiting ?? 0, attention: x?.attention ?? 0, posted: x?.posted ?? 0, nextAt: x?.nextAt ? new Date(x.nextAt).toISOString() : null };
   });
+  return { list, more };
 }
 
 /** Posts of the plan that wait for a person, soonest first. */

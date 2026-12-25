@@ -2,42 +2,48 @@
 // A member sees only conversations with their own contacts, in their own mailboxes; an admin sees all.
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { getCurrentUser } from "./auth";
-import { isAdmin, type Viewer } from "./scope";
+import type { Viewer } from "./scope";
+
+/** A viewer, or many at once: `id` may be a column of an outer query. */
+type Who = { id: string | SQL; role: Viewer["role"] };
 
 /**
  * Filters for the viewer's part of the inbox (empty for an admin). Each is an `AND ...` for a
  * sub-query on one table: `inbound` / `sent` for inbound_messages / messages (by mailbox), `deal` for deals.
  */
-export function inboxScope(v: Viewer): { inbound: SQL; sent: SQL; contact: SQL; deal: SQL } {
-  if (isAdmin(v)) return { inbound: sql``, sent: sql``, contact: sql``, deal: sql`` };
-  const mailboxes = sql`(SELECT id FROM mailboxes WHERE owner_id = ${v.id})`;
+export function inboxScope(v: Who): { inbound: SQL; sent: SQL; contact: SQL; deal: SQL } {
+  if (v.role === "admin") return { inbound: sql``, sent: sql``, contact: sql``, deal: sql`` };
+  // an array, so each mailbox is looked up in the indexes by mailbox
+  const mailboxes = sql`(ARRAY(SELECT id FROM mailboxes WHERE owner_id = ${v.id}))`;
   return {
-    inbound: sql`AND mailbox_id IN ${mailboxes}`,
-    sent: sql`AND mailbox_id IN ${mailboxes}`,
+    inbound: sql`AND mailbox_id = ANY ${mailboxes}`,
+    sent: sql`AND mailbox_id = ANY ${mailboxes}`,
     contact: sql`AND c.created_by = ${v.id}`,
     deal: sql`AND owner_id = ${v.id}`,
   };
 }
 
 /** One row per contact who replied: i = their replies, o = our last sent email, c = the contact. `only` narrows an admin's view (`AND c...`). */
-export function inboxBase(v: Viewer, only: SQL = sql``): SQL {
+export function inboxBase(v: Who, only: SQL = sql``): SQL {
   const s = inboxScope(v);
+  // coalesce: the emails are found by contact; without it the database also reads every email of a busy mailbox, per contact
+  const sent = v.role === "admin" ? sql`` : sql`AND coalesce(mailbox_id = ANY(ARRAY(SELECT id FROM mailboxes WHERE owner_id = ${v.id})), false)`;
   return sql`
     FROM (SELECT contact_id, max(received_at) AS last_in, count(*) FILTER (WHERE read_at IS NULL)::int AS unread, count(*)::int AS n
           FROM inbound_messages WHERE kind = 'reply' AND contact_id IS NOT NULL ${s.inbound} GROUP BY contact_id) i
     JOIN contacts c ON c.id = i.contact_id ${s.contact} ${only}
-    LEFT JOIN LATERAL (SELECT max(sent_at) AS last_out FROM messages WHERE contact_id = c.id AND status = 'sent' ${s.sent}) o ON true`;
+    LEFT JOIN LATERAL (SELECT sent_at AS last_out FROM messages WHERE contact_id = c.id AND status = 'sent' AND sent_at IS NOT NULL ${sent} ORDER BY sent_at DESC LIMIT 1) o ON true`;
 }
 
 /** Their latest reply is newer than our latest email and than "mark done". */
 export const NEEDS_REPLY = sql`(o.last_out IS NULL OR o.last_out < i.last_in) AND (c.inbox_done_at IS NULL OR c.inbox_done_at < i.last_in)`;
 
-/** Conversations waiting for the viewer (the signed-in user when none is given; 0 when signed out). */
-export async function needsReplyCount(viewer?: Viewer): Promise<number> {
-  const v = viewer ?? (await getCurrentUser());
-  if (!v) return 0;
-  const r = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n ${inboxBase(v)} WHERE ${NEEDS_REPLY}`);
+/** How many conversations wait, as a query. */
+export const needsReplySql = (v: Who): SQL => sql`SELECT count(*)::int AS n ${inboxBase(v)} WHERE ${NEEDS_REPLY}`;
+
+/** Conversations waiting for the viewer. */
+export async function needsReplyCount(viewer: Viewer): Promise<number> {
+  const r = await db.execute<{ n: number }>(needsReplySql(viewer));
   return r.rows[0]?.n ?? 0;
 }
 

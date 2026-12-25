@@ -2,11 +2,12 @@ import { active } from "@/lib/site-audit/rows";
 import { Suspense } from "react";
 import Link from "next/link";
 import Form from "next/form";
-import { desc } from "drizzle-orm";
+import { and, desc, ilike } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { byOwner, ownersOf } from "@/lib/owners";
-import { AddedBy, OwnerFilter, OwnerGroups, OwnerInput } from "@/components/owner";
+import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
+import { CARDS_MAX, LIST_MAX, emptyFor, likeOf } from "@/components/list-bar";
+import { AddedBy, OwnerFilter, OwnerInput } from "@/components/owner";
 import { latestRuns, type SiteRun } from "@/lib/site-audit/run";
 import { RUNNING } from "@/lib/site-audit/types";
 import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, Select, buttonClass, cx } from "@/components/ui";
@@ -41,17 +42,20 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const q = String(sp.q ?? "").trim().toLowerCase().slice(0, 100);
   const filter = (FILTERS.find((f) => f.v === sp.filter)?.v ?? "all") as Filter;
   const sort = SORTS.find((s) => s.v === sp.sort)?.v ?? "recent";
-  const owners = await ownersOf(u, sp.by, t.siteProjects, t.siteProjects.createdBy);
-  const projects = await db.select().from(t.siteProjects).where(byOwner(u, owners, t.siteProjects.createdBy)).orderBy(desc(t.siteProjects.createdAt)).limit(300);
-  if (!projects.length && !owners?.by) return (
+  const owners = await ownersFor(u, sp.by);
+  const found = await db.select().from(t.siteProjects).where(and(byOwner(u, owners, t.siteProjects.createdBy), q ? ilike(t.siteProjects.domain, likeOf(q)) : undefined)).orderBy(desc(t.siteProjects.createdAt)).limit(LIST_MAX + 1);
+  const projects = found.slice(0, LIST_MAX);
+  if (!projects.length && !owners?.other && !q) return (
+    <div className="space-y-3">
+    <OwnerFilter owners={owners} path="/gmb/site-audit" />
     <GlowCard className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
       <EmptyState title="Your first audit starts here" description="Add a website: we read it page by page the way a search engine does, then show what is wrong, where, and how to fix it."
         action={<LinkButton href="/gmb/site-audit/new">Add a site</LinkButton>} />
     </GlowCard>
+    </div>
   );
   const runs = await latestRuns(projects.map((p) => p.id));
   let rows = projects.map((p) => ({ p, run: runs.get(p.id) }));
-  if (q) rows = rows.filter((r) => r.p.domain.includes(q));
   rows = rows.filter(({ run, p }) => {
     const running = !!run && RUNNING.includes(run.status);
     const score = run?.status === "done" ? run.score : null;
@@ -63,13 +67,16 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const scoreOf = (r: SiteRun | undefined) => (r?.status === "done" ? r.score : null) ?? 101;
   if (sort === "lowest") rows.sort((a, b) => scoreOf(a.run) - scoreOf(b.run));
   if (sort === "domain") rows.sort((a, b) => a.p.domain.localeCompare(b.p.domain));
+  const matching = rows.length;
+  rows = rows.slice(0, CARDS_MAX);
+  await nameOwners(owners, rows.map((r) => r.p.createdBy));
 
   return (
     <section aria-label="Your websites" className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Your websites</h2>
-          <p className="text-sm text-slate-500">{rows.length} of {projects.length} {projects.length === 1 ? "site" : "sites"}</p>
+          <p className="text-sm text-slate-500">{matching} of {found.length > LIST_MAX ? `the newest ${LIST_MAX}` : projects.length} {projects.length === 1 ? "site" : "sites"}{matching > CARDS_MAX && `. The first ${CARDS_MAX} are shown, use the search to find the others`}</p>
         </div>
         <Form action="/gmb/site-audit" role="search" className="flex flex-wrap items-center gap-2">
           <OwnerInput owners={owners} />
@@ -83,9 +90,8 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
       <OwnerFilter owners={owners} path="/gmb/site-audit" params={{ q, filter: filter === "all" ? undefined : filter, sort: sort === "recent" ? undefined : sort }} />
       <p className="text-xs text-slate-500">Need review: failed or partial crawls, crawls without a score, and health below 80.</p>
       {rows.length ? (
-        <OwnerGroups owners={owners} rows={rows} idOf={(r) => r.p.createdBy} noun={["site", "sites"]}>{(list) => (
         <ul className="space-y-3">
-          {list.map(({ p, run }) => {
+          {rows.map(({ p, run }) => {
             const st = statusOf(run, p.settings.setupStep);
             const done = run?.status === "done";
             const running = !!run && RUNNING.includes(run.status);
@@ -124,8 +130,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
             );
           })}
         </ul>
-        )}</OwnerGroups>
-      ) : <Card><EmptyState title="No matching sites" description={owners?.by && !projects.length ? "This user has not added a site yet." : "Try another domain or filter."} /></Card>}
+      ) : <Card><EmptyState title="No matching sites" description={(!projects.length && !q && emptyFor(owners, "", "sites")?.description) || "Try another domain or filter."} /></Card>}
     </section>
   );
 }

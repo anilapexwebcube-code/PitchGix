@@ -1,23 +1,25 @@
-// Businesses: one card per business the user looks after, with its map rank and audit score. An admin sees
-// everyone's, grouped by the user who added them, with a filter by user.
-import Form from "next/form";
+// Businesses: one card per business the user looks after, with its map rank and audit score. An admin starts with
+// their own and can look at one user's or everyone's; each card then says who added it.
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAnyTool } from "@/lib/auth";
-import { isAdmin } from "@/lib/scope";
-import { REMOVED_USER, countOwners, ownedBy, ownersFrom } from "@/lib/owners";
-import { Initials, OwnerFilter, OwnerGroups, OwnerInput } from "@/components/owner";
+import { REMOVED_USER, ownersFor, viewAs } from "@/lib/owners";
+import { Initials } from "@/components/owner";
+import { CARDS_MAX, ListBar, emptyFor, readQ } from "@/components/list-bar";
+import { PageLinks } from "@/components/page-links";
+import { countText } from "@/lib/count";
+import { PICK_MAX } from "@/lib/gmb/pick";
 import { BUSINESS_TOOLS } from "@/lib/tools";
-import { listBusinesses, type BusinessCard, type FoundListing } from "@/lib/gmb/businesses";
+import { alsoAddedBy, listBusinesses, type BusinessCard, type FoundListing } from "@/lib/gmb/businesses";
 import { connectedProfile } from "@/lib/gmb/gbp";
-import { inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
+import { chipCounts, inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
 import { WorkspaceBar, WorkspacePicker } from "@/components/gmb/birdeye/workspaces";
 import { plainName } from "@/lib/gmb/business-match";
 import { BizPhoto } from "@/components/gmb/grid/parts";
 import { Rating, RankValue, ScoreRing, dayText } from "@/components/gmb/business-parts";
 import { BrandGradient, CountUp, GlowCard } from "@/components/premium";
 import { InlineAction } from "@/components/forms";
-import { Badge, Card, EmptyState, Input, LinkButton, PageHeader, PanelSkeleton, buttonClass } from "@/components/ui";
+import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, buttonClass } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { addFromScan } from "./actions";
 
@@ -87,39 +89,46 @@ function Found({ list, showOwner }: { list: FoundListing[]; showOwner: boolean }
 
 async function Body({ searchParams }: { searchParams: Search }) {
   const u = await requireAnyTool(BUSINESS_TOOLS);
-  const q = String((await searchParams).q ?? "").trim().slice(0, 100);
-  const { businesses: all, found } = await listBusinesses(u);
-  const google = await connectedProfile(all.map((b) => b.id));
-  const admin = isAdmin(u), canAudit = u.tools.includes("gmb_audit"), canScan = u.tools.includes("gmb_grid_scan");
+  const sp = await searchParams, q = readQ(sp.q);
+  const owners = await ownersFor(u, sp.by), viewer = viewAs(u, owners);
+  const ws = await loadWorkspaces(u, owners, sp.ws);
+  const { businesses: all, found, capped, more, total } = await listBusinesses(viewer, { q, workspace: ws.picked });
+  const canAudit = u.tools.includes("gmb_audit"), canScan = u.tools.includes("gmb_grid_scan");
 
-  // an admin: who added what, and the other users who have the same listing
-  const owners = ownersFrom(u, (await searchParams).by, countOwners(all, (b) => ({ id: b.ownerId, name: b.ownerName })));
-  const ws = await loadWorkspaces(u, owners, (await searchParams).ws);
-  const mine = ownedBy(all, owners, (b) => b.ownerId), businesses = inWorkspace(mine, ws);
+  const businesses = inWorkspace(all, ws), needle = plainName(q);
+  // with more than the limit, the database has searched already
+  const matching = needle && !capped ? businesses.filter((b) => plainName(`${b.name} ${b.city} ${b.category}`).includes(needle)) : businesses;
+  const page = Math.min(Math.max(1, Math.floor(Number(sp.page)) || 1), Math.max(1, Math.ceil(matching.length / CARDS_MAX)));
+  const shown = matching.slice((page - 1) * CARDS_MAX, page * CARDS_MAX);
+  const [google, same] = await Promise.all([connectedProfile(shown.map((b) => b.id)), alsoAddedBy(u, shown)]);
+  for (const b of shown) if (b.ownerId && b.ownerName) owners?.names.set(b.ownerId, b.ownerName);
+  // the same listing by Google's other ID, among the businesses on this page
   const sharedBy = new Map<string, Set<string>>();
-  for (const b of all) if (b.listing) sharedBy.set(b.listing, (sharedBy.get(b.listing) ?? new Set()).add(b.ownerName ?? REMOVED_USER));
-  const alsoBy = (b: BusinessCard) => (admin && b.listing ? [...(sharedBy.get(b.listing) ?? [])].filter((n) => n !== (b.ownerName ?? REMOVED_USER)) : []);
+  if (owners) for (const b of all) if (b.listing) sharedBy.set(b.listing, (sharedBy.get(b.listing) ?? new Set()).add(b.ownerName ?? REMOVED_USER));
+  const alsoBy = (b: BusinessCard) => [...new Set([...(same.get(b.placeId) ?? []).filter((x) => x.owner !== b.ownerId).map((x) => x.name ?? REMOVED_USER), ...(sharedBy.get(b.listing) ?? [])])].filter((n) => n !== (b.ownerName ?? REMOVED_USER));
+  const href = (p: number) => `/gmb/businesses?${new URLSearchParams(Object.entries({ q, by: owners?.param ?? "", ws: ws.picked, page: p > 1 ? String(p) : "" }).filter(([, v]) => v))}`;
 
-  const needle = plainName(q);
-  const shown = needle ? businesses.filter((b) => plainName(`${b.name} ${b.city} ${b.category}`).includes(needle)) : businesses;
   const tiles = (list: BusinessCard[]) => (
     <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {list.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={admin} google={google.get(b.id)} alsoBy={alsoBy(b)} workspaces={ws.list.filter((w) => w.ownerId === b.ownerId)} workspace={ws.of.get(b.id) ?? ""} /></li>)}
+      {list.map((b) => <li key={b.id}><BusinessTile b={b} showOwner={!!owners?.all} google={google.get(b.id)} alsoBy={alsoBy(b)} workspaces={ws.list.filter((w) => w.ownerId === b.ownerId)} workspace={ws.of.get(b.id) ?? ""} /></li>)}
     </ul>
   );
   const withMap = businesses.filter((b) => b.map?.score != null);
   const avgScore = withMap.length ? Math.round(withMap.reduce((a, b) => a + (b.map!.score ?? 0), 0) / withMap.length) : null;
 
-  if (!all.length && !found.length) {
+  if (!total && !found.length) {
     return (
+      <div className="space-y-4">
+      <ListBar owners={owners} path="/gmb/businesses" shown={0} />
       <Card>
-        <EmptyState title="No businesses yet"
+        <EmptyState title={owners?.other ? "No businesses here" : "No businesses yet"}
           description="Add a business, or run a map scan: every business you scan shows up here, ready to add. Its scans, map score and audits then sit together on one page."
           action={<span className="flex flex-wrap justify-center gap-2">
             {canAudit && <LinkButton href="/gmb/audit/new"><Icon name="plus" size={16} /> Add a business</LinkButton>}
             {canScan && <LinkButton href="/gmb/grid-scan/new" variant="secondary">Run a map scan</LinkButton>}
           </span>} />
       </Card>
+      </div>
     );
   }
 
@@ -127,7 +136,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          ["Businesses", businesses.length],
+          ["Businesses", capped && !q && !ws.picked ? countText(total) : businesses.length],
           ["With a map scan", withMap.length],
           ["Average map score", avgScore == null ? "–" : <><CountUp to={avgScore} duration={1} /><span className="text-slate-400">/50</span></>],
           ["Scheduled", businesses.filter((b) => b.schedules > 0).length],
@@ -139,27 +148,19 @@ async function Body({ searchParams }: { searchParams: Search }) {
         ))}
       </div>
 
-      {all.length > 0 && (
+      {total > 0 && (
         <section aria-label="Your businesses" className="space-y-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Form action="/gmb/businesses" role="search" className="flex flex-wrap items-center gap-2">
-              <OwnerInput owners={owners} />
-              {ws.picked && <input type="hidden" name="ws" value={ws.picked} />}
-              <Input name="q" type="search" defaultValue={q} key={q} placeholder="Name, city or category" aria-label="Search businesses" className="w-64 min-w-0" />
-              <button className={buttonClass("secondary")}>Search</button>
-              {q && <Link href={{ pathname: "/gmb/businesses", query: { ...(owners?.param ? { by: owners.param } : {}), ...(ws.picked ? { ws: ws.picked } : {}) } }} className="text-sm font-medium text-brand-700 hover:underline">Clear</Link>}
-            </Form>
-            <OwnerFilter owners={owners} path="/gmb/businesses" params={{ q }} />
-          </div>
-          <WorkspaceBar path="/gmb/businesses" params={{ q, by: owners?.param }} me={u.id} picked={ws.picked} all={mine.length} none={mine.filter((b) => !ws.of.has(b.id)).length}
-            list={ws.list.map((w) => ({ ...w, shown: mine.filter((b) => ws.of.get(b.id) === w.id).length }))} />
+          <ListBar owners={owners} path="/gmb/businesses" params={{ ws: ws.picked }} q={q} shown={all.length} max={PICK_MAX} always placeholder="Name, city or category…" />
+          {more && <p className="text-xs text-slate-500">The newest {PICK_MAX} are shown, and the numbers above cover those. Use the search to find an older one.</p>}
+          {!owners?.all && <WorkspaceBar path="/gmb/businesses" params={{ q, by: owners?.param }} me={u.id} picked={ws.picked} {...chipCounts(ws, all, capped, total)} />}
           {shown.length ? (
-            <OwnerGroups owners={owners} rows={shown} idOf={(b) => b.ownerId} noun={["business", "businesses"]}>{tiles}</OwnerGroups>
-          ) : <Card><EmptyState title={q ? `No business matches “${q}”` : "No business here"} description={q ? "Search by the name, the city or the category." : ws.picked ? "This workspace has no business yet. Pick it on a business's card." : "This user has not added a business yet."} /></Card>}
+            tiles(shown)
+          ) : <Card><EmptyState title={q ? `No business matches “${q}”` : "No business here"} description={q ? "Search by the name, the city or the category." : ws.picked ? "This workspace has no business yet. Pick it on a business's card." : emptyFor(owners, q, "businesses")?.description} /></Card>}
+          <PageLinks page={page} per={CARDS_MAX} n={matching.length} shown={shown.length} href={href} />
         </section>
       )}
 
-      {found.length > 0 && <Found list={found} showOwner={admin} />}
+      {found.length > 0 && <Found list={found} showOwner={!!owners?.all} />}
     </div>
   );
 }

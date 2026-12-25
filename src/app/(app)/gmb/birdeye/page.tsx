@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import Form from "next/form";
 import { requireAnyTool, type CurrentUser } from "@/lib/auth";
-import { countOwners, ownedBy, ownersFrom, type Owners } from "@/lib/owners";
+import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
+import { PICK_MAX } from "@/lib/gmb/pick";
+import { ListBar, readQ } from "@/components/list-bar";
 import { isAdmin } from "@/lib/scope";
 import { BUSINESS_TOOLS } from "@/lib/tools";
 import { gbpEnabled } from "@/lib/gmb/gbp-api";
@@ -12,7 +14,7 @@ import { addUp, RANGES, rangeOf } from "@/lib/gmb/birdeye/console-rules";
 import { listAlerts, listBirdRows, savedFilters } from "@/lib/gmb/birdeye/list";
 import { listSites, MOST_SITES, readSites, type SiteResult } from "@/lib/gmb/birdeye/search-console";
 import { ALERT_WINDOWS, STATUS, WINDOWS, alertDaysOf, daysOf, type BirdRow } from "@/lib/gmb/birdeye/types";
-import { inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
+import { chipCounts, inWorkspace, loadWorkspaces } from "@/lib/gmb/birdeye/workspaces";
 import { googleReady } from "@/lib/site-audit/google";
 import { stopWatching } from "./actions";
 import { Badge, Card, EmptyState, Input, LinkButton, Notice, PageHeader, PanelSkeleton, Stat, Table, Td, Th, buttonClass } from "@/components/ui";
@@ -52,30 +54,33 @@ function deltaOf(now: number, before: number) {
 
 async function Businesses({ u, sp }: { u: CurrentUser; sp: Params }) {
   const days = daysOf(one(sp, "days"));
-  const [all, saved] = await Promise.all([listBirdRows(u, u.tools, days), savedFilters(u.id)]);
-  const owners = ownersFrom(u, sp.by, countOwners(all, (b) => ({ id: b.owner, name: b.ownerName })));
+  const q = readQ(sp.q), owners = await ownersFor(u, sp.by);
   const ws = await loadWorkspaces(u, owners, one(sp, "ws"));
-  const mine = ownedBy(all, owners, (b) => b.owner), rows = inWorkspace(mine, ws);
+  const [{ rows: all, capped, more, total }, saved] = await Promise.all([listBirdRows(viewAs(u, owners), u.tools, days, { q, workspace: ws.picked }), savedFilters(u.id)]);
+  const rows = inWorkspace(all, ws);
   const canScan = u.tools.includes("gmb_grid_scan"), canAudit = u.tools.includes("gmb_audit");
   const google = all.some((b) => b.google);
   const params = { days: days === 30 ? undefined : String(days), by: owners?.param || undefined };
 
-  if (!all.length) return (
+  if (!total) return (
+    <div className="space-y-5">
+    <OwnerFilter owners={owners} path={PATH} params={{ days: days === 30 ? undefined : String(days) }} />
     <Card><EmptyState title="Add your first business" description="Once a business is in your list, it shows up here with its rating, map rank, audit score and what there is to do."
       action={<span className="flex flex-wrap justify-center gap-2">{canAudit && <LinkButton href="/gmb/audit/new"><Icon name="plus" size={16} /> Add a business</LinkButton>}{canScan && <LinkButton href="/gmb/grid-scan/new" variant="secondary">Run a map scan</LinkButton>}</span>} /></Card>
+    </div>
   );
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <WorkspaceBar path={PATH} params={params} me={u.id} picked={ws.picked} all={mine.length} none={mine.filter((b) => !ws.of.has(b.id)).length}
-          list={ws.list.map((w) => ({ ...w, shown: mine.filter((b) => ws.of.get(b.id) === w.id).length }))} />
+        {owners?.all ? <span /> : <WorkspaceBar path={PATH} params={params} me={u.id} picked={ws.picked} {...chipCounts(ws, all, capped, total)} />}
         {google && <DaysSwitch days={days} params={{ by: params.by, ws: ws.picked || undefined }} />}
       </div>
-      <OwnerFilter owners={owners} path={PATH} params={{ days: params.days }} />
+      {capped ? <ListBar owners={owners} path={PATH} q={q} shown={all.length} max={PICK_MAX} always params={{ days: params.days, ws: ws.picked }} placeholder="Name, city or address…" /> : <OwnerFilter owners={owners} path={PATH} params={{ days: params.days }} />}
+      {more && <p className="text-xs text-slate-500">The table and the numbers cover the newest {PICK_MAX} businesses. Use the search to find an older one.</p>}
       <Tiles rows={rows} google={google} days={days} />
       {!google && (gbpEnabled() || isAdmin(u)) && <GoogleNote />}
       <BirdTable key={google ? "g" : "n"} rows={rows} saved={saved} days={days} google={google} canScan={canScan} canAudit={canAudit}
-        owners={owners ? Object.fromEntries(owners.list.map((o) => [o.id, o.you ? "you" : o.name])) : null} />
+        owners={owners?.all ? Object.fromEntries(all.map((b) => [b.owner ?? "none", b.owner === u.id ? "you" : b.ownerName ?? "a removed user"])) : null} />
     </div>
   );
 }
@@ -123,14 +128,15 @@ const RANGE_LABEL: Record<number, string> = { 3: "3 days", 7: "7 days", 14: "14 
 async function Console({ u, sp }: { u: CurrentUser; sp: Params }) {
   const today = new Date().toISOString().slice(0, 10);
   const range = rangeOf({ range: one(sp, "range"), from: one(sp, "from"), to: one(sp, "to") }, today);
-  const all = await listSites(u);
-  const owners = ownersFrom(u, sp.by, countOwners(all.sites, (s) => ({ id: s.owner, name: s.ownerName })));
-  const sites = ownedBy(all.sites, owners, (s) => s.owner), without = ownedBy(all.without, owners, (s) => s.owner);
+  const owners = await ownersFor(u, sp.by);
+  const all = await listSites(viewAs(u, owners)), { sites, without } = all;
   const by = owners?.param || undefined, custom = !!range.from;
 
   if (!all.sites.length) {
     const ready = await googleReady();
     return (
+      <div className="space-y-5">
+      <OwnerFilter owners={owners} path={PATH} params={{ tab: "gsc" }} />
       <Card><EmptyState title={all.without.length ? "No website has Search Console yet" : "Add a website first"}
         description={!ready ? "An admin has to save PitchGix's Google sign-in in Settings first. After that every website can be connected to Search Console, which is free."
           : all.without.length ? "Open a website, connect the Google account that owns it in Search Console, and pick its property. It then shows up here with all the others."
@@ -140,6 +146,7 @@ async function Console({ u, sp }: { u: CurrentUser; sp: Params }) {
           {ready && all.without.slice(0, 5).map((s) => <LinkButton key={s.id} variant="secondary" href={`/gmb/site-audit/${s.id}?tab=settings`}>{s.domain}</LinkButton>)}
           {!all.without.length && <LinkButton href="/gmb/site-audit/new" variant={ready ? "primary" : "secondary"}><Icon name="plus" size={16} /> Add a website</LinkButton>}
         </span>} /></Card>
+      </div>
     );
   }
   const asked = Number(one(sp, "fresh"));
@@ -157,7 +164,7 @@ async function Console({ u, sp }: { u: CurrentUser; sp: Params }) {
       <OwnerFilter owners={owners} path={PATH} params={{ tab: "gsc", range: range.days === 28 || custom ? undefined : String(range.days), from: range.from, to: range.to }} />
       {range.error && <Notice tone="amber">{range.error}</Notice>}
       <Suspense key={JSON.stringify([range, by, asked])} fallback={<PanelSkeleton rows={8} />}>
-        <SiteNumbers sites={sites} range={range} today={today} fresh={justAsked(asked)} showOwner={!!owners} />
+        <SiteNumbers sites={sites} range={range} today={today} fresh={justAsked(asked)} showOwner={!!owners?.all} />
       </Suspense>
       {without.length > 0 && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">Without a Search Console property:
@@ -224,18 +231,20 @@ const SHOW = [["", "All"], ["status", "Suspensions and status"], ["drop", "Numbe
 
 async function Alerts({ u, sp }: { u: CurrentUser; sp: Params }) {
   const days = alertDaysOf(one(sp, "days")), kind = SHOW.find(([k]) => k === one(sp, "kind"))?.[0] ?? "";
-  const a = await listAlerts(u, days);
-  const owners: Owners | null = ownersFrom(u, sp.by, countOwners([...new Map([...a.now, ...a.history].map((x) => ["clientId" in x ? x.clientId : x.id, x.owner])).values()], (o) => a.owners.find((x) => x.id === o)!));
-  const now = ownedBy(a.now, owners, (x) => x.owner);
-  const history = ownedBy(a.history, owners, (x) => x.owner).filter((x) => !kind || (x.kind === "drop") === (kind === "drop"));
+  const owners = await ownersFor(u, sp.by), a = await listAlerts(viewAs(u, owners), days), now = a.now;
+  await nameOwners(owners, [...a.now, ...a.history].map((x) => x.owner));
+  const history = a.history.filter((x) => !kind || (x.kind === "drop") === (kind === "drop"));
   const by = owners?.param || undefined, dayParam = days === 180 ? undefined : String(days);
-  const name = (id: string | null) => (owners ? <span className="block text-xs font-normal text-slate-500">Added by {owners.nameOf(id)}</span> : null);
+  const name = (id: string | null) => (owners?.all ? <span className="block text-xs font-normal text-slate-500">Added by {owners.nameOf(id)}</span> : null);
 
   if (!a.watched && !a.history.length) return (
+    <div className="space-y-5">
+    <OwnerFilter owners={owners} path={PATH} params={{ tab: "alerts", days: dayParam }} />
     <Card><EmptyState title="No Google profile is being watched yet"
       description={gbpEnabled() ? "Connect the Google account that manages your profiles. PitchGix then looks at each one every hour, and tells you when Google suspends it or when its calls and views fall."
         : `PitchGix will look at every connected profile once an hour, and tell you when Google suspends it or when its calls and views fall. ${isAdmin(u) ? "It starts after Google approves PitchGix for its Business Profile API." : "It is not switched on yet."}`}
       action={(gbpEnabled() || isAdmin(u)) && <LinkButton href="/gmb/businesses/google">{gbpEnabled() ? "Connect a Google account" : "See what is left to do"}</LinkButton>} /></Card>
+    </div>
   );
   return (
     <div className="space-y-5">

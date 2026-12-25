@@ -61,7 +61,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
   if (!c) notFound();
   const show = showOf(sp.show), page = Math.min(2000, Math.max(1, Math.floor(Number(sp.page) || 1)));
   const [business, inbox, list, stats, drafts, posts, templates, aiOn, mailboxes] = await Promise.all([
-    businessFor(c), loadInbox(c.id), listReviewItems(u, null, { show, business: c.id, page }), inboxStats(c.id), waitingDrafts(u, null, c.id), listPosts(c.id),
+    businessFor(c), loadInbox(c.id), listReviewItems(u, { show, business: c.id, page }), inboxStats(c.id), waitingDrafts(u, c.id), listPosts(c.id),
     db.select().from(t.gmbReplyTemplates).where(eq(t.gmbReplyTemplates.clientId, c.id)).orderBy(desc(t.gmbReplyTemplates.updatedAt)), aiEnabled(),
     c.createdBy ? db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status }).from(t.mailboxes).where(eq(t.mailboxes.ownerId, c.createdBy)) : [],
   ]);

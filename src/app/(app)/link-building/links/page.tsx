@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { requireTool } from "@/lib/auth";
-import { campaignChoices, linkOwners, listLinks, readFilters } from "@/lib/link-building/links";
+import { ownersFor } from "@/lib/owners";
+import { campaignChoices, listLinks, readFilters } from "@/lib/link-building/links";
 import { today } from "@/lib/link-building/store";
 import { getSettings } from "@/lib/settings";
 import { Icon, type IconName } from "@/components/icons";
@@ -27,8 +28,9 @@ const Figure = ({ icon, label, value, note, bad }: { icon: IconName; label: stri
 
 async function Body({ searchParams }: Props) {
   const user = await requireTool("link_building"), admin = user.role === "admin";
-  const filters = readFilters(await searchParams, user.id);
-  const [list, owners, campaigns, settings] = await Promise.all([listLinks(user, filters), linkOwners(user, filters), campaignChoices(user), getSettings()]);
+  const params = await searchParams, owners = await ownersFor(user, params.by, "all");
+  const filters = { ...readFilters(params, user.id), creator: owners?.by ?? "" };
+  const [list, campaigns, settings] = await Promise.all([listLinks(user, filters), campaignChoices(user), getSettings()]);
   const { stats: s } = list, n = (x: number) => x.toLocaleString("en"), day = today(settings.timezone);
   const month = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
   return (

@@ -1,16 +1,15 @@
 import { Suspense } from "react";
-import { countOwners, ownedBy, ownersFrom } from "@/lib/owners";
-import { OwnerCell, OwnerFilter } from "@/components/owner";
+import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
+import { OwnerCell } from "@/components/owner";
+import { LIST_MAX, ListBar, emptyFor, readQ } from "@/components/list-bar";
 import Link from "next/link";
-import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { isAdmin, owned } from "@/lib/scope";
 import { campaignTable } from "@/lib/stats";
 import { readSort, sortParams, sortRows } from "@/lib/sort";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, Th, pct } from "@/components/ui";
 
 export const metadata = { title: "Campaigns" };
-type SP = { sort?: string; dir?: string; by?: string };
+type SP = { sort?: string; dir?: string; by?: string; q?: string };
 const rate = (n: number, d: number) => (d ? n / d : null);
 const GET = {
   name: (c: Row) => c.name, status: (c: Row) => c.status, contacts: (c: Row) => c.enrolled, sent: (c: Row) => c.sent,
@@ -22,25 +21,20 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireTool("outreach");
   const sp = await searchParams;
   const s = readSort("/campaigns", sp, Object.keys(GET), null);
-  // a member sees only their own campaigns; an admin sees everyone's
-  const [table, mine] = await Promise.all([
-    campaignTable(),
-    isAdmin(user) ? null : db.select({ id: t.campaigns.id }).from(t.campaigns).where(owned(user, t.campaigns.ownerId)),
-  ]);
-  const myIds = mine && new Set(mine.map((r) => r.id));
-  const seen = myIds ? table.filter((c) => myIds.has(c.id)) : table;
-  const owners = ownersFrom(user, sp.by, countOwners(seen, (c) => ({ id: c.owner_id, name: c.owner_name })));
-  const all = ownedBy(seen, owners, (c) => c.owner_id);
+  const owners = await ownersFor(user, sp.by), q = readQ(sp.q);
+  const found = await campaignTable(viewAs(user, owners), { q, limit: LIST_MAX + 1 }), all = found.slice(0, LIST_MAX);
+  await nameOwners(owners, all.map((c) => c.owner_id));
   const rows = s.key ? sortRows(all, GET[s.key as keyof typeof GET], s.dir) : all;
+  const bar = <ListBar owners={owners} path="/campaigns" params={sortParams(s)} q={q} shown={found.length} className="border-b border-line px-5 py-3" />;
   if (!rows.length) {
-    return <EmptyState title="No campaigns yet" description="A campaign = a list of contacts + a sequence of emails (first email and follow-ups) + the mailboxes that send it."
-      action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />;
+    return <>{bar}<EmptyState title="No campaigns yet" description="A campaign = a list of contacts + a sequence of emails (first email and follow-ups) + the mailboxes that send it."
+      action={<LinkButton href="/campaigns/new">New campaign</LinkButton>} {...emptyFor(owners, q, "campaigns")} /></>;
   }
   return (
     <>
-    <OwnerFilter owners={owners} path="/campaigns" params={sortParams(s)} className="border-b border-line px-5 py-3" />
+    {bar}
     <Table id="campaigns">
-      <thead><tr><SortTh k="name" s={s}>Campaign</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="sent" s={s} first="desc" className="text-right">Sent</SortTh><SortTh k="opened" s={s} first="desc" className="text-right">Opened</SortTh><SortTh k="clicked" s={s} first="desc" className="text-right">Clicked</SortTh><SortTh k="replied" s={s} first="desc" className="text-right">Replied</SortTh><SortTh k="bounced" s={s} first="desc" className="text-right">Bounced</SortTh>{owners && <Th>Added by</Th>}</tr></thead>
+      <thead><tr><SortTh k="name" s={s}>Campaign</SortTh><SortTh k="status" s={s}>Status</SortTh><SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="sent" s={s} first="desc" className="text-right">Sent</SortTh><SortTh k="opened" s={s} first="desc" className="text-right">Opened</SortTh><SortTh k="clicked" s={s} first="desc" className="text-right">Clicked</SortTh><SortTh k="replied" s={s} first="desc" className="text-right">Replied</SortTh><SortTh k="bounced" s={s} first="desc" className="text-right">Bounced</SortTh>{owners?.all && <Th>Added by</Th>}</tr></thead>
       <tbody>
         {rows.map((c) => (
           <tr key={c.id} className="hover:bg-slate-50/60">

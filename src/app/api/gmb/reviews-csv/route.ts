@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   const p = new URL(req.url).searchParams, id = p.get("business") ?? "";
   const client = id ? await loadClient(u, id) : null;
   if (id && !client) return Response.json({ error: "That business is not in your list." }, { status: 404 });
-  const rows = await exportReviews(u, null, { show: showOf(p.get("show")), business: client?.id });
+  const rows = await exportReviews(u, { show: showOf(p.get("show")), business: client?.id });
   await audit(u.id, "reviews.export", client ? { business: client.id } : {});
   const out = [["Business", "Date", "Date is exact", "Reviewer", "Stars", "Review", "Reply", "Reply date", "Reply status", "Edited on", "Deleted on"],
     ...rows.map(({ r, business }) => [business, day(r.reviewedAt), r.dateExact ? "Yes" : "No", r.reviewer, r.stars || "", r.comment, r.reply, day(r.replyAt), STATE[r.replyState] ?? "", day(r.editedAt), day(r.deletedAt)])];

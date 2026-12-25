@@ -31,7 +31,7 @@ async function Nav() {
   const u = await requireUser({ allowNo2fa: true });
   const outreach = u.tools.includes("outreach");
   const { labels, choose } = await getLook();
-  return <Sidebar inbox={outreach ? await needsReplyCount(u) : 0} access={{ tools: u.tools, admin: u.role === "admin", themes: choose }} labels={labels} />;
+  return <Sidebar inbox={outreach ? await needsReplyCount({ id: u.id, role: "member" }) : 0} access={{ tools: u.tools, admin: u.role === "admin", themes: choose }} labels={labels} />;
 }
 
 /** Contact search: outreach users only. */

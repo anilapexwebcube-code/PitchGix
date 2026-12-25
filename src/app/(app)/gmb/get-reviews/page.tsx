@@ -2,13 +2,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireTool } from "@/lib/auth";
-import { ownersOf } from "@/lib/owners";
-import { t } from "@/db";
+import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
+import { PICK_MAX } from "@/lib/gmb/pick";
+import { CARDS_MAX, ListBar, emptyFor, readQ } from "@/components/list-bar";
 import { listAskBusinesses, type AskBusiness } from "@/lib/gmb/asks/store";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, buttonClass, cx } from "@/components/ui";
 import { BrandGradient, CountUp, GlowCard } from "@/components/premium";
 import { Icon, type IconName } from "@/components/icons";
-import { OwnerFilter } from "@/components/owner";
 import { AddBusiness } from "@/components/gmb/reviews/add-business";
 import { addBusinessAction } from "./actions";
 
@@ -47,16 +47,18 @@ function BusinessCard({ b, owner }: { b: AskBusiness; owner?: string }) {
 
 async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await requireTool("gmb_get_reviews");
-  const owners = await ownersOf(u, (await searchParams).by, t.gmbClients, t.gmbClients.createdBy);
-  const list = await listAskBusinesses(u, owners);
+  const sp = await searchParams, q = readQ(sp.q), owners = await ownersFor(u, sp.by);
+  const { list, more } = await listAskBusinesses(viewAs(u, owners), q);
   const add = <AddBusiness className="w-80 max-w-full text-left" path="/gmb/get-reviews" action={addBusinessAction} next="Now ask its customers." />;
-  if (!list.length && !owners?.by) return <Card><EmptyState title="Ask your first customer for a review" description="Type the name of a business and pick it from Google's list. You get its review link, a QR code, and emails that ask for you." action={add} /></Card>;
+  if (!list.length && !owners?.other && !q) return <div className="space-y-6"><ListBar owners={owners} path="/gmb/get-reviews" shown={0} /><Card><EmptyState title="Ask your first customer for a review" description="Type the name of a business and pick it from Google's list. You get its review link, a QR code, and emails that ask for you." action={add} /></Card></div>;
   const sum = (f: (b: AskBusiness) => number) => list.reduce((a, b) => a + f(b), 0);
   const asked = sum((b) => b.asked), likely = sum((b) => b.likely);
   const cards = [...list].sort((a, b) => b.notes - a.notes || b.asked - a.asked || b.customers - a.customers || a.name.localeCompare(b.name));
+  await nameOwners(owners, cards.slice(0, CARDS_MAX).map((b) => b.ownerId));
   return (
     <div className="space-y-6">
-      <OwnerFilter owners={owners} path="/gmb/get-reviews" params={{}} />
+      <ListBar owners={owners} path="/gmb/get-reviews" q={q} shown={list.length} max={PICK_MAX} placeholder="Name, city or address…" />
+      {(more || cards.length > CARDS_MAX) && <p className="text-xs text-slate-500">{more && `The numbers cover the newest ${PICK_MAX} businesses. `}{cards.length > CARDS_MAX && `The ${CARDS_MAX} with the most going on are shown. `}Use the search to find another one.</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile icon="contacts" label="Customers" value={sum((b) => b.customers)} note={`In ${list.filter((b) => b.customers).length} of ${list.length} businesses`} tone="bg-brand-50 text-brand-700" />
         <Tile icon="send" label="Asked" value={asked} note="Email, WhatsApp and text" tone="bg-violet-50 text-violet-700 dark:bg-violet-400/10 dark:text-violet-300" />
@@ -65,8 +67,8 @@ async function Overview({ searchParams }: { searchParams: Promise<Record<string,
       </div>
       <section aria-label="Businesses">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><h2 className="pt-1.5 text-base font-semibold text-slate-900">Businesses</h2>{add}</div>
-        {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.map((b) => <BusinessCard key={b.id} b={b} owner={owners ? owners.nameOf(b.ownerId) : undefined} />)}</div>
-          : <Card><EmptyState title="No businesses" description="This user has not added a business yet." /></Card>}
+        {cards.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.slice(0, CARDS_MAX).map((b) => <BusinessCard key={b.id} b={b} owner={owners?.all ? owners.nameOf(b.ownerId) : undefined} />)}</div>
+          : <Card><EmptyState title="No businesses" {...emptyFor(owners, q, "businesses")} /></Card>}
       </section>
     </div>
   );

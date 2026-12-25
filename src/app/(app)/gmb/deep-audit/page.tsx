@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { byOwner, ownersOf } from "@/lib/owners";
-import { AddedBy, OwnerFilter, OwnerGroups } from "@/components/owner";
+import { byOwner, nameOwners, ownersFor } from "@/lib/owners";
+import { AddedBy } from "@/components/owner";
+import { CARDS_MAX, ListBar, emptyFor, likeOf, readQ } from "@/components/list-bar";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { Badge, EmptyState, LinkButton, PageHeader, PanelSkeleton, cx } from "@/components/ui";
 import { BrandGradient, GlowCard, GlowLink } from "@/components/premium";
@@ -15,20 +16,25 @@ export const metadata = { title: "Deep audits" };
 
 async function List({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await requireTool("gmb_deep_audit");
-  const owners = await ownersOf(u, (await searchParams).by, t.gmbDeepAudits, t.gmbDeepAudits.createdBy);
-  const rows = await db.select({
+  const sp = await searchParams, q = readQ(sp.q), owners = await ownersFor(u, sp.by);
+  const found = await db.select({
     id: t.gmbDeepAudits.id, name: t.gmbDeepAudits.name, rivals: t.gmbDeepAudits.rivals, createdAt: t.gmbDeepAudits.createdAt, finishedAt: t.gmbDeepAudits.finishedAt,
     client: t.gmbClients.name, address: t.gmbClients.address, scanId: t.gmbDeepAudits.scanId, auditId: t.gmbDeepAudits.auditId, ownerId: t.gmbDeepAudits.createdBy,
   }).from(t.gmbDeepAudits).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbDeepAudits.clientId))
-    .where(byOwner(u, owners, t.gmbDeepAudits.createdBy)).orderBy(desc(t.gmbDeepAudits.createdAt)).limit(100);
+    .where(and(byOwner(u, owners, t.gmbDeepAudits.createdBy), q ? or(ilike(t.gmbDeepAudits.name, likeOf(q)), ilike(t.gmbClients.name, likeOf(q))) : undefined)).orderBy(desc(t.gmbDeepAudits.createdAt)).limit(CARDS_MAX + 1);
+  const rows = found.slice(0, CARDS_MAX);
+  await nameOwners(owners, rows.map((r) => r.ownerId));
   const scanIds = rows.map((r) => r.scanId).filter((x): x is string => !!x);
   const scans = scanIds.length ? await db.select({ id: t.gridScans.id, config: t.gridScans.config }).from(t.gridScans).where(inArray(t.gridScans.id, scanIds)) : [];
   const conf = new Map(scans.map((s) => [s.id, s.config]));
-  if (!rows.length && !owners?.by) return (
+  if (!rows.length && !owners?.other && !q) return (
+    <div className="space-y-5">
+    <ListBar owners={owners} path="/gmb/deep-audit" shown={0} />
     <GlowCard className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]">
       <EmptyState title="No deep audits yet" description="Audit a business against its competitors: a rank grid for each keyword, the share of the map pack, a head-to-head and a fix plan."
         action={<LinkButton href="/gmb/deep-audit/new">Start a deep audit</LinkButton>} />
     </GlowCard>
+    </div>
   );
   const cards = (list: typeof rows) => (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -61,9 +67,9 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   );
   return (
     <div className="space-y-5">
-      <OwnerFilter owners={owners} path="/gmb/deep-audit" label="Run by" />
-      {rows.length ? <OwnerGroups owners={owners} rows={rows} idOf={(r) => r.ownerId} noun={["deep audit", "deep audits"]}>{cards}</OwnerGroups>
-        : <GlowCard><EmptyState title="No deep audits here" description="This user has not run a deep audit yet." /></GlowCard>}
+      <ListBar owners={owners} path="/gmb/deep-audit" q={q} shown={found.length} max={CARDS_MAX} placeholder="Business or audit name…" />
+      {rows.length ? cards(rows)
+        : <GlowCard><EmptyState title="No deep audits here" {...emptyFor(owners, q, "deep audits")} /></GlowCard>}
     </div>
   );
 }

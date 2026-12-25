@@ -6,7 +6,8 @@ import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { isAdmin, type Viewer } from "./scope";
 import { getSettings } from "./settings";
-import { hasBusinesses, type ToolKey } from "./tools";
+import { ALL_TOOLS, hasBusinesses, type ToolKey } from "./tools";
+import { needsReplySql } from "./inbox-queries";
 
 const KEYS = [
   "businesses", "businessesNew", "reviews", "reviewsNew", "rating", "toAnswer", "lowToAnswer", "drafts",
@@ -20,92 +21,106 @@ export type Counts = Record<(typeof KEYS)[number], number>;
 /** A health score below this counts as poor, as on the Site audit page. */
 export const POOR_SITE = 80;
 
-export async function dashboardCounts(v: Viewer, tools: readonly ToolKey[], since: Date, before: Date): Promise<Counts> {
-  const has = (k: ToolKey) => tools.includes(k);
-  const own = (column: string) => (isAdmin(v) ? sql`` : sql`AND ${sql.raw(column)} = ${v.id}`);
-  const q: Partial<Record<keyof Counts, SQL>> = {};
+/** Numbers over the same rows, read in one pass: each is a count (or `agg`) of the rows that match `when`. */
+type Group = { from: SQL; nums: Partial<Record<keyof Counts, SQL | { agg: SQL }>> };
+
+/** The numbers, grouped by the rows they read. `v.id` may also be a column of an outer query, to count for many users at once. */
+async function groups(v: { id: string | SQL; role: Viewer["role"] }, tools: readonly ToolKey[], since: Date, before: Date): Promise<Group[]> {
+  const has = (k: ToolKey) => tools.includes(k), all = sql`true`;
+  const own = (column: string) => (v.role === "admin" ? sql`` : sql`AND ${sql.raw(column)} = ${v.id}`);
+  const out: Group[] = [], add = (from: SQL, nums: Group["nums"]) => { out.push({ from, nums }); };
   const g = sql`JOIN gmb_clients g ON g.id = x.client_id ${own("g.created_by")}`;
   const now = sql`x.created_at >= ${since}`, prev = sql`x.created_at >= ${before} AND x.created_at < ${since}`;
 
   if (hasBusinesses(tools)) {
-    q.businesses = sql`SELECT count(*) FROM gmb_clients g WHERE true ${own("g.created_by")}`;
-    q.businessesNew = sql`SELECT count(*) FROM gmb_clients g WHERE g.created_at >= ${since} ${own("g.created_by")}`;
-    q.googleBroken = sql`SELECT count(*) FROM gbp_connections c WHERE c.last_error IS NOT NULL ${own("c.owner_id")}`;
+    add(sql`gmb_clients g WHERE true ${own("g.created_by")}`, { businesses: all, businessesNew: sql`g.created_at >= ${since}` });
+    add(sql`gbp_connections c WHERE c.last_error IS NOT NULL ${own("c.owner_id")}`, { googleBroken: all });
   }
   if (has("gmb_reviews")) {
     // only the source each inbox reads now, as in the Reviews tool
-    const from = sql`FROM gmb_reviews x JOIN gmb_review_inboxes i ON i.client_id = x.client_id AND i.source = x.source ${g} WHERE x.deleted_at IS NULL`;
-    q.reviews = sql`SELECT count(*) ${from}`;
-    q.reviewsNew = sql`SELECT count(*) ${from} AND x.reviewed_at >= ${since}`;
-    q.rating = sql`SELECT avg(nullif(x.stars, 0)) ${from}`;
-    q.toAnswer = sql`SELECT count(*) ${from} AND x.reply = ''`;
-    q.lowToAnswer = sql`SELECT count(*) ${from} AND x.reply = '' AND x.stars BETWEEN 1 AND 3`;
-    q.drafts = sql`SELECT count(*) FROM gmb_review_drafts x ${g} WHERE x.status = 'waiting'`;
+    add(sql`gmb_reviews x JOIN gmb_review_inboxes i ON i.client_id = x.client_id AND i.source = x.source ${g} WHERE x.deleted_at IS NULL`, {
+      reviews: all, reviewsNew: sql`x.reviewed_at >= ${since}`, rating: { agg: sql`avg(nullif(x.stars, 0))` },
+      toAnswer: sql`x.reply = ''`, lowToAnswer: sql`x.reply = '' AND x.stars BETWEEN 1 AND 3`,
+    });
+    add(sql`gmb_review_drafts x ${g} WHERE x.status = 'waiting'`, { drafts: all });
   }
   if (has("gmb_posts")) {
     // the same three groups as the Posts calendar
-    const from = sql`FROM gmb_posts x ${g} WHERE`;
-    q.postsPlanned = sql`SELECT count(*) ${from} x.status = 'scheduled'`;
-    q.postsWaiting = sql`SELECT count(*) ${from} x.status = 'draft' AND x.source = 'plan' AND x.scheduled_at > now() AND x.returned_at IS NULL`;
-    q.postsAttention = sql`SELECT count(*) ${from} (x.status IN ('due', 'failed') OR (x.status = 'draft' AND x.returned_at IS NOT NULL))`;
-    q.posted = sql`SELECT count(*) ${from} x.status = 'posted' AND x.posted_at >= ${since}`;
+    add(sql`gmb_posts x ${g} WHERE true`, {
+      postsPlanned: sql`x.status = 'scheduled'`,
+      postsWaiting: sql`x.status = 'draft' AND x.source = 'plan' AND x.scheduled_at > now() AND x.returned_at IS NULL`,
+      postsAttention: sql`(x.status IN ('due', 'failed') OR (x.status = 'draft' AND x.returned_at IS NOT NULL))`,
+      posted: sql`x.status = 'posted' AND x.posted_at >= ${since}`,
+    });
   }
   if (has("gmb_get_reviews")) {
-    q.asked = sql`SELECT count(*) FROM gmb_review_requests x ${g} WHERE x.status = 'sent' AND ${now}`;
-    q.customers = sql`SELECT count(*) FROM gmb_review_customers x ${g}`;
-    q.notes = sql`SELECT count(*) FROM gmb_review_notes x ${g} WHERE x.read_at IS NULL`;
+    add(sql`gmb_review_requests x ${g} WHERE x.status = 'sent' AND ${now}`, { asked: all });
+    add(sql`gmb_review_customers x ${g} WHERE true`, { customers: all });
+    add(sql`gmb_review_notes x ${g} WHERE x.read_at IS NULL`, { notes: all });
   }
   // a deep audit runs a profile audit and a map scan of its own: those are not counted a second time
-  if (has("gmb_audit")) {
-    const from = sql`FROM gmb_audits x ${g} WHERE NOT EXISTS (SELECT 1 FROM gmb_deep_audits d WHERE d.audit_id = x.id)`;
-    q.auditsAll = sql`SELECT count(*) ${from}`;
-    q.audits = sql`SELECT count(*) ${from} AND ${now}`;
-    q.auditsBefore = sql`SELECT count(*) ${from} AND ${prev}`;
-  }
-  if (has("gmb_grid_scan")) {
-    const from = sql`FROM grid_scans x WHERE NOT EXISTS (SELECT 1 FROM gmb_deep_audits d WHERE d.scan_id = x.id) ${own("x.created_by")}`;
-    q.scansAll = sql`SELECT count(*) ${from}`;
-    q.scans = sql`SELECT count(*) ${from} AND ${now}`;
-    q.scansBefore = sql`SELECT count(*) ${from} AND ${prev}`;
-  }
-  if (has("gmb_deep_audit")) {
-    const from = sql`FROM gmb_deep_audits x WHERE true ${own("x.created_by")}`;
-    q.deepsAll = sql`SELECT count(*) ${from}`;
-    q.deeps = sql`SELECT count(*) ${from} AND ${now}`;
-    q.deepsBefore = sql`SELECT count(*) ${from} AND ${prev}`;
-  }
+  if (has("gmb_audit")) add(sql`gmb_audits x ${g} WHERE NOT EXISTS (SELECT 1 FROM gmb_deep_audits d WHERE d.audit_id = x.id)`, { auditsAll: all, audits: now, auditsBefore: prev });
+  if (has("gmb_grid_scan")) add(sql`grid_scans x WHERE NOT EXISTS (SELECT 1 FROM gmb_deep_audits d WHERE d.scan_id = x.id) ${own("x.created_by")}`, { scansAll: all, scans: now, scansBefore: prev });
+  if (has("gmb_deep_audit")) add(sql`gmb_deep_audits x WHERE true ${own("x.created_by")}`, { deepsAll: all, deeps: now, deepsBefore: prev });
   if (has("gmb_site_audit")) {
-    const from = sql`FROM site_runs x JOIN site_projects p ON p.id = x.project_id ${own("p.created_by")} WHERE`;
-    q.sites = sql`SELECT count(*) FROM site_projects p WHERE true ${own("p.created_by")}`;
-    q.crawls = sql`SELECT count(*) ${from} ${now}`;
-    q.crawlsBefore = sql`SELECT count(*) ${from} ${prev}`;
-    q.sitesPoor = sql`SELECT count(*) FROM site_projects p JOIN LATERAL (SELECT r.score FROM site_runs r WHERE r.project_id = p.id AND r.status = 'done' ORDER BY r.created_at DESC LIMIT 1) r ON true
-      WHERE r.score < ${POOR_SITE} ${own("p.created_by")}`;
+    add(sql`site_projects p WHERE true ${own("p.created_by")}`, { sites: all });
+    add(sql`site_runs x JOIN site_projects p ON p.id = x.project_id ${own("p.created_by")} WHERE x.created_at >= ${before}`, { crawls: now, crawlsBefore: prev });
+    add(sql`site_projects p JOIN LATERAL (SELECT r.score FROM site_runs r WHERE r.project_id = p.id AND r.status = 'done' ORDER BY r.created_at DESC LIMIT 1) r ON true
+      WHERE r.score < ${POOR_SITE} ${own("p.created_by")}`, { sitesPoor: all });
   }
   if (has("gmb_audit_widget")) {
-    q.leadsWaiting = sql`SELECT count(*) FROM audit_requests x JOIN audit_widgets w ON w.id = x.widget_id WHERE (x.stage IN ('pending', 'queued', 'failed') OR (x.stage = 'ready' AND NOT w.auto_send_report)) ${own("x.owner_id")}`;
-    q.leadsNew = sql`SELECT count(*) FROM audit_requests x WHERE x.stage <> 'blocked' AND ${now} ${own("x.owner_id")}`;
+    add(sql`audit_requests x JOIN audit_widgets w ON w.id = x.widget_id WHERE (x.stage IN ('pending', 'queued', 'failed') OR (x.stage = 'ready' AND NOT w.auto_send_report)) ${own("x.owner_id")}`, { leadsWaiting: all });
+    add(sql`audit_requests x WHERE x.stage <> 'blocked' AND ${now} ${own("x.owner_id")}`, { leadsNew: all });
   }
   if (has("outreach")) {
-    q.campaigns = sql`SELECT count(*) FROM campaigns c WHERE c.status = 'active' ${own("c.owner_id")}`;
-    q.mailboxesBroken = sql`SELECT count(*) FROM mailboxes m WHERE m.status = 'error' ${own("m.owner_id")}`;
+    add(sql`campaigns c WHERE c.status = 'active' ${own("c.owner_id")}`, { campaigns: all });
+    add(sql`mailboxes m WHERE m.status = 'error' ${own("m.owner_id")}`, { mailboxesBroken: all });
   }
   if (has("link_building")) {
-    const campaigns = sql`SELECT count(*) FROM link_campaigns c WHERE true ${own("c.owner_id")} AND`;
-    const links = sql`SELECT count(*) FROM link_activities x JOIN link_campaigns c ON c.id = x.campaign_id ${own("c.owner_id")} WHERE`;
-    q.linksActive = sql`${campaigns} c.status = 'active'`;
-    q.linksWaiting = sql`${campaigns} c.status IN ('submitted', 'review')`;
-    q.linksApproved = sql`${campaigns} c.status = 'approved'`;
-    q.linksRejected = sql`${campaigns} c.status = 'rejected'`;
+    add(sql`link_campaigns c WHERE true ${own("c.owner_id")}`, {
+      linksActive: sql`c.status = 'active'`, linksWaiting: sql`c.status IN ('submitted', 'review')`, linksApproved: sql`c.status = 'approved'`, linksRejected: sql`c.status = 'rejected'`,
+    });
     // the same "late" as on the Link Building pages, in the workspace time zone
-    q.linksLate = sql`${links} c.status = 'active' AND x.source = 'plan' AND x.status = 'planned' AND x.due_on < (now() AT TIME ZONE ${(await getSettings()).timezone || "UTC"})::date`;
-    q.linksPosted = sql`${links} x.status = 'posted' AND x.posted_at >= ${since}`;
+    add(sql`link_activities x JOIN link_campaigns c ON c.id = x.campaign_id ${own("c.owner_id")} WHERE true`, {
+      linksLate: sql`c.status = 'active' AND x.source = 'plan' AND x.status = 'planned' AND x.due_on < (now() AT TIME ZONE ${(await getSettings()).timezone || "UTC"})::date`,
+      linksPosted: sql`x.status = 'posted' AND x.posted_at >= ${since}`,
+    });
   }
+  return out;
+}
 
-  const asked = Object.entries(q) as [string, SQL][];
-  const row = asked.length
-    ? (await db.execute<Record<string, number | string | null>>(sql`SELECT ${sql.join(asked.map(([k, s]) => sql`(${s})::float8 AS ${sql.identifier(k)}`), sql`, `)}`)).rows[0]
-    : {};
+/** What waits for a person, as the dashboard's "Needs you" lists it. */
+const WAITS: (keyof Counts)[] = ["mailboxesBroken", "googleBroken", "leadsWaiting", "toAnswer", "drafts", "postsAttention", "postsWaiting", "notes", "sitesPoor", "linksRejected"];
+
+/** How much waits for the user whose id is in `id` (a column of an outer query), over every tool. */
+export async function waitingCount(id: SQL): Promise<SQL> {
+  const who = { id, role: "member" as const }, now = new Date(), waits: SQL[] = [needsReplySql(who)];
+  for (const { from, nums } of await groups(who, ALL_TOOLS, now, now)) {
+    for (const k of WAITS) { const when = nums[k]; if (when && !("agg" in when)) waits.push(sql`SELECT count(*) FROM ${from} AND ${when}`); }
+  }
+  return sql`(${sql.join(waits.map((x) => sql`(${x})`), sql` + `)})`;
+}
+
+/**
+ * `adminLinks`: an admin who looks at one user's numbers still gets every user's link campaigns that wait for an
+ * admin (to approve, to start, late): nobody else can act on those.
+ */
+export async function dashboardCounts(v: Viewer, tools: readonly ToolKey[], since: Date, before: Date, o: { adminLinks?: boolean } = {}): Promise<Counts> {
+  const q = await groups(v, tools, since, before);
+  if (o.adminLinks && !isAdmin(v)) {
+    const waits = ["linksWaiting", "linksApproved", "linksLate"] as const;
+    for (const { from, nums } of await groups({ id: v.id, role: "admin" }, tools.filter((x) => x === "link_building"), since, before)) {
+      const kept = waits.filter((k) => nums[k]);
+      if (kept.length) q.push({ from, nums: Object.fromEntries(kept.map((k) => [k, nums[k]])) }); // later groups win
+    }
+  }
+  const row: Record<string, number | string | null> = {};
+  if (q.length) {
+    const r = await db.execute<Record<string, typeof row>>(sql`SELECT ${sql.join(q.map(({ from, nums }, i) => sql`(SELECT row_to_json(y) FROM (SELECT ${
+      sql.join(Object.entries(nums).map(([k, n]) => ("agg" in n ? sql`${n.agg}::float8 AS ${sql.identifier(k)}` : sql`count(*) FILTER (WHERE ${n}) AS ${sql.identifier(k)}`)), sql`, `)
+    } FROM ${from}) y) AS ${sql.identifier(`g${i}`)}`), sql`, `)}`);
+    for (let i = 0; i < q.length; i++) Object.assign(row, r.rows[0][`g${i}`]);
+  }
   return Object.fromEntries(KEYS.map((k) => [k, Number(row[k] ?? 0)])) as Counts;
 }
 

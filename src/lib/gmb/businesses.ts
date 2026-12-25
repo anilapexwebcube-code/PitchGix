@@ -10,10 +10,10 @@ import { db, t } from "@/db";
 import { owned, type Viewer } from "@/lib/scope";
 import { keywordTrends, listingIds, listingIndex, listingKey, overallMapScore, type GridShapeKey, type KeywordRun, type ListingIds } from "./business-match";
 import { gridLabel } from "./grid/geo";
+import { pickClients } from "./pick";
 import type { GridBusiness, GridShape, Unit } from "./grid/types";
 
 const SCAN_LIMIT = 3000;
-const CLIENT_LIMIT = 500;
 
 type ScanRow = {
   id: string; status: "running" | "done"; at: Date; finishedAt: Date | null; scheduleId: string | null; owner: string | null;
@@ -21,7 +21,7 @@ type ScanRow = {
 };
 
 /** The small parts of the user's scans: never the points or results. */
-async function scanRows(viewer: Viewer, ownerIs?: string | null): Promise<ScanRow[]> {
+async function scanRows(viewer: Viewer, ownerIs?: string | null, owners?: string[]): Promise<ScanRow[]> {
   const c = t.gridScans.config;
   return db.select({
     id: t.gridScans.id, status: t.gridScans.status, at: t.gridScans.createdAt, finishedAt: t.gridScans.finishedAt,
@@ -30,7 +30,7 @@ async function scanRows(viewer: Viewer, ownerIs?: string | null): Promise<ScanRo
     keywords: sql<string[]>`${c}->'keywords'`,
     grid: sql<GridShapeKey & { unit: Unit }>`jsonb_build_object('size', ${c}->'size', 'spacingM', ${c}->'spacingM', 'shape', ${c}->'shape', 'unit', ${c}->'unit', 'lat', ${c}->'lat', 'lng', ${c}->'lng', 'points', jsonb_array_length(${c}->'points'))`,
   }).from(t.gridScans)
-    .where(and(owned(viewer, t.gridScans.createdBy), ownerIs === undefined ? undefined : ownerIs === null ? sql`${t.gridScans.createdBy} is null` : eq(t.gridScans.createdBy, ownerIs)))
+    .where(and(owned(viewer, t.gridScans.createdBy), ownerIs === undefined ? undefined : ownerIs === null ? sql`${t.gridScans.createdBy} is null` : eq(t.gridScans.createdBy, ownerIs), owners ? inArray(t.gridScans.createdBy, owners) : undefined))
     .orderBy(desc(t.gridScans.createdAt)).limit(SCAN_LIMIT)
     .then((rows) => rows.map((r) => ({ ...r, label: gridLabel({ ...r.grid, shape: r.grid.shape as GridShape, points: new Array<null>(r.grid.points).fill(null) }) })));
 }
@@ -60,6 +60,7 @@ const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b
 
 export type BusinessCard = {
   id: string; name: string; city: string; address: string; website: string; ownerId: string | null; ownerName: string | null;
+  placeId: string;
   /** Google's ID for the listing ("cid:…" or "pid:…"), empty without one: finds the same listing added by other users */
   listing: string;
   photo: string | undefined; category: string; rating: number | null; reviews: number | null;
@@ -71,15 +72,26 @@ export type BusinessCard = {
 
 export type FoundListing = { key: string; scanId: string; biz: GridBusiness; scans: number; at: Date; ownerName: string | null };
 
-/** Every business of the viewer (an admin: everyone's), and the listings scanned but not added yet. */
-export async function listBusinesses(viewer: Viewer): Promise<{ businesses: BusinessCard[]; found: FoundListing[] }> {
-  const clients = await db.select({
+export type BusinessList = {
+  businesses: BusinessCard[];
+  /** scanned but not added; empty when only part of the businesses is loaded, because it would be a guess then */
+  found: FoundListing[];
+  /** see Picked in pick.ts: with `capped` the search and the workspace are already applied */
+  capped: boolean; more: boolean; total: number;
+};
+
+/** The viewer's newest businesses (an admin: everyone's), and the listings scanned but not added yet. */
+export async function listBusinesses(viewer: Viewer, o: { q?: string; workspace?: string; limit?: number } = {}): Promise<BusinessList> {
+  const { ids: picked, ...page } = await pickClients(viewer, o);
+  const clients = !picked.length ? [] : await db.select({
     id: t.gmbClients.id, name: t.gmbClients.name, city: t.gmbClients.city, address: t.gmbClients.address, website: t.gmbClients.website,
     placeId: t.gmbClients.placeId, mapsUrl: t.gmbClients.mapsUrl, owner: t.gmbClients.createdBy, createdAt: t.gmbClients.createdAt, ownerName: t.users.name,
   }).from(t.gmbClients).leftJoin(t.users, eq(t.users.id, t.gmbClients.createdBy))
-    .where(owned(viewer, t.gmbClients.createdBy)).orderBy(desc(t.gmbClients.updatedAt)).limit(CLIENT_LIMIT);
+    .where(inArray(t.gmbClients.id, picked)).orderBy(desc(t.gmbClients.updatedAt));
 
   const ids = clients.map((c) => c.id);
+  // everyone's: only the scans of the users whose businesses are on this page
+  const only = page.capped && viewer.role === "admin" ? [...new Set(clients.flatMap((c) => (c.owner ? [c.owner] : [])))] : undefined;
   const [audits, scans, schedules] = await Promise.all([
     ids.length ? db.select({
       clientId: t.gmbAudits.clientId,
@@ -87,9 +99,9 @@ export async function listBusinesses(viewer: Viewer): Promise<{ businesses: Busi
       at: sql<Date>`max(${t.gmbAudits.createdAt})`.mapWith(t.gmbAudits.createdAt),
       count: sql<number>`count(*)::int`,
     }).from(t.gmbAudits).where(inArray(t.gmbAudits.clientId, ids)).groupBy(t.gmbAudits.clientId) : [],
-    scanRows(viewer),
+    scanRows(viewer, undefined, only),
     db.select({ biz: sql<GridBusiness>`${t.gridSchedules.config}->'business'`, owner: t.gridSchedules.createdBy })
-      .from(t.gridSchedules).where(and(owned(viewer, t.gridSchedules.createdBy), eq(t.gridSchedules.active, true))).limit(SCAN_LIMIT),
+      .from(t.gridSchedules).where(and(owned(viewer, t.gridSchedules.createdBy), eq(t.gridSchedules.active, true), only ? inArray(t.gridSchedules.createdBy, only) : undefined)).limit(SCAN_LIMIT),
   ]);
 
   const items = clients.map((c) => ({ ...c, ids: listingIds({ placeId: c.placeId, mapsUrl: c.mapsUrl, name: c.name }) }));
@@ -119,7 +131,7 @@ export async function listBusinesses(viewer: Viewer): Promise<{ businesses: Busi
     const rs = done ? results.filter((r) => r.scanId === done.id) : [];
     const times = [c.createdAt, a?.at, last?.at].filter((d): d is Date => !!d).map((d) => new Date(d).getTime());
     return {
-      id: c.id, name: c.name, city: c.city, address: c.address, website: c.website, ownerId: c.owner, ownerName: c.ownerName,
+      id: c.id, name: c.name, city: c.city, address: c.address, website: c.website, ownerId: c.owner, ownerName: c.ownerName, placeId: c.ids.placeId ?? "",
       listing: c.ids.cid || c.ids.placeId ? listingKey(c.ids) : "",
       photo: last?.biz.photo, category: last?.biz.category ?? "", rating: last?.biz.rating ?? null, reviews: last?.biz.reviews ?? null,
       audit: a ? { score: a.score, at: a.at, count: a.count } : null,
@@ -129,6 +141,7 @@ export async function listBusinesses(viewer: Viewer): Promise<{ businesses: Busi
     };
   }).sort((x, y) => y.lastActivity.getTime() - x.lastActivity.getTime());
 
+  if (page.capped) return { businesses, found: [], ...page };
   const ownerNames = new Map(clients.map((c) => [ownerKey(c.owner), c.ownerName]));
   const needNames = [...loose.values()].map((l) => l[0].owner).filter((o): o is string => !!o && !ownerNames.has(o));
   if (needNames.length) {
@@ -138,7 +151,17 @@ export async function listBusinesses(viewer: Viewer): Promise<{ businesses: Busi
     key, scanId: list[0].id, biz: list[0].biz, scans: list.length, at: list[0].at, ownerName: ownerNames.get(ownerKey(list[0].owner)) ?? null,
   })).sort((a, b) => b.at.getTime() - a.at.getTime());
 
-  return { businesses, found };
+  return { businesses, found, ...page };
+}
+
+/** For admins: who else has the same Google listings. Place ID to the other users' names. */
+export async function alsoAddedBy(viewer: Viewer, rows: BusinessCard[]): Promise<Map<string, { owner: string | null; name: string | null }[]>> {
+  const ids = [...new Set(rows.flatMap((b) => (b.placeId ? [b.placeId] : [])))], out = new Map<string, { owner: string | null; name: string | null }[]>();
+  if (viewer.role !== "admin" || !ids.length) return out;
+  const found = await db.selectDistinct({ placeId: t.gmbClients.placeId, owner: t.gmbClients.createdBy, name: t.users.name }).from(t.gmbClients)
+    .leftJoin(t.users, eq(t.users.id, t.gmbClients.createdBy)).where(and(sql`${t.gmbClients.placeId} <> ''`, inArray(t.gmbClients.placeId, ids))).limit(1000);
+  for (const { placeId, ...x } of found) out.set(placeId, [...(out.get(placeId) ?? []), x]);
+  return out;
 }
 
 export type KeywordTrend = ReturnType<typeof keywordTrends>[number];

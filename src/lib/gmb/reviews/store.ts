@@ -4,7 +4,8 @@ import "server-only";
 import { and, count, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { isUuid, owned, type Viewer } from "@/lib/scope";
-import { byOwner, type Owners } from "@/lib/owners";
+import { COUNT_CAP } from "@/lib/count";
+import { pickClients } from "@/lib/gmb/pick";
 import { listingIds } from "../business-match";
 import { gbpEnabled, listReviews, STARS, type GbpReview } from "../gbp-api";
 import { linkedProfile, withProfile, type LinkedProfile } from "../gbp";
@@ -217,8 +218,8 @@ function filterOf(show: Show): SQL | undefined {
 
 export type FeedFilter = { show: Show; business?: string; /** only these businesses: the picked workspace */ within?: string[]; stars?: number; q?: string; page: number };
 
-const whereOf = (viewer: Viewer, owners: Owners | null, f: Omit<FeedFilter, "page">) => and(
-  current, byOwner(viewer, owners, t.gmbClients.createdBy), filterOf(f.show),
+const whereOf = (viewer: Viewer, f: Omit<FeedFilter, "page">) => and(
+  current, owned(viewer, t.gmbClients.createdBy), filterOf(f.show),
   f.business && isUuid(f.business) ? eq(t.gmbReviews.clientId, f.business) : undefined,
   f.within ? inArray(t.gmbReviews.clientId, f.within) : undefined,
   f.stars ? eq(t.gmbReviews.stars, f.stars) : undefined,
@@ -233,24 +234,24 @@ const item = (r: ReviewRow, hasPost: boolean): ReviewItem => ({
 });
 
 /** One page of reviews, newest first, with the business of each. */
-export async function listReviewItems(viewer: Viewer, owners: Owners | null, f: FeedFilter) {
-  const where = whereOf(viewer, owners, f);
+export async function listReviewItems(viewer: Viewer, f: FeedFilter) {
+  const where = whereOf(viewer, f);
   const from = () => db.select({ r: t.gmbReviews, c: t.gmbClients, post: sql<boolean>`${has(sql`true`)}` }).from(t.gmbReviews)
     .innerJoin(t.gmbReviewInboxes, eq(t.gmbReviewInboxes.clientId, t.gmbReviews.clientId)).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbReviews.clientId));
   const [rows, [n]] = await Promise.all([
     from().where(where).orderBy(sql`${t.gmbReviews.reviewedAt} desc nulls last`, desc(t.gmbReviews.id)).limit(PAGE_SIZE).offset((f.page - 1) * PAGE_SIZE),
-    db.select({ n: count() }).from(t.gmbReviews).innerJoin(t.gmbReviewInboxes, eq(t.gmbReviewInboxes.clientId, t.gmbReviews.clientId))
-      .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbReviews.clientId)).where(where),
+    db.select({ n: count() }).from(db.select({ one: sql`1`.as("one") }).from(t.gmbReviews).innerJoin(t.gmbReviewInboxes, eq(t.gmbReviewInboxes.clientId, t.gmbReviews.clientId))
+      .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbReviews.clientId)).where(where).limit(COUNT_CAP + 1).as("c")),
   ]);
   const connected = await connectedIds([...new Set(rows.map((x) => x.c.id))]);
   return { total: n.n, items: rows.map((x) => ({ review: item(x.r, x.post), business: businessOf(x.c, connected), ownerId: x.c.createdBy })) };
 }
 
 /** Every matching review for the CSV file (up to 20,000). */
-export async function exportReviews(viewer: Viewer, owners: Owners | null, f: Omit<FeedFilter, "page">) {
+export async function exportReviews(viewer: Viewer, f: Omit<FeedFilter, "page">) {
   return db.select({ r: t.gmbReviews, business: t.gmbClients.name }).from(t.gmbReviews)
     .innerJoin(t.gmbReviewInboxes, eq(t.gmbReviewInboxes.clientId, t.gmbReviews.clientId)).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbReviews.clientId))
-    .where(whereOf(viewer, owners, f)).orderBy(sql`${t.gmbReviews.reviewedAt} desc nulls last`).limit(20_000);
+    .where(whereOf(viewer, f)).orderBy(sql`${t.gmbReviews.reviewedAt} desc nulls last`).limit(20_000);
 }
 
 export type BusinessLine = ReviewBusiness & {
@@ -258,19 +259,22 @@ export type BusinessLine = ReviewBusiness & {
 };
 
 /** Every business the viewer may open, with its review counts; read or not. */
-export async function listReviewBusinesses(viewer: Viewer, owners: Owners | null): Promise<BusinessLine[]> {
+export async function listReviewBusinesses(viewer: Viewer, o: { q?: string; workspace?: string } = {}): Promise<{ list: BusinessLine[]; capped: boolean; more: boolean; total: number }> {
+  const { ids, ...page } = await pickClients(viewer, { ...o, always: !!o.q });
+  if (!ids.length) return { list: [], ...page };
   const rows = await db.select({
     c: t.gmbClients, i: t.gmbReviewInboxes,
     saved: sql<number>`(select count(*)::int from ${t.gmbReviews} r where r.client_id = ${t.gmbClients.id} and r.source = ${t.gmbReviewInboxes.source} and r.deleted_at is null)`,
     unanswered: sql<number>`(select count(*)::int from ${t.gmbReviews} r where r.client_id = ${t.gmbClients.id} and r.source = ${t.gmbReviewInboxes.source} and r.deleted_at is null and r.reply = '')`,
     waiting: sql<number>`(select count(*)::int from ${t.gmbReviewDrafts} d where d.client_id = ${t.gmbClients.id} and d.status = 'waiting')`,
   }).from(t.gmbClients).leftJoin(t.gmbReviewInboxes, eq(t.gmbReviewInboxes.clientId, t.gmbClients.id))
-    .where(byOwner(viewer, owners, t.gmbClients.createdBy)).orderBy(sql`lower(${t.gmbClients.name})`).limit(1000);
+    .where(inArray(t.gmbClients.id, ids)).orderBy(sql`lower(${t.gmbClients.name})`);
   const connected = await connectedIds(rows.map((r) => r.c.id));
-  return rows.map(({ c, i, ...n }) => ({
+  const list = rows.map(({ c, i, ...n }) => ({
     ...businessOf(c, connected), ...n, ownerId: c.createdBy, source: i?.source ?? null, total: i?.total ?? null, rating: i?.averageRating ?? null,
     lastReadAt: i?.lastReadAt?.toISOString() ?? null, error: i?.lastError ?? "", autopilot: !!i?.auto.enabled,
   }));
+  return { list, ...page };
 }
 
 /** The numbers beside one business's reviews. */
@@ -290,10 +294,10 @@ export async function inboxStats(clientId: string) {
 }
 
 /** Replies that wait for a person. */
-export async function waitingDrafts(viewer: Viewer, owners: Owners | null, clientId?: string, limit = 50): Promise<DraftItem[]> {
+export async function waitingDrafts(viewer: Viewer, clientId?: string, limit = 50): Promise<DraftItem[]> {
   const rows = await db.select({ d: t.gmbReviewDrafts, r: t.gmbReviews, c: t.gmbClients }).from(t.gmbReviewDrafts)
     .innerJoin(t.gmbReviews, eq(t.gmbReviews.id, t.gmbReviewDrafts.reviewId)).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbReviewDrafts.clientId))
-    .where(and(eq(t.gmbReviewDrafts.status, "waiting"), byOwner(viewer, owners, t.gmbClients.createdBy), clientId ? eq(t.gmbReviewDrafts.clientId, clientId) : undefined))
+    .where(and(eq(t.gmbReviewDrafts.status, "waiting"), owned(viewer, t.gmbClients.createdBy), clientId ? eq(t.gmbReviewDrafts.clientId, clientId) : undefined))
     .orderBy(desc(t.gmbReviewDrafts.createdAt)).limit(limit);
   const connected = await connectedIds([...new Set(rows.map((x) => x.c.id))]);
   return rows.map(({ d, r, c }) => ({
