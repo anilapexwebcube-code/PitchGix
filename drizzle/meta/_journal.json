@@ -225,6 +225,13 @@
       "when": 1798238540930,
       "tag": "0031_mail_two_way",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798240469079,
+      "tag": "0032_lock_mail_two_way",
+      "breakpoints": true
     }
   ]
 }

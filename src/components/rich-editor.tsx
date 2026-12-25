@@ -2,16 +2,21 @@
 // Email body editor: bold / italic / underline / lists / links, insert-variable menu, HTML source view.
 // The HTML goes into a hidden input named `name`, so it works inside a normal <form>.
 import { useEffect, useState } from "react";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { Icon } from "./icons";
+import { LinkForm } from "./link-form";
+import { Pop } from "./pop";
 import { cx } from "./ui";
 
 export type VariableOption = { key: string; label: string };
 
+const look = (active?: boolean) => cx("grid h-7 min-w-7 place-items-center rounded px-1.5 text-xs font-semibold", active ? "bg-slate-200 text-slate-900" : "text-slate-600 hover:bg-slate-100");
+
 function ToolButton({ on, active, title, children }: { on: () => void; active?: boolean; title: string; children: React.ReactNode }) {
   return (
     <button type="button" title={title} aria-label={title} onMouseDown={(e) => e.preventDefault()} onClick={on}
-      className={cx("grid h-7 min-w-7 place-items-center rounded px-1.5 text-xs font-semibold", active ? "bg-slate-200 text-slate-900" : "text-slate-600 hover:bg-slate-100")}>
+      className={look(active)}>
       {children}
     </button>
   );
@@ -38,14 +43,6 @@ export function RichEditor({ name, defaultValue = "", variables = [], onChange, 
     if (source) { const next = html + token; setHtml(next); onChange?.(next); return; }
     editor?.chain().focus().insertContent(token).run();
   };
-  const setLink = (ed: Editor) => {
-    const prev = ed.getAttributes("link").href as string | undefined;
-    const url = window.prompt("Link address (https://…). Leave empty to remove the link.", prev || "https://");
-    if (url === null) return;
-    if (!url.trim()) ed.chain().focus().extendMarkRange("link").unsetLink().run();
-    else ed.chain().focus().extendMarkRange("link").setLink({ href: url.trim() }).run();
-  };
-
   return (
     <div className="om-editor overflow-hidden rounded-lg border border-slate-300 bg-surface shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
       <input type="hidden" name={name} value={html} />
@@ -55,9 +52,9 @@ export function RichEditor({ name, defaultValue = "", variables = [], onChange, 
             <ToolButton title="Bold" active={editor.isActive("bold")} on={() => editor.chain().focus().toggleBold().run()}>B</ToolButton>
             <ToolButton title="Italic" active={editor.isActive("italic")} on={() => editor.chain().focus().toggleItalic().run()}><i>I</i></ToolButton>
             <ToolButton title="Underline" active={editor.isActive("underline")} on={() => editor.chain().focus().toggleUnderline().run()}><u>U</u></ToolButton>
-            <ToolButton title="Bulleted list" active={editor.isActive("bulletList")} on={() => editor.chain().focus().toggleBulletList().run()}>• List</ToolButton>
-            <ToolButton title="Numbered list" active={editor.isActive("orderedList")} on={() => editor.chain().focus().toggleOrderedList().run()}>1. List</ToolButton>
-            <ToolButton title="Link" active={editor.isActive("link")} on={() => setLink(editor)}>Link</ToolButton>
+            <ToolButton title="Bulleted list" active={editor.isActive("bulletList")} on={() => editor.chain().focus().toggleBulletList().run()}><Icon name="bullets" size={16} /></ToolButton>
+            <ToolButton title="Numbered list" active={editor.isActive("orderedList")} on={() => editor.chain().focus().toggleOrderedList().run()}><Icon name="numbers" size={16} /></ToolButton>
+            <Pop label="Link" menu={false} panel="w-auto" className={look(editor.isActive("link"))} trigger={<Icon name="link" size={16} />}>{(close) => <LinkForm editor={editor} close={close} />}</Pop>
           </>
         )}
         <div className="ml-auto flex items-center gap-1">

@@ -1,12 +1,12 @@
 "use client";
 // The message area of Compose and its formatting bar: fonts, sizes, colours, alignment, lists, indents, quotes, pictures.
 // The few extensions TipTap has no part for in this project are written here, as inline styles, which every mail app reads.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { EditorContent, Extension, Mark, Node, mergeAttributes, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Icon, type IconName } from "./icons";
 import { MenuHead, MenuItem, Pop } from "./pop";
-import { buttonClass, cx } from "./ui";
+import { cx } from "./ui";
 
 const LOOKS = { color: "color", background: "background-color", font: "font-family", size: "font-size" } as const;
 const safe = (v: string) => (/[;{}<>]|url\(|expression/i.test(v) ? null : v);
@@ -156,36 +156,6 @@ export function FormatBar({ editor }: { editor: Editor }) {
       <Tool label="Strikethrough" active={s.strike} on={() => run().toggleStrike().run()}><s className="text-[0.95rem] font-medium">S</s></Tool>
       <Tool label="Remove formatting" icon="clearFormat" on={() => run().unsetAllMarks().clearNodes().updateAttributes("paragraph", { align: null, indent: 0 }).run()} />
     </div>
-  );
-}
-
-/** The words of a link and where it goes. */
-export function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
-  const { from, to } = editor.state.selection;
-  const had = (editor.getAttributes("link").href as string | undefined) ?? "";
-  const [text, setText] = useState(() => editor.state.doc.textBetween(from, to, " "));
-  const [url, setUrl] = useState(had);
-  const field = "mt-1 h-9 w-full rounded-[var(--pgx-r-ctl)] border border-slate-300 bg-surface px-2.5 text-sm font-normal text-slate-900";
-  function apply() {
-    const u = url.trim();
-    if (!u) return;
-    const href = /^(https?:|mailto:|tel:)/i.test(u) ? u : /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(u) ? `mailto:${u}` : `https://${u.replace(/^\/+/, "")}`;
-    close();
-    const c = editor.chain().focus();
-    if (had && from === to) c.extendMarkRange("link").setLink({ href }).run();
-    else if (text.trim() && text !== editor.state.doc.textBetween(from, to, " ")) c.insertContent({ type: "text", text: text.trim(), marks: [{ type: "link", attrs: { href } }] }).run();
-    else if (from === to) c.insertContent({ type: "text", text: u, marks: [{ type: "link", attrs: { href } }] }).run();
-    else c.setLink({ href }).run();
-  }
-  return (
-    <form className="w-72 space-y-2.5 p-1.5" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); apply(); }}>
-      <label className="block text-xs font-semibold text-slate-500">Text<input value={text} onChange={(e) => setText(e.target.value)} className={field} /></label>
-      <label className="block text-xs font-semibold text-slate-500">Link<input data-autofocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="site.com/page" inputMode="url" autoComplete="off" className={field} /></label>
-      <div className="flex gap-2">
-        <button type="submit" disabled={!url.trim()} className={cx(buttonClass("primary", "sm"), "flex-1")}>{had ? "Change link" : "Add link"}</button>
-        {had && <button type="button" onClick={() => { close(); editor.chain().focus().extendMarkRange("link").unsetLink().run(); }} className={buttonClass("secondary", "sm")}>Remove</button>}
-      </div>
-    </form>
   );
 }
 
