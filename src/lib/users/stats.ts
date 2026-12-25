@@ -24,6 +24,7 @@ export async function refreshUserStats(ids: string[]) {
       greatest(u.last_login_at, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id), (SELECT a.created_at FROM audit_log a WHERE a.user_id = u.id ORDER BY a.id DESC LIMIT 1)),
       now()
     FROM users u WHERE u.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+    ORDER BY u.id -- two counts at once lock the rows in the same order
     ON CONFLICT (user_id) DO UPDATE SET businesses = excluded.businesses, checks = excluded.checks, contacts = excluded.contacts,
       campaigns = excluded.campaigns, waiting = excluded.waiting, last_active_at = excluded.last_active_at, counted_at = excluded.counted_at`);
 }

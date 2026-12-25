@@ -6,7 +6,7 @@ import Form from "next/form";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { loadUser } from "@/lib/users/list";
-import { COUNT_MAX, DATA_KINDS, dataCounts, dataRows, isDataKey, type DataKey } from "@/lib/users/data";
+import { COUNT_MAX, DATA_KINDS, SUMS, dataCounts, dataRows, isDataKey, type DataKey } from "@/lib/users/data";
 import { recentWork } from "@/lib/activity";
 import { Initials } from "@/components/owner";
 import { readQ } from "@/components/list-bar";
@@ -31,9 +31,9 @@ async function Head({ params }: { params: Params }) {
   if (!u) notFound();
   const tiles: { label: string; n: number | null; icon: IconName; tone: string; href: string; note: string }[] = [
     { label: "Businesses", n: u.businesses, icon: "building", tone: "bg-brand-50 text-brand-700", href: withBy("/gmb/businesses", u.id), note: "Open in All businesses" },
-    { label: "Audits and scans", n: u.checks, icon: "audit", tone: "bg-violet-50 text-violet-700", href: `/users/${u.id}?show=audits`, note: "Of every kind" },
+    { label: "Audits and scans", n: u.checks, icon: "audit", tone: "bg-violet-50 text-violet-700", href: `/users/${u.id}?show=checks`, note: "Of every kind" },
     { label: "Contacts", n: u.contacts, icon: "contacts", tone: "bg-sky-50 text-sky-700", href: withBy("/contacts", u.id), note: "Open in Contacts" },
-    { label: "Campaigns", n: u.campaigns, icon: "campaigns", tone: "bg-emerald-50 text-emerald-700", href: withBy("/campaigns", u.id), note: "Email and link building" },
+    { label: "Campaigns", n: u.campaigns, icon: "campaigns", tone: "bg-emerald-50 text-emerald-700", href: `/users/${u.id}?show=work`, note: "Email and link building" },
     { label: "Waiting for them", n: u.waiting, icon: "alert", tone: "bg-amber-50 text-amber-800", href: withBy("/", u.id), note: "Open their dashboard" },
   ];
   return (
@@ -173,8 +173,9 @@ async function Latest({ id }: { id: string }) {
 async function Data({ params, searchParams }: Props) {
   const me = await requireAdmin(), { id } = await params, sp = await searchParams;
   if (!(await loadUser(me, id))) return null; // the top of the page says so
-  const show = isDataKey(sp.show) ? sp.show : null, q = readQ(sp.q), after = typeof sp.after === "string" ? sp.after : "";
-  const counts = await dataCounts(me, id), now = show ? words(DATA_KINDS.find((k) => k.key === show)!.many) : "Latest work";
+  const counts = await dataCounts(me, id), sum = typeof sp.show === "string" && Object.hasOwn(SUMS, sp.show) ? SUMS[sp.show] : null;
+  const show = sum ? sum.reduce((a, b) => (counts[b] > counts[a] ? b : a)) : isDataKey(sp.show) ? sp.show : null;
+  const q = readQ(sp.q), after = typeof sp.after === "string" ? sp.after : "", now = show ? words(DATA_KINDS.find((k) => k.key === show)!.many) : "Latest work";
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[270px_minmax(0,1fr)]">
       {/* phones: the list of kinds folds away, so the rows are in reach */}
