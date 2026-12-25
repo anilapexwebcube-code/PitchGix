@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { publicMeta, SITE_URL } from "@/lib/public-meta";
 import Image from "next/image";
+import { Icon, type IconName as AppIcon } from "@/components/icons";
 import Link from "next/link";
 import { GmbMap } from "./gmb-map";
 import { EnterLink } from "@/components/site/enter-link";
@@ -65,14 +66,35 @@ const STEPS = [
   ["Close the deal", "Move it through Replied, Price received, Negotiating, Agreed, Published and Paid."],
 ];
 
-const GMB_TOOLS: [IconName, string, "ready" | "building", string, string?][] = [
-  ["star", "AI review replies", "ready", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund.", "/ai-review-response-generator"],
-  ["qr", "Review link and QR code", "ready", "A link that opens the review form, plus a QR code and a card to print.", "/google-review-link"],
-  ["tag", "Meta tag writer", "ready", "Three title and description options from the page itself, within Google's length limits.", "/meta-tag-generator"],
-  ["audit", "Business Profile audit", "ready", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
-  ["pin", "Map rank grid scan", "ready", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
-  ["chart", "Rank alerts", "ready", "Daily Google positions from Search Console, next to the map rank. An email or Slack message when a keyword really moves, and a report for the client."],
-  ["shield", "Suspension check", "ready", "A risk score against Google's suspension rules, a verdict for each rule with its source, and the steps to fix and appeal.", "/gbp-suspension-checker"],
+/** The GMB tools by the work they do: two columns of the same length. A new tool in lib/tools.ts belongs here too. */
+type GmbTool = [icon: AppIcon, name: string, text: string, free?: string];
+const GMB_TOOLS: [title: string, tools: GmbTool[]][][] = [
+  [
+    ["Rankings", [
+      ["pin", "Map rank grid scan", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
+      ["bell", "Rank alerts", "Daily Google positions from Search Console, next to the map rank. An email or Slack message when a keyword really moves, and a report for the client."],
+      ["binoculars", "Birdeye view", "Every business side by side, so you see at once which one needs you."],
+    ]],
+    ["Reviews", [
+      ["reviews", "Reviews", "The Google reviews of every business in one list, with the unanswered ones on their own and templates for the replies."],
+      ["megaphone", "Get reviews", "Ask customers for a review after the job: by email with one reminder, WhatsApp, text message or a QR code."],
+      ["star", "AI review replies", "A short reply to any Google review. Flags reviews that mention injury, money or legal action, and never promises a refund.", "/ai-review-response-generator"],
+      ["qr", "Review link and QR code", "A link that opens the review form, plus a QR code and a card to print.", "/google-review-link"],
+    ]],
+  ],
+  [
+    ["Audits", [
+      ["audit", "Business Profile audit", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
+      ["layers", "Deep GBP audit", "The business against nearby competitors: map rank, reviews and categories, with a fix plan and the points each fix adds."],
+      ["globe", "Site audit", "Every page of a website checked for technical and on-page problems, with a health score and a fix plan you can share."],
+      ["code", "Audit widget", "A free audit form for your own website. Visitors get a short report, and every request reaches you as a lead."],
+      ["shieldAlert", "Suspension check", "A risk score against Google's suspension rules, a verdict for each rule with its source, and the steps to fix and appeal.", "/gbp-suspension-checker"],
+    ]],
+    ["Posts and pages", [
+      ["calendar", "Posts calendar", "Plan a month of Google posts, written by you or with AI, and let the client approve them through a link."],
+      ["tag", "Meta tag writer", "Three title and description options from the page itself, within Google's length limits.", "/meta-tag-generator"],
+    ]],
+  ],
 ];
 
 const FACTS: [IconName, string, string, boolean?][] = [
@@ -88,7 +110,7 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the map rank grid scan, rank alerts, the suspension check, AI review replies, the review link and QR code, and the meta tag writer are all ready for the team."],
+  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the deep audit, the site audit, the audit widget and the suspension check are ready, and so are the map rank grid scan, rank alerts, Birdeye view, Reviews, Get reviews, AI review replies, the review link and QR code, the posts calendar and the meta tag writer. An admin picks which of them each team can open."],
   ["Can I try the tools without an account?", "Yes. AI review replies, the Google review link and QR code, the meta tag writer and the suspension checker each have a free page that works without signing in, with a fair-use limit per network."],
 ];
 
@@ -258,25 +280,31 @@ export default function LandingPage() {
           <div className="wrap gmb-grid">
             <div>
               <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
-              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map and in search. <Link href="/free-tools" className="try-link">See the free tools</Link></p>
-              <div className="tools">
-                {GMB_TOOLS.map(([icon, h, state, p, href]) => (
-                  <div key={h} className="tool">
-                    <span className="mini-ic"><Ic n={icon} /></span>
-                    <h3 className="h3" style={{ fontSize: "1.05rem" }}>{h}</h3>
-                    <span className={`chip ${state === "ready" ? "chip-ok" : "chip-warn"}`}>{state === "ready" ? "Ready" : "Being built"}</span>
-                    <p className="body">{p}{href && <> <Link href={href} className="try-link">Try it free</Link></>}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div>
-              <GmbMap />
+              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: seeing where a business really shows on the map and in search, finding what holds it back, and answering and getting reviews. <Link href="/free-tools" className="try-link">See the free tools</Link></p>
               <div className="biz">
                 <Image src={photo("photo-1482859602406-7659b00979fb", 500)} alt="A small restaurant at night with an open sign in the window" width={224} height={168} sizes="112px" />
                 <p className="body" style={{ fontSize: ".95rem" }}>Built for the shops, cafes and local services whose Google profiles your team looks after.</p>
               </div>
             </div>
+            <GmbMap />
+          </div>
+          <div className="wrap tools">
+            {GMB_TOOLS.map((column, i) => (
+              <div key={i}>
+                {column.map(([title, tools]) => (
+                  <section key={title} className="tool-group" aria-label={title}>
+                    <h3 className="tool-head">{title}</h3>
+                    {tools.map(([icon, name, text, free]) => (
+                      <div key={name} className="tool">
+                        <span className="mini-ic"><Icon name={icon} size={20} /></span>
+                        <h4 className="h3">{name}</h4>
+                        <p className="body">{text}{free && <> <Link href={free} className="try-link">Try it free</Link></>}</p>
+                      </div>
+                    ))}
+                  </section>
+                ))}
+              </div>
+            ))}
           </div>
         </section>
 

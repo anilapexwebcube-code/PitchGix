@@ -23,6 +23,14 @@ const ICONS = {
   star: [["path",{"d":"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"}]], // Star
   gauge: [["path",{"d":"m12 14 4-4"}],["path",{"d":"M3.34 19a10 10 0 1 1 17.32 0"}]], // Gauge
   calendar: [["path",{"d":"M8 2v3"}],["path",{"d":"M16 2v3"}],["rect",{"x":"3","y":"3","width":"18","height":"18","rx":"2"}],["path",{"d":"M3 9h18"}],["path",{"d":"M8 13h.01"}],["path",{"d":"M12 13h.01"}],["path",{"d":"M16 13h.01"}],["path",{"d":"M8 17h.01"}],["path",{"d":"M12 17h.01"}],["path",{"d":"M16 17h.01"}]], // CalendarDays
+  // the tool icons of components/icons.tsx
+  reviews: [["path",{"d":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 5.8l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"}]],
+  bell: [["path",{"d":"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"}]],
+  binoculars: [["path",{"d":"M10 10h4M19 7V4a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3M20 21a2 2 0 0 0 2-2v-3.85c0-1.39-2-2.96-2-4.83V8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v11a2 2 0 0 0 2 2zM22 16H2M4 21a2 2 0 0 1-2-2v-3.85c0-1.39 2-2.96 2-4.83V8a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2zM9 7V4a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v3"}]],
+  megaphone: [["path",{"d":"m3 11 18-5v12L3 14zM11.6 16.8a3 3 0 1 1-5.8-1.6"}]],
+  layers: [["path",{"d":"m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"}]],
+  globe: [["path",{"d":"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10"}]],
+  code: [["path",{"d":"m16 18 6-6-6-6M8 6l-6 6 6 6M14.5 4l-5 16"}]],
   chevron: [["path",{"d":"m6 9 6 6 6-6"}]], // ChevronDown
   menu: [["path",{"d":"M4 5h16"}],["path",{"d":"M4 12h16"}],["path",{"d":"M4 19h16"}]], // Menu
   x: [["path",{"d":"M18 6 6 18"}],["path",{"d":"m6 6 12 12"}]], // X
@@ -59,18 +67,6 @@ const columns = (at: At): Group[][] => [
         { label: "Contacts and lists", text: "Import from CSV or Excel. Do-not-contact is checked before every send.", icon: "db", href: at("features") },
       ],
     },
-  ],
-  [
-    {
-      title: "Replies",
-      items: [
-        { label: "Smart inbox", text: "Replies, auto-replies and bounces in one place, the urgent ones first.", icon: "reply", href: at("features") },
-        { label: "AI reply drafts", text: "Drafts from your saved replies and Knowledge. A missing fact stays a gap.", icon: "sparkles", href: at("features") },
-        { label: "Saved replies", text: "Personal or shared answers. Type / in a reply to insert one.", icon: "book", href: at("features") },
-      ],
-    },
-  ],
-  [
     {
       title: "Deals and reports",
       items: [
@@ -82,13 +78,48 @@ const columns = (at: At): Group[][] => [
   ],
   [
     {
-      title: "Local SEO",
+      title: "Replies",
+      items: [
+        { label: "Smart inbox", text: "Replies, auto-replies and bounces in one place, the urgent ones first.", icon: "reply", href: at("features") },
+        { label: "AI reply drafts", text: "Drafts from your saved replies and Knowledge. A missing fact stays a gap.", icon: "sparkles", href: at("features") },
+        { label: "Saved replies", text: "Personal or shared answers. Type / in a reply to insert one.", icon: "book", href: at("features") },
+      ],
+    },
+    {
+      title: "Posts and pages",
+      items: [
+        { label: "Posts calendar", text: "A month of Google posts, planned and approved by the client.", icon: "calendar", href: at("gmb") },
+        { label: "Meta tag writer", text: "Titles and descriptions from the page itself.", icon: "tag", href: "/meta-tag-generator" },
+      ],
+    },
+  ],
+  [
+    {
+      title: "Local rankings",
+      items: [
+        { label: "Map rank grid scan", text: "Where a business shows on Google Maps, point by point.", icon: "grid", href: at("gmb") },
+        { label: "Rank alerts", text: "A message when a Google position really moves.", icon: "bell", href: at("gmb") },
+        { label: "Birdeye view", text: "Every business side by side.", icon: "binoculars", href: at("gmb") },
+      ],
+    },
+    {
+      title: "Google reviews",
+      items: [
+        { label: "Reviews", text: "Every business's reviews in one list.", icon: "reviews", href: at("gmb") },
+        { label: "Get reviews", text: "Ask customers by email, WhatsApp or QR code.", icon: "megaphone", href: at("gmb") },
+        { label: "AI review replies", text: "A short reply, with risky reviews flagged.", icon: "star", href: "/ai-review-response-generator" },
+      ],
+    },
+  ],
+  [
+    {
+      title: "Audits",
       items: [
         { label: "Business Profile audit", text: "Profile, website and speed checks, with a report to share.", icon: "clipList", href: at("gmb") },
-        { label: "Map rank grid scan", text: "Where a business shows on Google Maps, point by point.", icon: "grid", href: at("gmb") },
-        { label: "Rank alerts", text: "A message when a Google position really moves.", icon: "trend", href: at("gmb") },
-        { label: "AI review replies", text: "A short reply to a Google review, with risky ones flagged.", icon: "star", href: "/ai-review-response-generator" },
-        { label: "Suspension check", text: "A risk score against Google's rules, with the fix and appeal steps.", icon: "shield", href: "/gbp-suspension-checker" },
+        { label: "Deep GBP audit", text: "The business against nearby competitors.", icon: "layers", href: at("gmb") },
+        { label: "Site audit", text: "Every page of a website, with a fix plan.", icon: "globe", href: at("gmb") },
+        { label: "Audit widget", text: "A free audit form for your own website.", icon: "code", href: at("gmb") },
+        { label: "Suspension check", text: "A risk score against Google's rules, with the steps to fix.", icon: "shield", href: "/gbp-suspension-checker" },
       ],
     },
   ],

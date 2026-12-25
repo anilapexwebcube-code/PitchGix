@@ -566,6 +566,18 @@
   display: none;
 }
 
+/* a low screen: names only, so the whole menu fits without scrolling */
+@media (max-height: 840px) {
+  .pgx-site .fm-card .fm-grid .fm-desc {
+    display: none;
+  }
+
+  .pgx-site .fm-card .fm-grid .fm-item {
+    align-items: center;
+    padding-block: 7px;
+  }
+}
+
 @media (max-width: 1120px) {
   .pgx-site .fm-card .fm-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
