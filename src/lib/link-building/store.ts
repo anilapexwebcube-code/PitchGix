@@ -19,7 +19,7 @@ import { STATUS_LABEL, STEPS, campaignCode, canChange, launched, unsent, type St
 export class LinkError extends Error {
   constructor(message: string, readonly status: number, readonly problems?: string[]) { super(message); this.name = "LinkError"; }
 }
-/** Who asks. A member sees only their own campaigns, and changes them only until they are submitted; an admin sees and changes everyone's. */
+/** Who asks. A member sees only their own campaigns, and changes them until they are submitted or while an improvement is approved; an admin sees and changes everyone's. */
 export type Actor = Viewer;
 type Row = typeof t.linkCampaigns.$inferSelect;
 /** The user a campaign belongs to: whoever created it. */
@@ -75,9 +75,18 @@ export async function lock(tx: Executor, id: string, user: Actor): Promise<Row> 
   return c;
 }
 export const adminOnly = (user: Actor) => { if (!isAdmin(user)) throw new LinkError("Only an admin can do this.", 403); };
-/** Its user sets a campaign up; once it is submitted only an admin changes it. */
-function mayChange(user: Actor, c: Row) {
-  if (!canChange(c.status, isAdmin(user))) throw new LinkError("This campaign was submitted, so only an admin can change it now.", 403);
+/** Did an admin approve an improvement the viewer asked for, which is not completed yet? The same rule as letsEdit(). */
+const improving = async (tx: Executor, user: Actor, id: string) => {
+  const r = t.linkRequests;
+  return (await tx.$count(r, and(eq(r.campaignId, id), eq(r.userId, user.id), eq(r.kind, "improvement"), eq(r.status, "approved")))) > 0;
+};
+/** Its user sets a campaign up; once it is submitted they edit it only while an improvement they asked for is approved. */
+async function mayEdit(tx: Executor, user: Actor, c: Row) {
+  if (!canChange(c.status, isAdmin(user)) && !(await improving(tx, user, c.id))) throw new LinkError("This campaign was submitted. You can edit it once an admin approves your improvement request.", 403);
+}
+/** Once a campaign is submitted only an admin deletes it, whatever was approved. */
+function mayDelete(user: Actor, c: Row) {
+  if (!canChange(c.status, isAdmin(user))) throw new LinkError("This campaign was submitted, so only an admin can delete it now.", 403);
 }
 function mustBeComplete(b: BusinessSetup, s: Strategy, terms: Terms) {
   const problems = [...(campaignName(s, b) ? [] : ["Enter a campaign name."]), ...Object.values(checkBusiness(b)), ...checkStrategy(s, b, terms).map((i) => i.text)];
@@ -169,14 +178,14 @@ async function tell(user: Actor, to: (string | null)[], c: Row, title: string, b
 const askAdmins = async (user: Actor, c: Row) => tell(user, await adminIds(), c, `"${c.name}" is waiting for approval`, `${campaignCode(c.number)}, ${links(c.links)} over ${c.durationMonths} month${c.durationMonths === 1 ? "" : "s"}`);
 
 /**
- * Saves a draft as it is. Once submitted, only an admin changes a campaign, and it must stay complete. Once started, the
- * credits of links added or taken away are settled.
+ * Saves a draft as it is. Once submitted, a campaign is changed by an admin, or by its user while an improvement is approved,
+ * and it must stay complete. Once started, the credits of links added or taken away are settled.
  */
 export async function updateCampaign(user: Actor, id: string, { business: b, strategy: s, media }: CampaignInput, revision: number): Promise<Saved> {
   const now = await getTerms();
   return db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
-    mayChange(user, c);
+    await mayEdit(tx, user, c);
     if (c.revision !== revision) throw new LinkError("Someone saved this campaign after you opened it. Reload the page to get the latest version.", 409);
     const terms = await termsOf(c, now, tx), next = columns(b, s, terms);
     let status = c.status, text = c.status === "draft" ? "Draft saved" : "Changes saved";
@@ -193,7 +202,7 @@ export async function updateCampaign(user: Actor, id: string, { business: b, str
     if (media) await tx.delete(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), media.length ? notInArray(t.linkMedia.id, media) : undefined, inArray(t.linkMedia.kind, ["logo", "gallery"])));
     const [row] = await tx.update(t.linkCampaigns).set({ ...next, status, completedAt: status === "completed" ? c.completedAt ?? new Date() : null, revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, "saved", text);
-    if (c.ownerId !== user.id) await log(tx, user, "link.edit", row);
+    if (c.ownerId !== user.id || (!isAdmin(user) && !unsent(c.status))) await log(tx, user, "link.edit", row);
     return saved(tx, row);
   });
 }
@@ -314,7 +323,7 @@ export async function settle(tx: Executor, c: Row, user: Actor, link: { kind: Mo
 export async function deleteCampaign(user: Actor, id: string): Promise<{ returned: number }> {
   const [returned, asked] = await db.transaction(async (tx) => {
     const c = await lock(tx, id, user);
-    mayChange(user, c);
+    mayDelete(user, c);
     return erase(tx, user, c);
   });
   await tellErased(user, asked);
@@ -371,6 +380,8 @@ export type CampaignDetails = {
   id: string; number: number; revision: number; status: LinkCampaignStatus; name: string; business: BusinessSetup; strategy: Strategy; media: SavedMedia[];
   /** for admins only; null when that user no longer exists */
   creator?: Creator | null;
+  /** an improvement the viewer asked for is approved, so they may edit the submitted campaign */
+  improving: boolean;
   rates: LinkRates | null; links: number; credits: number; startDate: string | null; submittedAt: Date | null; reviewedAt: Date | null; rejectReason: string; launchedAt: Date | null; completedAt: Date | null; createdAt: Date; updatedAt: Date;
 };
 export async function getCampaign(user: Actor, id: string): Promise<CampaignDetails | null> {
@@ -382,7 +393,7 @@ export async function getCampaign(user: Actor, id: string): Promise<CampaignDeta
     const media = await tx.select({ id: t.linkMedia.id, kind: imageKind, name: t.linkMedia.name, size: t.linkMedia.size }).from(t.linkMedia).where(and(eq(t.linkMedia.campaignId, id), inArray(t.linkMedia.kind, ["logo", "gallery"]))).orderBy(asc(t.linkMedia.createdAt));
     const [by] = isAdmin(user) && c.ownerId ? await tx.select({ id: t.users.id, name: t.users.name, email: t.users.email }).from(t.users).where(eq(t.users.id, c.ownerId)) : [];
     const { number, revision, status, name, business, rates, links, credits, startDate, submittedAt, reviewedAt, rejectReason, launchedAt, completedAt, createdAt, updatedAt } = c;
-    return { id, number, revision, status, name, business, strategy, media, ...(isAdmin(user) && { creator: by ?? null }), rates, links, credits, startDate, submittedAt, reviewedAt, rejectReason, launchedAt, completedAt, createdAt, updatedAt };
+    return { id, number, revision, status, name, business, strategy, media, ...(isAdmin(user) && { creator: by ?? null }), improving: await improving(tx, user, id), rates, links, credits, startDate, submittedAt, reviewedAt, rejectReason, launchedAt, completedAt, createdAt, updatedAt };
   }, { isolationLevel: "repeatable read" });
 }
 
@@ -449,7 +460,7 @@ export async function addMedia(user: Actor, id: string, kind: SavedMedia["kind"]
   if (kind === "link") adminOnly(user);
   const image = readImage(name, data);
   return db.transaction(async (tx) => {
-    mayChange(user, await lock(tx, id, user));
+    await mayEdit(tx, user, await lock(tx, id, user));
     const mine = and(eq(t.linkMedia.campaignId, id), eq(t.linkMedia.kind, kind));
     if (kind === "logo") await tx.delete(t.linkMedia).where(mine);
     else if ((await tx.$count(t.linkMedia, mine)) >= MOST[kind]) throw new LinkError(kind === "gallery" ? `The gallery can have up to ${MOST.gallery} images.` : `A campaign can have up to ${MOST.link} images for links.`, 409);

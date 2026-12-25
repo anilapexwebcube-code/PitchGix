@@ -17,7 +17,7 @@ export const RequestBadge = ({ status, kind }: { status: LinkRequestStatus; kind
 export type RequestRow = { id: string; kind: LinkRequestKind; status: LinkRequestStatus; message: string; reply: string; asked: string; answered: string | null; code: string; name: string; /** null once the campaign is deleted */ campaignId: string | null };
 
 const FORM = {
-  improvement: { title: "Request an improvement of", intro: "Tell the admins what to change, for example the target pages, the anchor texts or the number of links.", label: "What should be improved?", empty: "Enter what should be improved.", send: "Send request" },
+  improvement: { title: "Request an improvement of", intro: "Tell the admins what to change, for example the target pages, the anchor texts or the number of links. Once an admin approves, you can edit the campaign yourself.", label: "What should be improved?", empty: "Enter what should be improved.", send: "Send request" },
   deletion: { title: "Request the deletion of", intro: "Nothing is deleted until an admin approves. Then the campaign, its plan, links, reports and history are removed, and this cannot be undone.", label: "Why should it be deleted?", empty: "Enter why it should be deleted.", send: "Request deletion" },
 };
 export function RequestPopup({ campaign, kind, onClose }: { campaign: { id: string; name: string }; kind: LinkRequestKind; onClose: () => void }) {
@@ -38,7 +38,7 @@ export function RequestPopup({ campaign, kind, onClose }: { campaign: { id: stri
 /** What the status means for the user now. */
 const meaning = (r: RequestRow) => r.status === "pending" ? "An admin has not answered yet." : r.status === "closed" ? "The campaign was deleted before this request was finished."
   : r.kind === "deletion" ? (r.status === "approved" ? "The campaign was deleted." : "The campaign stays as it is.")
-  : r.status === "approved" ? "An admin is making the changes." : r.status === "completed" ? "The changes are made." : "The campaign stays as it is.";
+  : r.status === "approved" ? "You can edit the campaign now: choose Edit Campaign in its menu." : r.status === "completed" ? "The changes are made." : "The campaign stays as it is.";
 const FIRST = 5;
 export function MyRequests({ requests }: { requests: RequestRow[] }) {
   const [all, setAll] = useState(false);

@@ -1084,7 +1084,7 @@ export const gmbReviewNotes = pgTable("gmb_review_notes", {
 /** A user submits a draft; an admin reviews it, approves or rejects it, and starts it. */
 export type LinkCampaignStatus = "draft" | "submitted" | "review" | "approved" | "rejected" | "active" | "paused" | "completed";
 export type LinkModuleKind = "citation" | "niche" | "city";
-/** What a user asks for once a campaign is submitted and only an admin can change or delete it. */
+/** What a user asks for once a campaign is submitted. An approved improvement lets them edit it; only an admin deletes it. */
 export type LinkRequestKind = "improvement" | "deletion";
 /** An approved improvement stays open until it is completed; an approved deletion is carried out at once. Closed: the campaign was deleted before the request was dealt with. */
 export type LinkRequestStatus = "pending" | "approved" | "rejected" | "completed" | "closed";

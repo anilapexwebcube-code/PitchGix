@@ -33,7 +33,7 @@ export async function createRequest(user: Actor, campaignId: string, kind: LinkR
 const PAST: Record<Decision, string> = { approve: "approved", reject: "rejected", complete: "completed" };
 /**
  * An admin's answer to a request. An approved deletion deletes the campaign in the same step, and its credits come back as with
- * any deletion. An approved improvement stays open until the admin has made the changes and completes it.
+ * any deletion. An approved improvement lets its user edit the campaign, and stays open until an admin completes it.
  */
 export async function decideRequest(user: Actor, id: string, decision: Decision, reply: string): Promise<{ returned: number }> {
   adminOnly(user);
@@ -56,8 +56,9 @@ export async function decideRequest(user: Actor, id: string, decision: Decision,
   });
   const deleted = decision === "approve" && done.kind === "deletion";
   if (done.userId !== user.id) await notify([done.userId], {
-    kind: "link_campaign", title: deleted ? `"${done.campaignName}" was deleted, as you asked` : `Your ${done.kind} request for "${done.campaignName}" was ${PAST[decision]}`, body: reply,
-    href: deleted ? "/link-building" : `/link-building/${done.campaignId}`,
+    kind: "link_campaign", title: deleted ? `"${done.campaignName}" was deleted, as you asked` : `Your ${done.kind} request for "${done.campaignName}" was ${PAST[decision]}`,
+    body: [reply, decision === "approve" && !deleted && "You can edit the campaign now: choose Edit Campaign in its menu."].filter(Boolean).join("\n"),
+    href: deleted || decision === "approve" ? "/link-building" : `/link-building/${done.campaignId}`,
   });
   await tellErased(user, [...asked], done.userId);
   return { returned };

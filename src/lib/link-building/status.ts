@@ -22,7 +22,7 @@ export const STEPS: Record<Step, Rule> = {
   pause: { label: "Pause", from: ["active"], to: "paused" },
   complete: { label: "Complete", from: ["active", "paused"], to: "completed" },
 };
-/** Whether the viewer may edit or delete the campaign. Its user sets it up and submits it; from then on only an admin changes it. */
+/** Whether the viewer may edit and delete the campaign freely. Its user sets it up and submits it; from then on that is for admins. */
 export const canChange = (status: LinkCampaignStatus, admin: boolean) => admin || unsent(status);
 /** The steps open to the viewer now, the most likely one first; none for a user. `left`: planned links not posted yet. */
 export const stepsFor = (status: LinkCampaignStatus, admin: boolean, left: number): Step[] =>
@@ -39,6 +39,9 @@ export const decisionsFor = (kind: LinkRequestKind, status: LinkRequestStatus): 
   status === "pending" ? ["approve", "reject"] : status === "approved" && kind === "improvement" ? ["complete"] : [];
 /** Still waiting for an admin, to decide or to do the work. */
 export const requestOpen = (kind: LinkRequestKind, status: LinkRequestStatus) => decisionsFor(kind, status).length > 0;
+
+/** An approved improvement lets the user who asked for it edit the campaign, until an admin completes the request. It never lets them delete it. */
+export const letsEdit = (r: { kind: LinkRequestKind; status: LinkRequestStatus }) => r.kind === "improvement" && r.status === "approved";
 
 /** The campaign ID people see. */
 export const campaignCode = (n: number) => `LB-${n}`;

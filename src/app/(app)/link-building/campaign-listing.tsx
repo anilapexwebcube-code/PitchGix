@@ -1,12 +1,12 @@
 "use client";
 // A user's Link Building campaigns: search, status filter, cards or a table, and a menu of actions for each campaign.
-// Once a campaign is submitted, its user views it here and asks the admins to improve or delete it; admins manage it on All Campaigns.
+// Once a campaign is submitted, its user views it here and asks the admins to improve or delete it. An approved improvement lets them edit it; admins manage it on All Campaigns.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { Button, Card, EmptyState, Input, LinkButton, Table, Td, Th, cx } from "@/components/ui";
 import type { LinkCampaignStatus, LinkRequestKind, LinkRequestStatus } from "@/db/schema";
-import { STATUS_LABEL, canChange } from "@/lib/link-building/status";
+import { STATUS_LABEL, canChange, letsEdit } from "@/lib/link-building/status";
 import { RequestBadge, RequestPopup } from "./requests";
 import { CampaignStatusBadge, useSteps } from "./steps";
 import { Progress, ViewSwitch, useView } from "./view";
@@ -61,14 +61,14 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
   const chosen = campaigns.find((c) => c.id === menu?.id);
   const clear = () => { setQuery(""); setStatus(""); };
 
-  const place = (id: string, button: HTMLButtonElement) => {
+  const place = (c: CampaignRow, button: HTMLButtonElement) => {
     const r = button.getBoundingClientRect();
-    const below = r.bottom + 6, height = 126; // three options
-    setMenu({ id, top: below + height > window.innerHeight ? Math.max(8, r.top - height - 6) : below, left: Math.max(8, r.right - MENU.width) });
+    const below = r.bottom + 6, height = open(c) ? 126 : 162; // three options, or four
+    setMenu({ id: c.id, top: below + height > window.innerHeight ? Math.max(8, r.top - height - 6) : below, left: Math.max(8, r.right - MENU.width) });
   };
 
   const menuButton = (c: CampaignRow) => (
-    <button type="button" disabled={pending} popoverTarget={MENU.id} onClick={(e) => place(c.id, e.currentTarget)} aria-label={`Actions for ${c.name}`}
+    <button type="button" disabled={pending} popoverTarget={MENU.id} onClick={(e) => place(c, e.currentTarget)} aria-label={`Actions for ${c.name}`}
       className="pgx-press grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"><Icon name="more" size={18} strokeWidth={3} /></button>
   );
   /** The one thing most likely wanted next; the menu has the rest. */
@@ -157,6 +157,9 @@ export function CampaignListing({ campaigns }: { campaigns: CampaignRow[] }) {
         {chosen && (
           <>
             <Link href={pageOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="eye" size={15} />View</Link>
+            {!open(chosen) && (chosen.requests.some(letsEdit)
+              ? <Link href={editOf(chosen)} className={cx(menuItem, "hover:bg-slate-100")}><Icon name="settings" size={15} />Edit Campaign</Link>
+              : <button type="button" disabled className={menuItem}><Icon name="settings" size={15} />Edit Campaign</button>)}
             {!open(chosen) ? ASKS.map(({ kind, icon, label, sent }) => {
               const waits = chosen.requests.some((r) => r.kind === kind && r.status === "pending");
               return <button key={kind} type="button" disabled={waits} onClick={() => { pop.current?.hidePopover(); setAsking({ campaign: chosen, kind }); }} className={cx(menuItem, kind === "deletion" ? "text-red-600 hover:bg-red-50" : "hover:bg-slate-100")}><Icon name={icon} size={15} />{waits ? sent : label}</button>;

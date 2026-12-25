@@ -84,7 +84,7 @@ function Checks() {
             {short > 0 && paying && <p className="mt-2">Not enough credits: {count(short, "more credit")} needed. See Credit Summary below.</p>}
           </Notice>
         )}
-        {short > 0 && !paying && <Notice tone="amber">{count(short, "more credit")} needed before an admin can start this campaign. You can submit it already.</Notice>}
+        {short > 0 && !paying && <Notice tone="amber">{count(short, "more credit")} needed before an admin can start this campaign.{unsent(status) && " You can submit it already."}</Notice>}
         {warnings.length > 0 && <Notice tone="amber"><b className="font-semibold">{count(warnings.length, "warning")}</b>{list(warnings)}</Notice>}
         {!stops && <Notice tone="green">{!unsent(status) ? "Nothing needs fixing." : warnings.length ? "The campaign can be submitted." : "Everything is filled in. The campaign is ready to submit."}</Notice>}
       </div>

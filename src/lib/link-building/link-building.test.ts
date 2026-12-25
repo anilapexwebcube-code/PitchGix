@@ -3,7 +3,7 @@ import test from "node:test";
 import { IMAGE_MAX, imageType, measure } from "./images";
 import { readPage } from "./page-check";
 import { addDays, planLinks } from "./plan";
-import { canChange, canRequest, decisionsFor, requestOpen, stepsFor } from "./status";
+import { canChange, canRequest, decisionsFor, letsEdit, requestOpen, stepsFor } from "./status";
 import { NEW_STRATEGY, anchorAdvice, checkStrategy, cityOpen, newTarget, summarise, type Strategy, type Terms } from "./strategy-data";
 import { EMPTY, checkBusiness, galleryLinks, parseUrl, type BusinessSetup } from "./wizard-data";
 
@@ -90,6 +90,12 @@ test("a request is decided once; only an approved improvement is still to be com
   }
   assert.deepEqual(decisionsFor("improvement", "approved"), ["complete"]);
   assert.deepEqual(decisionsFor("deletion", "approved"), []);
+});
+
+test("only an approved improvement lets a user edit a submitted campaign, until it is completed", () => {
+  for (const kind of ["improvement", "deletion"] as const) for (const status of ["pending", "approved", "rejected", "completed", "closed"] as const) {
+    assert.equal(letsEdit({ kind, status }), kind === "improvement" && status === "approved", `${kind} ${status}`);
+  }
 });
 
 test("images are known by their content, not their name, and fit in one request to the hosting", () => {
