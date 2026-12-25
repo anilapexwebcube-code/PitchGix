@@ -9,6 +9,7 @@ const { widgetTick } = await import("../src/lib/gmb/widget/run");
 const { reviewsTick } = await import("../src/lib/gmb/reviews/work");
 const { asksTick } = await import("../src/lib/gmb/asks/work");
 const { healthTick } = await import("../src/lib/gmb/birdeye/health");
+const { rankTick } = await import("../src/lib/gmb/rank/work");
 const { calendarTick, pictureTick } = await import("../src/lib/gmb/posts/work");
 const { siteAuditTick } = await import("../src/lib/site-audit/run");
 const { userStatsTick } = await import("../src/lib/users/stats");
@@ -45,6 +46,8 @@ async function loop() {
     catch (e) { log("[reviews] failed: " + ((e as Error).stack || e)); }
     try { await healthTick(Date.now() + 30_000); }
     catch (e) { log("[birdeye] failed: " + ((e as Error).stack || e)); }
+    try { await rankTick(Date.now() + 40_000); }
+    catch (e) { log("[rank] failed: " + ((e as Error).stack || e)); }
     try { await asksTick(Date.now() + 30_000); }
     catch (e) { log("[get reviews] failed: " + ((e as Error).stack || e)); }
     try { await calendarTick(Date.now() + 40_000); await pictureTick(Date.now() + 60_000); }

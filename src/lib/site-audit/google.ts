@@ -175,7 +175,8 @@ export async function readGsc(link: GoogleLink, site: string, inspect: string[])
 }
 
 export type GscDay = { day: string; clicks: number; impressions: number; position: number };
-const analytics = (link: GoogleLink, site: string, body: object) => call<Raw>(link, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`, { type: "web", ...body });
+/** One Search Console report. Rank alerts asks for its own (lib/gmb/rank/search-console.ts). */
+export const analytics = (link: GoogleLink, site: string, body: object) => call<Raw>(link, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`, { type: "web", ...body });
 
 /** A property's clicks, views and position day by day. Google leaves out days without views and days it has not finished. */
 export async function gscDays(link: GoogleLink, site: string, startDate: string, endDate: string): Promise<GscDay[]> {

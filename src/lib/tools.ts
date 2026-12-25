@@ -1,7 +1,7 @@
 // The tools a team can be given. Safe to import from client components (no server code).
 import type { IconName } from "@/components/icons";
 
-export type ToolKey = "outreach" | "link_building" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews" | "gmb_get_reviews" | "gmb_posts";
+export type ToolKey = "outreach" | "link_building" | "gmb_review_reply" | "gmb_review_link" | "gmb_meta_tags" | "gmb_audit" | "gmb_grid_scan" | "gmb_suspension_check" | "gmb_deep_audit" | "gmb_audit_widget" | "gmb_site_audit" | "gmb_reviews" | "gmb_get_reviews" | "gmb_posts" | "gmb_rank_alerts";
 export type ToolGroup = "Outreach" | "GMB";
 
 export type Tool = {
@@ -55,6 +55,10 @@ export const TOOLS: Tool[] = [
   {
     key: "gmb_grid_scan", label: "Map rank grid scan", group: "GMB", href: "/gmb/grid-scan", icon: "pin", status: "live",
     description: "A business's Google Maps rank from every point around it, next to its competitors. Run it once or on a schedule, and share the report with the client.",
+  },
+  {
+    key: "gmb_rank_alerts", label: "Rank alerts", group: "GMB", href: "/gmb/rank-alerts", icon: "bell", status: "live",
+    description: "Know when a Google ranking moves, without checking: daily positions from Search Console, one message a day by email, Slack or in the app, and alerts for scheduled map scans.",
   },
   {
     key: "gmb_deep_audit", label: "Deep GBP audit", group: "GMB", href: "/gmb/deep-audit", icon: "layers", status: "live",

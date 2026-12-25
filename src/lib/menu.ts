@@ -38,6 +38,7 @@ export const GMB_MENU: Record<string, { section: string; label?: string }> = {
   gmb_get_reviews: { section: "Tools" },
   gmb_posts: { section: "Tools" },
   gmb_grid_scan: { section: "Tools" },
+  gmb_rank_alerts: { section: "Tools" },
   gmb_review_link: { section: "Tools", label: "Review link and QR code" },
   gmb_meta_tags: { section: "AI tools", label: "AI meta tag generator" },
   gmb_review_reply: { section: "AI tools" },

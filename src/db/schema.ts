@@ -12,6 +12,7 @@ import type { AskChannel as ReviewAskChannel, CustomerSource, CustomerStatus } f
 import type { Cta, Happening, ImageMode, PhotoSource, Plan, PostSource, Topic } from "../lib/gmb/posts/types";
 import type { AlertKind, GoogleStatus, SavedFilter } from "../lib/gmb/birdeye/types";
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
+import type { Channels, Device, MapRuleId, MapRules, PageShare, RuleId, RuleSet } from "../lib/gmb/rank/rules";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
 
@@ -694,7 +695,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1360,3 +1361,92 @@ export const linkReports = pgTable("link_reports", {
   publishedBy: uuid("published_by").references(() => users.id, { onDelete: "set null" }),
   publishedAt: ts("published_at"),
 }, (t) => [index("link_reports_campaign_idx").on(t.campaignId, t.createdAt)]);
+
+// ---------- Rank alerts ----------
+
+/** A website whose Google positions PitchGix follows, read from the owner's Search Console. */
+export const rankTrackers = pgTable("rank_trackers", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** the Google account it reads with; null = disconnected */
+  linkId: uuid("link_id").references(() => googleLinks.id, { onDelete: "set null" }),
+  /** the property as Search Console names it: sc-domain:example.com or https://example.com/ */
+  property: text("property").notNull(),
+  /** three small letters as Google writes them; "" = every country */
+  country: text("country").notNull().default(""),
+  /** MOBILE or DESKTOP; "" = all */
+  device: text("device").$type<Device>().notNull().default(""),
+  rules: jsonb("rules").$type<RuleSet>().notNull(),
+  threshold: integer("threshold").notNull().default(5),
+  channels: jsonb("channels").$type<Channels>().notNull(),
+  /** encrypted Slack webhook address */
+  slackEnc: text("slack_enc"),
+  /** the last day Google has published */
+  latestDay: date("latest_day"),
+  nextAt: ts("next_at").notNull().defaultNow(),
+  checkedAt: ts("checked_at"),
+  /** the last time alerts went out: at most one email and one notification a day */
+  toldAt: ts("told_at"),
+  /** why the last check failed; "" = fine */
+  error: text("error").notNull().default(""),
+  /** why the last email or Slack message did not go out */
+  sendError: text("send_error").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("rank_trackers_owner_idx").on(t.ownerId, t.createdAt), index("rank_trackers_next_idx").on(t.nextAt), uniqueIndex("rank_trackers_owner_site_uq").on(t.ownerId, t.property, t.country, t.device)]);
+
+export const rankKeywords = pgTable("rank_keywords", {
+  id: id(),
+  trackerId: uuid("tracker_id").notNull().references(() => rankTrackers.id, { onDelete: "cascade" }),
+  keyword: text("keyword").notNull(),
+  /** the page that should rank for it; "" = none set */
+  targetUrl: text("target_url").notNull().default(""),
+  /** changes up to this day are handled; null = its history is not read yet */
+  handledDay: date("handled_day"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("rank_keywords_tracker_uq").on(t.trackerId, t.keyword)]);
+
+/** One keyword on one day. A day on which Google did not show the website has no row. */
+export const rankDays = pgTable("rank_days", {
+  keywordId: uuid("keyword_id").notNull().references(() => rankKeywords.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  position: numeric("position", { precision: 6, scale: 2, mode: "number" }).notNull(),
+  clicks: integer("clicks").notNull(),
+  impressions: integer("impressions").notNull(),
+  /** the pages Google showed, most views first */
+  pages: jsonb("pages").$type<PageShare[]>().notNull().default([]),
+}, (t) => [primaryKey({ columns: [t.keywordId, t.day] })]);
+
+/** What to tell about a scheduled map scan. No row = nothing. */
+export const rankMapRules = pgTable("rank_map_rules", {
+  scheduleId: uuid("schedule_id").primaryKey().references(() => gridSchedules.id, { onDelete: "cascade" }),
+  rules: jsonb("rules").$type<MapRules>().notNull(),
+});
+
+/** Every alert: from a website keyword (tracker) or from a scheduled map scan (schedule). */
+export const rankAlerts = pgTable("rank_alerts", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  trackerId: uuid("tracker_id").references(() => rankTrackers.id, { onDelete: "cascade" }),
+  keywordId: uuid("keyword_id").references(() => rankKeywords.id, { onDelete: "set null" }),
+  scheduleId: uuid("schedule_id").references(() => gridSchedules.id, { onDelete: "set null" }),
+  scanId: uuid("scan_id").references(() => gridScans.id, { onDelete: "set null" }),
+  /** the website or the business */
+  about: text("about").notNull(),
+  keyword: text("keyword").notNull(),
+  rule: text("rule").$type<RuleId | MapRuleId>().notNull(),
+  /** better, worse, or neither */
+  up: boolean("up"),
+  text: text("text").notNull(),
+  from: numeric("from_value", { precision: 6, scale: 2, mode: "number" }),
+  to: numeric("to_value", { precision: 6, scale: 2, mode: "number" }),
+  page: text("page").notNull().default(""),
+  /** the day of the change in Google's numbers */
+  day: date("day").notNull(),
+  readAt: ts("read_at"),
+  /** when it went out by email, Slack and the bell; null = waiting for the next message */
+  sentAt: ts("sent_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("rank_alerts_owner_idx").on(t.ownerId, t.createdAt), index("rank_alerts_tracker_idx").on(t.trackerId, t.createdAt),
+  uniqueIndex("rank_alerts_keyword_uq").on(t.keywordId, t.rule, t.day), uniqueIndex("rank_alerts_scan_uq").on(t.scanId, t.keyword, t.rule),
+]);

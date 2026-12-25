@@ -10,6 +10,7 @@ import { owned, type Viewer } from "@/lib/scope";
 import { MAP_SPAN } from "../map-check";
 import { MapsLimitError, positionOf, rankedNear, searchPlaces, type PlaceDetails } from "../places";
 import { credits, spend } from "./credits";
+import { mapAlerts } from "../rank/work";
 import { nextRun } from "./schedule";
 import { findMe, myRanks, rankStats, rankText } from "./stats";
 import { FAILED, OK, TODO, type GridConfig, type KeywordData } from "./types";
@@ -144,6 +145,7 @@ async function announce(scan: Scan, results: Result[]) {
   const name = scan.config.business.name, href = `/gmb/grid-scan/${scan.id}`;
   const lines = results.map((r) => `${r.keyword}: average rank ${rankText(rankStats(myRanks(r.data)).avg)}`);
   await notify([scan.createdBy], { kind: "grid_scan", title: `Grid scan finished: ${name}`, body: lines.join(" · "), href });
+  await mapAlerts(scan, results).catch((e) => console.error("[grid] map alerts", e));
   try {
     const [sch] = await db.select({ emailMe: t.gridSchedules.emailMe }).from(t.gridSchedules).where(eq(t.gridSchedules.id, scan.scheduleId));
     if (!sch?.emailMe) return;

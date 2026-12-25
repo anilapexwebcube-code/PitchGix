@@ -85,6 +85,11 @@
   --pgx-selected: #eef5ff;
   --pgx-track: #eef1f6;
   --pgx-chart: #006cd9;
+  /* position groups, best to worst: one hue, checked for contrast and for colour-blind readers */
+  --pgx-band-1: #003f82;
+  --pgx-band-2: #0a6fd6;
+  --pgx-band-3: #4892e6;
+  --pgx-band-4: #83b3ec;
   --pgx-grid: #e2e8f0;
   --pgx-axis: #64748b;
   --pgx-lift: 0 14px 30px -12px rgb(15 23 42 / .18), 0 2px 6px rgb(15 23 42 / .05);
@@ -102,6 +107,10 @@ html.dark {
   --pgx-sky-1: #1d4ed8;
   --pgx-sky-2: #5a9dff;
   --pgx-sky-3: #7c3aed;
+  --pgx-band-1: #a9d0ff;
+  --pgx-band-2: #5a9dff;
+  --pgx-band-3: #2f6fd0;
+  --pgx-band-4: #2a4f8c;
   --pgx-canvas: #07080c;
   --pgx-surface: #0f1218;
   --pgx-surface-2: #141927;
@@ -736,6 +745,17 @@ tr:focus-within .pgx-row-actions {
 }
 
 /* Confirmation popup */
+/* A dialog that stands at the right edge, full height (keyword history). */
+.pgx-drawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: none;
+}
+.pgx-drawer[open] { animation: pgx-drawer-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.pgx-drawer::backdrop { background: rgb(7 8 12 / 0.45); }
+@keyframes pgx-drawer-in { from { transform: translateX(28px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pgx-drawer[open] { animation: none; } }
+
 .pgx-dialog::backdrop {
   background: rgb(2 6 23 / .5);
   backdrop-filter: blur(3px);

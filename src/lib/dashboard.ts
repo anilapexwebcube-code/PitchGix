@@ -13,7 +13,7 @@ const KEYS = [
   "businesses", "businessesNew", "reviews", "reviewsNew", "rating", "toAnswer", "lowToAnswer", "drafts",
   "postsPlanned", "postsWaiting", "postsAttention", "posted", "asked", "customers", "notes",
   "audits", "auditsBefore", "auditsAll", "scans", "scansBefore", "scansAll", "deeps", "deepsBefore", "deepsAll", "crawls", "crawlsBefore",
-  "sites", "sitesPoor", "leadsWaiting", "leadsNew", "campaigns", "mailboxesBroken", "googleBroken",
+  "sites", "sitesPoor", "leadsWaiting", "leadsNew", "campaigns", "mailboxesBroken", "googleBroken", "rankSites", "rankUnread",
   "linksActive", "linksWaiting", "linksApproved", "linksRejected", "linksLate", "linksPosted",
 ] as const;
 export type Counts = Record<(typeof KEYS)[number], number>;
@@ -67,6 +67,10 @@ async function groups(v: { id: string | SQL; role: Viewer["role"] }, tools: read
     add(sql`site_runs x JOIN site_projects p ON p.id = x.project_id ${own("p.created_by")} WHERE x.created_at >= ${before}`, { crawls: now, crawlsBefore: prev });
     add(sql`site_projects p JOIN LATERAL (SELECT r.score FROM site_runs r WHERE r.project_id = p.id AND r.status = 'done' ORDER BY r.created_at DESC LIMIT 1) r ON true
       WHERE r.score < ${POOR_SITE} ${own("p.created_by")}`, { sitesPoor: all });
+  }
+  if (has("gmb_rank_alerts")) {
+    add(sql`rank_trackers x WHERE true ${own("x.owner_id")}`, { rankSites: all });
+    add(sql`rank_alerts x WHERE x.read_at IS NULL ${own("x.owner_id")}`, { rankUnread: all });
   }
   if (has("gmb_audit_widget")) {
     add(sql`audit_requests x JOIN audit_widgets w ON w.id = x.widget_id WHERE (x.stage IN ('pending', 'queued', 'failed') OR (x.stage = 'ready' AND NOT w.auto_send_report)) ${own("x.owner_id")}`, { leadsWaiting: all });

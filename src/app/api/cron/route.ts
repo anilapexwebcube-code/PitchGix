@@ -7,6 +7,7 @@ import { runTick } from "@/lib/engine/tick";
 import { gridTick } from "@/lib/gmb/grid/run";
 import { asksTick } from "@/lib/gmb/asks/work";
 import { healthTick } from "@/lib/gmb/birdeye/health";
+import { rankTick } from "@/lib/gmb/rank/work";
 import { calendarTick, pictureTick } from "@/lib/gmb/posts/work";
 import { reviewsTick } from "@/lib/gmb/reviews/work";
 import { userStatsTick } from "@/lib/users/stats";
@@ -41,6 +42,7 @@ async function handle(req: Request) {
       siteAuditTick(started + 44_000).catch((e) => console.error("[site audit] tick", e)),
       reviewsTick(started + 44_000).catch((e) => console.error("[reviews] tick", e)),
       healthTick(started + 44_000).catch((e) => console.error("[birdeye] tick", e)),
+      rankTick(started + 48_000).catch((e) => console.error("[rank] tick", e)),
       asksTick(started + 50_000).catch((e) => console.error("[get reviews] tick", e)),
       calendarTick(started + 50_000).catch((e) => console.error("[posts] tick", e)),
       pictureTick(started + 56_000).catch((e) => console.error("[posts] picture", e)),

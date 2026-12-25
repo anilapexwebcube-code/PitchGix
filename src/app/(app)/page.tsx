@@ -390,6 +390,7 @@ const lineOf = (c: Counts, range: number): Record<ToolKey, string> => ({
   gmb_reviews: `${fmt(c.reviews)} saved, ${fmt(c.toAnswer)} to answer`,
   gmb_get_reviews: `${fmt(c.customers)} ${plural(c.customers, "customer", "customers")}, ${fmt(c.asked)} asked in ${range} days`,
   gmb_posts: `${fmt(c.postsPlanned)} planned, ${fmt(c.posted)} posted in ${range} days`,
+  gmb_rank_alerts: `${fmt(c.rankSites)} ${plural(c.rankSites, "website", "websites")}, ${fmt(c.rankUnread)} unread ${plural(c.rankUnread, "alert", "alerts")}`,
   gmb_audit: `${fmt(c.auditsAll)} ${plural(c.auditsAll, "audit", "audits")} so far`,
   gmb_grid_scan: `${fmt(c.scansAll)} ${plural(c.scansAll, "scan", "scans")} so far`,
   gmb_deep_audit: `${fmt(c.deepsAll)} ${plural(c.deepsAll, "audit", "audits")} so far`,

@@ -38,6 +38,7 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "posts.draft": ["Tools", "Saved a draft post"], "posts.schedule": ["Tools", "Planned a Google post"], "posts.publish": ["Tools", "Put a post on Google"], "posts.sent": ["Tools", "A planned post went up on Google"], "posts.delete": ["Tools", "Deleted a planned post"],
   "posts.approve": ["Tools", "Approved planned posts"], "posts.picture": ["Tools", "Made an AI picture for a post"], "posts.plan": ["Tools", "Changed the auto posting plan"], "posts.plan_switch": ["Tools", "Switched auto posting"], "posts.fill": ["Tools", "Had the plan write its posts"],
   "posts.approval": ["Tools", "Made a link for the client to approve posts"], "posts.google_delete": ["Tools", "Deleted a post from Google"],
+  "rank.add": ["Tools", "Turned on rank alerts"], "rank.keywords": ["Tools", "Added keywords to rank alerts"], "rank.rules": ["Tools", "Changed the rank alert rules"], "rank.map_rules": ["Tools", "Changed the map scan alerts"], "rank.delete": ["Tools", "Deleted a website from Rank alerts"], "rank.connect": ["Tools", "Connected Search Console"],
   "asks.email": ["Tools", "Emailed a review request"], "asks.share": ["Tools", "Opened a review request in WhatsApp or messages"], "asks.add": ["Tools", "Added customers to ask for a review"], "asks.remove": ["Tools", "Removed a customer from Get reviews"],
   "asks.switch": ["Tools", "Switched the review request automation"], "asks.settings": ["Tools", "Changed the review request settings"], "asks.hook": ["Tools", "Changed the address for other tools in Get reviews"],
   "campaign.create": ["Outreach", "Made a campaign"], "campaign.start": ["Outreach", "Started a campaign"], "campaign.delete": ["Outreach", "Deleted a campaign"],
@@ -76,6 +77,10 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "gbp.review_reply": case "gbp.stop_watching": return { what: named(s(d.business)), href: live(s(d.business), `/gmb/businesses/${s(d.business)}`) };
     case "reviews.read": case "reviews.reply": case "reviews.bulk_reply": case "reviews.marked": case "reviews.auto_reply": case "reviews.autopilot": case "reviews.export": case "reviews.post": case "reviews.post_sent":
       return { what: [named(s(d.business)) || (action === "reviews.export" ? "All businesses" : ""), plural(d.count, "reply", "replies"), action === "reviews.autopilot" ? (d.on ? "on" : "off") : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/reviews/${s(d.business)}`) };
+    case "rank.add": case "rank.keywords": return { what: [s(d.site), plural(d.count, "keyword", "keywords")].filter(Boolean).join(", "), href: live(id, `/gmb/rank-alerts/${id}`) };
+    case "rank.rules": return { what: s(d.site), href: live(id, `/gmb/rank-alerts/${id}`) };
+    case "rank.delete": return { what: s(d.site), href: null };
+    case "rank.map_rules": return { what: "", href: "/gmb/rank-alerts?tab=maps" };
     case "asks.email": case "asks.share": case "asks.add": case "asks.remove": case "asks.switch": case "asks.settings": case "asks.hook":
       return { what: [named(s(d.business)), plural(d.count, "customer", "customers"), typeof d.on === "boolean" ? (d.on ? "on" : "off") : "", s(d.channel) === "sms" ? "text message" : s(d.channel) === "whatsapp" ? "WhatsApp" : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/get-reviews/${s(d.business)}`) };
     case "posts.draft": case "posts.schedule": case "posts.publish": case "posts.sent": case "posts.delete": case "posts.approve": case "posts.picture": case "posts.plan": case "posts.plan_switch": case "posts.fill": case "posts.approval": case "posts.google_delete":
@@ -102,10 +107,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The current names behind the ids in these entries (deleted items have none). */
 async function namesFor(rows: { action: string; details: unknown }[]): Promise<Map<string, string>> {
-  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set(), links: new Set() };
+  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set(), links: new Set(), rank: new Set() };
   const need: Record<string, [string, string]> = {
     "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("reviews.") || k.startsWith("asks.") || k.startsWith("posts.")).map((k) => [k, ["client", "business"] as [string, string]])), "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
     "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
+    "rank.add": ["rank", "id"], "rank.keywords": ["rank", "id"], "rank.rules": ["rank", "id"],
     "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("link.")).map((k) => [k, ["links", "id"] as [string, string]])),
   };
   for (const r of rows) {
@@ -123,6 +129,7 @@ async function namesFor(rows: { action: string; details: unknown }[]): Promise<M
     pick("campaign", (ids) => db.select({ id: t.campaigns.id, name: t.campaigns.name }).from(t.campaigns).where(inArray(t.campaigns.id, ids))),
     pick("contact", (ids) => db.select({ id: t.contacts.id, name: t.contacts.email }).from(t.contacts).where(inArray(t.contacts.id, ids))),
     pick("deal", (ids) => db.select({ id: t.deals.id, name: t.deals.website }).from(t.deals).where(inArray(t.deals.id, ids))),
+    pick("rank", (ids) => db.select({ id: t.rankTrackers.id, name: t.rankTrackers.property }).from(t.rankTrackers).where(inArray(t.rankTrackers.id, ids))),
     pick("links", (ids) => db.select({ id: t.linkCampaigns.id, name: t.linkCampaigns.name }).from(t.linkCampaigns).where(inArray(t.linkCampaigns.id, ids))),
   ]);
   return new Map(found.flat().map((x) => [x.id, x.name ?? ""]));
