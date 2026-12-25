@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { Sidebar } from "@/components/sidebar";
+import { ComposeHost } from "@/components/compose";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { getLook, themeOf } from "@/lib/look/store";
@@ -49,6 +50,12 @@ async function NewCampaign() {
       <Icon name="plus" size={15} strokeWidth={2.4} /><span className="max-sm:sr-only md:max-lg:sr-only">New campaign</span>
     </Link>
   );
+}
+
+/** The window the menu's Compose button opens: outreach users only. */
+async function Compose() {
+  const u = await requireUser({ allowNo2fa: true });
+  return u.tools.includes("outreach") ? <ComposeHost userId={u.id} /> : null;
 }
 
 /** Top right: the notification bell and the account menu. */
@@ -129,6 +136,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
+      <Suspense fallback={null}><Compose /></Suspense>
     </div>
   );
 }

@@ -23,14 +23,23 @@ export function inboxScope(v: Who): { inbound: SQL; sent: SQL; contact: SQL; dea
   };
 }
 
-/** One row per contact who replied: i = their replies, o = our last sent email, c = the contact. `only` narrows an admin's view (`AND c...`). */
-export function inboxBase(v: Who, only: SQL = sql``): SQL {
+/**
+ * One row per contact who replied: i = their replies, o = our last sent email, c = the contact. `only` narrows an admin's view (`AND c...`).
+ * `withSent` adds the people the viewer wrote to by hand who have not answered: `last_in` is empty for them. `last_at` is there for everyone.
+ */
+export function inboxBase(v: Who, only: SQL = sql``, withSent = false): SQL {
   const s = inboxScope(v);
   // coalesce: the emails are found by contact; without it the database also reads every email of a busy mailbox, per contact
   const sent = v.role === "admin" ? sql`` : sql`AND coalesce(mailbox_id = ANY(ARRAY(SELECT id FROM mailboxes WHERE owner_id = ${v.id})), false)`;
+  const written = withSent ? sql`
+          UNION ALL
+          SELECT contact_id, NULL, max(sent_at), 0, 0 FROM messages m
+          WHERE sent_by_user_id IS NOT NULL AND contact_id IS NOT NULL AND status IN ('sent', 'bounced') ${s.sent}
+            AND NOT EXISTS (SELECT 1 FROM inbound_messages WHERE contact_id = m.contact_id AND kind = 'reply' ${s.inbound})
+          GROUP BY contact_id` : sql``;
   return sql`
-    FROM (SELECT contact_id, max(received_at) AS last_in, count(*) FILTER (WHERE read_at IS NULL)::int AS unread, count(*)::int AS n
-          FROM inbound_messages WHERE kind = 'reply' AND contact_id IS NOT NULL ${s.inbound} GROUP BY contact_id) i
+    FROM (SELECT contact_id, max(received_at) AS last_in, max(received_at) AS last_at, count(*) FILTER (WHERE read_at IS NULL)::int AS unread, count(*)::int AS n
+          FROM inbound_messages WHERE kind = 'reply' AND contact_id IS NOT NULL ${s.inbound} GROUP BY contact_id${written}) i
     JOIN contacts c ON c.id = i.contact_id ${s.contact} ${only}
     LEFT JOIN LATERAL (SELECT sent_at AS last_out FROM messages WHERE contact_id = c.id AND status = 'sent' AND sent_at IS NOT NULL ${sent} ORDER BY sent_at DESC LIMIT 1) o ON true`;
 }

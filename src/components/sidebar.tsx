@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
 import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
+import { ComposeButton } from "./compose";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `themes`: this person may pick a theme. */
@@ -99,6 +100,7 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
           <div className="pgx-side-tree">
             <BranchedMenu color="var(--pgx-side-fg)" mutedColor="var(--pgx-side-muted)" accentColor="var(--pgx-side-name)" activeColor="var(--pgx-side-on-fg)" activeFill="var(--pgx-side-on)" lineColor="var(--pgx-side-branch)" items={sections(open.items).map((sec) => ({
               key: `${open.key}-${sec.key}`, label: sec.label,
+              top: sec.items.some((n) => n.href === "/inbox") ? <ComposeButton /> : undefined,
               children: sec.items.map((n) => {
                 const count = n.count === "inbox" ? inbox : 0;
                 return {
@@ -110,7 +112,7 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
             }))} />
           </div>
           {/* the icon rail: one icon per page */}
-          <div className="pgx-side-rail flex-col gap-0.5">{open.items.map(item)}</div>
+          <div className="pgx-side-rail flex-col gap-0.5">{open.items.map((n) => (n.href === "/inbox" ? <Fragment key={n.href}><ComposeButton rail />{item(n)}</Fragment> : item(n)))}</div>
         </div>
       ) : (
         <div key="main" className={cx("flex flex-col gap-0.5", presses > 0 && "pgx-nav-back")}>

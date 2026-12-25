@@ -5,6 +5,9 @@ export type Mailbox = typeof t.mailboxes.$inferSelect;
 export type OutgoingMail = {
   from: { name: string; email: string };
   to: { name?: string; email: string };
+  /** Copies: only an email written by hand has them. */
+  cc?: { name?: string; email: string }[];
+  bcc?: { name?: string; email: string }[];
   replyTo?: string | null;
   subject: string;
   html: string;
@@ -20,6 +23,8 @@ export type SendResult = {
   messageIdHeader: string;
   providerMessageId?: string | null;
   threadId?: string | null;
+  /** Addresses the mail server refused although the email went out to the others (SMTP only). */
+  refused?: string[];
 };
 
 export type InboundMail = {

@@ -1,11 +1,19 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 import type { OutgoingMail } from "./types";
 
-/** Builds the full RFC 5322 message, used as-is by SMTP, the Gmail API and Microsoft Graph. */
-export async function buildMime(m: OutgoingMail): Promise<Buffer> {
+const person = (p: { name?: string; email: string }) => (p.name ? { name: p.name, address: p.email } : p.email);
+
+/**
+ * Builds the full RFC 5322 message, used as-is by SMTP, the Gmail API and Microsoft Graph.
+ * `keepBcc` writes the Bcc header: the Gmail API and Graph read the recipients from the headers (and take Bcc out
+ * themselves). Over SMTP the recipients are in the envelope, so there the header must stay out or everyone sees it.
+ */
+export async function buildMime(m: OutgoingMail, keepBcc = false): Promise<Buffer> {
   const composer = new MailComposer({
     from: { name: m.from.name, address: m.from.email },
-    to: m.to.name ? { name: m.to.name, address: m.to.email } : m.to.email,
+    to: person(m.to),
+    cc: m.cc?.length ? m.cc.map(person) : undefined,
+    bcc: m.bcc?.length ? m.bcc.map(person) : undefined,
     replyTo: m.replyTo || undefined,
     subject: m.subject,
     html: m.html,
@@ -16,7 +24,9 @@ export async function buildMime(m: OutgoingMail): Promise<Buffer> {
     headers: m.headers,
     date: new Date(),
   });
-  return await composer.compile().build();
+  const mime = composer.compile();
+  mime.keepBcc = keepBcc;
+  return await mime.build();
 }
 
 export function domainOf(email: string) {

@@ -37,7 +37,7 @@ export async function verifyGmail(mb: Mailbox) {
 }
 
 export async function sendGmail(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
-  const raw = (await buildMime(m)).toString("base64url");
+  const raw = (await buildMime(m, true)).toString("base64url");
   let sent: { id: string; threadId: string };
   try {
     sent = await call<{ id: string; threadId: string }>(mb, "/messages/send", {

@@ -17,8 +17,10 @@ function ToolButton({ on, active, title, children }: { on: () => void; active?: 
   );
 }
 
-export function RichEditor({ name, defaultValue = "", variables = [], onChange, minHeight }: {
+export function RichEditor({ name, defaultValue = "", variables = [], onChange, minHeight, label }: {
   name: string; defaultValue?: string; variables?: VariableOption[]; onChange?: (html: string) => void; minHeight?: number;
+  /** the name screen readers give the text area */
+  label?: string;
 }) {
   const [html, setHtml] = useState(defaultValue);
   const [source, setSource] = useState(false);
@@ -26,6 +28,7 @@ export function RichEditor({ name, defaultValue = "", variables = [], onChange, 
     extensions: [StarterKit.configure({ link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: null, target: null } }, heading: { levels: [2] }, codeBlock: false, code: false })],
     content: defaultValue,
     immediatelyRender: false,
+    ...(label ? { editorProps: { attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label } } } : {}),
     onUpdate: ({ editor }) => { const h = editor.getHTML(); setHtml(h); onChange?.(h); },
   });
   useEffect(() => { onChange?.(defaultValue); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,7 +75,7 @@ export function RichEditor({ name, defaultValue = "", variables = [], onChange, 
         </div>
       </div>
       {source ? (
-        <textarea value={html} onChange={(e) => { setHtml(e.target.value); onChange?.(e.target.value); }}
+        <textarea aria-label={label} value={html} onChange={(e) => { setHtml(e.target.value); onChange?.(e.target.value); }}
           className="block w-full resize-y border-0 p-3 font-mono text-xs outline-none" style={{ minHeight: minHeight ?? 220 }} />
       ) : (
         <div style={{ minHeight: minHeight ?? 220 }}><EditorContent editor={editor} /></div>

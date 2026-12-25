@@ -7,6 +7,7 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { isAdmin, isUuid, myCampaignIds, myMailboxIds, owned, ownerOf } from "@/lib/scope";
 import { htmlToText, variableValues } from "@/lib/template";
+import { copiesOfMessages } from "@/lib/compose";
 import { visibleTo } from "@/lib/reply-desk";
 import { aiEnabled } from "@/lib/ai";
 import type { PickerReply } from "@/lib/saved-replies";
@@ -27,7 +28,7 @@ import { OwnerNote } from "@/components/owner";
 export const metadata = { title: "Conversation" };
 
 type Item =
-  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; opens: number; clicks: number }
+  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; copies: string; opens: number; clicks: number }
   | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null };
 
 async function Body({ params }: { params: Promise<{ contactId: string }> }) {
@@ -61,10 +62,11 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
       .where(and(eq(t.inboundMessages.contactId, contactId), eq(t.inboundMessages.kind, "reply"), isNull(t.inboundMessages.readAt), myInbound)));
   }
 
+  const copies = await copiesOfMessages(out.filter(({ m }) => m.sentByUserId && !m.campaignId).map(({ m }) => m.id));
   const items: Item[] = [
     ...out.map(({ m, mailbox }): Item => ({
       kind: "out", id: m.id, at: m.sentAt, subject: m.subject, text: stripQuoted(htmlToText(m.bodyHtml)), from: mailbox ?? "",
-      status: m.status, manual: !!m.sentByUserId, opens: m.openCount, clicks: m.clickCount,
+      status: m.status, manual: !!m.sentByUserId, copies: copies.get(m.id) ?? "", opens: m.openCount, clicks: m.clickCount,
     })),
     ...inbound.map((m): Item => ({
       kind: "in", id: m.id, at: m.receivedAt, subject: m.subject, text: m.bodyText || m.snippet, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail,
@@ -114,7 +116,8 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
                 <span><b className="text-slate-700">{it.manual ? "You" : "Campaign"}</b> from {it.from}{it.status === "bounced" && <span className="ml-2 text-red-600">bounced</span>}</span>
                 <span className="tabular-nums">{fmtDate(it.at)}{it.opens > 0 && ` · opened ${it.opens}×`}{it.clicks > 0 && ` · ${it.clicks} click${it.clicks > 1 ? "s" : ""}`}</span>
               </div>
-              <p className="text-sm font-medium text-slate-800">{it.subject}</p>
+              {it.copies && <p className="mb-1 break-words text-xs text-slate-500">{it.copies}</p>}
+              <p className="text-sm font-medium text-slate-800">{it.subject || "(no subject)"}</p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>
             </div>
           ) : (
@@ -143,7 +146,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
                   footer={<p className="text-xs text-slate-500">Sent as a reply in the same thread, with the mailbox signature and their last message quoted below. No tracking is added.</p>} />
               </Card>
             )
-          ) : <Notice tone="blue">No reply from this contact yet.</Notice>}
+          ) : <Notice tone="blue">No reply from this contact yet. When they answer, it appears here and you can reply.</Notice>}
         </div>
 
         <div className="space-y-6">

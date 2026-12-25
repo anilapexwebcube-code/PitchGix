@@ -72,13 +72,16 @@ export async function verifySmtp(mb: Mailbox) {
 
 export async function sendSmtp(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
   const raw = await buildMime(m);
+  const to = [m.to, ...(m.cc ?? []), ...(m.bcc ?? [])].map((p) => p.email);
+  let refused: string[];
   try {
-    await transport(mb).sendMail({ envelope: { from: mb.email, to: [m.to.email] }, raw });
+    const info = await transport(mb).sendMail({ envelope: { from: mb.email, to }, raw });
+    refused = (info.rejected ?? []).map((r) => String(r).toLowerCase());
   } catch (err) {
     throw smtpFailure(err as SmtpError);
   }
-  if (mb.saveSentCopy && mb.imapHost) await appendToSent(mb, raw).catch((e) => console.warn(`[smtp] could not save sent copy for ${mb.email}: ${e.message}`));
-  return { messageIdHeader: m.messageId };
+  if (mb.saveSentCopy && mb.imapHost) await appendToSent(mb, m.bcc?.length ? await buildMime(m, true) : raw).catch((e) => console.warn(`[smtp] could not save sent copy for ${mb.email}: ${e.message}`));
+  return { messageIdHeader: m.messageId, ...(refused.length ? { refused } : {}) };
 }
 
 async function appendToSent(mb: Mailbox, raw: Buffer) {

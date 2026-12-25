@@ -19,6 +19,7 @@
     "selftest": "tsx --conditions=react-server scripts/selftest.ts",
     "test": "tsx --conditions=react-server --test \"src/**/*.test.ts\"",
     "e2e:local": "tsx --conditions=react-server scripts/e2e-local.ts",
+    "e2e:compose": "tsx --conditions=react-server scripts/e2e-compose.ts",
     "ext:zip": "node scripts/zip-extension.mjs"
   },
   "dependencies": {

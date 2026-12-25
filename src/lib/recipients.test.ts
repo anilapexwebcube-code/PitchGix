@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildMime } from "./mail/compose";
+import { copiesText, parseRecipients, personText, readCopies } from "./recipients";
+
+test("addresses are read as people type them", () => {
+  assert.deepEqual(parseRecipients('Ann@Site.com, "Roy, Bob" <bob@site.com>; cat@site.com\nann@site.com'), {
+    people: [{ email: "ann@site.com", name: "" }, { email: "bob@site.com", name: "Roy Bob" }, { email: "cat@site.com", name: "" }], bad: [],
+  });
+  assert.equal(parseRecipients("a@site.com b@site.com").people.length, 2);
+  assert.deepEqual(parseRecipients(" , "), { people: [], bad: [] });
+});
+
+test("what is not an address is named, not dropped", () => {
+  assert.deepEqual(parseRecipients("ann, bob@site, Cat <cat@site.com>").bad, ["ann", "bob@site"]);
+});
+
+test("a chosen contact reads back as the same person", () => {
+  const p = { email: "ann@site.com", name: 'Ann "A", Lee' };
+  assert.equal(parseRecipients(personText(p) + ", ").people[0].email, "ann@site.com");
+  assert.deepEqual(parseRecipients(personText(p)).bad, []);
+});
+
+test("copies are kept and read back", () => {
+  assert.deepEqual(readCopies(copiesText(["a@x.com", "b@y.com"], ["c@z.com"])), { cc: ["a@x.com", "b@y.com"], bcc: ["c@z.com"] });
+  assert.deepEqual(readCopies(copiesText([], ["c@z.com"])), { cc: [], bcc: ["c@z.com"] });
+  assert.equal(copiesText([], []), "");
+  assert.deepEqual(readCopies("Step 1"), { cc: [], bcc: [] });
+});
+
+test("Bcc is written only for providers that read it from the headers", async () => {
+  const mail = {
+    from: { name: "Me", email: "me@site.com" }, to: { email: "ann@site.com" }, cc: [{ email: "cc@site.com" }], bcc: [{ email: "hidden@site.com" }],
+    subject: "Hi", html: "<p>Hi</p>", text: "Hi", messageId: "<1@site.com>", headers: {},
+  };
+  const smtp = (await buildMime(mail)).toString(), api = (await buildMime(mail, true)).toString();
+  assert.match(smtp, /^Cc: cc@site\.com$/m);
+  assert.doesNotMatch(smtp, /hidden@site\.com/);
+  assert.match(api, /^Bcc: hidden@site\.com$/m);
+});

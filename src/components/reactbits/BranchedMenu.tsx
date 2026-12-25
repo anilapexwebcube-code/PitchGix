@@ -3,7 +3,7 @@
 // From React Bits (https://reactbits.dev, BranchedMenu, TS + Tailwind), MIT + Commons Clause.
 // PitchGix: changed for the side menu. The active row has its own text and fill colours. Rows are links (real pages, open in a new tab, prefetch), the active
 // row comes from the page instead of a click, icons are any ReactNode (no @hugeicons packages), a row can
-// carry a badge, and the demo items are gone. No trunk line or trunk marker (PitchGix); branches, traced line and folding as before.
+// carry a badge, a section can have a button above its rows, and the demo items are gone. No trunk line or trunk marker (PitchGix); branches, traced line and folding as before.
 
 import React, { useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -22,6 +22,8 @@ export interface BranchedMenuChild {
 export interface BranchedMenuItem {
   key: string;
   label: string;
+  /** shown between the section name and its rows */
+  top?: ReactNode;
   children: BranchedMenuChild[];
 }
 
@@ -130,6 +132,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
             </button>
             <div className="grid [grid-template-rows:0fr] [transition:grid-template-rows_var(--bm-fold)_cubic-bezier(0.23,1,0.32,1)] group-data-[open]/section:[grid-template-rows:1fr] motion-reduce:transition-none">
               <div className="min-h-0 overflow-hidden">
+                {item.top ? <div className="pt-1 pr-0.5 pb-1.5 pl-0.5" inert={!isOpen}>{item.top}</div> : null}
                 <div id={bodyId} className="relative box-border py-1" style={{ height: bodyH }} inert={!isOpen}>
                   <svg
                     className="pointer-events-none absolute top-0 left-0 overflow-visible opacity-0 [transition:opacity_200ms_ease] group-data-[open]/section:opacity-100 group-data-[open]/section:[transition:opacity_250ms_ease_100ms]"

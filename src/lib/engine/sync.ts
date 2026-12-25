@@ -11,6 +11,7 @@ import { suppress } from "../suppression";
 import { findPrice, stripQuoted } from "../price";
 import { dealFromReply } from "../deals";
 import { adminIds, notify, type NotifyInput } from "../notify";
+import { readCopies } from "../recipients";
 
 type Log = (msg: string) => void;
 const MAX_RETRIES = 10;
@@ -129,6 +130,14 @@ export async function processInbound(mb: Mailbox, m: InboundMail, maps: Maps): P
   return r.isNew;
 }
 
+/** The people in Cc and Bcc of an email written by hand (a campaign email has none). */
+async function copiesOf(tx: Executor, m: SentRow): Promise<string[]> {
+  if (m.campaignId || m.step !== null) return [];
+  const e = await tx.query.events.findFirst({ columns: { detail: true }, where: and(eq(t.events.messageId, m.id), eq(t.events.type, "sent")) });
+  const { cc, bcc } = readCopies(e?.detail);
+  return [...cc, ...bcc];
+}
+
 /** `notice` is sent after the changes are saved; `to` null = the admins. */
 type Handled = { isNew: boolean; notice?: { to: string | null; input: NotifyInput } };
 
@@ -140,12 +149,19 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
     if (!target) for (const r of info.recipients) { target = maps.byEmail.get(r); if (target) break; }
     if (!target && m.threadId) target = maps.byThread.get(m.threadId);
     if (!target) return { isNew: false };
+    // only a copy (Cc or Bcc) did not arrive: the person it was written to got it, so they are not marked as bounced
+    const lost = info.recipients.length && !info.recipients.includes(target.toEmail.toLowerCase())
+      ? (await copiesOf(tx, target)).filter((e) => info.recipients.includes(e)) : [];
     const inserted = await tx.insert(t.inboundMessages).values({
       mailboxId: mb.id, providerId: m.providerId, kind: "bounce", messageId: target.id, contactId: target.contactId,
       campaignId: target.campaignId, fromEmail: m.fromEmail, fromName: m.fromName, subject: m.subject,
-      snippet: info.reason, receivedAt: m.receivedAt,
+      snippet: lost.length ? `The copy to ${lost.join(", ")} did not arrive. ${info.reason}` : info.reason, receivedAt: m.receivedAt,
     }).onConflictDoNothing().returning({ id: t.inboundMessages.id });
     if (!inserted.length) return { isNew: false };
+    if (lost.length) {
+      if (info.hard) for (const e of lost) await suppress("email", e, "bounced", info.reason, tx);
+      return { isNew: true };
+    }
     await tx.update(t.messages).set({ status: "bounced", bouncedAt: m.receivedAt }).where(eq(t.messages.id, target.id));
     await tx.insert(t.events).values({ type: "bounce", messageId: target.id, contactId: target.contactId, campaignId: target.campaignId, mailboxId: mb.id, detail: info.reason });
     if (info.hard && target.contactId) {
@@ -172,6 +188,12 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
   }).onConflictDoNothing().returning({ id: t.inboundMessages.id });
   if (!inserted.length) return { isNew: false };
   if (kind === "unsubscribe") {
+    const from = m.fromEmail.toLowerCase();
+    if (from !== target.toEmail.toLowerCase() && (await copiesOf(tx, target)).includes(from)) {
+      // someone who only got a copy asks to stop: that blocks them, not the person the email was written to
+      await suppress("email", from, "unsubscribed", `Replied asking to stop: "${(m.snippet || m.subject).slice(0, 120)}"`, tx);
+      return { isNew: true };
+    }
     await unsubscribe(target.id, { ip: null, ua: "", method: "REPLY" }, `Replied asking to stop: "${(m.snippet || m.subject).slice(0, 120)}"`, tx);
     return { isNew: true };
   }

@@ -29,7 +29,7 @@ export async function verifyMicrosoft(mb: Mailbox) {
 }
 
 export async function sendMicrosoft(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
-  const mime = (await buildMime(m)).toString("base64");
+  const mime = (await buildMime(m, true)).toString("base64");
   const draftRes = await call(mb, "/me/messages", { method: "POST", headers: { "Content-Type": "text/plain" }, body: mime });
   const draft = (await draftRes.json()) as { id: string; internetMessageId?: string; conversationId?: string };
   await call(mb, `/me/messages/${encodeURIComponent(draft.id)}/send`, { method: "POST", headers: { "Content-Length": "0" } });
