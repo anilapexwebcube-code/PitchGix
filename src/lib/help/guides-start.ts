@@ -121,10 +121,10 @@ const guides: Guide[] = [
       },
       {
         title: "Choose whose work you see",
-        text: "Admins start with **All users**, which counts everybody's data. **Only mine** narrows the page to your own work, and most pages you open from it keep that choice. If you are not an admin, you always see only your own data and this switch is not shown.",
+        text: "Admins have a **Viewing** button. It switches between your own data, **All users** and one person you find by name or email, and most pages you open from the dashboard keep that choice. If you are not an admin, you always see only your own data and this button is not shown.",
         shot: {
           name: "dashboard-filters-and-numbers",
-          alt: "The All users and Only mine switch, the day range and the row of key numbers",
+          alt: "The choice of whose data is shown, the day range and the row of key numbers",
           caption: "Pick whose data and how many days, and the numbers below follow.",
         },
       },
@@ -592,20 +592,15 @@ const guides: Guide[] = [
     steps: [
       {
         title: "Open the page",
-        text: "Choose **Activity** in the main menu. The top half shows what each person has, and the bottom half shows what they did.",
+        text: "Choose **Activity** in the main menu. It lists what every person added and generated.",
       },
       {
         title: "Compare people",
-        text: "**What each user has now** has a card per person with totals, such as businesses, map scans, campaigns and contacts. It also shows their role and whether the account is disabled.",
-        shot: {
-          name: "activity-log-totals",
-          alt: "Cards for each user with their role and totals of businesses, scans, campaigns and more",
-          caption: "One card per person, with a total for each kind of work.",
-        },
+        text: "Press **What each user has** at the top to open the **Users** page. It has a row per person with totals, such as businesses, audits, contacts and campaigns. You can search it and filter by role, team and status.",
       },
       {
         title: "Open someone's list",
-        text: "Press a total to see that list, already narrowed to that person. Totals on a grey background have no list of their own.",
+        text: "Press a name on the **Users** page to see everything that person has. The number tiles there open the matching list, already narrowed to that person.",
       },
       {
         title: "Read the log",

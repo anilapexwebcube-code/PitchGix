@@ -470,7 +470,7 @@ const guides: Guide[] = [
       },
       {
         title: "Narrow the list",
-        text: "Search for an email or website, or choose a level next to **Priority**. **Priority first** puts urgent conversations on top. The AI sets the priority when someone opens a conversation, so new ones are found under **Not read by AI**.",
+        text: "Type a name, an email address or words into **Search mail**. **Filter and sort** above the list shows one priority only, and **Highest priority first** puts urgent conversations on top. The AI sets the priority when someone opens a conversation, so new ones are found under **Not read yet**.",
       },
       {
         title: "Open a conversation",
