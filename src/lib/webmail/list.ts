@@ -1,20 +1,25 @@
 import "server-only";
 // The rows and counts of the inbox's folders, labels and search.
+import { cache } from "react";
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import type { ReplyIntent, ReplyPriority } from "@/db/schema";
 import { NEEDS_REPLY, inboxBase, inboxScope } from "../inbox-queries";
 import type { Viewer } from "../scope";
 import { htmlToText } from "../template";
+import { searchFeeds } from "./box";
 import { mailReady } from "./ready";
 import type { Search } from "./search";
 import type { Folder } from "./shared";
 
-export const TABS = { primary: "Primary", needs: "Needs reply", unread: "Unread", updates: "Updates" } as const;
+export const TABS = { primary: "Primary", promotions: "Promotions", social: "Social", updates: "Updates", needs: "Needs reply", unread: "Unread", notices: "Bounces and auto-replies" } as const;
 export type Tab = keyof typeof TABS;
+/** Gmail's own categories: they exist once all mail of a Google mailbox is shown. */
+export const CATEGORY_TABS: Tab[] = ["promotions", "social", "updates"];
 
 export type MailRow = {
-  id: string; email: string; name: string; subject: string; snippet: string; at: string; n: number; unread: number; answered: boolean; got: boolean; bounced: boolean;
+  /** `box`: a Gmail conversation; the others are conversations with a contact */
+  id: string; box: boolean; /** the mailbox it is in */ mailbox: string | null; /** what happened to the last email we wrote */ opens: number; clicks: number; email: string; name: string; subject: string; snippet: string; at: string; n: number; unread: number; answered: boolean; got: boolean; bounced: boolean;
   starred: boolean; important: boolean; labels: { id: string; name: string; color: string }[]; files: boolean; until: string | null;
   priority: ReplyPriority | null; intent: ReplyIntent | null; price: string | null; stage: string | null; campaign: string | null; owner_id: string | null;
 };
@@ -75,68 +80,132 @@ function searchSql(q: Search, s: ReturnType<typeof inboxScope>, ready: boolean, 
 const hasLabel = (ids: string[]) => sql`EXISTS (SELECT 1 FROM mail_thread_labels WHERE contact_id = c.id AND label_id IN (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)}))`;
 const hasFiles = (s: ReturnType<typeof inboxScope>) => sql`EXISTS (SELECT 1 FROM messages m JOIN mail_files f ON f.message_id = m.id AND NOT f.inline WHERE m.contact_id = c.id ${s.sent})`;
 
-export type ListAsk = { folder: Folder; tab?: Tab; labelIds?: string[]; search?: Search | null; byPriority?: boolean; page: number; size: number; labels: { id: string; name: string }[] };
+export type ListAsk = {
+  /** the signed-in user looks at their own inbox: only then their other Gmail mail is in the list */
+  own?: boolean; folder: Folder; tab?: Tab; labelIds?: string[]; search?: Search | null; byPriority?: boolean; page: number; size: number; labels: { id: string; name: string }[] };
+
+/** The viewer's own Gmail conversations for this folder. `a.own` must say so: an admin who looks at someone else's inbox never gets them. */
+function boxWhere(v: Viewer, a: ListAsk, found: string[]): SQL | null {
+  if (!a.own || a.byPriority) return null;
+  const shown = sql`NOT x.spam AND NOT x.trash`, asleep = sql`x.snoozed_until IS NOT NULL`;
+  const inbox = a.tab === "needs" ? null : a.tab === "unread" ? sql`(x.inbox AND x.unread > 0)` : sql`(x.inbox AND x.category = ${a.tab ?? "primary"})`;
+  const folder = a.labelIds ? (a.labelIds.length ? sql`(${shown} AND EXISTS (SELECT 1 FROM box_thread_labels bl WHERE bl.thread_id = x.id AND bl.label_id IN (${sql.join(a.labelIds.map((i) => sql`${i}::uuid`), sql`, `)})))` : null) : ({
+    inbox, starred: sql`(x.starred AND ${shown})`, snoozed: asleep, important: sql`(x.important AND ${shown})`, sent: sql`(x.sent_at IS NOT NULL AND ${shown})`, all: shown,
+    archived: sql`(x.got AND NOT x.inbox AND ${shown} AND NOT ${asleep})`, spam: sql`x.spam`, trash: sql`x.trash`, scheduled: null, drafts: null,
+  } as Record<Folder, SQL | null>)[a.folder];
+  if (!folder) return null;
+  const q = a.search, all: SQL[] = [folder];
+  if (q) {
+    const person = (w: string) => sql`(x.who ILIKE ${like(w)} OR x.email ILIKE ${like(w)})`;
+    const word = (w: string) => sql`(${person(w)} OR x.subject ILIKE ${like(w)} OR x.snippet ILIKE ${like(w)})`;
+    const words = q.words.length ? sql`(${sql.join(q.words.map(word), sql` AND `)}${found.length ? sql` OR x.id IN (${sql.join(found.map((i) => sql`${i}::uuid`), sql`, `)})` : sql``})` : null;
+    all.push(...(words ? [words] : []), ...q.not.map((w) => sql`NOT ${word(w)}`), ...q.from.map((w) => sql`EXISTS (SELECT 1 FROM box_mails k WHERE k.thread_id = x.id AND (k.from_email ILIKE ${like(w)} OR k.from_name ILIKE ${like(w)}))`),
+      ...q.to.map((w) => sql`EXISTS (SELECT 1 FROM box_mails k WHERE k.thread_id = x.id AND k.to_line ILIKE ${like(w)})`), ...q.subject.map((w) => sql`x.subject ILIKE ${like(w)}`),
+      ...q.label.map((w) => { const ids = a.labels.filter((l) => l.name.toLowerCase() === w.toLowerCase() || l.name.toLowerCase().startsWith(`${w.toLowerCase()}/`)); return ids.length ? sql`EXISTS (SELECT 1 FROM box_thread_labels bl WHERE bl.thread_id = x.id AND bl.label_id IN (${sql.join(ids.map((l) => sql`${l.id}::uuid`), sql`, `)}))` : sql`false`; }),
+      ...q.is.map((k) => ({ unread: sql`x.unread > 0`, read: sql`x.unread = 0`, starred: sql`x.starred`, important: sql`x.important`, snoozed: asleep, answered: sql`x.answered`, unanswered: sql`(x.got AND NOT x.answered)` } as Record<string, SQL>)[k] ?? sql`false`),
+      ...(q.attachment ? [sql`x.files`] : []), ...(q.after ? [sql`x.last_at >= ${q.after}`] : []), ...(q.before ? [sql`x.last_at < ${q.before}`] : []), ...(q.priority ? [sql`false`] : []));
+  }
+  return sql`x.owner_id = ${v.id} AND x.contact_id IS NULL AND ${sql.join(all, sql` AND `)}`;
+}
 
 export async function listMail(v: Viewer, a: ListAsk): Promise<{ rows: MailRow[]; total: number }> {
   const { ready, s, from } = await source(v);
   const where = sql.join([
     a.labelIds ? sql`(${a.labelIds.length && ready ? hasLabel(a.labelIds) : sql`false`} AND ${SHOWN})` : folderSql(a.folder, s.sent),
-    ...(a.folder === "inbox" && !a.labelIds && a.tab === "needs" ? [sql`(${NEEDS_REPLY})`] : []), ...(a.folder === "inbox" && !a.labelIds && a.tab === "unread" ? [sql`i.unread > 0`] : []),
+    ...(a.folder === "inbox" && !a.labelIds ? [a.tab === "needs" ? sql`(${NEEDS_REPLY})` : a.tab === "unread" ? sql`i.unread > 0` : a.tab && a.tab !== "primary" ? sql`false` : sql`true`] : []),
     ...(a.search ? [searchSql(a.search, s, ready, a.labels)] : []),
   ], sql` AND `);
   // Sent shows what we wrote last; elsewhere that is only for people who have not answered
-  const sentView = a.folder === "sent" && !a.labelIds;
-  const order = a.byPriority
-    ? sql`ORDER BY CASE li.ai->>'priority' WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 WHEN 'low' THEN 4 ELSE 3 END, i.last_at DESC`
-    : sentView ? sql`ORDER BY w.sent_at DESC` : a.folder === "snoozed" && !a.labelIds ? sql`ORDER BY ts.snoozed_until` : sql`ORDER BY i.last_at DESC`;
+  const sentView = a.folder === "sent" && !a.labelIds, asleep = a.folder === "snoozed" && !a.labelIds;
+  const written = sql`(SELECT max(sent_at) FROM messages WHERE contact_id = c.id AND sent_by_user_id IS NOT NULL AND status IN ('sent', 'bounced') ${s.sent})`;
+  const at = sentView ? written : asleep ? sql`ts.snoozed_until` : sql`i.last_at`;
+  const rank = a.byPriority ? sql`CASE li.ai->>'priority' WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 WHEN 'low' THEN 4 ELSE 3 END` : sql`0`;
+  const box = ready ? boxWhere(v, a, a.search?.words.length && a.own ? await searchFeeds(v.id, a.search.words.join(" ")) : []) : null;
+  const boxAt = sentView ? sql`x.sent_at` : asleep ? sql`x.snoozed_until` : sql`x.last_at`;
+  const last = a.page * a.size, down = asleep ? sql`` : sql`DESC`;
+  // which conversations are on this page, from both kinds; what is shown of them is read only for those
+  const [keys, count, boxCount] = await Promise.all([
+    db.execute<{ id: string; box: boolean }>(sql`
+      SELECT id, box FROM (
+        (SELECT c.id, false AS box, ${rank} AS rank, ${at} AS at ${from} WHERE ${where} ORDER BY rank, at ${down} LIMIT ${last})
+        ${box ? sql`UNION ALL (SELECT x.id, true, 0, ${boxAt} FROM box_threads x WHERE ${box} ORDER BY ${boxAt} ${down} LIMIT ${last})` : sql``}
+      ) k ORDER BY rank, at ${down}, id LIMIT ${a.size} OFFSET ${last - a.size}`),
+    db.execute<{ n: number }>(sql`SELECT count(*)::int AS n ${from} WHERE ${where}`),
+    box ? db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM box_threads x WHERE ${box}`) : null,
+  ]);
+  const ids = (b: boolean) => keys.rows.filter((k) => k.box === b).map((k) => k.id), uuids = (xs: string[]) => sql.join(xs.map((x) => sql`${x}::uuid`), sql`, `);
   type Raw = Omit<MailRow, "at" | "until" | "name"> & { first_name: string; last_name: string; at: Date | string; until: Date | string | null; html: boolean };
-  const [list, count] = await Promise.all([
-    db.execute<Raw>(sql`
-      SELECT c.id, c.email, c.first_name, c.last_name, c.created_by AS owner_id, i.n, i.unread, i.last_in IS NOT NULL AS got, coalesce(o.last_out > i.last_in, false) AS answered,
+  const [people, boxes] = await Promise.all([
+    ids(false).length ? db.execute<Raw>(sql`
+      SELECT c.id, false AS box, NULL AS mailbox, c.email, c.first_name, c.last_name, c.created_by AS owner_id, i.n, i.unread, i.last_in IS NOT NULL AS got, coalesce(o.last_out > i.last_in, false) AS answered,
              ${sentView ? sql`w.sent_at` : sql`i.last_at`} AS at, ${sentView ? sql`w.subject` : sql`coalesce(li.subject, w.subject, '')`} AS subject,
              ${sentView ? sql`left(w.body_html, 2000)` : sql`coalesce(li.snippet, left(w.body_html, 2000), '')`} AS snippet, ${sentView ? sql`true` : sql`li.snippet IS NULL`} AS html, coalesce(w.status = 'bounced', false) AS bounced,
+             coalesce(w.open_count, 0) AS opens, coalesce(w.click_count, 0) AS clicks,
              ts.starred_at IS NOT NULL AS starred, ${IMPORTANT} AS important, CASE WHEN ${SNOOZED} THEN ts.snoozed_until END AS until,
              ${ready ? sql`coalesce((SELECT jsonb_agg(jsonb_build_object('id', ml.id, 'name', ml.name, 'color', ml.color) ORDER BY lower(ml.name)) FROM mail_thread_labels x JOIN mail_labels ml ON ml.id = x.label_id AND ml.owner_id = c.created_by WHERE x.contact_id = c.id), '[]'::jsonb)` : sql`'[]'::jsonb`} AS labels,
              ${ready ? hasFiles(s) : sql`false`} AS files,
              li.ai->>'priority' AS priority, li.ai->>'intent' AS intent, li.price_mentioned AS price, d.stage, cm.name AS campaign
       ${from}
-      LEFT JOIN LATERAL (SELECT subject, body_html, status, sent_at FROM messages
+      LEFT JOIN LATERAL (SELECT subject, body_html, status, sent_at, open_count, click_count FROM messages
                          WHERE ${sentView ? sql`true` : sql`i.last_in IS NULL`} AND contact_id = c.id AND sent_by_user_id IS NOT NULL AND status IN ('sent', 'bounced') ${s.sent} ORDER BY sent_at DESC LIMIT 1) w ON true
       LEFT JOIN campaigns cm ON cm.id = li.campaign_id
       LEFT JOIN LATERAL (SELECT stage FROM deals WHERE contact_id = c.id ${s.deal} ORDER BY created_at DESC LIMIT 1) d ON true
-      WHERE ${where} ${order} LIMIT ${a.size} OFFSET ${(a.page - 1) * a.size}`),
-    db.execute<{ n: number }>(sql`SELECT count(*)::int AS n ${from} WHERE ${where}`),
+      WHERE c.id IN (${uuids(ids(false))})`) : null,
+    ids(true).length ? db.execute<Raw>(sql`
+      SELECT x.id, true AS box, mb.email AS mailbox, x.email, x.who AS first_name, '' AS last_name, x.owner_id, x.n, x.unread, x.got, x.answered, ${sentView ? sql`x.sent_at` : sql`x.last_at`} AS at, x.subject, x.snippet, false AS html, false AS bounced, 0 AS opens, 0 AS clicks,
+             x.starred, x.important, x.snoozed_until AS until, x.files, NULL AS priority, NULL AS intent, NULL AS price, NULL AS stage, NULL AS campaign,
+             coalesce((SELECT jsonb_agg(jsonb_build_object('id', ml.id, 'name', ml.name, 'color', ml.color) ORDER BY lower(ml.name)) FROM box_thread_labels bl JOIN mail_labels ml ON ml.id = bl.label_id WHERE bl.thread_id = x.id), '[]'::jsonb) AS labels
+      FROM box_threads x JOIN mailboxes mb ON mb.id = x.mailbox_id WHERE x.id IN (${uuids(ids(true))})`) : null,
   ]);
+  const byId = new Map([...(people?.rows ?? []), ...(boxes?.rows ?? [])].map((r) => [r.id, r]));
   return {
-    total: count.rows[0]?.n ?? 0,
-    rows: list.rows.map(({ first_name, last_name, html, ...r }) => ({
+    total: (count.rows[0]?.n ?? 0) + (boxCount?.rows[0]?.n ?? 0),
+    rows: keys.rows.flatMap((k) => byId.get(k.id) ?? []).map(({ first_name, last_name, html, ...r }) => ({
       ...r, name: `${first_name} ${last_name}`.trim(), at: new Date(r.at).toISOString(), until: r.until ? new Date(r.until).toISOString() : null,
       snippet: (html ? htmlToText(r.snippet) : r.snippet).replace(/\s+/g, " ").trim().slice(0, 300),
     })),
   };
 }
 
-export type MailCounts = { primary: number; needs: number; unread: number; updates: number; snoozed: number; spam: number; drafts: number; scheduled: number; failed: number; labels: Record<string, number> };
+export type MailCounts = {
+  /** conversations with unread mail, per tab, and in the whole inbox */
+  primary: number; promotions: number; social: number; updates: number; unread: number;
+  /** conversations that wait for an answer */
+  needs: number; notices: number; snoozed: number; spam: number; drafts: number; scheduled: number; failed: number; labels: Record<string, number>;
+  /** all mail of a Google mailbox is shown */
+  box: boolean;
+};
 
-/** The numbers next to the folders: unread for the inbox and labels, how many wait elsewhere. */
-export async function mailCounts(v: Viewer): Promise<MailCounts> {
-  const { ready, s, from } = await source(v);
-  const [a, b, c, d] = await Promise.all([
-    db.execute<{ primary: number; needs: number; unread: number; snoozed: number; spam: number }>(sql`
-      SELECT count(*) FILTER (WHERE ${INBOX})::int AS primary, count(*) FILTER (WHERE ${INBOX} AND ${NEEDS_REPLY})::int AS needs, count(*) FILTER (WHERE ${INBOX} AND i.unread > 0)::int AS unread,
+/** The numbers next to the folders: unread for the inbox and labels, how many wait elsewhere. The menu and the inbox page share one look-up. */
+export const mailCounts = (v: Viewer, own = false): Promise<MailCounts> => countsOf(v.id, v.role, own);
+const countsOf = cache(async (id: string, role: Viewer["role"], own: boolean): Promise<MailCounts> => {
+  const v: Viewer = { id, role }, { ready, s, from } = await source(v), mine = ready && own;
+  const [a, b, c, d, e, on] = await Promise.all([
+    db.execute<{ needs: number; unread: number; snoozed: number; spam: number }>(sql`
+      SELECT count(*) FILTER (WHERE ${INBOX} AND ${NEEDS_REPLY})::int AS needs, count(*) FILTER (WHERE ${INBOX} AND i.unread > 0)::int AS unread,
              count(*) FILTER (WHERE ${SNOOZED} AND ${SHOWN})::int AS snoozed, count(*) FILTER (WHERE ${SPAM} AND i.unread > 0)::int AS spam ${from}`),
     db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM inbound_messages WHERE kind <> 'reply' AND received_at > now() - interval '7 days' ${s.inbound}`),
     ready ? db.execute<{ drafts: number; scheduled: number; failed: number }>(sql`
-      SELECT count(*) FILTER (WHERE status = 'draft')::int AS drafts, count(*) FILTER (WHERE status <> 'draft')::int AS scheduled, count(*) FILTER (WHERE status = 'draft' AND error IS NOT NULL)::int AS failed FROM mail_drafts WHERE owner_id = ${v.id}`) : null,
+      SELECT count(*) FILTER (WHERE status = 'draft')::int AS drafts, count(*) FILTER (WHERE status <> 'draft')::int AS scheduled, count(*) FILTER (WHERE status = 'draft' AND error IS NOT NULL)::int AS failed FROM mail_drafts WHERE owner_id = ${id}`) : null,
     ready ? db.execute<{ id: string; n: number }>(sql`
-      SELECT x.label_id AS id, count(DISTINCT x.contact_id)::int AS n FROM mail_thread_labels x JOIN mail_labels ml ON ml.id = x.label_id AND ml.owner_id = ${v.id}
-      JOIN inbound_messages m ON m.contact_id = x.contact_id AND m.kind = 'reply' AND m.read_at IS NULL AND m.mailbox_id IN (SELECT id FROM mailboxes WHERE owner_id = ${v.id}) GROUP BY 1`) : null,
+      SELECT id, sum(n)::int AS n FROM (
+        SELECT x.label_id AS id, count(DISTINCT x.contact_id) AS n FROM mail_thread_labels x JOIN mail_labels ml ON ml.id = x.label_id AND ml.owner_id = ${id}
+        JOIN inbound_messages m ON m.contact_id = x.contact_id AND m.kind = 'reply' AND m.read_at IS NULL AND m.mailbox_id IN (SELECT id FROM mailboxes WHERE owner_id = ${id}) GROUP BY 1
+        UNION ALL
+        SELECT x.label_id, count(*) FROM box_thread_labels x JOIN mail_labels ml ON ml.id = x.label_id AND ml.owner_id = ${id} JOIN box_threads k ON k.id = x.thread_id AND k.unread > 0 AND k.contact_id IS NULL AND NOT k.spam AND NOT k.trash GROUP BY 1
+      ) l GROUP BY 1`) : null,
+    mine ? db.execute<{ category: string; n: number; spam: number }>(sql`
+      SELECT category, count(*) FILTER (WHERE inbox)::int AS n, count(*) FILTER (WHERE spam)::int AS spam FROM box_threads WHERE owner_id = ${id} AND unread > 0 AND contact_id IS NULL GROUP BY 1`) : null,
+    mine ? db.execute<{ on: boolean; snoozed: number }>(sql`
+      SELECT EXISTS (SELECT 1 FROM mail_feeds WHERE owner_id = ${id}) AS on, (SELECT count(*)::int FROM box_threads WHERE owner_id = ${id} AND snoozed_until IS NOT NULL) AS snoozed`) : null,
   ]);
+  const p = a.rows[0] ?? { needs: 0, unread: 0, snoozed: 0, spam: 0 }, of = (k: string) => e?.rows.find((r) => r.category === k)?.n ?? 0, sum = (f: (r: { n: number; spam: number }) => number) => (e?.rows ?? []).reduce((n, r) => n + f(r), 0);
   return {
-    ...(a.rows[0] ?? { primary: 0, needs: 0, unread: 0, snoozed: 0, spam: 0 }), updates: b.rows[0]?.n ?? 0,
-    ...(c?.rows[0] ?? { drafts: 0, scheduled: 0, failed: 0 }), labels: Object.fromEntries((d?.rows ?? []).map((r) => [r.id, r.n])),
+    primary: p.unread + of("primary"), promotions: of("promotions"), social: of("social"), updates: of("updates"), unread: p.unread + sum((r) => r.n), needs: p.needs, notices: b.rows[0]?.n ?? 0,
+    snoozed: p.snoozed + (on?.rows[0]?.snoozed ?? 0), spam: p.spam + sum((r) => r.spam), ...(c?.rows[0] ?? { drafts: 0, scheduled: 0, failed: 0 }),
+    labels: Object.fromEntries((d?.rows ?? []).map((r) => [r.id, r.n])), box: !!on?.rows[0]?.on,
   };
-}
+});
 
 export type UpdateRow = { id: string; contactId: string | null; kind: "auto_reply" | "bounce" | "unsubscribe"; from: string; subject: string; snippet: string; at: string };
 

@@ -71,8 +71,10 @@ export function MailEditor({ html, label, onChange, onReady, onPictures }: {
 }
 
 const FONTS: [string, string | null][] = [
-  ["Sans Serif", null], ["Serif", "georgia, serif"], ["Fixed Width", "monospace"], ["Wide", "'arial black', sans-serif"], ["Narrow", "'arial narrow', sans-serif"],
-  ["Comic Sans MS", "'comic sans ms', sans-serif"], ["Garamond", "garamond, serif"], ["Tahoma", "tahoma, sans-serif"], ["Trebuchet MS", "'trebuchet ms', sans-serif"], ["Verdana", "verdana, sans-serif"],
+  ["Sans Serif", null], ["Serif", "serif"], ["Fixed Width", "monospace"], ["Wide", "'arial black', sans-serif"], ["Narrow", "'arial narrow', sans-serif"],
+  ["Arial", "arial, sans-serif"], ["Calibri", "calibri, sans-serif"], ["Cambria", "cambria, serif"], ["Comic Sans MS", "'comic sans ms', sans-serif"], ["Courier New", "'courier new', monospace"],
+  ["Garamond", "garamond, serif"], ["Georgia", "georgia, serif"], ["Helvetica", "helvetica, arial, sans-serif"], ["Lucida Sans", "'lucida sans unicode', 'lucida grande', sans-serif"], ["Palatino", "'palatino linotype', palatino, serif"],
+  ["Tahoma", "tahoma, sans-serif"], ["Times New Roman", "'times new roman', times, serif"], ["Trebuchet MS", "'trebuchet ms', sans-serif"], ["Verdana", "verdana, sans-serif"],
 ];
 const SIZES: [string, string | null][] = [["Small", "11px"], ["Normal", null], ["Large", "18px"], ["Huge", "28px"]];
 const COLORS = ["#000000", "#475569", "#94a3b8", "#ffffff", "#b91c1c", "#ea580c", "#ca8a04", "#15803d", "#0f766e", "#1d4ed8", "#7e22ce", "#be185d", "#fecaca", "#fed7aa", "#fef08a", "#bbf7d0", "#99f6e4", "#bfdbfe", "#e9d5ff", "#fbcfe8"];

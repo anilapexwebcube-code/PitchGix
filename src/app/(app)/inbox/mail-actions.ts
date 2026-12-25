@@ -6,6 +6,12 @@ import { run } from "@/lib/action";
 import { actOnThreads, deleteLabel, labelThreads, saveLabel, snoozeThreads } from "@/lib/webmail/threads";
 import { deleteDrafts, openDraft, queueDraft, saveDraft } from "@/lib/webmail/drafts";
 import { copyFiles, sentFiles, draftFiles } from "@/lib/webmail/files";
+import type { CampaignKind } from "@/db/schema";
+import { KINDS, MAX_FOLLOW, spamView, type SpamView } from "@/lib/webmail/shared";
+import { planBulk, startBulk, type BulkPlan } from "@/lib/webmail/bulk";
+import { spamTest, startSpamTest } from "@/lib/webmail/spam-test";
+import { feedsOf, switchFeed, type Feed } from "@/lib/webmail/box";
+import { checkMail } from "@/lib/webmail/check";
 import { originalOf, originalPeople, showOriginal, type Original } from "@/lib/webmail/original";
 import { findSource } from "@/lib/webmail/source";
 import { AI_JOBS, writeWithAi, type AiJob } from "@/lib/webmail/write-ai";
@@ -43,13 +49,35 @@ export async function deleteLabelAction(id: string): Promise<ActionResult> {
   return run(() => deleteLabel(user.id, String(id)));
 }
 
+// ---------- all mail of a Google mailbox ----------
+
+export async function allMailAction(mailboxId: string, on: boolean): Promise<ActionResult> {
+  const user = await requireTool("outreach");
+  return run(async () => {
+    const email = await switchFeed(user.id, String(mailboxId), on === true);
+    await audit(user.id, on ? "inbox.all-mail.on" : "inbox.all-mail.off", { email });
+    return on ? `All mail of ${email} is being read. The newest comes first.` : `The mail of ${email} was removed here. Nothing changed in Gmail.`;
+  });
+}
+
+/** While the inbox is open: looks for new mail now, and goes on with older mail. */
+export async function checkMailAction(): Promise<{ changed: boolean; more: boolean; feeds: Feed[] }> {
+  const user = await requireTool("outreach");
+  const { found, more } = await checkMail(user.id);
+  return { changed: found > 0, more, feeds: await feedsOf(user.id) };
+}
+
 // ---------- drafts ----------
 
 const Line = z.string().max(5000, "Too many addresses");
 const DraftInput = z.object({
-  id: z.uuid(), mailboxId: z.string().max(60), to: Line, cc: Line, bcc: Line, subject: z.string().max(300, "Make it shorter than 300 characters"), html: z.string().max(400_000, "The message is too long"),
+  id: z.uuid(), mailboxId: z.string().max(60), to: z.string().max(200_000, "Too many addresses. Put these people on a list instead."), cc: Line, bcc: Line, subject: z.string().max(300, "Make it shorter than 300 characters"), html: z.string().max(400_000, "The message is too long"),
   options: z.object({
-    mode: z.enum(["new", "reply", "forward"]), source: z.object({ kind: z.enum(["in", "out"]), id: z.uuid() }).optional(), signature: z.boolean(), plain: z.boolean(), used: z.array(z.string().max(60)).max(20),
+    mode: z.enum(["new", "reply", "forward"]), source: z.object({ kind: z.enum(["in", "out", "box"]), id: z.uuid() }).optional(), signature: z.boolean(), plain: z.boolean(), used: z.array(z.string().max(60)).max(20), track: z.boolean().optional(),
+    bulk: z.object({
+      kind: z.enum(Object.keys(KINDS) as [CampaignKind, ...CampaignKind[]]), lists: z.array(z.uuid()).max(50), mailboxes: z.array(z.uuid()).max(50), unsubscribe: z.boolean(),
+      follow: z.array(z.object({ days: z.number().int().min(1, "A follow-up goes out after 1 day at the earliest").max(60, "A follow-up goes out within 60 days"), text: z.string().max(20_000) })).max(MAX_FOLLOW),
+    }).optional(),
   }),
 });
 export type DraftSave = z.infer<typeof DraftInput>;
@@ -90,7 +118,32 @@ export async function queueDraftAction(input: DraftSave, sendAt?: string): Promi
   });
 }
 
-const StartInput = z.object({ mode: z.enum(["reply", "replyAll", "forward"]), kind: z.enum(["in", "out"]), id: z.uuid() });
+// ---------- one email to many people ----------
+
+export async function planBulkAction(input: DraftSave): Promise<Plain<{ plan: BulkPlan }>> {
+  const user = await requireTool("outreach");
+  return quiet("plan bulk", async () => ({ plan: await planBulk(user.id, DraftInput.parse(input)) }));
+}
+export async function startBulkAction(input: DraftSave, at?: string): Promise<ActionResult> {
+  const user = await requireTool("outreach");
+  return run(async () => {
+    const o = DraftInput.parse(input), r = await startBulk(user.id, o, typeof at === "string" ? When.parse(at) : null);
+    if (!r.again) await audit(user.id, "campaign.start", { id: o.id, name: r.name, contacts: r.queued, bulk: true }).catch((e) => console.error("[bulk] audit", e));
+    return `${r.queued.toLocaleString("en-IN")} ${r.queued === 1 ? "person is" : "people are"} in line.`;
+  });
+}
+
+const TestInput = z.object({ mailboxId: z.string().max(60), subject: z.string().max(300), html: z.string().max(400_000) });
+export async function startSpamTestAction(input: z.infer<typeof TestInput>): Promise<Plain<{ test: SpamView }>> {
+  const user = await requireTool("outreach");
+  return quiet("spam test", async () => ({ test: spamView(await startSpamTest(user.id, TestInput.parse(input))) }));
+}
+export async function spamTestAction(id: string): Promise<SpamView | null> {
+  const x = await spamTest((await requireTool("outreach")).id, String(id));
+  return x && spamView(x);
+}
+
+const StartInput = z.object({ mode: z.enum(["reply", "replyAll", "forward"]), kind: z.enum(["in", "out", "box"]), id: z.uuid() });
 
 /** A new draft that answers or forwards one email. Forwarding takes the email's files along. */
 export async function startDraft(input: z.infer<typeof StartInput>): Promise<Plain<{ draft: Draft; note: string }>> {
@@ -109,7 +162,7 @@ export async function startDraft(input: z.infer<typeof StartInput>): Promise<Pla
       if (!cc) note = "Nobody else was on this email.";
     }
     const d = {
-      id: crypto.randomUUID(), mailboxId: s.mb.id, to: forward ? "" : s.kind === "in" ? s.m.fromEmail : s.m.toEmail, cc, bcc: "", html: "",
+      id: crypto.randomUUID(), mailboxId: s.mb.id, to: forward ? "" : s.kind === "out" ? s.m.toEmail : s.box?.out ? s.box.to : s.m.fromEmail, cc, bcc: "", html: "",
       subject: (forward ? (/^fwd?:/i.test(subject) ? subject : `Fwd: ${subject}`) : /^re:/i.test(subject) ? subject : `Re: ${subject}`).slice(0, 300),
       options: { ...NEW_OPTIONS, mode: forward ? "forward" as const : "reply" as const, source: { kind: o.kind, id: o.id } },
     };
@@ -125,9 +178,9 @@ export async function startDraft(input: z.infer<typeof StartInput>): Promise<Pla
   });
 }
 
-export async function originalAction(id: string): Promise<Plain<{ original: Original }>> {
+export async function originalAction(id: string, pictures = false): Promise<Plain<{ original: Original }>> {
   const user = await requireTool("outreach");
-  return quiet("original", async () => ({ original: await showOriginal(user.id, String(id)) }));
+  return quiet("original", async () => ({ original: await showOriginal(user.id, String(id), pictures === true) }));
 }
 
 const AiInput = z.object({ job: z.enum(Object.keys(AI_JOBS) as [AiJob, ...AiJob[]]), ask: z.string().max(2000), text: z.string().max(10_000), subject: z.string().max(300) });

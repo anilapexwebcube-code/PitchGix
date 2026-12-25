@@ -13,12 +13,13 @@ import { WhenMenu, whenText } from "@/components/when-menu";
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_TONE } from "@/lib/ai-labels";
 import { stageInfo } from "@/lib/deal-stages";
 import type { MailRow } from "@/lib/webmail/list";
-import type { Folder, Label, ThreadAct } from "@/lib/webmail/shared";
+import { MAIL_DRAG, type Folder, type Label, type ThreadAct } from "@/lib/webmail/shared";
 import type { ActionResult } from "@/components/forms";
 import { snoozeAction, threadAction } from "./mail-actions";
-import { MAIL_DRAG } from "./folders";
 import { LabelMenu, LabelTag } from "./labels";
 
+/** A Gmail conversation has its own page; one with a contact opens by the contact. */
+export const mailHref = (r: { id: string; box: boolean }) => (r.box ? `/inbox/m/${r.id}` : `/inbox/${r.id}`);
 const never = () => () => {};
 /** Times are shown on the user's own clock, which only the browser knows. */
 export const useBrowser = () => useSyncExternalStore(never, () => true, () => false);
@@ -97,8 +98,8 @@ export function MailList({ rows, folder, labels, ready, own, from, total, older,
       const row = shown[cursor], ids = chosen.length ? chosen : row ? [row.id] : [];
       const go = (n: number) => { const i = Math.max(0, Math.min(shown.length - 1, n)); setCursor(i); document.getElementById(`mail-${shown[i]?.id}`)?.scrollIntoView({ block: "nearest" }); };
       const list: Record<string, (() => void) | undefined> = {
-        c: () => openCompose(), "/": () => document.getElementById("mail-search")?.focus(), j: () => go(cursor + 1), k: () => go(cursor - 1), o: row && (() => router.push(`/inbox/${row.id}`)), "?": () => setHelp(true), r: () => router.refresh(),
-        ...(el.closest?.("a, button") ? {} : { Enter: row && (() => router.push(`/inbox/${row.id}`)) }),
+        c: () => openCompose(), "/": () => document.getElementById("mail-search")?.focus(), j: () => go(cursor + 1), k: () => go(cursor - 1), o: row && (() => router.push(mailHref(row))), "?": () => setHelp(true), r: () => router.refresh(),
+        ...(el.closest?.("a, button") ? {} : { Enter: row && (() => router.push(mailHref(row))) }),
         ...(own ? { x: row && (() => pick(row.id, false)), e: () => act(ids, "archive"), I: () => act(ids, "read"), U: () => act(ids, "unread"), ...(ready ? { s: () => act(ids, row?.starred ? "unstar" : "star"), "#": () => act(ids, "trash"), "!": () => act(ids, "spam") } : {}) } : {}),
       };
       const f = list[e.key];
@@ -171,8 +172,8 @@ export function MailList({ rows, folder, labels, ready, own, from, total, older,
                 <button type="button" aria-label={r.important ? "Mark as not important" : "Mark as important"} aria-pressed={r.important} disabled={!own} title={r.important ? "Important" : "Not important"} onClick={() => act([r.id], r.important ? "notimportant" : "important")} className={cx("relative z-10 grid size-7 place-items-center rounded-full hover:bg-slate-200 max-md:hidden", r.important ? "text-amber-500" : "text-slate-400")}><Icon name="important" size={16} className={r.important ? "fill-current" : ""} /></button>
               </span>}
               <div className="flex min-w-0 flex-1 flex-col gap-x-3 pl-1 md:h-8 md:flex-row md:items-center">
-                <p className={cx("min-w-0 truncate text-sm max-md:pr-14 md:w-44 md:shrink-0 xl:w-52", r.unread ? "font-bold text-slate-900" : "text-slate-700")} title={r.email}>
-                  <Link href={`/inbox/${r.id}`} className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-500">{(folder === "sent" || !r.got) && <span className="font-normal text-slate-500">To: </span>}<PersonCard kind="contact" id={r.id} name={who} within className="relative z-10" /></Link>
+                <p className={cx("min-w-0 truncate text-sm max-md:pr-14 md:w-44 md:shrink-0 xl:w-52", r.unread ? "font-bold text-slate-900" : "text-slate-700")} title={r.mailbox ? `${r.email} · in ${r.mailbox}` : r.email}>
+                  <Link href={mailHref(r)} className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-500">{(folder === "sent" || !r.got) && <span className="font-normal text-slate-500">To: </span>}{r.box ? who : <PersonCard kind="contact" id={r.id} name={who} within className="relative z-10" />}</Link>
                   {r.n > 1 && <span className="ml-1.5 text-xs font-normal text-slate-500">{r.n}</span>}
                 </p>
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex-nowrap">
@@ -189,7 +190,7 @@ export function MailList({ rows, folder, labels, ready, own, from, total, older,
                 </div>
               </div>
               <div className={cx("flex shrink-0 items-center gap-1.5 pt-0.5 text-xs tabular-nums max-md:absolute max-md:right-3 max-md:top-2 md:min-w-16 md:justify-end md:pt-0", r.unread ? "font-bold text-slate-900" : "text-slate-500", own && "md:group-focus-within:opacity-0 md:group-hover:opacity-0")}>
-                {r.files && <Icon name="clip" size={14} />}{r.answered && <span title="You answered"><Icon name="reply" size={14} /></span>}
+                {r.clicks > 0 ? <span title="They clicked a link" className="text-emerald-700"><Icon name="click" size={14} /></span> : r.opens > 0 && <span title="They opened it" className="text-emerald-700"><Icon name="eye" size={14} /></span>}{r.files && <Icon name="clip" size={14} />}{r.answered && <span title="You answered"><Icon name="reply" size={14} /></span>}
                 {r.until && folder === "snoozed" ? <span className="text-amber-700">{browser ? whenText(r.until) : ""}</span> : <time dateTime={r.at}>{browser ? mailTime(r.at) : ""}</time>}
               </div>
               {own && (

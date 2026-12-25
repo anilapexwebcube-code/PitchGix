@@ -11,24 +11,27 @@ import { newMessageId } from "../mail/compose";
 import { MailboxAuthError, MailboxLimitError, RecipientRejectedError, sendMail, type Mailbox, type OutgoingMail, type SendResult } from "../mail";
 import { domainOfEmail, isSuppressed, suppress } from "../suppression";
 import { domainAcceptsMail } from "../email-check";
+import { PARALLEL, parallel } from "../parallel";
 
 type Enrollment = typeof t.enrollments.$inferSelect;
 type Log = (msg: string) => void;
 
-export async function sendTick(log: Log): Promise<number> {
+/** Mailboxes that are due, the one that waited longest first, several at a time. Starts no new one after `deadline`. */
+export async function sendTick(log: Log, deadline = Infinity): Promise<number> {
   const settings = await getSettings();
   const now = new Date();
   const due = await db.select().from(t.mailboxes)
-    .where(and(eq(t.mailboxes.status, "active"), or(isNull(t.mailboxes.nextSendAt), lte(t.mailboxes.nextSendAt, now))));
+    .where(and(eq(t.mailboxes.status, "active"), or(isNull(t.mailboxes.nextSendAt), lte(t.mailboxes.nextSendAt, now))))
+    .orderBy(sql`${t.mailboxes.nextSendAt} ASC NULLS FIRST`);
   let sent = 0;
-  for (const mb of due) {
+  await parallel(due, PARALLEL, async (mb) => {
     try {
       if (await sendForMailbox(mb, settings, log)) sent++;
     } catch (e) {
       log(`[send] ${mb.email}: unexpected error ${(e as Error).stack || e}`);
       await setMailbox(mb.id, { nextSendAt: new Date(Date.now() + 60_000), lastError: (e as Error).message });
     }
-  }
+  }, () => Date.now() < deadline);
   return sent;
 }
 

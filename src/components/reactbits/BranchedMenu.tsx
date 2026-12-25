@@ -3,14 +3,25 @@
 // From React Bits (https://reactbits.dev, BranchedMenu, TS + Tailwind), MIT + Commons Clause.
 // PitchGix: changed for the side menu. The active row has its own text and fill colours. Rows are links (real pages, open in a new tab, prefetch), the active
 // row comes from the page instead of a click, icons are any ReactNode (no @hugeicons packages), a row can
-// carry a badge, a section can have a button above its rows, and the demo items are gone. No trunk line or trunk marker (PitchGix); branches, traced line and folding as before.
+// carry a badge, a section can have a button above its rows, a row can be a button, sit deeper, carry a small tool and take a drop, and the demo items are gone. No trunk line or trunk marker (PitchGix); branches, traced line and folding as before.
 
 import React, { useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 
 export interface BranchedMenuChild {
-  href: string;
+  /** a page, or no page: then `onClick` */
+  href?: string;
+  onClick?: () => void;
+  expanded?: boolean;
+  /** only for rows that share a page or have none */
+  key?: string;
   label: string;
+  /** how deep it sits inside another row */
+  depth?: number;
+  /** a small button at the end of the row */
+  tool?: ReactNode;
+  /** what can be dropped on it, by type of data */
+  drop?: { type: string; on: (data: string) => void };
   icon?: ReactNode;
   /** a count or dot after the label */
   badge?: ReactNode;
@@ -55,6 +66,43 @@ const Chevron = () => (
     <path d="m6 9 6 6 6-6" />
   </svg>
 );
+
+const ROW =
+  'relative isolate m-0 box-border flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-0 pr-2 text-left no-underline outline-none [font:inherit] [height:var(--bm-row)] before:absolute before:-z-10 before:inset-y-px before:left-[var(--bm-indent)] before:right-0 before:rounded-lg before:bg-current before:opacity-0 before:transition-opacity hover:before:opacity-[0.07] data-[over]:before:opacity-20 data-[active]:before:opacity-100! data-[active]:before:[background:var(--bm-on-fill)] motion-safe:active:[&>span]:scale-[0.97] [&>span]:transition-transform [color:var(--bm-muted)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] data-[active]:font-medium data-[active]:[color:var(--bm-on)]! focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:-1px]';
+
+function Row({ kid }: { kid: BranchedMenuChild }) {
+  const [over, setOver] = useState(false);
+  const { drop } = kid;
+  const look = {
+    className: `${ROW} ${kid.tool ? 'pr-9' : ''}`,
+    style: { paddingLeft: `calc(var(--bm-indent) + ${8 + Math.min(kid.depth ?? 0, 4) * 12}px)` },
+    'data-active': kid.active ? '' : undefined,
+    'data-over': over ? '' : undefined,
+    'aria-label': kid.ariaLabel
+  };
+  const inside = (
+    <>
+      {kid.icon ? <span className="inline-flex flex-none" aria-hidden="true">{kid.icon}</span> : null}
+      <span className="min-w-0 flex-1 truncate" title={kid.label.length > 22 ? kid.label : undefined}>{kid.label}</span>
+      {kid.badge}
+    </>
+  );
+  const row = kid.href
+    ? <Link href={kid.href} aria-current={kid.active ? 'page' : undefined} {...look}>{inside}</Link>
+    : <button type="button" onClick={kid.onClick} aria-expanded={kid.expanded} {...look}>{inside}</button>;
+  if (!kid.tool && !drop) return row;
+  return (
+    <div
+      className="group/row relative"
+      onDragOver={drop && (e => { if (e.dataTransfer.types.includes(drop.type)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); } })}
+      onDragLeave={drop && (() => setOver(false))}
+      onDrop={drop && (e => { setOver(false); const data = e.dataTransfer.getData(drop.type); if (data) { e.preventDefault(); drop.on(data); } })}
+    >
+      {row}
+      {kid.tool ? <span className="absolute inset-y-0 right-1 flex items-center">{kid.tool}</span> : null}
+    </div>
+  );
+}
 
 const BranchedMenu: React.FC<BranchedMenuProps> = ({
   items,
@@ -146,34 +194,21 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
                     />
                     {kids.map((kid, k) => (
                       <path
-                        key={kid.href}
+                        key={kid.key ?? kid.href}
                         className="fill-none [stroke:var(--bm-line)] [stroke-width:var(--bm-line-w)] [stroke-linecap:round] [stroke-linejoin:round]"
                         d={branch(k)}
                       />
                     ))}
                     {kids.map((kid, k) => (
                       <path
-                        key={kid.href}
+                        key={kid.key ?? kid.href}
                         className="fill-none [stroke:var(--bm-accent)] [stroke-width:var(--bm-line-w)] [stroke-linecap:round] [stroke-linejoin:round] [transition:stroke-dashoffset_var(--bm-draw)_cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
                         d={reach(k)}
                         style={{ strokeDasharray: length(k), strokeDashoffset: kid.active ? 0 : length(k) }}
                       />
                     ))}
                   </svg>
-                  {kids.map(kid => (
-                    <Link
-                      key={kid.href}
-                      href={kid.href}
-                      aria-current={kid.active ? 'page' : undefined}
-                      aria-label={kid.ariaLabel}
-                      data-active={kid.active ? '' : undefined}
-                      className="relative isolate m-0 box-border flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent py-0 pr-2 text-left no-underline outline-none [height:var(--bm-row)] [padding-left:calc(var(--bm-indent)+8px)] before:absolute before:-z-10 before:inset-y-px before:left-[var(--bm-indent)] before:right-0 before:rounded-lg before:bg-current before:opacity-0 before:transition-opacity hover:before:opacity-[0.07] data-[active]:before:opacity-100! data-[active]:before:[background:var(--bm-on-fill)] motion-safe:active:[&>span]:scale-[0.97] [&>span]:transition-transform [color:var(--bm-muted)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease] hover:[color:var(--bm-ink)] data-[active]:font-medium data-[active]:[color:var(--bm-on)]! focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--bm-ink)_40%,transparent)] focus-visible:[outline-offset:-1px]"
-                    >
-                      {kid.icon ? <span className="inline-flex flex-none" aria-hidden="true">{kid.icon}</span> : null}
-                      <span className="min-w-0 flex-1 truncate">{kid.label}</span>
-                      {kid.badge}
-                    </Link>
-                  ))}
+                  {kids.map(kid => <Row key={kid.key ?? kid.href} kid={kid} />)}
                 </div>
               </div>
             </div>

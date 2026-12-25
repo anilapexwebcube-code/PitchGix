@@ -216,7 +216,10 @@ export type CampaignSettings = {
   stopDomainOnReply: boolean;   // one reply stops every contact of the same domain in this campaign
   stopOnAutoReply: boolean;
   skipIfInOtherCampaign: boolean;
+  /** what it is about: offer, newsletter, deal ... */
+  kind?: CampaignKind;
 };
+export type CampaignKind = "update" | "offer" | "newsletter" | "approach" | "followup" | "deal";
 export const campaigns = pgTable("campaigns", {
   id: id(),
   name: text("name").notNull(),
@@ -351,6 +354,7 @@ export const inboundMessages = pgTable("inbound_messages", {
   receivedAt: ts("received_at").notNull(),
   createdAt: createdAt(),
 }, (t) => [
+  index("inbound_message_idx").on(t.messageId),
   index("inbound_contact_idx").on(t.contactId, t.receivedAt),
   uniqueIndex("inbound_provider_uq").on(t.mailboxId, t.providerId),
   index("inbound_received_idx").on(t.receivedAt),
@@ -1545,13 +1549,23 @@ export const mailThreadLabels = pgTable("mail_thread_labels", {
 
 export type DraftOptions = {
   mode: "new" | "reply" | "forward";
-  /** the email that is answered or forwarded */
-  source?: { kind: "in" | "out"; id: string };
+  /** the email that is answered or forwarded: a reply PitchGix keeps, one it sent, or one of the owner's other Gmail emails */
+  source?: { kind: "in" | "out" | "box"; id: string };
   /** false = without the mailbox signature */
   signature: boolean;
   plain: boolean;
   /** saved replies used in it */
   used: string[];
+  /** shows whether it was opened and which link was clicked; not set = as in the workspace settings */
+  track?: boolean;
+  /** set: it goes to many people, each gets an email of their own. `to` then holds pasted addresses. */
+  bulk?: BulkOptions;
+};
+export type BulkOptions = {
+  kind: CampaignKind; lists: string[]; mailboxes: string[];
+  /** emails to people who have not answered, `days` after the one before */
+  follow: { days: number; text: string }[];
+  unsubscribe: boolean;
 };
 
 /** An email being written, or waiting to go out. Its id becomes the id of the sent email. */
@@ -1590,3 +1604,103 @@ export const mailFiles = pgTable("mail_files", {
   data: bytea("data"),
   createdAt: createdAt(),
 }, (t) => [index("mail_files_draft_idx").on(t.draftId), index("mail_files_message_idx").on(t.messageId)]);
+
+// ---------- All mail of a connected Google mailbox ----------
+// Only when the mailbox's owner switched it on. Kept: who, when, subject and Gmail's own one-line preview. The text and the
+// files are read from Google when an email is opened. Only the owner sees it, admins do not (src/lib/webmail/box.ts).
+
+export type FeedState = {
+  /** Gmail's position for what is new */
+  history?: string;
+  /** older mail: the next page of the list, and ids that were listed but not read yet */
+  page?: string; ids?: string[]; oldest?: number; end?: boolean;
+  /** Gmail lost our position: emails that are already here are read again */
+  again?: boolean;
+};
+export const mailFeeds = pgTable("mail_feeds", {
+  mailboxId: uuid("mailbox_id").primaryKey().references(() => mailboxes.id, { onDelete: "cascade" }),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  state: jsonb("state").$type<FeedState>().notNull().default({}),
+  /** all older mail is in */
+  complete: boolean("complete").notNull().default(false),
+  /** emails in the mailbox when it was switched on */
+  total: integer("total").notNull().default(0),
+  loaded: integer("loaded").notNull().default(0),
+  checkedAt: ts("checked_at"),
+  /** one reader at a time: the engine or the open inbox */
+  busyUntil: ts("busy_until"),
+  error: text("error"),
+  createdAt: createdAt(),
+}, (t) => [index("mail_feeds_owner_idx").on(t.ownerId), index("mail_feeds_checked_idx").on(t.checkedAt)]);
+
+/** One Gmail conversation, summed up from its emails so a list of 100,000 opens at once. */
+export const boxThreads = pgTable("box_threads", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
+  key: text("key").notNull(), // Gmail's thread id
+  /** set when it belongs to a conversation with a contact, which shows it instead */
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  who: text("who").notNull().default(""),
+  email: text("email").notNull().default(""),
+  subject: text("subject").notNull().default(""),
+  snippet: text("snippet").notNull().default(""),
+  category: text("category").$type<"primary" | "promotions" | "social" | "updates">().notNull().default("primary"),
+  n: integer("n").notNull().default(0),
+  unread: integer("unread").notNull().default(0),
+  lastAt: ts("last_at").notNull().defaultNow(),
+  sentAt: ts("sent_at"),
+  /** they wrote at least once */
+  got: boolean("got").notNull().default(false),
+  answered: boolean("answered").notNull().default(false),
+  inbox: boolean("inbox").notNull().default(false),
+  starred: boolean("starred").notNull().default(false),
+  important: boolean("important").notNull().default(false),
+  spam: boolean("spam").notNull().default(false),
+  trash: boolean("trash").notNull().default(false),
+  files: boolean("files").notNull().default(false),
+  snoozedUntil: ts("snoozed_until"),
+}, (t) => [
+  uniqueIndex("box_threads_key_uq").on(t.mailboxId, t.key),
+  index("box_threads_owner_idx").on(t.ownerId, t.lastAt),
+  index("box_threads_inbox_idx").on(t.ownerId, t.category, t.lastAt).where(sql`inbox`),
+  index("box_threads_unread_idx").on(t.ownerId, t.category).where(sql`unread > 0`),
+  index("box_threads_contact_idx").on(t.contactId),
+  index("box_threads_snoozed_idx").on(t.snoozedUntil),
+]);
+
+export const boxMails = pgTable("box_mails", {
+  id: id(),
+  threadId: uuid("thread_id").notNull().references(() => boxThreads.id, { onDelete: "cascade" }),
+  mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
+  providerId: text("provider_id").notNull(),
+  messageIdHeader: text("message_id_header"),
+  /** written by the mailbox's owner */
+  out: boolean("out").notNull().default(false),
+  fromName: text("from_name").notNull().default(""),
+  fromEmail: text("from_email").notNull().default(""),
+  to: text("to_line").notNull().default(""),
+  subject: text("subject").notNull().default(""),
+  snippet: text("snippet").notNull().default(""),
+  at: ts("at").notNull(),
+  /** Gmail's labels: INBOX, UNREAD, STARRED, SENT, SPAM, TRASH, CATEGORY_... */
+  labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
+  files: boolean("files").notNull().default(false),
+}, (t) => [uniqueIndex("box_mails_provider_uq").on(t.mailboxId, t.providerId), index("box_mails_thread_idx").on(t.threadId, t.at)]);
+
+export const boxThreadLabels = pgTable("box_thread_labels", {
+  threadId: uuid("thread_id").notNull().references(() => boxThreads.id, { onDelete: "cascade" }),
+  labelId: uuid("label_id").notNull().references(() => mailLabels.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.threadId, t.labelId] }), index("box_thread_labels_label_idx").on(t.labelId)]);
+
+/** Spam test: a copy of an email sent to the user's own other mailboxes, and the folder each one put it in. */
+export type SpamPlace = "waiting" | "inbox" | "promotions" | "social" | "updates" | "spam" | "missing";
+export const spamTests = pgTable("spam_tests", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  mailboxId: uuid("mailbox_id").notNull().references(() => mailboxes.id, { onDelete: "cascade" }),
+  subject: text("subject").notNull().default(""),
+  /** `id`: the Message-ID that is looked for in that mailbox */
+  results: jsonb("results").$type<{ mailboxId: string; email: string; id: string; place: SpamPlace }[]>().notNull().default([]),
+  createdAt: createdAt(),
+}, (t) => [index("spam_tests_owner_idx").on(t.ownerId, t.createdAt)]);

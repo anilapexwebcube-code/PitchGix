@@ -131,11 +131,25 @@ export async function readSmtpOriginal(mb: Mailbox, id: string): Promise<Buffer 
   }
 }
 
+/** Where the email with this Message-ID is: in the junk folder or in the inbox. Null: it has not arrived. */
+export async function findImap(mb: Mailbox, messageId: string): Promise<"spam" | "inbox" | null> {
+  const c = imap(mb);
+  await c.connect();
+  try {
+    const junk = (await c.list()).find((b) => b.specialUse === "\\Junk" || /(^|[./])(junk|spam|junk e-?mail|bulk mail)$/i.test(b.path));
+    for (const [path, place] of [["INBOX", "inbox"], ...(junk ? [[junk.path, "spam"]] : [])] as [string, "inbox" | "spam"][]) {
+      const lock = await c.getMailboxLock(path);
+      try { if (((await c.search({ header: { "message-id": messageId } }, { uid: true })) || []).length) return place; } finally { lock.release(); }
+    }
+    return null;
+  } finally { await c.logout().catch(() => undefined); }
+}
+
 /**
  * New messages in INBOX since the last sync. `wantBody` decides (from headers) whether the text is needed,
  * e.g. for a bounce or a reply snippet, so ordinary mail is never downloaded in full.
  */
-export async function syncImap(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
+export async function syncImap(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => Promise<boolean>, deadline = Infinity): Promise<SyncResult> {
   if (!mb.imapHost) return { items: [], state };
   const c = imap(mb);
   await c.connect();
@@ -174,7 +188,7 @@ export async function syncImap(mb: Mailbox, state: Record<string, unknown>, want
           headers: h,
           bodyText: "",
         };
-        if (wantBody(item)) {
+        if (await wantBody(item)) {
           const full = await c.fetchOne(String(uid), { uid: true, source: { maxLength: 400_000 } }, { uid: true });
           if (full && full.source) {
             const parsed = await simpleParser(full.source);

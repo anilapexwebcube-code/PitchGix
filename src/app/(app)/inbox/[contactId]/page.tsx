@@ -25,6 +25,7 @@ import { mailReady } from "@/lib/webmail/ready";
 import { fileSize } from "@/lib/webmail/shared";
 import { myLabels, threadState } from "@/lib/webmail/threads";
 import { filesOfMessages } from "@/lib/webmail/files";
+import { boxMailsOf } from "@/lib/webmail/box";
 
 /** "USD 120" from a numeric column value; "" when empty. */
 const money = (cur: string, v: string | null) => (v ? `${cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "");
@@ -34,8 +35,8 @@ import { PersonCard } from "@/components/person-card";
 export const metadata = { title: "Conversation" };
 
 type Item =
-  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; copies: string; opens: number; clicks: number; html: string; files: SentFile[]; mine: boolean }
-  | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null; mine: boolean };
+  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; copies: string; opens: number; clicks: number; html: string; files: SentFile[]; mine: boolean; box?: boolean }
+  | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null; mine: boolean; box?: boolean };
 
 async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const user = await requireTool("outreach");
@@ -71,7 +72,9 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const copies = await copiesOfMessages(out.filter(({ m }) => m.sentByUserId && !m.campaignId).map(({ m }) => m.id));
   const mineBoxes = new Set((await db.select({ id: t.mailboxes.id }).from(t.mailboxes).where(eq(t.mailboxes.ownerId, user.id))).map((m) => m.id));
   const own = contact.createdBy === user.id, ready = await mailReady();
-  const [state, labels, files] = await Promise.all([ready ? threadState(contactId) : null, own ? myLabels(user.id) : [], filesOfMessages(user.id, out.filter(({ m }) => m.sentByUserId).map(({ m }) => m.id))]);
+  const [state, labels, files, others] = await Promise.all([ready ? threadState(contactId) : null, own ? myLabels(user.id) : [], filesOfMessages(user.id, out.filter(({ m }) => m.sentByUserId).map(({ m }) => m.id)),
+    // written or received in Gmail itself, in the same conversation: only its owner sees those
+    own ? boxMailsOf(user.id, contactId) : []]);
   const items: Item[] = [
     ...out.map(({ m, mailbox }): Item => ({
       kind: "out", id: m.id, at: m.sentAt, subject: m.subject, text: stripQuoted(htmlToText(m.bodyHtml)), from: mailbox ?? "",
@@ -82,6 +85,9 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
       kind: "in", id: m.id, at: m.receivedAt, subject: m.subject, text: m.bodyText || m.snippet, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail,
       type: m.kind, price: m.priceMentioned, mine: mineBoxes.has(m.mailboxId),
     })),
+    ...others.map(({ m, email }): Item => m.out
+      ? { kind: "out", id: m.id, at: m.at, subject: m.subject, text: m.snippet, from: `${email}, in Gmail`, status: "sent", manual: true, copies: m.to ? `To: ${m.to}` : "", opens: 0, clicks: 0, html: "", files: [], mine: true, box: true }
+      : { kind: "in", id: m.id, at: m.at, subject: m.subject, text: m.snippet, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail, type: "reply", price: null, mine: true, box: true }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
   const lastReply = [...inbound].reverse().find((m) => m.kind === "reply");
@@ -129,11 +135,11 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
             <div key={it.id} className="ml-8 rounded-xl border border-[var(--pgx-card-border)] bg-brand-50/60 p-4">
               <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-500">
                 <span><b className="text-slate-700">{it.manual ? "You" : "Campaign"}</b> from {it.from}{it.status === "bounced" && <span className="ml-2 text-red-600">bounced</span>}</span>
-                <span className="flex items-center gap-2 tabular-nums">{fmtDate(it.at)}{it.opens > 0 && ` · opened ${it.opens}×`}{it.clicks > 0 && ` · ${it.clicks} click${it.clicks > 1 ? "s" : ""}`}{ready && it.mine && <MessageTools kind="out" id={it.id} blocked={blocked} />}</span>
+                <span className="flex items-center gap-2 tabular-nums">{fmtDate(it.at)}{it.opens > 0 && ` · opened ${it.opens}×`}{it.clicks > 0 && ` · ${it.clicks} click${it.clicks > 1 ? "s" : ""}`}{ready && it.mine && <MessageTools kind={it.box ? "box" : "out"} id={it.id} blocked={blocked} />}</span>
               </div>
               {it.copies && <p className="mb-1 break-words text-xs text-slate-500">{it.copies}</p>}
               <p className="text-sm font-medium text-slate-800">{it.subject || "(no subject)"}</p>
-              <SentBody html={it.html} files={it.files}><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p></SentBody>
+              {it.box ? <ShowOriginal id={it.id}><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p></ShowOriginal> : <SentBody html={it.html} files={it.files}><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p></SentBody>}
             </div>
           ) : (
             <div key={it.id} className={cx("mr-8 rounded-xl border bg-surface p-4 shadow-sm", it.type === "reply" ? "border-slate-200" : "border-dashed border-slate-300")}>
@@ -143,7 +149,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
                   {it.type === "unsubscribe" && <Badge tone="amber">Asked to stop</Badge>}
                   {it.type === "bounce" && <Badge tone="red">Bounce</Badge>}
                 </span>
-                <span className="flex items-center gap-2 tabular-nums">{fmtDate(it.at)}{ready && it.mine && it.type === "reply" && <MessageTools kind="in" id={it.id} blocked={blocked} />}</span>
+                <span className="flex items-center gap-2 tabular-nums">{fmtDate(it.at)}{ready && it.mine && it.type === "reply" && <MessageTools kind={it.box ? "box" : "in"} id={it.id} blocked={blocked} />}</span>
               </div>
               <p className="text-sm font-medium text-slate-800">{it.subject || "(no subject)"}</p>
               {it.mine && it.type === "reply" ? <ShowOriginal id={it.id}><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p></ShowOriginal> : <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>}

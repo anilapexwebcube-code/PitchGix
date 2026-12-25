@@ -1,5 +1,6 @@
 import type { CampaignSettings } from "@/db/schema";
-import { Check, Field, Input } from "@/components/ui";
+import { KINDS } from "@/lib/webmail/shared";
+import { Check, Field, Input, Select } from "@/components/ui";
 
 export type MailboxOption = { id: string; email: string; status: string; limit: number };
 
@@ -8,7 +9,10 @@ export function CampaignFields({ name, mailboxIds, settings, mailboxes }: {
 }) {
   return (
     <div className="space-y-6">
-      <Field label="Campaign name"><Input name="name" required defaultValue={name} placeholder="e.g. Tech blogs - guest posts - Dec" /></Field>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_14rem]">
+        <Field label="Campaign name"><Input name="name" required defaultValue={name} placeholder="e.g. Tech blogs - guest posts - Dec" /></Field>
+        <Field label="Type"><Select name="kind" defaultValue={settings.kind ?? "approach"}>{Object.entries(KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select></Field>
+      </div>
       <div>
         <p className="mb-1 text-sm font-medium text-slate-700">Send from these mailboxes</p>
         <p className="mb-3 text-xs text-slate-500">First emails rotate across them; each contact&apos;s follow-ups stay on the mailbox that sent the first email. Every mailbox keeps its own daily limit and window.</p>

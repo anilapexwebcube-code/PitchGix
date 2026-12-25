@@ -1,6 +1,6 @@
 "use client";
 // The buttons of one conversation, and those of each email in it: reply all, forward, and the email as it arrived.
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { openCompose } from "@/components/compose";
 import { SafeHtml } from "@/components/email-preview";
@@ -14,7 +14,7 @@ import type { Label, ThreadAct } from "@/lib/webmail/shared";
 import type { ActionResult } from "@/components/forms";
 import { originalAction, snoozeAction, startDraft, threadAction } from "./mail-actions";
 import { LabelMenu, LabelTag } from "./labels";
-import { Act, tool } from "./mail-list";
+import { Act, tool, useBrowser } from "./mail-list";
 
 type State = { starred: boolean; important: boolean; archived: boolean; trashed: boolean; spam: boolean; snoozed: string | null; labels: Label[] };
 
@@ -61,7 +61,7 @@ export function ThreadBar({ id, state, labels, ready, replied }: { id: string; s
   );
 }
 
-export function MessageTools({ kind, id, blocked }: { kind: "in" | "out"; id: string; /** no more emails to this person */ blocked: boolean }) {
+export function MessageTools({ kind, id, blocked }: { kind: "in" | "out" | "box"; id: string; /** no more emails to this person */ blocked: boolean }) {
   const [busy, start] = useTransition();
   const go = (mode: "reply" | "replyAll" | "forward", from: HTMLElement) => start(async () => {
     const r = await startDraft({ mode, kind, id }).catch(() => null);
@@ -70,13 +70,14 @@ export function MessageTools({ kind, id, blocked }: { kind: "in" | "out"; id: st
   return (
     <div className="flex items-center gap-0.5">
       {!blocked && <Act label="Reply in a window" icon="reply" disabled={busy} on={() => go("reply", document.body)} className="size-8!" />}
-      {!blocked && kind === "in" && <Act label="Reply to all" icon="replyAll" disabled={busy} on={() => go("replyAll", document.body)} className="size-8!" />}
+      {!blocked && kind !== "out" && <Act label="Reply to all" icon="replyAll" disabled={busy} on={() => go("replyAll", document.body)} className="size-8!" />}
       <Act label="Forward" icon="forward" disabled={busy} on={() => go("forward", document.body)} className="size-8!" />
     </div>
   );
 }
 
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'; font-src 'none'">`;
+const CSP_PICTURES = CSP.replace("img-src data: 'self'", "img-src data: https: 'self'");
 const chip = "inline-flex max-w-full items-center gap-2 rounded-lg border border-[var(--pgx-card-border)] bg-surface px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-slate-100";
 
 /** The email with its formatting and files, read from the mailbox when it is asked for. */
@@ -118,5 +119,60 @@ export function SentBody({ html, files, children }: { html: string; files: SentF
         : <a href={`/api/mail/files/${f.id}`} target="_blank" rel="noreferrer" className={chip}><Icon name="clip" size={14} /><span className="truncate">{f.name}</span><span className="text-xs text-slate-500">{f.size}</span></a>}</li>)}</ul>}
       {html && <button type="button" onClick={() => setOn(!on)} className={cx(buttonClass("ghost", "sm"), "-ml-2 mt-1.5")}><Icon name="templates" size={14} />{on ? "Show only the text" : "Show formatting"}</button>}
     </>
+  );
+}
+
+type Answer = "reply" | "replyAll" | "forward";
+/** Reply, Reply to all and Forward below a conversation, like in Gmail. */
+export function AnswerButtons({ id }: { id: string }) {
+  const [busy, start] = useTransition();
+  const go = (mode: Answer) => start(async () => {
+    const r = await startDraft({ mode, kind: "box", id }).catch(() => null);
+    if (r?.ok) openCompose({ draft: r.draft, note: r.note }); else toast.error(r?.error || "PitchGix could not be reached. Try again.");
+  });
+  return (
+    <div className="flex flex-wrap gap-2">
+      {([["reply", "Reply"], ["replyAll", "Reply to all"], ["forward", "Forward"]] as [Answer, string][]).map(([mode, name]) => (
+        <button key={mode} type="button" disabled={busy} onClick={() => go(mode)} className={cx(buttonClass("secondary"), "rounded-full px-5")}><Icon name={mode} size={16} />{name}</button>
+      ))}
+    </div>
+  );
+}
+
+/** One email of a Gmail conversation. Closed it is one line; open it is read from Google. */
+export function BoxMail({ id, from, email, to, at, snippet, out, start: first, newest }: { id: string; from: string; email: string; to: string; at: string; snippet: string; out: boolean; /** open at the start */ start: boolean; newest?: boolean }) {
+  const browser = useBrowser();
+  const [open, setOpen] = useState(first), [o, setO] = useState<Original | null>(null), [error, setError] = useState(""), [pictures, setPictures] = useState(false);
+  const [busy, start] = useTransition();
+  const load = useCallback((withPictures: boolean) => start(async () => {
+    setError("");
+    const r = await originalAction(id, withPictures).catch(() => null);
+    if (r?.ok) { setO(r.original); setPictures(withPictures); } else setError(r?.error || "PitchGix could not be reached. Try again.");
+  }), [id]);
+  const asked = useRef(false);
+  useEffect(() => { if (open && !asked.current) { asked.current = true; load(false); } }, [open, load]);
+  return (
+    <article className={cx("rounded-xl border border-[var(--pgx-card-border)] bg-surface", newest && "shadow-sm")}>
+      <div className="flex items-start gap-3 px-4 py-3">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+          <span className={cx("grid size-9 shrink-0 place-items-center rounded-full border border-[var(--pgx-card-border)] text-sm font-semibold uppercase", out ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700")} aria-hidden>{(from || email).slice(0, 1)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm"><b className="font-semibold text-slate-900">{out ? "You" : from || email}</b>{!out && from && open && <span className="ml-1.5 text-xs text-slate-500">{email}</span>}</span>
+            <span className={cx("block text-xs text-slate-500", open ? "break-words" : "truncate")}>{open ? `To: ${to}` : snippet}</span>
+          </span>
+        </button>
+        <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-slate-500"><time dateTime={at}>{browser ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : ""}</time>{open && <MessageTools kind="box" id={id} blocked={false} />}</span>
+      </div>
+      {open && (
+        <div className="border-t border-[var(--pgx-line)] px-4 py-3">
+          {o ? <>
+            {o.remote && !pictures && <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">Pictures are not shown: they tell the sender that you opened the email.<button type="button" disabled={busy} onClick={() => load(true)} className="font-medium text-brand-700 hover:underline">{busy ? "Loading…" : "Show pictures"}</button></p>}
+            {o.html ? <SafeHtml html={(pictures ? CSP_PICTURES : CSP) + o.html} /> : <p className="whitespace-pre-wrap text-sm text-slate-700">{snippet}</p>}
+            {o.files.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{o.files.map((f) => <li key={f.n} className="max-w-full"><a href={`/api/mail/original/${id}?file=${f.n}`} className={chip}><Icon name="clip" size={14} /><span className="truncate">{f.name}</span><span className="text-xs text-slate-500">{f.size}</span></a></li>)}</ul>}
+          </> : error ? <div className="space-y-2"><p className="whitespace-pre-wrap text-sm text-slate-700">{snippet}</p><Notice tone="amber">{error} <button type="button" onClick={() => load(false)} className="font-medium underline">Try again</button></Notice></div>
+            : <div role="status" aria-label="Reading the email" className="space-y-2 py-1"><p className="text-sm text-slate-700">{snippet}</p>{["w-11/12", "w-4/5", "w-2/3"].map((w) => <span key={w} className={cx("block h-3 animate-pulse rounded bg-slate-200 motion-reduce:animate-none", w)} />)}</div>}
+        </div>
+      )}
+    </article>
   );
 }

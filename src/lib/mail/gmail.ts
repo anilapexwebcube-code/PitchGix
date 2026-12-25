@@ -8,7 +8,7 @@ import {
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 
-async function call<T>(mb: Mailbox, path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(mb: Mailbox, path: string, init?: RequestInit): Promise<T> {
   const token = await accessToken(mb);
   const res = await fetch(path.startsWith("https://") ? path : API + path, {
     // reads give up after 15 s; a send never does, because giving up on one that went through would send it twice
@@ -25,12 +25,12 @@ async function call<T>(mb: Mailbox, path: string, init?: RequestInit): Promise<T
 }
 
 type Header = { name: string; value: string };
-type GmailMessage = {
+export type GmailMessage = {
   id: string; threadId: string; snippet?: string; internalDate?: string; labelIds?: string[];
   payload?: { headers?: Header[]; mimeType?: string; body?: { data?: string }; parts?: GmailMessage["payload"][] };
 };
 
-const headerMap = (hs: Header[] = []) => Object.fromEntries(hs.map((h) => [h.name.toLowerCase(), h.value]));
+export const headerMap = (hs: Header[] = []) => Object.fromEntries(hs.map((h) => [h.name.toLowerCase(), h.value]));
 
 export async function verifyGmail(mb: Mailbox) {
   await call(mb, "/profile");
@@ -106,10 +106,12 @@ function textOf(p?: GmailMessage["payload"]): string {
 const META_HEADERS = ["From", "Subject", "In-Reply-To", "References", "Auto-Submitted", "X-Autoreply", "X-Autorespond",
   "Precedence", "Content-Type", "X-Failed-Recipients", "Message-ID"];
 
+export const snippetOf = (m: GmailMessage) => (m.snippet || "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
 /** Messages read at the same time: well under Gmail's limit per user. */
 const AT_ONCE = 5;
 
-export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
+export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => Promise<boolean>, deadline = Infinity): Promise<SyncResult> {
   const since = typeof state.since === "number" ? state.since : Math.floor(Date.now() / 1000) - 3 * 86400;
   const startedAt = Math.floor(Date.now() / 1000);
   const ids: string[] = [];
@@ -144,14 +146,14 @@ export async function syncGmail(mb: Mailbox, state: Record<string, unknown>, wan
       fromEmail,
       fromName: fromRaw.replace(/<[^>]+>/, "").replace(/"/g, "").trim(),
       subject: h["subject"] || "",
-      snippet: (msg.snippet || "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
+      snippet: snippetOf(msg),
       receivedAt: new Date(Number(msg.internalDate || Date.now())),
       inReplyTo: [...parseIdList(h["in-reply-to"]), ...parseIdList(h["references"])],
       threadId: msg.threadId,
       headers: h,
       bodyText: "",
     };
-    if (wantBody(item)) {
+    if (await wantBody(item)) {
       const full = await call<GmailMessage>(mb, `/messages/${id}?format=full`);
       item.bodyText = bodyTextOf(full.payload).slice(0, 40_000);
     }

@@ -10,7 +10,7 @@ const cache = new Map<string, { at: number; mail: ParsedMail }>();
 
 /** Only an email in the user's own mailboxes. Read once for a few minutes, so its files open quickly. */
 export async function originalOf(userId: string, inboundId: string): Promise<ParsedMail> {
-  const s = await findSource(userId, { kind: "in", id: inboundId });
+  const s = await findSource(userId, { kind: "in", id: inboundId }) ?? await findSource(userId, { kind: "box", id: inboundId });
   if (!s || s.kind !== "in") throw new Error("Email not found.");
   const known = cache.get(inboundId);
   if (known && Date.now() - known.at < 300_000) return known.mail;
@@ -27,16 +27,17 @@ export async function originalOf(userId: string, inboundId: string): Promise<Par
   return mail;
 }
 
-export type Original = { html: string; to: string; cc: string; files: { n: number; name: string; size: string }[] };
+export type Original = { html: string; /** it has pictures on other websites */ remote: boolean; to: string; cc: string; files: { n: number; name: string; size: string }[] };
 
 const addresses = (a: ParsedMail["to"]) => (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value).map((x) => x.address?.toLowerCase() ?? "").filter(Boolean);
 
-export async function showOriginal(userId: string, inboundId: string): Promise<Original> {
+/** `pictures`: also those on other websites. They tell the sender when and where the email was opened, so the reader has to ask for them. */
+export async function showOriginal(userId: string, inboundId: string, pictures = false): Promise<Original> {
   const m = await originalOf(userId, inboundId);
+  const html = (m.html || m.textAsHtml || "").replace(/<(script|style|link|meta|base|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>|<(script|link|meta|base|iframe|object|embed)\b[^>]*>/gi, (all, tag) => (/^style$/i.test(tag ?? "") ? all : ""));
+  const remote = /(<img\b[^>]*?\ssrc\s*=\s*)(["']?)https?:[^"'\s>]*\2/gi;
   return {
-    // remote pictures tell the sender when and where it was opened: they are not loaded
-    html: (m.html || m.textAsHtml || "").replace(/<(script|style|link|meta|base|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>|<(script|link|meta|base|iframe|object|embed)\b[^>]*>/gi, (all, tag) => (/^style$/i.test(tag ?? "") ? all : ""))
-      .replace(/(<img\b[^>]*?\ssrc\s*=\s*)(["']?)https?:[^"'\s>]*\2/gi, '$1""').slice(0, 1_500_000),
+    html: (pictures ? html : html.replace(remote, '$1""')).slice(0, 1_500_000), remote: remote.test(html),
     to: addresses(m.to).join(", "), cc: addresses(m.cc).join(", "),
     files: m.attachments.map((a, n) => ({ n, name: a.filename || `file-${n + 1}`, size: fileSize(a.size || a.content.length), related: a.related })).filter((a) => !a.related).map(({ n, name, size }) => ({ n, name, size })),
   };

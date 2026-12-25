@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { openDraftAction } from "@/app/(app)/inbox/mail-actions";
-import { NEW_OPTIONS, UNDO_SECONDS, type Draft } from "@/lib/webmail/shared";
+import { NEW_BULK, NEW_OPTIONS, UNDO_SECONDS, type Draft } from "@/lib/webmail/shared";
 import { Icon, SIDE_ICON } from "./icons";
 import { toast } from "./toast";
 import { buttonClass, cx } from "./ui";
@@ -32,6 +32,15 @@ export function ComposeButton({ rail, big }: { rail?: boolean; big?: boolean }) 
   );
 }
 
+/** Compose for many people at once. */
+export function BulkButton({ children = "Write bulk email" }: { children?: ReactNode }) {
+  return (
+    <button type="button" aria-haspopup="dialog" onClick={(e) => openCompose({ from: e.currentTarget, draft: emptyDraft({ options: { ...NEW_OPTIONS, bulk: NEW_BULK } }) })} className={buttonClass("secondary")}>
+      <Icon name="megaphone" size={15} />{children}
+    </button>
+  );
+}
+
 /** Compose with the address filled in. */
 export function WriteTo({ to, children = "Write email", className }: { to: string; children?: ReactNode; className?: string }) {
   return (
@@ -46,7 +55,7 @@ const local = (userId: string) => `pgx-compose:${userId}`;
 export function keepLocal(userId: string, d: Draft) { try { localStorage.setItem(`${local(userId)}:${d.id}`, JSON.stringify(d)); } catch { /* private mode or full */ } }
 export function dropLocal(userId: string, id: string) { try { localStorage.removeItem(`${local(userId)}:${id}`); } catch { /* private mode */ } }
 const text = (html: string) => html.replace(/<img\b[^>]*>/gi, " picture ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();
-export const hasText = (d: Draft) => !!([d.to, d.cc, d.bcc].some((x) => x.replace(/[,\s]/g, "")) || d.subject.trim() || text(d.html) || d.files.length);
+export const hasText = (d: Draft) => !!([d.to, d.cc, d.bcc].some((x) => x.replace(/[,\s]/g, "")) || d.options.bulk?.lists.length || d.subject.trim() || text(d.html) || d.files.length);
 export const emptyDraft = (v: Partial<Draft> = {}): Draft => ({ id: crypto.randomUUID(), mailboxId: "", to: "", cc: "", bcc: "", subject: "", html: "", options: NEW_OPTIONS, files: [], ...v });
 
 /** An email that was being written when the browser closed or could not reach the server. */
@@ -143,13 +152,18 @@ export function ComposeHost({ userId }: { userId: string }) {
     waiting.current.set(d.id, { hide, timer: setTimeout(() => void send(d), UNDO_SECONDS * 1000) });
   }
 
+  function started(d: Draft, text: string, at: string | null) {
+    close(d.id);
+    toast.action(at ? `${text} The first one goes out ${at}.` : `${text} Each mailbox sends within its own hours and daily limit.`, { title: at ? "Bulk email planned" : "Bulk email started", label: "Open the report", run: () => router.push(`/campaigns/${d.id}`), ms: 15_000 });
+  }
+
   // from the right edge, one next to the other
   const rightOf = (i: number) => windows.slice(0, i).reduce((n, w) => n + (w.small ? 288 : 608) + 16, 32);
   return windows.map((w, i) => {
     const set = (v: Partial<Open>) => setWindows((ws) => ws.map((x) => (x.draft.id === w.draft.id ? { ...x, ...v } : x)));
     return (
       <Window key={w.draft.id} userId={userId} start={w.draft} call={w.call} small={w.small} big={w.big} right={rightOf(i)} top={i === windows.length - 1} note={w.note}
-        onSize={set} onClose={() => close(w.draft.id)} onQueued={queued} />
+        onSize={set} onClose={() => close(w.draft.id)} onQueued={queued} onStarted={started} />
     );
   });
 }

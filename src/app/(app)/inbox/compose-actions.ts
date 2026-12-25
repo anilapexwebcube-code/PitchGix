@@ -14,7 +14,7 @@ export async function suggestRecipients(q: string): Promise<Suggestion[]> {
   return typeof q === "string" ? suggestPeople(user.id, q) : [];
 }
 
-const TemplateInput = z.object({ templateId: z.string().max(60), to: z.string().max(2000), mailboxId: z.string().max(60) });
+const TemplateInput = z.object({ templateId: z.string().max(60), to: z.string().max(5000), mailboxId: z.string().max(60), raw: z.boolean().optional() });
 
 export async function templateFor(input: z.infer<typeof TemplateInput>): Promise<{ ok: true; subject: string; html: string } | { ok: false; error: string }> {
   const user = await requireTool("outreach");

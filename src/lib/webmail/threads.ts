@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { notify } from "../notify";
 import { isUuid } from "../scope";
+import { actOnBox, labelBox, snoozeBox, splitIds, wakeBox } from "./box";
 import { mailReady, needMail } from "./ready";
 import { LABEL_COLORS, type Label, type LabelColor, type ThreadAct } from "./shared";
 
@@ -29,8 +30,11 @@ const myReplies = (userId: string, ids: string[]) => and(
 );
 
 /** Returns how many conversations changed. */
-export async function actOnThreads(userId: string, contactIds: string[], act: ThreadAct): Promise<number> {
-  const ids = await myContacts(userId, contactIds), now = new Date();
+export async function actOnThreads(userId: string, threadIds: string[], act: ThreadAct): Promise<number> {
+  const { box, contacts } = await splitIds(userId, threadIds);
+  await actOnBox(box, act);
+  if (!contacts.length && box.length) return box.length;
+  const ids = await myContacts(userId, contacts), now = new Date();
   if (act === "read") { await db.update(t.inboundMessages).set({ readAt: now }).where(and(myReplies(userId, ids), isNull(t.inboundMessages.readAt))); return ids.length; }
   if (act === "unread") {
     // the newest reply of each
@@ -57,12 +61,15 @@ export async function actOnThreads(userId: string, contactIds: string[], act: Th
   return ids.length;
 }
 
-export async function snoozeThreads(userId: string, contactIds: string[], until: Date): Promise<number> {
+export async function snoozeThreads(userId: string, threadIds: string[], until: Date): Promise<number> {
   await needMail();
   const ms = until.getTime() - Date.now();
   if (!Number.isFinite(ms) || ms < 60_000) throw new Error("Pick a time that is still to come.");
   if (ms > 366 * 86_400_000) throw new Error("Pick a time within a year.");
-  const ids = await myContacts(userId, contactIds), now = new Date();
+  const { box, contacts } = await splitIds(userId, threadIds);
+  await snoozeBox(box, until);
+  if (!contacts.length && box.length) return box.length;
+  const ids = await myContacts(userId, contacts), now = new Date();
   await setState(ids, { snoozedUntil: until, snoozedAt: now, trashedAt: null, spamAt: null });
   await setDone(ids, now);
   return ids.length;
@@ -71,6 +78,7 @@ export async function snoozeThreads(userId: string, contactIds: string[], until:
 /** Snoozed conversations whose time has come go back to the top of the inbox. */
 export async function wakeSnoozed(): Promise<number> {
   if (!(await mailReady())) return 0;
+  const box = await wakeBox();
   const woke = await db.transaction(async (tx) => {
     const due = await tx.update(th).set({ snoozedUntil: null, updatedAt: new Date() }).where(lte(th.snoozedUntil, sql`now()`)).returning({ id: th.contactId, at: th.snoozedAt });
     if (!due.length) return [];
@@ -78,7 +86,7 @@ export async function wakeSnoozed(): Promise<number> {
     return tx.update(t.contacts).set({ inboxDoneAt: null }).where(inArray(t.contacts.id, due.map((x) => x.id))).returning({ id: t.contacts.id, email: t.contacts.email, first: t.contacts.firstName, last: t.contacts.lastName, owner: t.contacts.createdBy });
   });
   for (const c of woke) await notify([c.owner], { kind: "mail", title: `Snoozed: ${`${c.first} ${c.last}`.trim() || c.email} is back in your inbox`, href: `/inbox/${c.id}` }).catch((e) => console.error("[snooze] notification failed", e));
-  return woke.length;
+  return woke.length + box;
 }
 
 // ---------- labels ----------
@@ -128,11 +136,14 @@ export async function deleteLabel(userId: string, id: string): Promise<void> {
   await db.delete(l).where(and(eq(l.ownerId, userId), sql`(${l.id} = ${id} OR lower(left(${l.name}, ${old.name.length + 1})) = ${`${old.name}/`.toLowerCase()})`));
 }
 
-export async function labelThreads(userId: string, contactIds: string[], labelId: string, on: boolean): Promise<number> {
+export async function labelThreads(userId: string, threadIds: string[], labelId: string, on: boolean): Promise<number> {
   await needMail();
   const label = isUuid(labelId) ? await db.query.mailLabels.findFirst({ where: and(eq(l.id, labelId), eq(l.ownerId, userId)) }) : undefined;
   if (!label) throw new Error("Label not found.");
-  const ids = await myContacts(userId, contactIds);
+  const { box, contacts } = await splitIds(userId, threadIds);
+  await labelBox(box, labelId, on);
+  if (!contacts.length && box.length) return box.length;
+  const ids = await myContacts(userId, contacts);
   if (on) await db.insert(tl).values(ids.map((contactId) => ({ contactId, labelId }))).onConflictDoNothing();
   else await db.delete(tl).where(and(eq(tl.labelId, labelId), inArray(tl.contactId, ids)));
   return ids.length;

@@ -10,6 +10,8 @@ import { Card, Field, Input, Notice, PageHeader, PanelSkeleton, Stat, StatusBadg
 import { deleteMailbox, sendTestEmail, setMailboxStatus, testMailbox, updateMailboxRules, updateSmtpConnection } from "../actions";
 import { DnsCheck, RulesFields, SmtpFields } from "../mailbox-forms";
 import { OwnerNote } from "@/components/owner";
+import { feedsOf } from "@/lib/webmail/box";
+import { AllMailSwitch } from "../../inbox/all-mail";
 
 export const metadata = { title: "Mailbox" };
 
@@ -25,6 +27,8 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   const [total] = await db.select({ n: sql<number>`count(*)::int`, b: sql<number>`count(*) FILTER (WHERE status = 'bounced')::int` }).from(t.messages).where(eq(t.messages.mailboxId, mb.id));
   const limit = effectiveDailyLimit(mb);
   const domain = mb.email.split("@")[1] || "";
+  // only the mailbox's owner decides about all its mail, and sees it
+  const feed = mb.ownerId === user.id ? (await feedsOf(user.id)).find((f) => f.mailboxId === mb.id) : undefined;
 
   return (
     <>
@@ -74,6 +78,11 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
           )}
         </div>
         <div className="space-y-6">
+          {feed && (
+            <Card title="All mail in the inbox" description="Shows every email of this Google mailbox in PitchGix, not only answers.">
+              <AllMailSwitch feed={feed} />
+            </Card>
+          )}
           <Card title="Send a test email">
             <ActionForm action={sendTestEmail} className="space-y-3">
               <input type="hidden" name="id" value={mb.id} />

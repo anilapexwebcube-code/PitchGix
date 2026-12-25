@@ -95,7 +95,7 @@ export async function dailySeries(days: number, campaignId?: string, viewer?: Vi
 }
 
 type CampaignRow = {
-  id: string; name: string; status: string; owner_id: string | null; enrolled: number; active: number; sent: number; opened: number; clicked: number; replied: number; bounced: number;
+  id: string; name: string; status: string; owner_id: string | null; kind: string | null; enrolled: number; active: number; sent: number; opened: number; clicked: number; replied: number; bounced: number;
 };
 
 /** The viewer's newest campaigns with their numbers (an admin: every user's), all of them or those with `q` in the name. */
@@ -103,7 +103,7 @@ export async function campaignTable(viewer: Viewer | undefined, o: { q?: string;
   const v = await viewerOr(viewer);
   if (!v) return [];
   const r = await db.execute<CampaignRow>(sql`
-    SELECT c.id, c.name, c.status, c.owner_id,
+    SELECT c.id, c.name, c.status, c.owner_id, c.settings->>'kind' AS kind,
       (SELECT count(*) FROM enrollments e WHERE e.campaign_id = c.id)::int AS enrolled,
       (SELECT count(*) FROM enrollments e WHERE e.campaign_id = c.id AND e.status = 'active')::int AS active,
       (SELECT count(*) FROM messages m WHERE m.campaign_id = c.id AND m.status <> 'failed')::int AS sent,

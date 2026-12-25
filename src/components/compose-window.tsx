@@ -6,11 +6,15 @@ import Link from "next/link";
 import { unstable_isUnrecognizedActionError as isOldVersion } from "next/navigation";
 import type { Editor } from "@tiptap/react";
 import { loadCompose, savedReplyFor, sendEmail, templateFor } from "@/app/(app)/inbox/compose-actions";
-import { aiWriteAction, deleteDraftsAction, queueDraftAction, saveDraftAction } from "@/app/(app)/inbox/mail-actions";
+import { aiWriteAction, deleteDraftsAction, planBulkAction, queueDraftAction, saveDraftAction, startBulkAction } from "@/app/(app)/inbox/mail-actions";
 import type { ComposeSetup } from "@/lib/compose";
+import type { BulkPlan } from "@/lib/webmail/bulk";
+import { joinChips, movePerson, toChips, type Dragged, type Field } from "@/lib/recipients";
 import { MISSING_RE } from "@/lib/saved-replies";
-import { PART_BYTES, fileSize, isProgram, type Draft, type DraftFile } from "@/lib/webmail/shared";
+import { SpamTest } from "./spam-test";
+import { NEW_BULK, PART_BYTES, fileSize, isProgram, type Draft, type DraftFile } from "@/lib/webmail/shared";
 import { dropLocal, hasText, keepLocal } from "./compose";
+import { BulkFields, BulkReview, FollowUps } from "./compose-bulk";
 import { People } from "./compose-people";
 import { useConfirm } from "./confirm";
 import { Icon } from "./icons";
@@ -32,27 +36,37 @@ const JOBS = [["polish", "Polish"], ["formal", "More formal"], ["friendly", "Mor
 
 type Upload = { key: string; name: string; size: number; done: number; error?: string };
 
-export function ComposeWindow({ userId, start, call, small, big, right, top, note, onSize, onClose, onQueued }: {
+export function ComposeWindow({ userId, start, call, small, big, right, top, note, onSize, onClose, onQueued, onStarted }: {
   userId: string; start: Draft; call: number; small: boolean; big: boolean; right: number; top: boolean; note?: string;
-  onSize: (v: { small?: boolean; big?: boolean }) => void; onClose: () => void; onQueued: (d: Draft, at: string | null) => void;
+  onSize: (v: { small?: boolean; big?: boolean }) => void; onClose: () => void; onQueued: (d: Draft, at: string | null) => void; onStarted: (d: Draft, text: string, at: string | null) => void;
 }) {
   const ask = useConfirm();
   const [draft, setDraft] = useState<Draft>(() => ({ ...start, ...Object.fromEntries((["to", "cc", "bcc"] as const).map((k) => [k, start[k].trim() && !/,\s*$/.test(start[k]) ? `${start[k].trim()}, ` : start[k]])) }));
   const [setup, setSetup] = useState<ComposeSetup | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [cc, setCc] = useState(!!start.cc), [bcc, setBcc] = useState(!!start.bcc);
+  const [dragged, setDragged] = useState<Dragged | null>(null);
   const [error, setError] = useState(start.error ?? "");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [format, setFormat] = useState(true);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | "failed">("");
   const [aiAsk, setAiAsk] = useState(""), [aiBusy, setAiBusy] = useState(false), [find, setFind] = useState("");
+  const [review, setReview] = useState<{ plan: BulkPlan; at?: Date } | null>(null), [testing, setTesting] = useState(false);
   const [sending, startSending] = useTransition();
   const [filling, startFilling] = useTransition();
   const root = useRef<HTMLElement>(null), toField = useRef<HTMLInputElement>(null), picker = useRef<HTMLInputElement>(null), pictures = useRef<HTMLInputElement>(null);
   const titleId = useId(), errorId = useId();
   const set = useCallback((v: Partial<Draft>) => { setDraft((d) => ({ ...d, ...v })); setError(""); }, []);
   const option = (v: Partial<Draft["options"]>) => setDraft((d) => ({ ...d, options: { ...d.options, ...v } }));
+
+  function move(text: string, to: Field, at?: number, from?: Dragged) {
+    setDraft((d) => ({ ...d, ...movePerson({ to: d.to, cc: d.cc, bcc: d.bcc }, text, to, at, from) }));
+    setError("");
+    if (to === "cc") setCc(true);
+    if (to === "bcc") setBcc(true);
+  }
+  const people = (field: Field) => ({ field, value: draft[field], onChange: (v: string) => set({ [field]: v }), onMove: move, dragged, onDrag: setDragged });
 
   const load = useCallback(() => {
     loadCompose().then((s) => {
@@ -120,6 +134,7 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
   // pictures that were taken out of the text again do not count
   const bytes = draft.files.filter((f) => !f.inline || draft.html.includes(f.id)).reduce((n, f) => n + f.size, 0);
   const max = mailbox?.maxFiles ?? Infinity;
+  const bulk = draft.options.bulk, track = draft.options.track ?? setup?.track ?? false;
   const isAnswer = draft.options.mode === "reply", isForward = draft.options.mode === "forward";
   const focusText = () => root.current?.querySelector<HTMLElement>(".ProseMirror")?.focus();
 
@@ -167,8 +182,36 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
   }
 
   // ---------- sending ----------
+  /** Bulk: shows who gets it and what to fix first. Nothing goes out before the user starts it there. */
+  function look(at?: Date) {
+    setError("");
+    startSending(async () => {
+      const r = await planBulkAction(input(draft)).catch(() => null);
+      if (r?.ok) setReview({ plan: r.plan, at }); else setError(r?.error || "PitchGix could not be reached. Your message is kept. Try again.");
+    });
+  }
+  function startBulk() {
+    const at = review?.at;
+    startSending(async () => {
+      await chain.current;
+      const r = await startBulkAction(input(draft), at?.toISOString()).catch(() => null);
+      if (!r?.ok) { setReview(null); setError(r?.error || "PitchGix could not be reached. Try again; nobody gets it twice."); return; }
+      closed.current = true;
+      dropLocal(userId, draft.id);
+      onStarted(draft, r.message || "", at ? whenText(at) : null);
+    });
+  }
+  function setBulk(on: boolean) {
+    if (on && draft.files.length) { setError("A bulk email cannot carry files or pictures: they push it into spam. Remove them first, or put them online and add a link."); return; }
+    setError("");
+    // a bulk email has no Cc or Bcc: those people get their own email too
+    if (on && (draft.cc.trim() || draft.bcc.trim())) set({ to: joinChips([draft.to, draft.cc, draft.bcc].flatMap((x) => { const c = toChips(x); return [...c.chips, c.typing.trim()].filter(Boolean); })), cc: "", bcc: "" });
+    option({ bulk: on ? { ...NEW_BULK, mailboxes: draft.mailboxId ? [draft.mailboxId] : [] } : undefined, ...(on ? { plain: false } : {}) });
+  }
+
   async function send(at?: Date) {
     if (busy || !setup || none) return;
+    if (bulk) return look(at);
     if (!draft.to.replace(/[,\s]/g, "")) { setError("Add the email address of the person you write to."); toField.current?.focus(); return; }
     if (uploading) { setError("A file is still being uploaded. Wait a moment, then press Send again."); return; }
     if (bytes > max) { setError(`The files are ${fileSize(bytes)} together. ${mailbox?.email} sends ${fileSize(max)} at most. Remove a file or share it with a link.`); return; }
@@ -225,7 +268,7 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
     if (words(draft.html) && !(await ask({ title: "Use this template?", message: "It replaces the subject and message you have now.", confirmLabel: "Use template" }))) return;
     startFilling(async () => {
       try {
-        const r = await templateFor({ templateId, to: draft.to, mailboxId: draft.mailboxId });
+        const r = await templateFor({ templateId, to: bulk ? "" : draft.to, mailboxId: draft.mailboxId, raw: !!bulk });
         if (!r.ok) { setError(r.error); return; }
         set({ subject: r.subject });
         replaceText(r.html);
@@ -261,17 +304,17 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
   }
 
   const enter = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); void send(); } };
-  const cannotSend = busy || !setup || none || (mailbox && (mailbox.status !== "active" || mailbox.left === 0));
+  const cannotSend = busy || !setup || none || (!bulk && mailbox && (mailbox.status !== "active" || mailbox.left === 0));
   const wanted = find.trim().toLowerCase(), match = (s: string) => !wanted || s.toLowerCase().includes(wanted);
-  const title = draft.subject.trim() || (isAnswer ? "Reply" : isForward ? "Forward" : "New message");
+  const title = draft.subject.trim() || (isAnswer ? "Reply" : isForward ? "Forward" : bulk ? "New bulk email" : "New message");
 
   return (
     <>
       {big && !small && <div className="fixed inset-0 z-40 hidden bg-slate-950/50 sm:block" onClick={() => onSize({ big: false })} aria-hidden />}
       <section ref={root} role="dialog" aria-labelledby={titleId} onKeyDownCapture={enter} style={{ "--right": `${right}px` } as React.CSSProperties}
         onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); void close(); } }}
-        onDragOver={(e) => { if (ready && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
-        onDrop={(e) => { if (ready && e.dataTransfer.files.length && !e.defaultPrevented) { e.preventDefault(); attach(e.dataTransfer.files); } }}
+        onDragOver={(e) => { if (ready && !bulk && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+        onDrop={(e) => { if (ready && !bulk && e.dataTransfer.files.length && !e.defaultPrevented) { e.preventDefault(); attach(e.dataTransfer.files); } }}
         className={cx("fixed z-50 flex flex-col overflow-hidden border border-[var(--pgx-card-border)] bg-surface text-slate-900 shadow-2xl",
           small ? "bottom-0 right-4 w-72 rounded-t-2xl sm:right-[var(--right)]"
             : big ? "inset-0 sm:inset-x-[max(2rem,calc(50vw-32rem))] sm:inset-y-10 sm:rounded-2xl"
@@ -288,9 +331,18 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
             {none && <div className="p-4 pb-0"><Notice tone="amber">Connect a mailbox first: emails go out from your own address. <Link href="/mailboxes/new" onClick={() => void close()} className="font-medium underline">Connect a mailbox</Link></Notice></div>}
             {loadError && !setup && <div className="p-4 pb-0"><Notice tone="red">Your mailboxes could not be loaded. <button type="button" onClick={load} className="font-medium underline">Try again</button></Notice></div>}
             {note && <div className="p-4 pb-0"><Notice tone="amber">{note}</Notice></div>}
+            {ready && draft.options.mode === "new" && (
+              <div role="group" aria-label="Who gets it" className="flex shrink-0 gap-1 border-b border-[var(--pgx-card-border)] px-3 py-2">
+                {([[false, "compose", "One email"], [true, "megaphone", "Bulk, one email each"]] as const).map(([on, icon, name]) => (
+                  <button key={name} type="button" aria-pressed={!!bulk === on} onClick={() => { if (!!bulk !== on) setBulk(on); }}
+                    className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500", !!bulk === on ? "border-brand-500 bg-brand-50 text-brand-800" : "border-slate-300 text-slate-600 hover:bg-slate-100")}><Icon name={icon} size={14} />{name}</button>
+                ))}
+              </div>
+            )}
+            {bulk && setup ? <BulkFields setup={setup} bulk={bulk} people={draft.to} onPeople={(to) => set({ to })} onChange={(v) => { option({ bulk: { ...bulk, ...v } }); setError(""); }} onVariable={(text) => editor?.chain().focus().insertContent(text).run()} /> : <>
             <div className={line}>
               <label htmlFor={`${titleId}-from`} className="w-14 shrink-0 text-sm text-slate-500">From</label>
-              <select id={`${titleId}-from`} value={draft.mailboxId} onChange={(e) => set({ mailboxId: e.target.value })} disabled={!setup || none} className={cx(bare, "cursor-pointer truncate")}>
+              <select id={`${titleId}-from`} value={draft.mailboxId} onChange={(e) => set({ mailboxId: e.target.value })} disabled={!setup || none} className={cx(bare, "cursor-pointer truncate pr-7!")}>
                 {!setup && <option value={draft.mailboxId}>Loading…</option>}
                 {none && <option value="">No mailbox connected</option>}
                 {setup?.mailboxes.map((m) => (
@@ -300,12 +352,14 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
                 ))}
               </select>
             </div>
-            <People label="To" value={draft.to} onChange={(v) => set({ to: v })} inputRef={toField}>
+            <People {...people("to")} inputRef={toField}>
               {!cc && <button type="button" onClick={() => setCc(true)} className="rounded-md px-1.5 py-1 text-sm font-medium text-slate-600 hover:text-brand-700 hover:underline">Cc</button>}
               {!bcc && <button type="button" onClick={() => setBcc(true)} className="rounded-md px-1.5 py-1 text-sm font-medium text-slate-600 hover:text-brand-700 hover:underline">Bcc</button>}
             </People>
-            {cc && <People label="Cc" value={draft.cc} onChange={(v) => set({ cc: v })} />}
-            {bcc && <People label="Bcc" value={draft.bcc} onChange={(v) => set({ bcc: v })} />}
+            {/* while a chip is dragged both lines are there to drop it on */}
+            {(cc || dragged) && <People {...people("cc")} />}
+            {(bcc || dragged) && <People {...people("bcc")} />}
+            </>}
             <div className={line}>
               <input aria-label="Subject" placeholder="Subject" value={draft.subject} maxLength={300} onChange={(e) => set({ subject: e.target.value })} autoComplete="off" className={cx(bare, "font-medium")} />
             </div>
@@ -313,8 +367,10 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
             <div className="flex flex-1 shrink-0 flex-col" onClick={(e) => { if (e.target === e.currentTarget) editor?.commands.focus("end"); }}>
               <MailEditor html={start.html} label="Message" onReady={setEditor}
                 onChange={(html) => { setError(""); setDraft((d) => (d.html === html ? d : { ...d, html })); }}
-                onPictures={(files) => { if (!ready) return false; attach(files, true); return true; }} />
+                onPictures={(files) => { if (!ready || bulk) return false; attach(files, true); return true; }} />
               {(isAnswer || isForward) && <p className="mx-4 mb-3 rounded-lg border border-[var(--pgx-card-border)] bg-slate-50 px-3 py-2 text-xs text-slate-600">{isAnswer ? "Their email is quoted below your answer, and it stays in the same thread." : "The original email is added below your message."}</p>}
+              {bulk && <FollowUps list={bulk.follow} onChange={(follow) => option({ bulk: { ...bulk, follow } })} />}
+              {testing && setup && <div className="mx-4 mb-3"><SpamTest mailboxId={bulk ? bulk.mailboxes[0] ?? "" : draft.mailboxId} subject={draft.subject} html={draft.html} onClose={() => setTesting(false)} /></div>}
               {gaps.length > 0 && <div className="mx-4 mb-3"><Notice tone="amber">Replace {gaps.slice(0, 5).join(", ")} with the real value before sending.</Notice></div>}
               {(attached.length > 0 || uploads.length > 0) && (
                 <ul aria-label="Files" className="mx-4 mb-3 space-y-1.5">
@@ -345,9 +401,9 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
             {format && editor && !draft.options.plain && <FormatBar editor={editor} />}
             <div className="flex flex-wrap items-center gap-0.5">
               <span className="mr-1.5 inline-flex">
-                <button type="button" onClick={() => void send()} disabled={cannotSend} aria-describedby={error ? errorId : undefined} title="Ctrl + Enter" className={cx(buttonClass("primary"), "h-9 px-5", ready ? "rounded-r-none" : "")}>{sending ? "Sending…" : "Send"}</button>
+                <button type="button" onClick={() => void send()} disabled={cannotSend} aria-describedby={error ? errorId : undefined} title="Ctrl + Enter" className={cx(buttonClass("primary"), "h-9 px-5", ready ? "rounded-r-none" : "")}>{bulk ? (sending ? "Checking…" : "Check and send") : sending ? "Sending…" : "Send"}</button>
                 {ready && (
-                  <Pop label="More ways to send" disabled={busy || !setup || none || mailbox?.status !== "active"} panel="w-auto" className={cx(buttonClass("primary"), "h-9 rounded-l-none border-l border-l-white/40 px-2")} trigger={<Icon name="chevronDown" size={15} />}>
+                  <Pop label="More ways to send" disabled={busy || !setup || none || (!bulk && mailbox?.status !== "active")} panel="w-auto" className={cx(buttonClass("primary"), "h-9 rounded-l-none border-l border-l-white/40 px-2")} trigger={<Icon name="chevronDown" size={15} />}>
                     {(shut) => <WhenMenu kind="send" onPick={(d) => { shut(); void send(d); }} />}
                   </Pop>
                 )}
@@ -367,10 +423,10 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
                   )}
                 </Pop>
               )}
-              {ready && <button type="button" disabled={busy} onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files" className={iconButton}><Icon name="clip" size={17} /></button>}
+              {ready && !bulk && <button type="button" disabled={busy} onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files" className={iconButton}><Icon name="clip" size={17} /></button>}
               {editor && !draft.options.plain && <Pop label="Insert link" menu={false} disabled={busy} className={iconButton} trigger={<Icon name="link" size={17} />}>{(shut) => <LinkForm editor={editor} close={shut} />}</Pop>}
               {editor && <Pop label="Insert emoji" disabled={busy} className={iconButton} trigger={<Icon name="smile" size={17} />}>{(shut) => <EmojiGrid onPick={(x) => { shut(); editor.chain().focus().insertContent(x).run(); }} />}</Pop>}
-              {ready && !draft.options.plain && <button type="button" disabled={busy} onClick={() => pictures.current?.click()} aria-label="Insert a picture" title="Insert a picture" className={iconButton}><Icon name="image" size={17} /></button>}
+              {ready && !bulk && !draft.options.plain && <button type="button" disabled={busy} onClick={() => pictures.current?.click()} aria-label="Insert a picture" title="Insert a picture" className={iconButton}><Icon name="image" size={17} /></button>}
               <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = ""; }} />
               <input ref={pictures} type="file" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp" onChange={(e) => { attach([...(e.target.files ?? [])], true); e.target.value = ""; }} />
 
@@ -379,7 +435,9 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
                   {(shut) => <>
                     <MenuItem icon="expand" onClick={() => { shut(); onSize({ big: !big }); }}>{big ? "Leave full screen" : "Full screen"}</MenuItem>
                     <MenuItem icon="compose" active={draft.options.signature} note={mailbox && !mailbox.signature ? "None set" : undefined} onClick={() => { shut(); option({ signature: !draft.options.signature }); }}>Add my signature</MenuItem>
-                    <MenuItem icon="templates" active={draft.options.plain} onClick={() => { shut(); togglePlain(); }}>Plain text</MenuItem>
+                    {setup && <MenuItem icon="eye" active={track && setup.canTrack && !draft.options.plain} note={setup.canTrack ? undefined : "Needs a public address"} onClick={() => { shut(); if (!setup.canTrack) { toast.info("PitchGix has no public address yet, so opens and clicks cannot be counted. An admin sets it in Settings."); return; } option({ track: !track }); }}>Track opens and clicks</MenuItem>}
+                    {ready && <MenuItem icon="spam" onClick={() => { shut(); setTesting(true); }}>Spam test</MenuItem>}
+                    {!bulk && <MenuItem icon="templates" active={draft.options.plain} onClick={() => { shut(); togglePlain(); }}>Plain text</MenuItem>}
                     <MenuLine />
                     <MenuItem icon="trash" danger onClick={() => { shut(); void discard(); }}>Discard draft</MenuItem>
                   </>}
@@ -409,6 +467,7 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
             </p>
           </footer>
         </div>
+        {review && !small && <BulkReview plan={review.plan} at={review.at ? whenText(review.at) : null} busy={sending} onBack={() => { setReview(null); setTimeout(focusText, 60); }} onTest={() => { setReview(null); setTesting(true); }} onStart={startBulk} />}
       </section>
     </>
   );

@@ -1,5 +1,5 @@
 // What the inbox's browser and server parts both use. No server-only imports.
-import type { DraftOptions } from "@/db/schema";
+import type { BulkOptions, CampaignKind, DraftOptions, SpamPlace } from "@/db/schema";
 
 export const LABEL_COLORS = ["gray", "blue", "sky", "teal", "green", "lime", "yellow", "orange", "red", "pink", "purple", "brown"] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];
@@ -30,6 +30,12 @@ export type Draft = {
 };
 export const NEW_OPTIONS: DraftOptions = { mode: "new", signature: true, plain: false, used: [] };
 
+export const KINDS: Record<CampaignKind, string> = { update: "Update", offer: "Offer", newsletter: "Newsletter", approach: "Approach", followup: "Follow-up", deal: "Deal" };
+export const NEW_BULK: BulkOptions = { kind: "update", lists: [], mailboxes: [], follow: [], unsubscribe: true };
+/** Pasted addresses in one bulk email. More people come from a list. */
+export const MAX_PASTED = 2000;
+export const MAX_FOLLOW = 3;
+
 /** Files of one email together. Outlook's own limit for what we send it is far lower. */
 export const MAX_FILES_BYTES = 20 * 1024 * 1024;
 export const MAX_FILES_MICROSOFT = 2 * 1024 * 1024;
@@ -45,3 +51,11 @@ export const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).
 export const UNDO_SECONDS = 10;
 
 export type ThreadAct = "archive" | "inbox" | "trash" | "restore" | "spam" | "notspam" | "star" | "unstar" | "important" | "notimportant" | "read" | "unread" | "unsnooze";
+
+/** What a dragged conversation carries: ids, with commas. */
+export const MAIL_DRAG = "application/x-pgx-mail";
+
+/** A spam test as the browser gets it. */
+export type SpamView = { id: string; subject: string; at: string; results: { email: string; place: SpamPlace }[] };
+export const spamView = (x: { id: string; subject: string; createdAt: Date; results: { email: string; place: SpamPlace }[] }): SpamView =>
+  ({ id: x.id, subject: x.subject, at: x.createdAt.toISOString(), results: x.results.map(({ email, place }) => ({ email, place })) });

@@ -50,6 +50,15 @@ export async function readMicrosoftOriginal(mb: Mailbox, id: string): Promise<Bu
   }
 }
 
+/** Where the email with this Message-ID is: in the junk folder or not. Null: it has not arrived. */
+export async function findMicrosoft(mb: Mailbox, messageId: string): Promise<"spam" | "inbox" | null> {
+  const q = new URLSearchParams({ $filter: `internetMessageId eq '${messageId.replace(/'/g, "''")}'`, $select: "parentFolderId", $top: "1" });
+  const m = ((await (await call(mb, `/me/messages?${q}`)).json()) as { value?: { parentFolderId?: string }[] }).value?.[0];
+  if (!m) return null;
+  const junk = (await (await call(mb, "/me/mailFolders/junkemail?$select=id")).json()) as { id?: string };
+  return m.parentFolderId === junk.id ? "spam" : "inbox";
+}
+
 type GraphMsg = {
   id: string; subject?: string; bodyPreview?: string; receivedDateTime: string; conversationId?: string;
   from?: { emailAddress?: { address?: string; name?: string } };
@@ -59,7 +68,7 @@ type GraphMsg = {
 /** Each sync goes back this far, for messages that arrived late. */
 const OVERLAP_MS = 300_000;
 
-export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => boolean, deadline = Infinity): Promise<SyncResult> {
+export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>, wantBody: (m: InboundMail) => Promise<boolean>, deadline = Infinity): Promise<SyncResult> {
   const since = typeof state.since === "string" ? state.since : new Date(Date.now() - 3 * 86400_000).toISOString();
   const startedAt = new Date().toISOString();
   const q = new URLSearchParams({
@@ -91,7 +100,7 @@ export async function syncMicrosoft(mb: Mailbox, state: Record<string, unknown>,
         headers: h,
         bodyText: "",
       };
-      if (wantBody(item)) {
+      if (await wantBody(item)) {
         const full = (await (await call(mb, `/me/messages/${encodeURIComponent(msg.id)}?$select=body`, {
           headers: { Prefer: 'IdType="ImmutableId", outlook.body-content-type="text"' },
         })).json()) as { body?: { content?: string } };

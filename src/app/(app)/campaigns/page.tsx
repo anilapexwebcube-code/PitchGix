@@ -6,7 +6,9 @@ import Link from "next/link";
 import { requireTool } from "@/lib/auth";
 import { campaignTable } from "@/lib/stats";
 import { readSort, sortParams, sortRows } from "@/lib/sort";
-import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, Th, pct } from "@/components/ui";
+import { KINDS } from "@/lib/webmail/shared";
+import { BulkButton } from "@/components/compose";
+import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, SortTh, StatusBadge, Table, Td, Th, pct } from "@/components/ui";
 
 export const metadata = { title: "Campaigns" };
 type SP = { sort?: string; dir?: string; by?: string; q?: string };
@@ -38,7 +40,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       <tbody>
         {rows.map((c) => (
           <tr key={c.id} className="hover:bg-slate-50/60">
-            <Td><Link href={`/campaigns/${c.id}`} className="font-medium text-slate-900 hover:text-brand-700">{c.name}</Link></Td>
+            <Td><Link href={`/campaigns/${c.id}`} className="font-medium text-slate-900 hover:text-brand-700">{c.name}</Link>{c.kind && c.kind in KINDS && <span className="ml-2"><Badge>{KINDS[c.kind as keyof typeof KINDS]}</Badge></span>}</Td>
             <Td><StatusBadge status={c.status} /></Td>
             <Td className="text-right tabular-nums">{c.enrolled}<span className="block text-xs text-slate-500">{c.active} in progress</span></Td>
             <Td className="text-right tabular-nums">{c.sent}</Td>
@@ -59,7 +61,7 @@ export default function CampaignsPage({ searchParams }: PageProps<"/campaigns">)
   return (
     <>
       <PageHeader title="Campaigns" description="Opens and clicks exclude bot / pre-load events. Replies count contacts who replied."
-        actions={<LinkButton href="/campaigns/new">New campaign</LinkButton>} />
+        actions={<span className="flex flex-wrap gap-2"><BulkButton /><LinkButton href="/campaigns/new">New campaign</LinkButton></span>} />
       <Card padded={false}><Suspense fallback={<PanelSkeleton />}><Body searchParams={searchParams as Promise<SP>} /></Suspense></Card>
     </>
   );

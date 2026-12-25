@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
-import type { CampaignSettings } from "@/db/schema";
+import type { CampaignKind, CampaignSettings } from "@/db/schema";
+import { KINDS } from "@/lib/webmail/shared";
 import { audit, requireTool } from "@/lib/auth";
 import { bool, run, str } from "@/lib/action";
 import { getSettings } from "@/lib/settings";
@@ -18,7 +19,9 @@ import type { ActionResult } from "@/components/forms";
 const uuid = z.string().regex(/^[0-9a-f-]{36}$/i, "Invalid id");
 
 function readSettings(f: FormData): CampaignSettings {
+  const kind = str(f, "kind");
   return {
+    ...(kind in KINDS ? { kind: kind as CampaignKind } : {}),
     trackOpens: bool(f, "trackOpens"), trackClicks: bool(f, "trackClicks"), includeUnsubscribe: bool(f, "includeUnsubscribe"),
     stopOnReply: bool(f, "stopOnReply"), stopDomainOnReply: bool(f, "stopDomainOnReply"), stopOnAutoReply: bool(f, "stopOnAutoReply"),
     skipIfInOtherCampaign: bool(f, "skipIfInOtherCampaign"),

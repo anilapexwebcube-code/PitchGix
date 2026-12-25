@@ -5,7 +5,8 @@ import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
 import { OwnerFilter } from "@/components/owner";
 import { PersonCard } from "@/components/person-card";
 import { listDrafts } from "@/lib/webmail/drafts";
-import { TABS, listMail, listUpdates, mailCounts, type Tab } from "@/lib/webmail/list";
+import { feedsOf } from "@/lib/webmail/box";
+import { CATEGORY_TABS, TABS, listMail, listUpdates, mailCounts, type Tab } from "@/lib/webmail/list";
 import { mailReady } from "@/lib/webmail/ready";
 import { parseSearch } from "@/lib/webmail/search";
 import { BASIC_FOLDERS, FOLDERS, type Folder } from "@/lib/webmail/shared";
@@ -15,7 +16,7 @@ import type { ReplyPriority } from "@/db/schema";
 import { ComposeButton } from "@/components/compose";
 import { Icon, type IconName } from "@/components/icons";
 import { Badge, Card, EmptyState, PageHeader, PanelSkeleton, cx, fmtDate } from "@/components/ui";
-import { MailFolders } from "./folders";
+import { AllMail } from "./all-mail";
 import { DraftsList } from "./drafts-list";
 import { MailList } from "./mail-list";
 import { MailSearch } from "./mail-search";
@@ -24,7 +25,7 @@ export const metadata = { title: "Inbox" };
 const PAGE = 50;
 type SP = { in?: string; tab?: string; label?: string; q?: string; page?: string; pri?: string; sort?: string; by?: string };
 
-const TAB_ICON: Record<Tab, IconName> = { primary: "inbox", needs: "reply", unread: "mailboxes", updates: "bell" };
+const TAB_ICON: Record<Tab, IconName> = { primary: "inbox", promotions: "tag", social: "team", updates: "bell", needs: "reply", unread: "mailboxes", notices: "alert" };
 const EMPTY: Partial<Record<Folder, [string, string]>> = {
   starred: ["No starred conversations", "Click the star next to a conversation to find it here quickly."],
   snoozed: ["Nothing is snoozed", "Snooze a conversation and it leaves the inbox until the time you pick."],
@@ -54,16 +55,18 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const by = owners?.param ? `&by=${owners.param}` : "";
 
   const asDraft = folder === "drafts" || folder === "scheduled";
-  const [counts, mail, drafts, updates] = await Promise.all([
-    mailCounts(v),
-    asDraft || tab === "updates" ? null : listMail(v, {
-      folder, tab, page, size: PAGE, labels, byPriority, search: search || pri ? { ...(search ?? parseSearch("")), ...(pri ? { priority: pri } : {}) } : null,
+  const [counts, feeds, mail, drafts, updates] = await Promise.all([
+    mailCounts(v, own), own ? feedsOf(user.id) : [],
+    asDraft || tab === "notices" ? null : listMail(v, {
+      own, folder, tab, page, size: PAGE, labels, byPriority, search: search || pri ? { ...(search ?? parseSearch("")), ...(pri ? { priority: pri } : {}) } : null,
       // the labels inside a label belong to it too
       ...(label ? { labelIds: labels.filter((l) => l.id === label.id || l.name.toLowerCase().startsWith(`${label.name.toLowerCase()}/`)).map((l) => l.id) } : {}),
     }),
     asDraft ? listDrafts(user.id, folder === "scheduled", search?.words.join(" ") ?? "", page, PAGE) : null,
-    tab === "updates" ? listUpdates(v, page, PAGE) : null,
+    tab === "notices" ? listUpdates(v, page, PAGE) : null,
   ]);
+  const tabs: Tab[] = ["primary", ...(counts.box ? CATEGORY_TABS : []), "needs", "unread"];
+  const title = label ? label.name : q ? `Results for ${q}` : tab === "notices" ? TABS.notices : folder === "inbox" ? "" : FOLDERS[folder];
   if (mail) await nameOwners(owners, mail.rows.map((r) => r.owner_id));
   const total = (mail ?? drafts ?? updates)!.total;
   const base: Record<string, string> = {
@@ -73,7 +76,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const older = page * PAGE < total ? href({ page: String(page + 1) }) : "", newer = page > 1 ? href({ page: String(page - 1) }) : "";
   const [none, why] = q ? ["No conversations found", "Try fewer words. from:, to:, subject:, label:, is:unread, is:starred, has:attachment, after: and before: work here too."]
     : label ? ["No conversations with this label", "Drag a conversation onto the label, or tick it and use the label button."]
-      : EMPTY[folder] ?? [tab === "needs" ? "You're all caught up" : tab === "unread" ? "Everything is read" : "Your inbox is empty", "Replies to your campaigns and to the emails you write appear here a few minutes after they arrive."];
+      : EMPTY[folder] ?? [CATEGORY_TABS.includes(tab) ? `Nothing in ${TABS[tab]}` : tab === "needs" ? "You're all caught up" : tab === "unread" ? "Everything is read" : "Your inbox is empty", "Replies to your campaigns and to the emails you write appear here a few minutes after they arrive."];
   const pager = (older || newer) && (
     <div className="flex items-center justify-end gap-3 border-t border-[var(--pgx-line)] px-4 py-2.5 text-sm text-slate-600">
       Page {page} of {Math.ceil(total / PAGE)}
@@ -82,23 +85,23 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   );
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-6">
-      <MailFolders folder={label || (q && !known) ? "" : folder} labelId={label?.id ?? ""} labels={labels} counts={counts} ready={ready} by={by} own={own} />
+    <>
+      <div className="mb-3 flex items-center gap-2"><MailSearch q={q} by={by} ready={ready} /><span className="md:hidden"><ComposeButton /></span></div>
+      <OwnerFilter owners={owners} path="/inbox" params={{ in: folder, ...(tab !== "primary" ? { tab } : {}) }} className="mb-3" />
+      {own && ready && <AllMail feeds={feeds} />}
       <div className="min-w-0">
-        <div className="mb-3 flex items-center gap-2"><MailSearch q={q} by={by} ready={ready} /><span className="lg:hidden"><ComposeButton /></span></div>
-        <OwnerFilter owners={owners} path="/inbox" params={{ in: folder, ...(tab !== "primary" ? { tab } : {}) }} className="mb-3" />
         <Card padded={false}>
-          {folder === "inbox" && !label && !q ? (
+          {!title ? (
             <nav aria-label="Inbox tabs" className="flex overflow-x-auto [scrollbar-width:none] border-b border-[var(--pgx-line)]">
-              {(Object.keys(TABS) as Tab[]).map((k) => (
+              {tabs.map((k) => (
                 <Link key={k} href={href({ tab: k === "primary" ? "" : k, page: "" })} aria-current={k === tab ? "page" : undefined}
-                  className={cx("flex h-12 min-w-36 flex-1 items-center gap-2.5 whitespace-nowrap border-b-[3px] px-4 text-sm font-medium outline-none focus-visible:bg-slate-100", k === tab ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-100")}>
+                  className={cx("flex h-12 min-w-34 flex-[1_0_auto] items-center gap-2.5 whitespace-nowrap border-b-[3px] px-4 text-sm font-medium outline-none focus-visible:bg-slate-100", k === tab ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-100")}>
                   <Icon name={TAB_ICON[k]} size={17} />{TABS[k]}
                   {counts[k] > 0 && <span className="pgx-label rounded-full px-2 py-px text-xs font-semibold tabular-nums">{counts[k].toLocaleString("en-IN")}</span>}
                 </Link>
               ))}
             </nav>
-          ) : (label || q) && <p className="border-b border-[var(--pgx-line)] px-5 py-3 text-sm font-semibold text-slate-900">{label ? label.name : `Results for ${q}`}</p>}
+          ) : <h2 className="border-b border-[var(--pgx-line)] px-5 py-3 text-sm font-semibold text-slate-900">{title}</h2>}
           {mail && <MailList rows={mail.rows} folder={label ? "" : folder} labels={labels} ready={ready} own={own} owners={owners?.all ? Object.fromEntries(mail.rows.filter((r) => r.owner_id).map((r) => [r.owner_id!, owners.nameOf(r.owner_id)])) : null} from={(page - 1) * PAGE + 1} total={total} older={older} newer={newer}
             priority={{ on: pri, links: Object.fromEntries(["", ...PRIORITIES, "none"].map((p) => [p, href({ pri: p, page: "" })])) }} sort={{ on: byPriority, newest: href({ sort: "", page: "" }), first: href({ sort: "priority", page: "" }) }} />}
           {drafts && <DraftsList scheduled={folder === "scheduled"} rows={drafts.rows.map((r) => ({ ...r, at: r.at.toISOString(), sendAt: r.sendAt?.toISOString() ?? null }))} />}
@@ -115,21 +118,21 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               })}
             </ul>
           )}
-          {total === 0 && (tab === "updates" ? <EmptyState title="No updates" description="Out-of-office notes, stop requests and emails that did not arrive are listed here." /> : <EmptyState title={none} description={why} />)}
+          {total === 0 && (tab === "notices" ? <EmptyState title="Nothing here" description="Out-of-office notes, stop requests and emails that did not arrive are listed here." /> : <EmptyState title={none} description={why} />)}
           {(drafts || updates) && pager}
         </Card>
-        {tab === "updates" && <p className="mt-3 text-xs text-slate-500">The number on Updates counts the last 7 days. See everything by kind in the <Link href="/replies" className="underline">mail log</Link>.</p>}
+        {tab === "notices" && <p className="mt-3 text-xs text-slate-500">The number next to Bounces counts the last 7 days. See everything by kind in the <Link href="/replies" className="underline">mail log</Link>.</p>}
         {folder === "important" && !label && <p className="mt-3 text-xs text-slate-500">The AI reads an email when someone opens the conversation.</p>}
-        {!ready && user.role === "admin" && <p className="mt-3 text-xs text-slate-500">Stars, labels, snooze, drafts, files and send later start after the database update 0029.</p>}
+        {!ready && user.role === "admin" && <p className="mt-3 text-xs text-slate-500">Stars, labels, snooze, drafts, files and send later start after the database updates 0029 and 0030.</p>}
       </div>
-    </div>
+    </>
   );
 }
 
 export default function InboxPage({ searchParams }: PageProps<"/inbox">) {
   return (
     <>
-      <PageHeader title="Inbox" description="Every reply to your campaigns and your own emails, from all connected mailboxes, in one place." />
+      <PageHeader title="Inbox" description="Your conversations from all connected mailboxes, in one place." />
       <Suspense fallback={<PanelSkeleton rows={8} />}><Body searchParams={searchParams as Promise<SP>} /></Suspense>
     </>
   );

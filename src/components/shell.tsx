@@ -54,7 +54,7 @@ export function MenuButton() {
     // a tap beside the menu closes it, and so does choosing a page or Compose. A row that opens a menu of its own does not.
     const onClick = (e: MouseEvent) => {
       const el = e.target as Element;
-      if (el.closest("#pgx-menu-button") || (el.closest("#pgx-menu") && !el.closest("a:not([data-submenu]), [data-closes-menu]"))) return;
+      if (el.closest("#pgx-menu-button, [data-pop], dialog") || (el.closest("#pgx-menu") && !el.closest("a:not([data-submenu]), [data-closes-menu]"))) return;
       close();
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };

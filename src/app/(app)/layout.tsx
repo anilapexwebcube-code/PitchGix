@@ -7,7 +7,9 @@ import { getSettings } from "@/lib/settings";
 import { getLook, themeOf } from "@/lib/look/store";
 import { LookStyle, lookVersion } from "@/components/look/look-style";
 import { LookSync } from "@/components/look/look-sync";
-import { needsReplyCount } from "@/lib/inbox-queries";
+import { mailCounts } from "@/lib/webmail/list";
+import { mailReady } from "@/lib/webmail/ready";
+import { myLabels } from "@/lib/webmail/threads";
 import { engineHealthy, engineState } from "@/lib/engine/tick";
 import { LogoMark, Wordmark } from "@/components/logo";
 import { Icon, SIDE_ICON } from "@/components/icons";
@@ -32,7 +34,8 @@ async function Nav() {
   const u = await requireUser({ allowNo2fa: true });
   const outreach = u.tools.includes("outreach");
   const { labels, choose } = await getLook();
-  return <Sidebar inbox={outreach ? await needsReplyCount({ id: u.id, role: "member" }) : 0} access={{ tools: u.tools, admin: u.role === "admin", themes: choose }} labels={labels} />;
+  const mail = outreach ? await Promise.all([mailCounts({ id: u.id, role: "member" }, true), myLabels(u.id), mailReady()]).then(([counts, own, ready]) => ({ counts, labels: own, ready })) : null;
+  return <Sidebar mail={mail} access={{ tools: u.tools, admin: u.role === "admin", themes: choose }} labels={labels} />;
 }
 
 /** Contact search: outreach users only. */

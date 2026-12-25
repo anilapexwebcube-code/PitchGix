@@ -18,6 +18,9 @@ import { sendDueDrafts } from "../webmail/drafts";
 import { pruneFiles } from "../webmail/files";
 import { mailReady } from "../webmail/ready";
 import { wakeSnoozed } from "../webmail/threads";
+import { feedTick } from "../webmail/box";
+import { checkSpamTests } from "../webmail/spam-test";
+import { getSettings } from "../settings";
 
 const KEY = "engine";
 export type EngineState = { leaseUntil?: string; lastTickAt?: string; lastSource?: string; lastSummary?: string; lastError?: string };
@@ -60,17 +63,20 @@ export async function runTick(opts: { source: string; budgetMs: number; log?: Lo
     // emails people planned, and snoozed conversations. A problem here must not stop the campaigns.
     try {
       await wakeSnoozed();
+      await checkSpamTests();
       sent += await sendDueDrafts(log, started + opts.budgetMs * 0.7);
     } catch (e) { log("[inbox] failed: " + ((e as Error).stack || e)); }
     // send passes until nothing more is due or time runs short (mailbox gaps usually allow one per mailbox)
     while (Date.now() < deadline - 8_000) {
-      const n = await sendTick(log);
+      const n = await sendTick(log, deadline - 8_000);
       sent += n;
       if (!n) break;
     }
     // the inboxes that did not fit in the first half
     if (Date.now() < deadline - 10_000) synced += await syncTick(log, deadline - 5_000);
     await completeFinishedCampaigns();
+    // all mail of the mailboxes whose owner switched it on: whatever time is left
+    try { await feedTick((await getSettings()).inboxSyncMinutes, deadline - 4_000); } catch (e) { log("[all mail] failed: " + ((e as Error).stack || e)); }
     await pruneAuth();
   } catch (e) {
     error = (e as Error).message || String(e);

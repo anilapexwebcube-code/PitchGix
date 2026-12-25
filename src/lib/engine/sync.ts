@@ -13,6 +13,7 @@ import { dealFromReply } from "../deals";
 import { adminIds, notify, type NotifyInput } from "../notify";
 import { mailReady } from "../webmail/ready";
 import { readCopies } from "../recipients";
+import { PARALLEL, parallel } from "../parallel";
 
 type Log = (msg: string) => void;
 const MAX_RETRIES = 10;
@@ -29,8 +30,8 @@ export async function syncTick(log: Log, deadline = Infinity): Promise<number> {
     .where(and(eq(t.mailboxes.status, "active"), or(isNull(t.mailboxes.lastSyncAt), lt(t.mailboxes.lastSyncAt, cutoff))))
     .orderBy(sql`${t.mailboxes.lastSyncAt} ASC NULLS FIRST`);
   let found = 0;
-  for (const mb of due) {
-    if (Date.now() > deadline) break;
+  // several at a time: one slow mailbox does not hold up the others
+  await parallel(due, PARALLEL, async (mb) => {
     try {
       const n = await syncMailbox(mb, deadline);
       found += n;
@@ -49,19 +50,21 @@ export async function syncTick(log: Log, deadline = Infinity): Promise<number> {
         });
       }
     }
-  }
+  }, () => Date.now() <= deadline);
   return found;
 }
 
 export async function syncMailbox(mb: Mailbox, deadline = Infinity): Promise<number> {
-  const maps = await buildMaps(mb);
+  // what was sent is looked up when there is a new email to compare it with: most checks find none
+  let known: Promise<Maps> | undefined;
+  const maps = () => (known ??= buildMaps(mb));
   // full text for bounces and for every reply to something we sent (shown in the inbox, scanned for prices)
-  const wantBody = (m: InboundMail) => looksLikeBounce(m) || !!maps.matchReply(m);
+  const wantBody = async (m: InboundMail) => looksLikeBounce(m) || !!(await maps()).matchReply(m);
   const result = await syncInbox(mb, mb.syncState || {}, wantBody, deadline);
   let found = 0, failed = 0;
   for (const m of result.items) {
     try {
-      if (await processInbound(mb, m, maps)) found++;
+      if (await processInbound(mb, m, await maps())) found++;
     } catch (e) {
       failed++;
       console.error(`[sync] ${mb.email}: could not process ${m.providerId}:`, e);

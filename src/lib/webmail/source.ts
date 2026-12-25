@@ -6,12 +6,15 @@ import { logDeal, openDealFor } from "../deals";
 import type { Mailbox } from "../mail";
 import { isUuid } from "../scope";
 import { htmlToText } from "../template";
+import { originalOf } from "./original";
+import { mailReady } from "./ready";
 import type { Draft } from "./shared";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const paragraphs = (text: string) => text.trim().split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
 const when = (d: Date) => d.toUTCString().replace(" GMT", " UTC");
 
+type Received = Pick<typeof t.inboundMessages.$inferSelect, "subject" | "fromName" | "fromEmail" | "receivedAt" | "bodyText" | "snippet" | "messageIdHeader" | "threadId" | "contactId" | "providerId">;
 type Source = NonNullable<Draft["options"]["source"]>;
 /** An email of the user's own mailboxes, received or sent. */
 export async function findSource(userId: string, s: Source | undefined) {
@@ -19,11 +22,19 @@ export async function findSource(userId: string, s: Source | undefined) {
   if (s.kind === "in") {
     const [r] = await db.select({ m: t.inboundMessages, mb: t.mailboxes }).from(t.inboundMessages).innerJoin(t.mailboxes, eq(t.mailboxes.id, t.inboundMessages.mailboxId))
       .where(and(eq(t.inboundMessages.id, s.id), eq(t.mailboxes.ownerId, userId)));
-    return r ? { kind: "in" as const, m: r.m, mb: r.mb } : null;
+    return r ? { kind: "in" as const, box: null, m: r.m as Received, mb: r.mb } : null;
+  }
+  if (s.kind === "box") {
+    if (!(await mailReady())) return null;
+    const k = t.boxMails, [r] = await db.select({ k, key: t.boxThreads.key, mb: t.mailboxes }).from(k).innerJoin(t.boxThreads, eq(t.boxThreads.id, k.threadId)).innerJoin(t.mailboxes, eq(t.mailboxes.id, k.mailboxId))
+      .where(and(eq(k.id, s.id), eq(t.boxThreads.ownerId, userId)));
+    if (!r) return null;
+    const { subject, fromName, fromEmail, at, snippet, messageIdHeader, providerId } = r.k;
+    return { kind: "in" as const, box: { id: r.k.id, out: r.k.out, to: r.k.to, threadId: r.k.threadId }, m: { subject, fromName, fromEmail, receivedAt: at, bodyText: "", snippet, messageIdHeader, threadId: r.key, contactId: null, providerId } as Received, mb: r.mb };
   }
   const [r] = await db.select({ m: t.messages, mb: t.mailboxes }).from(t.messages).innerJoin(t.mailboxes, eq(t.mailboxes.id, t.messages.mailboxId))
     .where(and(eq(t.messages.id, s.id), eq(t.mailboxes.ownerId, userId)));
-  return r ? { kind: "out" as const, m: r.m, mb: r.mb } : null;
+  return r ? { kind: "out" as const, box: null, m: r.m, mb: r.mb } : null;
 }
 
 type Quote = { html: string; inReplyTo?: string | null; references?: string[]; threadId?: string | null; answers: boolean };
@@ -35,10 +46,12 @@ export async function quoteOf(userId: string, options: Draft["options"] | undefi
   if (!s) throw new Error(`The email you ${options.mode === "reply" ? "answer" : "forward"} is no longer here. Write a new email instead.`);
   const from = s.kind === "in" ? (s.m.fromName ? `${s.m.fromName} <${s.m.fromEmail}>` : s.m.fromEmail) : s.mb.email;
   const at = s.kind === "in" ? s.m.receivedAt : s.m.sentAt;
-  const body = s.kind === "in" ? paragraphs(s.m.bodyText || s.m.snippet) : s.m.campaignId ? paragraphs(htmlToText(s.m.bodyHtml).split("\n").filter((l) => !/\/[tu]\/|unsubscribe/i.test(l)).join("\n")) // without its tracking and unsubscribe links: those are personal
+  // only its preview is kept here: the text comes from the mailbox
+  const read = s.box ? await originalOf(userId, s.box.id).then((o) => o.text || htmlToText(o.html || ""), () => "") : "";
+  const body = s.kind === "in" ? paragraphs((s.m.bodyText || read || s.m.snippet).slice(0, 100_000)) : s.m.campaignId ? paragraphs(htmlToText(s.m.bodyHtml).split("\n").filter((l) => !/\/[tu]\/|unsubscribe/i.test(l)).join("\n")) // without its tracking and unsubscribe links: those are personal
     : s.m.bodyHtml.replace(/<img\b[^>]*\/api\/mail\/files\/[^>]*>/gi, "[picture]"); // such a picture opens only in PitchGix; a forward takes it along as a file
   if (options.mode === "forward") {
-    const lines = [["From", from], ["Date", when(at)], ["Subject", s.m.subject], ["To", s.kind === "in" ? s.mb.email : s.m.toEmail]];
+    const lines = [["From", from], ["Date", when(at)], ["Subject", s.m.subject], ["To", s.kind === "out" ? s.m.toEmail : s.box?.to || s.mb.email]];
     return { answers: false, html: `<br><div><p>---------- Forwarded message ----------<br>${lines.map(([k, v]) => `${k}: ${esc(v)}`).join("<br>")}</p>${body}</div>` };
   }
   const html = `<p style="color:#64748b">On ${esc(when(at))}, ${esc(from)} wrote:</p><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex;color:#475569">${body}</blockquote>`;

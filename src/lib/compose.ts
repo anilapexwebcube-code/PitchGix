@@ -17,9 +17,13 @@ import { isUuid } from "./scope";
 import { filesToSend, finishFiles, withCids } from "./webmail/files";
 import { mailReady } from "./webmail/ready";
 import { maxFilesFor, type Draft } from "./webmail/shared";
-import { afterAnswer, quoteOf } from "./webmail/source";
+import { adoptThread } from "./webmail/box";
+import { afterAnswer, findSource, quoteOf } from "./webmail/source";
 import { domainOfEmail, isSuppressed } from "./suppression";
 import { htmlToText, render, variableValues } from "./template";
+import { appendPixel, clickUrl, isPublicBase, openPixelUrl, rewriteLinks, trackingBase } from "./tracking";
+import { editorVariables } from "./preview-data";
+import { getSettings } from "./settings";
 
 export type ComposeMailbox = { id: string; email: string; status: Mailbox["status"]; left: number; limit: number; signature: boolean; maxFiles: number };
 export type ComposeSetup = {
@@ -27,6 +31,9 @@ export type ComposeSetup = {
   /** false until the database has the tables for drafts, files and send later */
   ready: boolean;
   ai: boolean;
+  lists: { id: string; name: string; n: number }[]; variables: { key: string; label: string }[];
+  /** opens and clicks: on by default, and possible only when this app has a public address */
+  track: boolean; canTrack: boolean;
 };
 export type Composed = Pick<Draft, "id" | "mailboxId" | "to" | "cc" | "bcc" | "subject" | "html"> & { options?: Draft["options"] };
 
@@ -38,14 +45,16 @@ const myContact = (userId: string, email: string) =>
 
 /** What the window needs when it opens: the writer's mailboxes, with what each may still send today, and their templates. */
 export async function composeSetup(userId: string): Promise<ComposeSetup> {
-  const [mailboxes, templates, replies, ready, ai] = await Promise.all([
+  const [mailboxes, templates, replies, ready, ai, lists, variables, settings] = await Promise.all([
     db.select().from(t.mailboxes).where(eq(t.mailboxes.ownerId, userId)).orderBy(asc(t.mailboxes.email)),
     db.select({ id: t.templates.id, name: t.templates.name }).from(t.templates).where(eq(t.templates.createdBy, userId)).orderBy(desc(t.templates.updatedAt)).limit(200),
     db.select({ id: t.savedReplies.id, title: t.savedReplies.title, body: t.savedReplies.body }).from(t.savedReplies).where(visibleTo(userId)).orderBy(desc(t.savedReplies.useCount)).limit(200),
     mailReady(), aiEnabled(),
+    db.select({ id: t.lists.id, name: t.lists.name, n: sql<number>`(SELECT count(*)::int FROM list_contacts lc WHERE lc.list_id = ${t.lists.id})` }).from(t.lists).where(eq(t.lists.createdBy, userId)).orderBy(asc(t.lists.name)).limit(500),
+    editorVariables({ id: userId, role: "member" }), getSettings(),
   ]);
   return {
-    templates, replies, ready, ai,
+    templates, replies, ready, ai, lists, variables, track: settings.defaultTrackOpens, canTrack: isPublicBase(trackingBase(settings.trackingBaseUrl)),
     mailboxes: await Promise.all(mailboxes.map(async (mb) => {
       const limit = effectiveDailyLimit(mb);
       return { id: mb.id, email: mb.email, status: mb.status, limit, left: Math.max(0, limit - (await sentToday(mb))), signature: !!mb.signatureHtml.trim(), maxFiles: maxFilesFor(mb.provider) };
@@ -68,9 +77,10 @@ export async function suggestPeople(userId: string, q: string): Promise<Suggesti
 }
 
 /** One of the writer's templates, filled in for the person in To. A value that is not known becomes [first_name?]. */
-export async function fillTemplate(userId: string, o: { templateId: string; to: string; mailboxId: string }): Promise<{ subject: string; html: string }> {
+export async function fillTemplate(userId: string, o: { templateId: string; to: string; mailboxId: string; /** keep the variables: many people get it */ raw?: boolean }): Promise<{ subject: string; html: string }> {
   const tpl = isUuid(o.templateId) ? await db.query.templates.findFirst({ where: and(eq(t.templates.id, o.templateId), eq(t.templates.createdBy, userId)) }) : undefined;
   if (!tpl) throw new Error("Template not found.");
+  if (o.raw) return { subject: tpl.subject, html: tpl.bodyHtml };
   const to = parseRecipients(o.to).people[0];
   const [contact, mb] = await Promise.all([to ? myContact(userId, to.email) : undefined, myMailbox(userId, o.mailboxId)]);
   const [firstName, ...rest] = (to?.name ?? "").split(" ");
@@ -143,13 +153,17 @@ export async function sendComposed(userId: string, o: Composed): Promise<Compose
   }
   const { mb, files, subject, known, to, also, cc, bcc } = await checkComposed(userId, o);
   // an answer goes into the thread of the email it answers, a forwarded email carries that email below
-  const source = await quoteOf(userId, o.options, mb, to.email);
+  const [source, settings] = await Promise.all([quoteOf(userId, o.options, mb, to.email), getSettings()]);
 
   // an empty line in the editor is an empty paragraph, which mail apps show with no height
   const written = o.options?.plain
     ? `<div style="white-space:pre-wrap">${plainHtml(o.html)}</div>` : o.html.replace(/<p([^>]*)><\/p>/g, "<p$1><br></p>");
-  const body = written + (o.options?.signature !== false && mb.signatureHtml.trim() ? `<div>${mb.signatureHtml}</div>` : "") + source.html;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">${body}</div>`;
+  const end = (o.options?.signature !== false && mb.signatureHtml.trim() ? `<div>${mb.signatureHtml}</div>` : "") + source.html;
+  const page = (body: string) => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">${body}</div>`;
+  const html = page(written + end);
+  // what is kept here has no tracking, so reading or forwarding it from here never counts as an open or a click
+  const base = trackingBase(settings.trackingBaseUrl), tracked = !o.options?.plain && (o.options?.track ?? settings.defaultTrackOpens) && isPublicBase(base);
+  const outHtml = tracked ? page(appendPixel(rewriteLinks(written, (u) => clickUrl(base, o.id, u)) + end, openPixelUrl(base, o.id))) : html;
   const now = new Date(), messageId = newMessageId(o.id, mb.email);
   const copies = copiesText(cc.map((p) => p.email), bcc.map((p) => p.email), also.map((p) => p.email));
 
@@ -173,7 +187,7 @@ export async function sendComposed(userId: string, o: Composed): Promise<Compose
     const named = (p: Person) => ({ email: p.email, name: p.name || undefined });
     res = await sendMail(mb, {
       from: { name: mb.fromName, email: mb.email }, to: { email: to.email, name: to.name || [contact.firstName, contact.lastName].join(" ").trim() || undefined },
-      alsoTo: also.map(named), cc: cc.map(named), bcc: bcc.map(named), replyTo: mb.replyTo, subject, html: withCids(html, files), text: htmlToText(html), messageId, headers: {},
+      alsoTo: also.map(named), cc: cc.map(named), bcc: bcc.map(named), replyTo: mb.replyTo, subject, html: withCids(outHtml, files), text: htmlToText(html), messageId, headers: {},
       files: files.map((f) => ({ name: f.name, mime: f.mime, data: f.data, ...(f.cid ? { cid: f.cid } : {}) })),
       inReplyTo: source.inReplyTo, references: source.references, threadId: source.threadId,
     });
@@ -196,12 +210,16 @@ export async function sendComposed(userId: string, o: Composed): Promise<Compose
       ...(missed ? { status: "bounced" as const, bouncedAt: now, error: "The mail server refused this address" } : { status: "sent" as const }),
       messageIdHeader: res.messageIdHeader, providerMessageId: res.providerMessageId ?? null, threadId: res.threadId ?? source.threadId ?? null,
     }).where(eq(t.messages.id, o.id));
-    await tx.insert(t.events).values({ type: "sent", messageId: o.id, contactId: contact.id, mailboxId: mb.id, detail: copies || null });
+    await tx.insert(t.events).values({ type: "sent", messageId: o.id, contactId: contact.id, mailboxId: mb.id, detail: copies || null, url: tracked ? "tracked" : null });
     if (mb.warmupEnabled && !mb.warmupStartedAt) await tx.update(t.mailboxes).set({ warmupStartedAt: now }).where(eq(t.mailboxes.id, mb.id));
     if (files.length) await finishFiles(tx, userId, o.id);
   });
   await record().catch(() => record()).catch((e) => console.error("[compose] sent, but could not be recorded", o.id, e));
   if (source.answers) await afterAnswer(userId, contact, mb.email, htmlToText(o.html)).catch((e) => console.error("[compose] after the answer", o.id, e));
+  if (o.options?.source?.kind === "box" && source.answers) {
+    const from = await findSource(userId, o.options.source);
+    if (from?.box) await adoptThread(userId, from.box.threadId, contact).catch((e) => console.error("[compose] could not go on with the conversation", o.id, e));
+  }
   return { contactId: contact.id, to: to.email, from: mb.email, copies: also.length + cc.length + bcc.length, refused };
 }
 

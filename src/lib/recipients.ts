@@ -50,3 +50,28 @@ export function readCopies(text: string | null | undefined): { also: string[]; c
   const of = (name: string) => new RegExp(`(?:^|· )${name}: ([^·]*)`).exec(text ?? "")?.[1].split(",").map((x) => x.trim()).filter(Boolean) ?? [];
   return { also: of("To"), cc: of("Cc"), bcc: of("Bcc") };
 }
+
+// ---------- the lines of the Compose window ----------
+
+export const FIELDS = { to: "To", cc: "Cc", bcc: "Bcc" } as const;
+export type Field = keyof typeof FIELDS;
+export type Dragged = { field: Field; i: number };
+
+/** What is in a line: the finished addresses, and what is still being typed after the last comma. */
+export const toChips = (value: string) => {
+  const parts = splitRecipients(value);
+  return { typing: (parts.at(-1) ?? "").trimStart(), chips: parts.slice(0, -1).map((x) => x.trim()).filter(Boolean) };
+};
+export const joinChips = (chips: string[], rest = "") => chips.map((x) => `${x}, `).join("") + rest;
+const emailOf = (chip: string) => parseRecipients(chip).people[0]?.email ?? chip.toLowerCase();
+
+/** Puts an address into a line, before the chip at `at` or at the end, and takes it out of the line it came from. */
+export function movePerson(v: Record<Field, string>, text: string, to: Field, at?: number, from?: Dragged): Record<Field, string> {
+  const out = { ...v }, target = toChips(v[to]), same = from?.field === to;
+  if (from && !same) { const src = toChips(v[from.field]); out[from.field] = joinChips(src.chips.filter((_, n) => n !== from.i), src.typing); }
+  let place = at ?? target.chips.length;
+  if (same) { target.chips.splice(from!.i, 1); if (place > from!.i) place--; }
+  if (!target.chips.some((c) => emailOf(c) === emailOf(text))) target.chips.splice(place, 0, text);
+  out[to] = joinChips(target.chips, target.typing);
+  return out;
+}

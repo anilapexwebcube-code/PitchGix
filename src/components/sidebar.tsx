@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
+import { FOLDERS } from "@/lib/webmail/shared";
 import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
 import { ComposeButton } from "./compose";
+import { FOLDER_ICON, useMailRows, type MailMenu } from "./mail-menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `themes`: this person may pick a theme. */
@@ -56,8 +58,9 @@ const names = (label: string, n: number) => ({ "aria-label": n ? `${label}, ${n}
  * menu, Team opens the main one. Going back or opening a menu by hand lasts until the next page.
  * Reads the current path, so the layout renders it inside <Suspense> (the path is request data on dynamic routes).
  */
-export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access: Access; labels: Labels }) {
-  const path = usePathname();
+export function Sidebar({ mail, access, labels }: { mail: MailMenu | null; access: Access; labels: Labels }) {
+  const path = usePathname(), inbox = mail?.counts.needs ?? 0;
+  const folders = useMailRows(mail, labels["/inbox"] ?? "Inbox");
   const nav = useRef<HTMLElement>(null);
   // opened by hand on this page. `key`: the menu, null = main menu. `from`: the menu just left.
   const [choice, setChoice] = useState<{ key: string | null; from: string | null } | null>(null);
@@ -101,18 +104,19 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
             <BranchedMenu color="var(--pgx-side-fg)" mutedColor="var(--pgx-side-muted)" accentColor="var(--pgx-side-name)" activeColor="var(--pgx-side-on-fg)" activeFill="var(--pgx-side-on)" lineColor="var(--pgx-side-branch)" items={sections(open.items).map((sec) => ({
               key: `${open.key}-${sec.key}`, label: sec.label,
               top: sec.items.some((n) => n.href === "/inbox") ? <ComposeButton /> : undefined,
-              children: sec.items.map((n) => {
-                const count = n.count === "inbox" ? inbox : 0;
-                return {
-                  href: n.href, label: n.label, active: isOn(n, path), icon: <Icon name={n.icon} size={SIDE_ICON} className={isOn(n, path) ? "text-[var(--pgx-side-on-icon)]" : undefined} />,
-                  ariaLabel: count ? `${n.label}, ${count} need a reply` : undefined,
-                  badge: count > 0 ? <span className="rounded-full bg-[var(--pgx-side-badge)] px-1.5 text-[0.6875rem] font-semibold leading-[18px] text-[var(--pgx-side-badge-fg)] tabular-nums">{count > 99 ? "99+" : count}</span> : undefined,
-                };
-              }),
+              // the inbox is its folders and labels, like in a mail program
+              children: sec.items.flatMap((n) => (n.href === "/inbox" ? folders : [{
+                href: n.href, label: n.label, active: isOn(n, path), icon: <Icon name={n.icon} size={SIDE_ICON} className={isOn(n, path) ? "text-[var(--pgx-side-on-icon)]" : undefined} />,
+              }])),
             }))} />
           </div>
           {/* the icon rail: one icon per page */}
-          <div className="pgx-side-rail flex-col gap-0.5">{open.items.map((n) => (n.href === "/inbox" ? <Fragment key={n.href}><ComposeButton rail />{item(n)}</Fragment> : item(n)))}</div>
+          <div className="pgx-side-rail flex-col gap-0.5">{open.items.map((n) => (n.href === "/inbox" ? (
+            <Fragment key={n.href}>
+              <ComposeButton rail />{item(n)}
+              {mail?.ready && (["starred", "snoozed", "sent", "drafts"] as const).map((f) => item({ href: `/inbox?in=${f}`, label: FOLDERS[f], icon: FOLDER_ICON[f] }))}
+            </Fragment>
+          ) : item(n)))}</div>
         </div>
       ) : (
         <div key="main" className={cx("flex flex-col gap-0.5", presses > 0 && "pgx-nav-back")}>

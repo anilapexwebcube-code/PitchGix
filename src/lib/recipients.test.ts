@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildMime } from "./mail/compose";
-import { copiesText, parseRecipients, personText, readCopies } from "./recipients";
+import { copiesText, movePerson, parseRecipients, personText, readCopies } from "./recipients";
 
 test("addresses are read as people type them", () => {
   assert.deepEqual(parseRecipients('Ann@Site.com, "Roy, Bob" <bob@site.com>; cat@site.com\nann@site.com'), {
@@ -38,4 +38,13 @@ test("Bcc is written only for providers that read it from the headers", async ()
   assert.match(smtp, /^Cc: cc@site\.com$/m);
   assert.doesNotMatch(smtp, /hidden@site\.com/);
   assert.match(api, /^Bcc: hidden@site\.com$/m);
+});
+
+test("an address moves between To, Cc and Bcc", () => {
+  const v = { to: "Ann <ann@a.com>, bob@b.com, ", cc: "cat@c.com, ty", bcc: "" };
+  assert.deepEqual(movePerson(v, "bob@b.com", "cc", 0, { field: "to", i: 1 }), { to: "Ann <ann@a.com>, ", cc: "bob@b.com, cat@c.com, ty", bcc: "" }, "what is being typed stays");
+  assert.deepEqual(movePerson(v, "Ann <ann@a.com>", "to", 2, { field: "to", i: 0 }).to, "bob@b.com, Ann <ann@a.com>, ", "a new order in the same line");
+  assert.deepEqual(movePerson(v, "Ann <ann@a.com>", "to", 0, { field: "to", i: 0 }), v, "dropped where it was");
+  assert.equal(movePerson({ ...v, bcc: "ann@a.com, " }, "Ann <ann@a.com>", "bcc", undefined, { field: "to", i: 0 }).bcc, "ann@a.com, ", "nobody is there twice");
+  assert.equal(movePerson(v, "dan@d.com", "bcc").bcc, "dan@d.com, ", "from another window");
 });
