@@ -2,7 +2,8 @@
 import type { ActionResult } from "@/components/forms";
 import type { LinkInput, campaignImages } from "@/lib/link-building/links";
 import type { Health } from "@/lib/link-building/page-check";
-import { STEPS, type Step } from "@/lib/link-building/status";
+import type { LinkRequestKind } from "@/db/schema";
+import { REQUEST_KIND, STEPS, type Decision, type Step } from "@/lib/link-building/status";
 import type { SavedMedia } from "@/lib/link-building/store";
 
 const LINKS = "/api/link-campaigns/links";
@@ -24,6 +25,7 @@ export const sendJson = <T extends object>(method: "POST" | "PUT" | "PATCH" | "D
 export const uploadImage = (id: string, kind: SavedMedia["kind"], file: File) =>
   answer<SavedMedia>(() => fetch(`/api/link-campaigns/${id}/media?${new URLSearchParams({ kind, name: file.name })}`, { method: "POST", headers: { "Content-Type": file.type }, body: file }));
 
+const cameBack = (r: object) => { const n = "returned" in r ? Number(r.returned) : 0; return n ? ` ${n} credit${n === 1 ? "" : "s"} came back.` : ""; };
 const act = async (send: Promise<object | Failed>, message: (r: object) => string): Promise<ActionResult> => {
   const r = await send;
   return "error" in r ? { ok: false, error: String(r.error) } : { ok: true, message: message(r) };
@@ -36,7 +38,11 @@ export const checkLink = (id: string) => sendJson<{ health: Health; notes: strin
 export const linkCampaign = {
   /** Takes a campaign one step further; `reason` is for a rejection. */
   move: (id: string, step: Step, reason = "") => act(step === "start" ? sendJson("POST", `/api/link-campaigns/${id}/launch`) : sendJson("PATCH", `/api/link-campaigns/${id}`, { step, reason }), () => (step === "review" ? "Review started." : `Campaign ${step === "start" ? "started" : step === "pause" || step === "resume" || step === "complete" ? `${step}d` : STEPS[step].to}.`)),
-  remove: (id: string) => act(sendJson("DELETE", `/api/link-campaigns/${id}`), (r) => { const n = "returned" in r ? Number(r.returned) : 0; return `Campaign deleted.${n ? ` ${n} credit${n === 1 ? "" : "s"} came back.` : ""}`; }),
+  remove: (id: string) => act(sendJson("DELETE", `/api/link-campaigns/${id}`), (r) => `Campaign deleted.${cameBack(r)}`),
+  /** Asks the admins to improve or delete a submitted campaign. */
+  request: (id: string, kind: LinkRequestKind, message: string) => act(sendJson("POST", `/api/link-campaigns/${id}/requests`, { kind, message }), () => `${REQUEST_KIND[kind]} request sent. You see the answer under "Your requests".`),
+  /** An admin's answer to a request; approving a deletion deletes the campaign. */
+  decide: (request: string, kind: LinkRequestKind, decision: Decision, reply: string) => act(sendJson("PATCH", `/api/link-campaigns/requests/${request}`, { decision, reply }), (r) => (decision === "approve" && kind === "deletion" ? `Request approved and campaign deleted.${cameBack(r)}` : `Request ${decision === "approve" ? "approved" : `${decision}${decision === "complete" ? "d" : "ed"}`}.`)),
   /** Adds a link by hand, or saves the changes to one. */
   saveLink: (link: LinkInput, where: { campaignId: string } | { id: string }) => act("id" in where ? sendJson("PUT", `${LINKS}/${where.id}`, link) : sendJson("POST", LINKS, { ...link, ...where }), () => ("id" in where ? "Link saved." : "Link added.")),
   markLost: (id: string, lost: boolean) => act(sendJson("PATCH", `${LINKS}/${id}`, { lost }), () => (lost ? "Marked as lost." : "Marked as live.")),

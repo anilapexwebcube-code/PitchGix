@@ -18,8 +18,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
   if (!id) return <CampaignWizard key="new" opened={null} terms={await getTerms()} admin={admin} home={home} />;
   const [c, now] = await Promise.all([z.uuid().safeParse(id).success ? getCampaign(user, String(id)) : null, getTerms()]);
   if (!c) notFound();
-  const { revision, status, rejectReason, business, strategy, media } = c;
-  return <CampaignWizard key={c.id} opened={{ id: c.id, revision, status, rejectReason, paid: launched(status) ? c.credits : 0, business, strategy, media }} terms={await termsOf(c, now)} admin={admin} home={home} owner={c.creator === undefined || c.creator?.id === user.id ? null : c.creator?.name ?? "a removed user"} />;
+  const { revision, status, rejectReason, improving, business, strategy, media } = c;
+  return <CampaignWizard key={c.id} opened={{ id: c.id, revision, status, rejectReason, improving, paid: launched(status) ? c.credits : 0, business, strategy, media }} terms={await termsOf(c, now)} admin={admin} home={home} owner={c.creator === undefined || c.creator?.id === user.id ? null : c.creator?.name ?? "a removed user"} />;
 }
 
 async function Title({ searchParams }: { searchParams: SP }) {

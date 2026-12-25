@@ -1,0 +1,402 @@
+{
+  "activity-log-list": {
+    "width": 1572,
+    "height": 1140
+  },
+  "activity-log-totals": {
+    "width": 1572,
+    "height": 777
+  },
+  "add-a-business-form": {
+    "width": 1479,
+    "height": 1068
+  },
+  "add-a-business-list": {
+    "width": 1704,
+    "height": 1290
+  },
+  "add-a-business-page": {
+    "width": 1710,
+    "height": 1770
+  },
+  "ai-review-replies-details": {
+    "width": 720,
+    "height": 1425
+  },
+  "ai-review-replies-paste": {
+    "width": 1074,
+    "height": 705
+  },
+  "appearance-designer": {
+    "width": 1482,
+    "height": 1586
+  },
+  "appearance-names": {
+    "width": 1482,
+    "height": 927
+  },
+  "appearance-your-theme": {
+    "width": 1482,
+    "height": 554
+  },
+  "ask-for-reviews-ask": {
+    "width": 882,
+    "height": 686
+  },
+  "ask-for-reviews-automation": {
+    "width": 1344,
+    "height": 843
+  },
+  "ask-for-reviews-results": {
+    "width": 1449,
+    "height": 1362
+  },
+  "ask-reply-desk-answer": {
+    "width": 1506,
+    "height": 1560
+  },
+  "ask-reply-desk-question": {
+    "width": 966,
+    "height": 764
+  },
+  "audit-widget-look": {
+    "width": 1452,
+    "height": 1574
+  },
+  "audit-widget-requests": {
+    "width": 1895,
+    "height": 1199
+  },
+  "audit-widget-settings": {
+    "width": 1404,
+    "height": 567
+  },
+  "browser-extension-page": {
+    "width": 1482,
+    "height": 776
+  },
+  "browser-extension-tokens": {
+    "width": 1062,
+    "height": 837
+  },
+  "business-profile-audit-new-client": {
+    "width": 1416,
+    "height": 1065
+  },
+  "business-profile-audit-report": {
+    "width": 1704,
+    "height": 1557
+  },
+  "business-profile-audit-start": {
+    "width": 1716,
+    "height": 1835
+  },
+  "connect-a-mailbox-page": {
+    "width": 1722,
+    "height": 1836
+  },
+  "connect-a-mailbox-rules": {
+    "width": 1422,
+    "height": 1431
+  },
+  "connect-a-mailbox-types": {
+    "width": 1482,
+    "height": 1169
+  },
+  "connect-google-accounts-client": {
+    "width": 1140,
+    "height": 975
+  },
+  "connect-google-accounts-invite": {
+    "width": 1854,
+    "height": 344
+  },
+  "connect-google-accounts-profiles": {
+    "width": 1644,
+    "height": 953
+  },
+  "contacts-and-lists-contacts": {
+    "width": 1812,
+    "height": 1538
+  },
+  "contacts-and-lists-lists": {
+    "width": 1482,
+    "height": 926
+  },
+  "contacts-and-lists-timeline": {
+    "width": 1722,
+    "height": 1487
+  },
+  "create-a-campaign-contacts": {
+    "width": 1482,
+    "height": 1160
+  },
+  "create-a-campaign-new": {
+    "width": 1332,
+    "height": 849
+  },
+  "create-a-campaign-sequence": {
+    "width": 1722,
+    "height": 1656
+  },
+  "dashboard-filters-and-numbers": {
+    "width": 1572,
+    "height": 327
+  },
+  "dashboard-overview": {
+    "width": 1572,
+    "height": 902
+  },
+  "dashboard-work-and-coming-up": {
+    "width": 1722,
+    "height": 557
+  },
+  "deals-pipeline-board": {
+    "width": 2040,
+    "height": 1424
+  },
+  "deals-pipeline-deal": {
+    "width": 1602,
+    "height": 1191
+  },
+  "deals-pipeline-table": {
+    "width": 1812,
+    "height": 1337
+  },
+  "deep-audit-coverage": {
+    "width": 1416,
+    "height": 860
+  },
+  "deep-audit-fix-plan": {
+    "width": 1416,
+    "height": 1400
+  },
+  "deep-audit-report": {
+    "width": 1416,
+    "height": 1425
+  },
+  "do-not-contact-block": {
+    "width": 1212,
+    "height": 734
+  },
+  "do-not-contact-list": {
+    "width": 2067,
+    "height": 780
+  },
+  "email-templates-editor": {
+    "width": 1722,
+    "height": 986
+  },
+  "email-templates-preview": {
+    "width": 1332,
+    "height": 689
+  },
+  "find-your-way-gmb-menu": {
+    "width": 384,
+    "height": 1470
+  },
+  "find-your-way-main-menu": {
+    "width": 384,
+    "height": 975
+  },
+  "find-your-way-notifications": {
+    "width": 1800,
+    "height": 1140
+  },
+  "free-tools-page": {
+    "width": 1788,
+    "height": 1703
+  },
+  "free-tools-suspension": {
+    "width": 1800,
+    "height": 750
+  },
+  "import-contacts-mapping": {
+    "width": 1332,
+    "height": 800
+  },
+  "import-contacts-save": {
+    "width": 1332,
+    "height": 1352
+  },
+  "import-contacts-upload": {
+    "width": 1332,
+    "height": 606
+  },
+  "inbox-replies-conversation": {
+    "width": 1812,
+    "height": 2090
+  },
+  "inbox-replies-list": {
+    "width": 1482,
+    "height": 1487
+  },
+  "inbox-replies-saved": {
+    "width": 849,
+    "height": 734
+  },
+  "map-rank-scan-builder": {
+    "width": 1716,
+    "height": 1431
+  },
+  "map-rank-scan-head-to-head": {
+    "width": 1716,
+    "height": 1148
+  },
+  "map-rank-scan-heatmap": {
+    "width": 1716,
+    "height": 1211
+  },
+  "meta-tags-form": {
+    "width": 1800,
+    "height": 960
+  },
+  "meta-tags-result": {
+    "width": 1800,
+    "height": 1650
+  },
+  "posts-calendar-editor": {
+    "width": 1344,
+    "height": 1230
+  },
+  "posts-calendar-month": {
+    "width": 1260,
+    "height": 1278
+  },
+  "posts-calendar-plan": {
+    "width": 1344,
+    "height": 1524
+  },
+  "reply-desk-editor": {
+    "width": 1482,
+    "height": 1131
+  },
+  "reply-desk-knowledge": {
+    "width": 1482,
+    "height": 1091
+  },
+  "reply-desk-list": {
+    "width": 1872,
+    "height": 1077
+  },
+  "review-autopilot-queue": {
+    "width": 1002,
+    "height": 1014
+  },
+  "review-autopilot-settings": {
+    "width": 1068,
+    "height": 932
+  },
+  "review-inbox-list": {
+    "width": 1464,
+    "height": 1127
+  },
+  "review-inbox-post": {
+    "width": 1344,
+    "height": 840
+  },
+  "review-inbox-reply": {
+    "width": 882,
+    "height": 627
+  },
+  "review-link-qr-design": {
+    "width": 1800,
+    "height": 1695
+  },
+  "review-link-qr-find": {
+    "width": 1800,
+    "height": 1140
+  },
+  "sales-dashboard-overview": {
+    "width": 1812,
+    "height": 894
+  },
+  "sales-dashboard-trend": {
+    "width": 1902,
+    "height": 639
+  },
+  "sales-dashboard-waiting": {
+    "width": 1308,
+    "height": 743
+  },
+  "scheduled-scans-compare": {
+    "width": 1716,
+    "height": 1367
+  },
+  "scheduled-scans-list": {
+    "width": 1716,
+    "height": 678
+  },
+  "scheduled-scans-window": {
+    "width": 1062,
+    "height": 804
+  },
+  "sign-in-and-security-account": {
+    "width": 1332,
+    "height": 1113
+  },
+  "sign-in-and-security-devices": {
+    "width": 1332,
+    "height": 453
+  },
+  "sign-in-and-security-sign-in": {
+    "width": 1650,
+    "height": 1140
+  },
+  "sign-in-and-security-two-step-setup": {
+    "width": 1332,
+    "height": 569
+  },
+  "site-audit-issues": {
+    "width": 1716,
+    "height": 1743
+  },
+  "site-audit-overview": {
+    "width": 1770,
+    "height": 1947
+  },
+  "site-audit-wizard": {
+    "width": 1416,
+    "height": 743
+  },
+  "suspension-check-form": {
+    "width": 1800,
+    "height": 960
+  },
+  "suspension-check-reasons": {
+    "width": 1788,
+    "height": 582
+  },
+  "suspension-check-rules": {
+    "width": 1788,
+    "height": 774
+  },
+  "team-and-access-members": {
+    "width": 1602,
+    "height": 903
+  },
+  "team-and-access-tools": {
+    "width": 1482,
+    "height": 932
+  },
+  "track-a-campaign-contacts": {
+    "width": 1722,
+    "height": 1094
+  },
+  "track-a-campaign-list": {
+    "width": 1482,
+    "height": 836
+  },
+  "track-a-campaign-overview": {
+    "width": 1722,
+    "height": 837
+  },
+  "workspace-settings-ai": {
+    "width": 1482,
+    "height": 515
+  },
+  "workspace-settings-engine": {
+    "width": 1482,
+    "height": 794
+  }
+}

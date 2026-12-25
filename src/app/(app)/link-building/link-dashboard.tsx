@@ -1,7 +1,8 @@
 // The statistics and the listing of the Link Building campaigns: a user's own, or everyone's for an admin.
 import { redirect } from "next/navigation";
 import { requireTool, type CurrentUser } from "@/lib/auth";
-import { STATUSES, campaignCode, launched } from "@/lib/link-building/status";
+import { listRequests } from "@/lib/link-building/requests";
+import { STATUSES, campaignCode, launched, requestOpen } from "@/lib/link-building/status";
 import { creditBalance, listCampaigns, type CampaignListItem } from "@/lib/link-building/store";
 import { ownersFor } from "@/lib/owners";
 import { getSettings } from "@/lib/settings";
@@ -10,6 +11,7 @@ import { Stat, pct } from "@/components/ui";
 import { OwnerFilter } from "@/components/owner";
 import { CampaignListing } from "./campaign-listing";
 import { LinkCampaignRefresh } from "./link-campaign-refresh";
+import { MyRequests } from "./requests";
 import { AllCampaigns } from "./all/all-campaigns";
 
 const ALL = "/link-building/all";
@@ -42,7 +44,7 @@ function Statistics({ rows, balance }: { rows: CampaignListItem[]; balance: numb
 export async function LinkDashboard() {
   const user = await requireTool("link_building");
   if (user.role === "admin") redirect(ALL);
-  const { rows, day, balance } = await load(user);
+  const [{ rows, day, balance }, requests] = await Promise.all([load(user), listRequests(user, 200)]);
   return (
     <>
       <LinkCampaignRefresh />
@@ -50,6 +52,10 @@ export async function LinkDashboard() {
       <CampaignListing campaigns={rows.map((r) => ({
         id: r.id, name: r.name, status: r.status, credits: r.credits, total: r.links, done: r.posted, date: day(r.createdAt),
         figures: [r.posted.toLocaleString("en"), (r.status === "active" ? r.overdue : 0).toLocaleString("en"), r.credits.toLocaleString("en")],
+        requests: requests.filter((x) => x.campaign?.id === r.id && requestOpen(x.kind, x.status)).map((x) => ({ id: x.id, kind: x.kind, status: x.status })),
+      }))} />
+      <MyRequests requests={requests.map((r) => ({
+        id: r.id, kind: r.kind, status: r.status, message: r.message, reply: r.reply, asked: day(r.createdAt), answered: r.decidedAt && day(r.decidedAt), code: campaignCode(r.number), name: r.name, campaignId: r.campaign?.id ?? null,
       }))} />
     </>
   );

@@ -12,7 +12,7 @@ export const GET = (request: Request, { params }: Ctx) => api(request, async (us
   const [links, history] = await Promise.all([getLinks(user, id), getHistory(user, id)]);
   return { campaign, links, history };
 });
-/** Saves a draft, or an admin's changes to a submitted or started campaign. */
+/** Saves a draft, or changes to a submitted or started campaign: an admin's, or its user's while an improvement is approved. */
 export const PUT = (request: Request, { params }: Ctx) => api(request, async (user) => {
   const { revision, ...input } = await body(request, CampaignUpdate);
   return updateCampaign(user, uuid((await params).id), input, revision);

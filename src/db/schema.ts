@@ -16,6 +16,7 @@ import type { Channels, Device, Line, MapRuleId, MapRules, PageShare, RuleId, Ru
 import type { Overview } from "../lib/gmb/rank/overview-rules";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
+import type { ContactEnquiryType } from "../lib/contact-enquiry";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -85,6 +86,19 @@ export const authAttempts = pgTable("auth_attempts", {
   firstAt: ts("first_at").notNull().defaultNow(),
   lockedUntil: ts("locked_until"),
 });
+
+export const contactEnquiries = pgTable("contact_enquiries", {
+  id: id(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  subject: text("subject").notNull(),
+  type: text("type").$type<ContactEnquiryType>().notNull(),
+  message: text("message").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  check("contact_enquiries_type_check", sql`${t.type} IN ('General Support', 'Technical Issues', 'Campaign Management', 'Account Issues', 'Other')`),
+  index("contact_enquiries_created_idx").on(t.createdAt),
+]);
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
@@ -700,7 +714,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank" | "mail";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank" | "mail" | "contact";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1161,6 +1175,10 @@ export const gmbReviewNotes = pgTable("gmb_review_notes", {
 /** A user submits a draft; an admin reviews it, approves or rejects it, and starts it. */
 export type LinkCampaignStatus = "draft" | "submitted" | "review" | "approved" | "rejected" | "active" | "paused" | "completed";
 export type LinkModuleKind = "citation" | "niche" | "city";
+/** What a user asks for once a campaign is submitted. An approved improvement lets them edit it; only an admin deletes it. */
+export type LinkRequestKind = "improvement" | "deletion";
+/** An approved improvement stays open until it is completed; an approved deletion is carried out at once. Closed: the campaign was deleted before the request was dealt with. */
+export type LinkRequestStatus = "pending" | "approved" | "rejected" | "completed" | "closed";
 export type LinkAnchorType = "primary" | "generic" | "branded" | "partial";
 /** Links a month and credits for one link, for each module. */
 export type LinkRates = Record<LinkModuleKind, { limit: number; credits: number }>;
@@ -1319,10 +1337,38 @@ export const linkHistory = pgTable("link_history", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   campaignId: uuid("campaign_id").notNull().references(() => linkCampaigns.id, { onDelete: "cascade" }),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-  kind: text("kind").$type<"created" | "saved" | "launched" | "paused" | "resumed" | "posted" | "reopened" | "completed" | "added" | "edited" | "removed" | "submitted" | "review" | "approved" | "rejected" | "lost" | "live" | "proof" | "report">().notNull(),
+  kind: text("kind").$type<"created" | "saved" | "launched" | "paused" | "resumed" | "posted" | "reopened" | "completed" | "added" | "edited" | "removed" | "submitted" | "review" | "approved" | "rejected" | "lost" | "live" | "proof" | "report" | "request">().notNull(),
   text: text("text").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("link_history_campaign_idx").on(t.campaignId, t.createdAt)]);
+
+/** What users ask of the admins for a campaign. A request outlives its campaign, so the user still sees how it ended. */
+export const linkRequests = pgTable("link_requests", {
+  id: id(),
+  /** null once the campaign is deleted; its number and name are kept here */
+  campaignId: uuid("campaign_id").references(() => linkCampaigns.id, { onDelete: "set null" }),
+  campaignNumber: integer("campaign_number").notNull(),
+  campaignName: text("campaign_name").notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").$type<LinkRequestKind>().notNull(),
+  /** what to improve, or why to delete */
+  message: text("message").notNull(),
+  status: text("status").$type<LinkRequestStatus>().notNull().default("pending"),
+  /** the admin's answer; the user reads this */
+  reply: text("reply").notNull().default(""),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: ts("decided_at"),
+  completedAt: ts("completed_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("link_requests_user_idx").on(t.userId, t.createdAt),
+  index("link_requests_status_idx").on(t.status, t.createdAt),
+  index("link_requests_campaign_idx").on(t.campaignId),
+  // one waiting request of each kind for a campaign
+  uniqueIndex("link_requests_pending_uq").on(t.campaignId, t.kind).where(sql`${t.status} = 'pending'`),
+  check("link_requests_kind_ck", sql`${t.kind} in ('improvement', 'deletion')`),
+  check("link_requests_status_ck", sql`${t.status} in ('pending', 'approved', 'rejected', 'closed') or (${t.status} = 'completed' and ${t.kind} = 'improvement')`),
+]);
 
 /** Credits added (+) and used (-). The balance is the sum. */
 export const linkCredits = pgTable("link_credits", {

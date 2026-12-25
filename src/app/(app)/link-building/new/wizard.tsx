@@ -23,7 +23,7 @@ export type Media = { id: string; url: string; name: string; size: number; file?
 export type MediaSet = { logo: Media[]; gallery: Media[] };
 const NO_MEDIA: MediaSet = { logo: [], gallery: [] };
 /** A campaign from the database, opened to edit. */
-export type Opened = { id: string; revision: number; status: LinkCampaignStatus; /** why an admin sent it back */ rejectReason: string; paid: number; business: BusinessSetup; strategy: Strategy; media: SavedMedia[] };
+export type Opened = { id: string; revision: number; status: LinkCampaignStatus; /** why an admin sent it back */ rejectReason: string; /** an admin approved its user's improvement, so they may edit it */ improving: boolean; paid: number; business: BusinessSetup; strategy: Strategy; media: SavedMedia[] };
 const mediaOf = (id: string, list: SavedMedia[]): MediaSet => {
   const of = (kind: SavedMedia["kind"]) => list.filter((m) => m.kind === kind).map((m): Media => ({ id: m.id, name: m.name, size: m.size, url: `/api/link-campaigns/${id}/media/${m.id}`, kept: true }));
   return { logo: of("logo"), gallery: of("gallery") };
@@ -317,9 +317,9 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     window.scrollTo({ top: 0 });
   }
 
-  // submitted, and not just now: its user can only view it
-  if (record && !sent && !canChange(status, admin)) {
-    return <Card padded={false}><EmptyState title="This campaign was submitted" description="Only an admin can change it now. You can still follow its progress." action={<LinkButton href={`/link-building/${record.id}`}>View Campaign</LinkButton>} /></Card>;
+  // submitted, and not just now: its user can only view it, unless an improvement was approved
+  if (record && !sent && !canChange(status, admin) && !opened?.improving) {
+    return <Card padded={false}><EmptyState title="This campaign was submitted" description="You can edit it once an admin approves your improvement request. You can still follow its progress." action={<LinkButton href={`/link-building/${record.id}`}>View Campaign</LinkButton>} /></Card>;
   }
 
   return (

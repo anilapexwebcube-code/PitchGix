@@ -308,7 +308,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
         {b.audits.length === 0 && (
           <div className="flex justify-end">
             <InlineAction action={removeBusiness} fields={{ id: b.client.id }} label="Remove from businesses" variant="danger"
-              confirm={{ title: `Remove ${b.client.name}?`, message: "It leaves your list of businesses. Its map scans and schedules are kept, and nothing changes on Google.", confirmLabel: "Remove", tone: "danger" }} />
+              confirm={{ title: `Remove ${b.client.name}?`, message: "Its saved reviews, reply drafts, posts, photos, customers, review requests, private notes and any deep audits are deleted too. This cannot be undone. Its map scans and schedules are kept, and nothing changes on Google.", confirmLabel: "Remove", tone: "danger" }} />
           </div>
         )}
       </div>

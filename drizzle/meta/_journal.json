@@ -232,6 +232,20 @@
       "when": 1798240469079,
       "tag": "0032_lock_mail_two_way",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798241963192,
+      "tag": "0033_repair_missing_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798241964742,
+      "tag": "0034_contact_and_link_requests",
+      "breakpoints": true
     }
   ]
 }
