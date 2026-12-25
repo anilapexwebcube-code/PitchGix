@@ -25,9 +25,9 @@ function Row({ u, me }: { u: UserRow; me: string }) {
   return (
     <tr className="hover:bg-surface-2">
       <Td>
-        <Link href={`/users/${u.id}`} className="group flex min-w-52 items-center gap-3">
+        <Link href={`/users/${u.id}`} className="group flex min-w-44 max-w-60 items-center gap-3">
           <Initials name={u.name} size={34} />
-          <span className="min-w-0"><span className="block truncate font-semibold text-slate-900 group-hover:text-brand-700">{u.name}{u.id === me && <span className="font-normal text-slate-500"> (you)</span>}</span><span className="block truncate text-xs text-slate-500">{u.email}</span></span>
+          <span className="min-w-0"><span className="block truncate font-semibold text-slate-900 group-hover:text-brand-700">{u.name}{u.id === me && <span className="font-normal text-slate-500"> (you)</span>}</span><span title={u.email} className="block truncate text-xs text-slate-500">{u.email}</span></span>
         </Link>
       </Td>
       <Td><span className="flex flex-wrap items-center gap-1.5"><Badge tone={u.role === "admin" ? "violet" : "gray"}>{u.role === "admin" ? "Admin" : "Member"}</Badge>{!u.active && <Badge tone="amber">Disabled</Badge>}</span><span className="mt-1 block whitespace-nowrap text-xs text-slate-500">{u.team ?? (u.role === "admin" ? "Every tool" : "No team")}</span></Td>
@@ -71,8 +71,8 @@ async function List({ searchParams }: { searchParams: Search }) {
           <>
             <Table id="users">
               <thead><tr>
-                <SortTh k="name" s={s}>User</SortTh><SortTh k="role" s={s}>Role and team</SortTh>
-                <SortTh k="businesses" s={s} first="desc" className="text-right">Businesses</SortTh><SortTh k="checks" s={s} first="desc" className="text-right">Audits and scans</SortTh>
+                <SortTh k="name" s={s}>User</SortTh><SortTh k="role" s={s}>Role</SortTh>
+                <SortTh k="businesses" s={s} first="desc" className="text-right">Businesses</SortTh><SortTh k="checks" s={s} first="desc" className="w-28 whitespace-normal! text-right leading-4">Audits and scans</SortTh>
                 <SortTh k="contacts" s={s} first="desc" className="text-right">Contacts</SortTh><SortTh k="campaigns" s={s} first="desc" className="text-right">Campaigns</SortTh>
                 <SortTh k="waiting" s={s} first="desc" className="text-right">Waiting</SortTh><SortTh k="active" s={s} first="desc" className="pr-10">Last active</SortTh>
               </tr></thead>
