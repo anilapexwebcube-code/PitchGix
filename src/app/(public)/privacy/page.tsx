@@ -3,7 +3,7 @@ import { publicMeta } from "@/lib/public-meta";
 import Link from "next/link";
 import { ADDRESS } from "../company";
 
-export const metadata: Metadata = publicMeta({ title: "Privacy Policy", path: "/privacy", description: "How PitchGix handles your data: connected mailboxes, Google data, the free tools and analytics." });
+export const metadata: Metadata = publicMeta({ title: "Privacy Policy", path: "/privacy", description: "How PitchGix handles your data: connected mailboxes, Google data, Search Console, the free tools and analytics." });
 
 const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 text-xl font-semibold text-slate-900">{children}</h2>;
 
@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <article className="max-w-3xl space-y-4 leading-relaxed">
       <h1 className="text-3xl font-semibold text-slate-900">Privacy Policy</h1>
-      <p className="text-sm text-slate-500">Last updated: 21 December 2026</p>
+      <p className="text-sm text-slate-500">Last updated: 26 December 2026</p>
       <p>
         This policy explains what data PitchGix (&quot;we&quot;) handles when a workspace uses the PitchGix outreach application at pitchgix.vercel.app,
         and in particular how it accesses, uses, stores and shares Google user data.
@@ -34,10 +34,16 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>We also store the email address of the connected mailbox so the member can see which mailbox sends each campaign.</p>
+      <p>Rank alerts, Site audit and Birdeye view use a separate connection, which a member makes only for those tools. It can read, never change:</p>
+      <ul className="list-disc space-y-2 pl-6">
+        <li><b>View Search Console data</b> (<code>webmasters.readonly</code>): the websites in the account, and the searches, pages, clicks, views and positions Google reports for the ones the member picks.</li>
+        <li><b>View Google Analytics data</b> (<code>analytics.readonly</code>): visitor numbers of a property the member picks for a site audit. Rank alerts does not use it.</li>
+        <li><b>Your email address</b>: to show which Google account is connected.</li>
+      </ul>
 
       <H>What we store</H>
       <ul className="list-disc space-y-2 pl-6">
-        <li>OAuth tokens for connected mailboxes, encrypted at rest with AES-256-GCM.</li>
+        <li>OAuth tokens for connected mailboxes and Google accounts, encrypted at rest with AES-256-GCM.</li>
         <li>The emails PitchGix sent: recipient, subject, body and send status.</li>
         <li>For related replies and bounces only: sender address and name, subject, a short text snippet, date, and which campaign and contact it belongs to.</li>
         <li>Contacts imported by the workspace, campaigns, templates, and open, click and unsubscribe events.</li>
@@ -46,8 +52,9 @@ export default function PrivacyPage() {
 
       <H>How we use and share it</H>
       <p>
-        Google user data is used only to provide the features described above to the workspace that connected the mailbox. We do not sell it, do not use it
-        for advertising, do not share it with third parties except the hosting providers that run the service, and do not use it to train AI or machine-learning models.
+        Google user data is used only to provide the features described above to the workspace that connected the account. We do not sell it, do not use it
+        for advertising, and do not use it to train AI or machine-learning models. We do not share it with third parties, except the hosting providers that run the
+        service and what a member sends out with a feature named on this page.
         People do not read your email, except with your permission for a specific message, when needed for security or to comply with law.
       </p>
       <p>
@@ -98,6 +105,14 @@ export default function PrivacyPage() {
         <li>A private note left on a review request page is stored for the business that shared the page and emailed to it. It is not published.</li>
       </ul>
 
+      <H>Rank alerts and website reports</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>For a website a signed-in user follows in Rank alerts, PitchGix stores the keywords the user picked, their daily Google position, views, clicks and page for up to 16 months back, summaries of the website&apos;s searches and pages, and the notes the user writes. Only that user and the workspace admins can see them in the app.</li>
+        <li>Alerts and weekly summaries go by email from the user&apos;s own mailbox, and to Slack only if the user adds a Slack channel. They contain the website, keywords, positions, and clicks and views. The Slack address is stored encrypted.</li>
+        <li>A user can switch on a private client link to a website&apos;s report. Whoever has the link can see the report and download it, until the user turns the link off.</li>
+        <li>A site audit stores the Search Console and Analytics numbers it read in its report. If a user asks a site audit whether ChatGPT names the business, up to ten of the website&apos;s searches from Search Console are sent to OpenAI for that check (<code>store: false</code>).</li>
+      </ul>
+
       <H>Posts calendar</H>
       <ul className="list-disc space-y-2 pl-6">
         <li>PitchGix stores the Google posts a signed-in user writes or plans for a business, their pictures, and the photos the user adds or copies from the connected Google profile. Only that user and the workspace admins can see them in the app. A picture has a public address that cannot be guessed, because Google has to fetch it.</li>
@@ -110,6 +125,7 @@ export default function PrivacyPage() {
       <ul className="list-disc space-y-2 pl-6">
         <li>Deleting a mailbox in PitchGix deletes its stored tokens and the replies and bounces recorded for it.</li>
         <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
+        <li>Deleting a website from Rank alerts deletes its keywords, positions, notes, alerts and client link. Deleting a user deletes the Google accounts and Slack channels they connected.</li>
         <li>Removing a business deletes its saved reviews, written replies, templates, planned posts and their photos, customer list, review requests and private notes.</li>
         <li>A workspace admin can delete contacts, campaigns and users. Other data is kept while the workspace uses PitchGix.</li>
       </ul>

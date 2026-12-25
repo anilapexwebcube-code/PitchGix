@@ -18,6 +18,7 @@ import { OwnerNote } from "@/components/owner";
 import { removeBusiness } from "../actions";
 import { linkedProfile, profileNumbers, type LinkedProfile } from "@/lib/gmb/gbp";
 import { gbpEnabled } from "@/lib/gmb/gbp-api";
+import { siteOfBusiness } from "@/lib/gmb/rank/store";
 
 export const metadata = { title: "Business" };
 
@@ -183,9 +184,9 @@ function Schedules({ b }: { b: LoadedBusiness }) {
   );
 }
 
-const MORE: ToolKey[] = ["gmb_reviews", "gmb_get_reviews", "gmb_posts", "gmb_review_reply", "gmb_review_link", "gmb_suspension_check"];
+const MORE: ToolKey[] = ["gmb_rank_alerts", "gmb_reviews", "gmb_get_reviews", "gmb_posts", "gmb_review_reply", "gmb_review_link", "gmb_suspension_check"];
 
-function Tools({ tools, clientId }: { tools: readonly ToolKey[]; clientId: string }) {
+function Tools({ tools, clientId, rank }: { tools: readonly ToolKey[]; clientId: string; /** its website in Rank alerts */ rank: { id: string; site: string } | null }) {
   const list = TOOLS.filter((x) => MORE.includes(x.key) && tools.includes(x.key));
   if (!list.length) return null;
   return (
@@ -193,9 +194,9 @@ function Tools({ tools, clientId }: { tools: readonly ToolKey[]; clientId: strin
       <ul className="grid gap-2">
         {list.map((x) => (
           <li key={x.key}>
-            <Link href={["gmb_reviews", "gmb_get_reviews", "gmb_posts"].includes(x.key) ? `${x.href}/${clientId}` : x.href} className="pgx-press flex items-center gap-3 rounded-xl border border-line p-3 hover:border-brand-300">
+            <Link href={x.key === "gmb_rank_alerts" ? `${x.href}/${rank?.id ?? "new"}` : ["gmb_reviews", "gmb_get_reviews", "gmb_posts"].includes(x.key) ? `${x.href}/${clientId}` : x.href} className="pgx-press flex items-center gap-3 rounded-xl border border-line p-3 hover:border-brand-300">
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon name={x.icon} size={18} /></span>
-              <span className="min-w-0 flex-1 text-sm font-medium text-slate-900">{x.label}</span>
+              <span className="min-w-0 flex-1 text-sm font-medium text-slate-900">{x.label}{x.key === "gmb_rank_alerts" && <span className="block truncate text-xs font-normal text-slate-600">{rank ? `Google positions of ${rank.site}` : "Follow this business's website"}</span>}</span>
               <Icon name="chevronRight" size={16} className="text-slate-400" />
             </Link>
           </li>
@@ -285,7 +286,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
   if (!b) notFound();
   const canAudit = u.tools.includes("gmb_audit"), canScan = u.tools.includes("gmb_grid_scan");
   const where = [b.listing?.category, b.client.city, isAdmin(u) && b.ownerName ? `Owner: ${b.ownerName}` : null].filter(Boolean).join(" · ");
-  const linked = await linkedProfile(u, clientId), on = gbpEnabled();
+  const [linked, rank] = await Promise.all([linkedProfile(u, clientId), u.tools.includes("gmb_rank_alerts") ? siteOfBusiness(u, clientId) : null]), on = gbpEnabled();
   const actions = linked && on
     ? <Suspense fallback={<ActionsHalfNote text="Reading the numbers from Google…" />}><ActionsHalf p={linked} map={b.map.score} /></Suspense>
     : <ActionsHalfNote text={linked ? (isAdmin(u) ? "Waiting for Google to approve the Business Profile API for PitchGix." : "Reading from Google is not switched on yet.") : "Calls, direction requests and website clicks per 100 profile views, from the connected Google profile."} href={linked ? undefined : "/gmb/businesses/google"} link="Connect it" />;
@@ -302,7 +303,7 @@ async function Body({ params }: { params: Promise<{ clientId: string }> }) {
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-5"><Schedules b={b} /><GoogleConnection p={linked} on={on} admin={isAdmin(u)} canReply={u.tools.includes("gmb_review_reply")} clientId={b.client.id} /></div>
-          <Tools tools={u.tools} clientId={clientId} />
+          <Tools tools={u.tools} clientId={clientId} rank={rank} />
         </div>
         {b.audits.length === 0 && (
           <div className="flex justify-end">

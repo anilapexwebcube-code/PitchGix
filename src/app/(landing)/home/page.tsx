@@ -71,6 +71,7 @@ const GMB_TOOLS: [IconName, string, "ready" | "building", string, string?][] = [
   ["tag", "Meta tag writer", "ready", "Three title and description options from the page itself, within Google's length limits.", "/meta-tag-generator"],
   ["audit", "Business Profile audit", "ready", "Profile, website and mobile speed checks, a score, and the fixes to make first."],
   ["pin", "Map rank grid scan", "ready", "Up to five keywords searched from points around the business, with its Maps position and its competitors at each. Run it once or on a schedule."],
+  ["chart", "Rank alerts", "ready", "Daily Google positions from Search Console, next to the map rank. An email or Slack message when a keyword really moves, and a report for the client."],
   ["shield", "Suspension check", "ready", "A risk score against Google's suspension rules, a verdict for each rule with its source, and the steps to fix and appeal.", "/gbp-suspension-checker"],
 ];
 
@@ -87,7 +88,7 @@ const FAQ = [
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
   ["Will it keep emailing someone who replied?", "No. Follow-ups to a person stop as soon as their reply arrives in the connected inbox."],
   ["What does the AI see?", "Only what it needs for the reply in front of you: that conversation, your saved replies and your Team Knowledge. It runs only after an admin adds an OpenAI key, and an admin can remove the key at any time."],
-  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the map rank grid scan, the suspension check, AI review replies, the review link and QR code, and the meta tag writer are all ready for the team."],
+  ["Are the GMB tools ready?", "Yes. The Business Profile audit, the map rank grid scan, rank alerts, the suspension check, AI review replies, the review link and QR code, and the meta tag writer are all ready for the team."],
   ["Can I try the tools without an account?", "Yes. AI review replies, the Google review link and QR code, the meta tag writer and the suspension checker each have a free page that works without signing in, with a fair-use limit per network."],
 ];
 
@@ -257,7 +258,7 @@ export default function LandingPage() {
           <div className="wrap gmb-grid">
             <div>
               <h2 id="gmb-title" className="display h2">Local SEO tools for the GMB team</h2>
-              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map. <Link href="/free-tools" className="try-link">See the free tools</Link></p>
+              <p className="body" style={{ marginTop: 16 }}>Google Business Profile work in the same app: answering reviews, getting new ones, writing page tags, and seeing where a business really shows on the map and in search. <Link href="/free-tools" className="try-link">See the free tools</Link></p>
               <div className="tools">
                 {GMB_TOOLS.map(([icon, h, state, p, href]) => (
                   <div key={h} className="tool">
@@ -306,7 +307,8 @@ export default function LandingPage() {
               <h2 id="google-title" className="h3">How PitchGix uses Google account access</h2>
               <p className="body" style={{ marginTop: 8, maxWidth: "none" }}>
                 When you connect a Gmail or Google Workspace mailbox, PitchGix asks for permission to send email on your behalf (to deliver your outreach emails)
-                and to read your mailbox (to find replies and bounces to those emails). Details are in the <Link href="/privacy">Privacy Policy</Link>.
+                and to read your mailbox (to find replies and bounces to those emails). Rank alerts, Site audit and Birdeye view ask separately to view Search Console and Analytics, and can
+                change nothing there. Details are in the <Link href="/privacy">Privacy Policy</Link>.
               </p>
             </div>
           </div>

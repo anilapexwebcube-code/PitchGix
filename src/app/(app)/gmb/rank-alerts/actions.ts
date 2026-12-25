@@ -95,11 +95,20 @@ export async function deleteSitesAction(ids: string[]): Promise<ActionResult> {
 
 export async function noteAction(id: string, day: string, text: string): Promise<ActionResult> {
   const u = await user();
-  return run(async () => { await addNote(await mustLoad(u, String(id)), u.id, String(day), String(text)); return "Note saved."; });
+  return run(async () => {
+    const tr = await mustLoad(u, String(id));
+    await addNote(tr, u.id, String(day), String(text));
+    await audit(u.id, "rank.note", { id: tr.id, site: siteName(tr.property) });
+    return "Note saved.";
+  });
 }
 export async function removeNoteAction(id: string, noteId: string): Promise<ActionResult> {
   const u = await user();
-  return run(async () => { await removeNote(await mustLoad(u, String(id)), String(noteId)); return "Note deleted."; });
+  return run(async () => {
+    const tr = await mustLoad(u, String(id));
+    if (await removeNote(tr, String(noteId))) await audit(u.id, "rank.note_delete", { id: tr.id, site: siteName(tr.property) });
+    return "Note deleted.";
+  });
 }
 
 export async function pageSearchesAction(id: string, page: string, days: number): Promise<{ ok: true; list: Row[] } | Failed> {
@@ -206,13 +215,25 @@ export async function saveRulesAction(id: string, x: RulesInput): Promise<Action
 // Slack channels and the email switch are each user's own: an admin cannot open another user's.
 export async function saveSlackAction(id: string, x: SlackInput): Promise<ActionResult> {
   const u = await user();
-  return run(async () => { await saveSlack(u.id, String(id), x); return id ? "Channel saved." : "Channel added."; });
+  return run(async () => {
+    const name = await saveSlack(u.id, String(id), x);
+    await audit(u.id, id ? "rank.slack_change" : "rank.slack_add", { name });
+    return id ? "Channel saved." : "Channel added.";
+  });
 }
 export async function slackDo(id: string, what: "test" | "pause" | "resume" | "delete"): Promise<ActionResult> {
   const u = await user();
   return run(async () => {
-    if (what === "delete") { await removeSlack(u.id, String(id)); return "Channel deleted."; }
-    if (what !== "test") { await pauseSlack(u.id, String(id), what === "pause"); return what === "pause" ? "Paused. Nothing goes to this channel." : "On again."; }
+    if (what === "delete") {
+      const name = await removeSlack(u.id, String(id));
+      if (name) await audit(u.id, "rank.slack_delete", { name });
+      return "Channel deleted.";
+    }
+    if (what !== "test") {
+      const name = await pauseSlack(u.id, String(id), what === "pause");
+      if (name) await audit(u.id, what === "pause" ? "rank.slack_pause" : "rank.slack_resume", { name });
+      return what === "pause" ? "Paused. Nothing goes to this channel." : "On again.";
+    }
     const [c] = isUuid(id) ? await db.select().from(t.rankSlack).where(and(eq(t.rankSlack.id, id), eq(t.rankSlack.ownerId, u.id))) : [];
     if (!c) throw new Error("That channel is not in your list any more.");
     const problem = await slack(decrypt(c.hookEnc), "This is a test from PitchGix. Your rank alerts will arrive here.");

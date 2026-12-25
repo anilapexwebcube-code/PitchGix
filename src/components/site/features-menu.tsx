@@ -86,6 +86,7 @@ const columns = (at: At): Group[][] => [
       items: [
         { label: "Business Profile audit", text: "Profile, website and speed checks, with a report to share.", icon: "clipList", href: at("gmb") },
         { label: "Map rank grid scan", text: "Where a business shows on Google Maps, point by point.", icon: "grid", href: at("gmb") },
+        { label: "Rank alerts", text: "A message when a Google position really moves.", icon: "trend", href: at("gmb") },
         { label: "AI review replies", text: "A short reply to a Google review, with risky ones flagged.", icon: "star", href: "/ai-review-response-generator" },
         { label: "Suspension check", text: "A risk score against Google's rules, with the fix and appeal steps.", icon: "shield", href: "/gbp-suspension-checker" },
       ],

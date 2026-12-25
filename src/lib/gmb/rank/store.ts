@@ -218,8 +218,9 @@ export async function addNote(tr: Tracker, userId: string, day: string, raw: str
   if (n.n >= MOST_NOTES) throw new Error(`A website can have up to ${MOST_NOTES} notes. Delete an old one first.`);
   await db.insert(t.rankNotes).values({ trackerId: tr.id, day, text, createdBy: userId });
 }
-export async function removeNote(tr: Tracker, id: string): Promise<void> {
-  if (isUuid(id)) await db.delete(t.rankNotes).where(and(eq(t.rankNotes.id, id), eq(t.rankNotes.trackerId, tr.id)));
+/** False = it was gone already. */
+export async function removeNote(tr: Tracker, id: string): Promise<boolean> {
+  return isUuid(id) && (await db.delete(t.rankNotes).where(and(eq(t.rankNotes.id, id), eq(t.rankNotes.trackerId, tr.id))).returning({ id: t.rankNotes.id })).length > 0;
 }
 
 // ---------- where alerts go ----------
@@ -230,7 +231,8 @@ export async function listSlack(userId: string): Promise<SlackChannel[]> {
   return db.select({ id: C.id, name: C.name, trackers: C.trackers, rules: C.rules, maps: C.maps, weekly: C.weekly, paused: C.paused, error: C.error }).from(C).where(eq(C.ownerId, userId)).orderBy(C.createdAt);
 }
 export type SlackInput = { name: string; /** "" = keep the saved one */ hook: string; trackers: string[] | null; rules: string[]; maps: boolean; weekly: boolean };
-export async function saveSlack(userId: string, id: string, x: SlackInput): Promise<void> {
+/** Gives back the channel's name. */
+export async function saveSlack(userId: string, id: string, x: SlackInput): Promise<string> {
   const name = nameOf(x.name).slice(0, 40), hook = String(x.hook ?? "").trim();
   if (!name) throw new Error("Give the channel a name, such as seo-team.");
   if (hook ? !isSlackHook(hook) : !id) throw new Error("Paste the webhook address from Slack. It starts with https://hooks.slack.com/services/.");
@@ -243,19 +245,30 @@ export async function saveSlack(userId: string, id: string, x: SlackInput): Prom
     const done = isUuid(id) ? await db.update(C).set(set).where(and(eq(C.id, id), eq(C.ownerId, userId))).returning({ name: C.name }) : [];
     if (!done.length) throw new Error("That channel is not in your list any more.");
     if (hook) await forgetProblem(userId, done);
-    return;
+    return name;
   }
   const [n] = await db.select({ n: count() }).from(C).where(eq(C.ownerId, userId));
   if (n.n >= MOST_SLACK) throw new Error(`Up to ${MOST_SLACK} Slack channels fit. Delete one first.`);
   await db.insert(C).values({ ownerId: userId, hookEnc: encrypt(hook), ...set });
+  return name;
+}
+/** The website followed for a business, for its page: the newest one, if there are several. */
+export async function siteOfBusiness(v: Viewer, clientId: string): Promise<{ id: string; site: string } | null> {
+  const [r] = isUuid(clientId) ? await db.select({ id: T.id, site: T.property }).from(T).where(and(eq(T.clientId, clientId), owned(v, T.ownerId))).orderBy(desc(T.createdAt)).limit(1) : [];
+  return r ? { id: r.id, site: siteName(r.site) } : null;
 }
 /** A problem with a channel is also written on the websites it serves: gone once the channel is changed. */
 const forgetProblem = (userId: string, names: { name: string }[]) => Promise.all(names.map(({ name }) => db.update(T).set({ sendError: "" }).where(and(eq(T.ownerId, userId), sql`strpos(${T.sendError}, ${name + ": "}) > 0`))));
-export async function pauseSlack(userId: string, id: string, paused: boolean): Promise<void> {
-  if (isUuid(id)) await forgetProblem(userId, await db.update(C).set({ paused, ...(paused ? {} : { fails: 0, error: "" }) }).where(and(eq(C.id, id), eq(C.ownerId, userId))).returning({ name: C.name }));
+/** Both give back the channel's name; null = it was gone already. */
+export async function pauseSlack(userId: string, id: string, paused: boolean): Promise<string | null> {
+  const done = !isUuid(id) ? [] : await db.update(C).set({ paused, ...(paused ? {} : { fails: 0, error: "" }) }).where(and(eq(C.id, id), eq(C.ownerId, userId))).returning({ name: C.name });
+  await forgetProblem(userId, done);
+  return done[0]?.name ?? null;
 }
-export async function removeSlack(userId: string, id: string): Promise<void> {
-  if (isUuid(id)) await forgetProblem(userId, await db.delete(C).where(and(eq(C.id, id), eq(C.ownerId, userId))).returning({ name: C.name }));
+export async function removeSlack(userId: string, id: string): Promise<string | null> {
+  const done = !isUuid(id) ? [] : await db.delete(C).where(and(eq(C.id, id), eq(C.ownerId, userId))).returning({ name: C.name });
+  await forgetProblem(userId, done);
+  return done[0]?.name ?? null;
 }
 export async function emailOn(userId: string): Promise<boolean> {
   const [p] = await db.select({ email: t.rankPrefs.email }).from(t.rankPrefs).where(eq(t.rankPrefs.userId, userId));
