@@ -313,7 +313,7 @@ export default function LandingPage() {
             <div>
               <span className="mini-ic" style={{ width: 48, height: 48 }}><Ic n="shield" s={24} /></span>
               <h2 id="sec-title" className="display h2" style={{ marginTop: 20 }}>Your mailboxes stay yours</h2>
-              <p className="body" style={{ marginTop: 16 }}>PitchGix sends from the accounts you connect and only reads them to find replies and bounces to its own emails.</p>
+              <p className="body" style={{ marginTop: 16 }}>PitchGix sends from the accounts you connect and shows their mail in your inbox. Only you see that mail. Your admins see only the emails with outreach contacts. You can switch all mail off at any time.</p>
               <div className="sec-photo">
                 <Image src={photo("photo-1531538606174-0f90ff5dce83", 1000)} alt="Two people pointing at a laptop screen while working together" width={1000} height={667} style={COVER} sizes="(max-width: 900px) 100vw, 460px" />
               </div>
@@ -334,8 +334,9 @@ export default function LandingPage() {
             <div>
               <h2 id="google-title" className="h3">How PitchGix uses Google account access</h2>
               <p className="body" style={{ marginTop: 8, maxWidth: "none" }}>
-                When you connect a Gmail or Google Workspace mailbox, PitchGix asks for permission to send email on your behalf (to deliver your outreach emails)
-                and to read your mailbox (to find replies and bounces to those emails). Rank alerts, Site audit and Birdeye view ask separately to view Search Console and Analytics, and can
+                When you connect a Gmail or Google Workspace mailbox, PitchGix asks for permission to send email on your behalf (to deliver the emails you write),
+                to read your mailbox (to show your mail in the PitchGix inbox and find replies and bounces) and to sort it (so that what you star, archive, label or
+                move to trash in PitchGix also changes in Gmail). Rank alerts, Site audit and Birdeye view ask separately to view Search Console and Analytics, and can
                 change nothing there. Details are in the <Link href="/privacy">Privacy Policy</Link>.
               </p>
             </div>
