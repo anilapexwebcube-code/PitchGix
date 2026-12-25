@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { audit, requireTool } from "@/lib/auth";
 import { run } from "@/lib/action";
-import { composeSetup, fillTemplate, sendComposed, suggestPeople, type ComposeSetup, type Suggestion } from "@/lib/compose";
+import { composeSetup, fillSaved, fillTemplate, sendComposed, suggestPeople, type ComposeSetup, type Suggestion } from "@/lib/compose";
 import type { ActionResult } from "@/components/forms";
 
 export async function loadCompose(): Promise<ComposeSetup> {
@@ -23,6 +23,16 @@ export async function templateFor(input: z.infer<typeof TemplateInput>): Promise
   } catch (e) {
     console.error("[compose] template", e);
     return { ok: false, error: "The template could not be opened. It may have been deleted." };
+  }
+}
+
+export async function savedReplyFor(input: { replyId: string; to: string }): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
+  const user = await requireTool("outreach");
+  try {
+    return { ok: true, html: await fillSaved(user.id, { replyId: String(input.replyId), to: String(input.to).slice(0, 5000) }) };
+  } catch (e) {
+    console.error("[compose] saved reply", e);
+    return { ok: false, error: "The saved reply could not be opened. It may have been deleted." };
   }
 }
 

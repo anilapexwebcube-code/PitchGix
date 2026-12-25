@@ -10,7 +10,7 @@ const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 async function call<T>(mb: Mailbox, path: string, init?: RequestInit): Promise<T> {
   const token = await accessToken(mb);
-  const res = await fetch(API + path, {
+  const res = await fetch(path.startsWith("https://") ? path : API + path, {
     // reads give up after 15 s; a send never does, because giving up on one that went through would send it twice
     ...(init?.method ? {} : { signal: AbortSignal.timeout(15_000) }),
     ...init,
@@ -36,13 +36,36 @@ export async function verifyGmail(mb: Mailbox) {
   await call(mb, "/profile");
 }
 
+/** An email with files goes to the upload address: the ordinary one takes about 5 MB. */
+const UPLOAD_FROM = 3_000_000;
+const small = (mime: Buffer, threadId?: string | null): [string, RequestInit] =>
+  ["/messages/send", { method: "POST", body: JSON.stringify({ raw: mime.toString("base64url"), ...(threadId ? { threadId } : {}) }) }];
+function upload(mime: Buffer, threadId?: string | null): [string, RequestInit] {
+  const edge = `pgx${crypto.randomUUID()}`;
+  const body = Buffer.concat([
+    Buffer.from(`--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(threadId ? { threadId } : {})}\r\n--${edge}\r\nContent-Type: message/rfc822\r\n\r\n`),
+    mime, Buffer.from(`\r\n--${edge}--`),
+  ]);
+  return ["https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart",
+    { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${edge}` }, body: new Uint8Array(body) }];
+}
+
+/** One received email as it arrived, or null when it was deleted. */
+export async function readGmailOriginal(mb: Mailbox, id: string): Promise<Buffer | null> {
+  try {
+    const m = await call<{ raw?: string }>(mb, `/messages/${encodeURIComponent(id)}?format=raw`);
+    return m.raw ? Buffer.from(m.raw, "base64url") : null;
+  } catch (e) {
+    if (/^Gmail API 404/.test((e as Error).message)) return null;
+    throw e;
+  }
+}
+
 export async function sendGmail(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
-  const raw = (await buildMime(m, true)).toString("base64url");
+  const mime = await buildMime(m, true);
   let sent: { id: string; threadId: string };
   try {
-    sent = await call<{ id: string; threadId: string }>(mb, "/messages/send", {
-      method: "POST", body: JSON.stringify(m.threadId ? { raw, threadId: m.threadId } : { raw }),
-    });
+    sent = await call<{ id: string; threadId: string }>(mb, ...(mime.length > UPLOAD_FROM ? upload(mime, m.threadId) : small(mime, m.threadId)));
   } catch (e) {
     if (/Invalid To header|invalid.*recipient/i.test((e as Error).message)) throw new RecipientRejectedError((e as Error).message);
     throw e;

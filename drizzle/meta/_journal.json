@@ -204,6 +204,13 @@
       "when": 1798226437014,
       "tag": "0028_rank_overview",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798233996397,
+      "tag": "0029_mail_inbox",
+      "breakpoints": true
     }
   ]
 }

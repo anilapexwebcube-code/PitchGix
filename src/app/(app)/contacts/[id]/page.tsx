@@ -6,8 +6,10 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { isAdmin, isUuid, myCampaignIds, myMailboxIds, owned, ownerOf } from "@/lib/scope";
+import { personText } from "@/lib/recipients";
 import { isSuppressed } from "@/lib/suppression";
 import { Badge, Card, Notice, PageHeader, PanelSkeleton, StatusBadge, fmtDate } from "@/components/ui";
+import { WriteTo } from "@/components/compose";
 import { ContactForm } from "../contact-form";
 import { OwnerNote } from "@/components/owner";
 
@@ -46,7 +48,9 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <PageHeader back={{ href: "/contacts", label: "Contacts" }} title={c.email} by={<OwnerNote viewer={user} by={[["Added by", c.createdBy]]} />}
+      <PageHeader back={{ href: "/contacts", label: "Contacts" }} title={c.email}
+        actions={!blocked && c.status !== "unsubscribed" && c.status !== "bounced" && c.createdBy === user.id ? <WriteTo to={personText({ email: c.email, name: [c.firstName, c.lastName].filter(Boolean).join(" ") })} /> : undefined}
+        by={<OwnerNote viewer={user} by={[["Added by", c.createdBy]]} />}
         description={<span className="inline-flex items-center gap-2"><StatusBadge status={c.status} />{[c.firstName, c.lastName].filter(Boolean).join(" ")} {c.domain && `· ${c.domain}`}</span>} />
       {blocked && <div className="mb-4"><Notice tone="amber">On the do-not-contact list ({blocked}). This address is never emailed.</Notice></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">

@@ -47,7 +47,7 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "contact.create": ["Outreach", "Added a contact"], "contacts.import": ["Outreach", "Imported contacts"], "contacts.delete": ["Outreach", "Deleted contacts"], "list.delete": ["Outreach", "Deleted a list"],
   "deal.create": ["Outreach", "Added a deal"], "deal.delete": ["Outreach", "Deleted a deal"], "template.create": ["Outreach", "Made a template"], "template.delete": ["Outreach", "Deleted a template"],
   "mailbox.create": ["Outreach", "Added a mailbox"], "mailbox.oauth-connect": ["Outreach", "Connected a mailbox"], "mailbox.delete": ["Outreach", "Deleted a mailbox"],
-  "inbox.reply": ["Outreach", "Answered a reply"], "suppression.add": ["Outreach", "Blocked addresses"], "contacts.suppress": ["Outreach", "Blocked contacts"], "suppression.remove": ["Outreach", "Unblocked addresses"],
+  "inbox.reply": ["Outreach", "Answered a reply"], "inbox.compose": ["Outreach", "Wrote an email"], "inbox.schedule": ["Outreach", "Scheduled an email"], "suppression.add": ["Outreach", "Blocked addresses"], "contacts.suppress": ["Outreach", "Blocked contacts"], "suppression.remove": ["Outreach", "Unblocked addresses"],
   "link.create": ["Link building", "Made a link campaign"], "link.submit": ["Link building", "Sent a link campaign for approval"], "link.review": ["Link building", "Started to review a link campaign"], "link.approve": ["Link building", "Approved a link campaign"], "link.reject": ["Link building", "Rejected a link campaign"],
   "link.start": ["Link building", "Started a link campaign"], "link.pause": ["Link building", "Paused a link campaign"], "link.resume": ["Link building", "Resumed a link campaign"], "link.complete": ["Link building", "Completed a link campaign"], "link.edit": ["Link building", "Changed another user's link campaign"], "link.delete": ["Link building", "Deleted a link campaign"],
   "link.posted": ["Link building", "Published a planned link"], "link.added": ["Link building", "Added a link by hand"], "link.report": ["Link building", "Made a link report"], "link.credits": ["Link building", "Changed the link credits"],
@@ -100,7 +100,7 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "suppression.add": return { what: [d.emails ? plural(d.emails, "email", "emails") : "", d.domains ? plural(d.domains, "domain", "domains") : ""].filter(Boolean).join(", "), href: null };
     case "suppression.remove": return { what: Array.isArray(d.values) ? d.values.slice(0, 3).join(", ") + (d.values.length > 3 ? ` and ${d.values.length - 3} more` : "") : "", href: null };
     case "deal.create": return { what: s(d.website), href: live(id, `/deals/${id}`) };
-    case "inbox.reply": return { what: named(s(d.contactId)), href: live(s(d.contactId), `/inbox/${s(d.contactId)}`) };
+    case "inbox.reply": case "inbox.compose": case "inbox.schedule": return { what: named(s(d.contactId)), href: live(s(d.contactId), `/inbox/${s(d.contactId)}`) };
     default: return { what: s(d.name) || s(d.email) || s(d.domain) || s(d.business) || s(d.title) || s(d.topic) || s(d.website), href: null };
   }
 }
@@ -114,7 +114,7 @@ async function namesFor(rows: { action: string; details: unknown }[]): Promise<M
     "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("reviews.") || k.startsWith("asks.") || k.startsWith("posts.")).map((k) => [k, ["client", "business"] as [string, string]])), "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
     "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
     "rank.add": ["rank", "id"], "rank.keywords": ["rank", "id"], "rank.rules": ["rank", "id"], "rank.settings": ["rank", "id"], "rank.share": ["rank", "id"], "rank.unshare": ["rank", "id"], "rank.note": ["rank", "id"], "rank.note_delete": ["rank", "id"],
-    "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("link.")).map((k) => [k, ["links", "id"] as [string, string]])),
+    "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "inbox.compose": ["contact", "contactId"], "deal.create": ["deal", "id"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("link.")).map((k) => [k, ["links", "id"] as [string, string]])),
   };
   for (const r of rows) {
     const n = need[r.action], id = n && s((r.details as D | null)?.[n[1]]);

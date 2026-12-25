@@ -75,7 +75,7 @@ p{margin:0 0 .75em}ul{list-style:disc;padding-left:1.4em}ol{list-style:decimal;p
  * Email HTML in a sandboxed frame: scripts, forms and plugins in a template (or in a contact's
  * imported data) can never run inside the app or read the signed-in session.
  */
-function SafeHtml({ html }: { html: string }) {
+export function SafeHtml({ html }: { html: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [h, setH] = useState(80);
   const measure = () => {

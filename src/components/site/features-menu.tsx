@@ -80,7 +80,7 @@ const columns = (at: At): Group[][] => [
     {
       title: "Replies",
       items: [
-        { label: "Smart inbox", text: "Replies, auto-replies and bounces in one place, the urgent ones first.", icon: "reply", href: at("features") },
+        { label: "Smart inbox", text: "Replies, auto-replies and bounces in one place, and new emails written right there.", icon: "reply", href: at("features") },
         { label: "AI reply drafts", text: "Drafts from your saved replies and Knowledge. A missing fact stays a gap.", icon: "sparkles", href: at("features") },
         { label: "Saved replies", text: "Personal or shared answers. Type / in a reply to insert one.", icon: "book", href: at("features") },
       ],

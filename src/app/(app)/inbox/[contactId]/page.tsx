@@ -20,6 +20,11 @@ import { DealForm } from "../../deals/deal-form";
 import { DealActivity } from "../../deals/deal-activity";
 import { markUnread, setConversationDone } from "../actions";
 import { ReplyComposer } from "../reply-composer";
+import { MessageTools, SentBody, ShowOriginal, ThreadBar, type SentFile } from "../thread-tools";
+import { mailReady } from "@/lib/webmail/ready";
+import { fileSize } from "@/lib/webmail/shared";
+import { myLabels, threadState } from "@/lib/webmail/threads";
+import { filesOfMessages } from "@/lib/webmail/files";
 
 /** "USD 120" from a numeric column value; "" when empty. */
 const money = (cur: string, v: string | null) => (v ? `${cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "");
@@ -29,8 +34,8 @@ import { PersonCard } from "@/components/person-card";
 export const metadata = { title: "Conversation" };
 
 type Item =
-  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; copies: string; opens: number; clicks: number }
-  | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null };
+  | { kind: "out"; id: string; at: Date; subject: string; text: string; from: string; status: string; manual: boolean; copies: string; opens: number; clicks: number; html: string; files: SentFile[]; mine: boolean }
+  | { kind: "in"; id: string; at: Date; subject: string; text: string; from: string; type: string; price: string | null; mine: boolean };
 
 async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const user = await requireTool("outreach");
@@ -64,14 +69,18 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   }
 
   const copies = await copiesOfMessages(out.filter(({ m }) => m.sentByUserId && !m.campaignId).map(({ m }) => m.id));
+  const mineBoxes = new Set((await db.select({ id: t.mailboxes.id }).from(t.mailboxes).where(eq(t.mailboxes.ownerId, user.id))).map((m) => m.id));
+  const own = contact.createdBy === user.id, ready = await mailReady();
+  const [state, labels, files] = await Promise.all([ready ? threadState(contactId) : null, own ? myLabels(user.id) : [], filesOfMessages(user.id, out.filter(({ m }) => m.sentByUserId).map(({ m }) => m.id))]);
   const items: Item[] = [
     ...out.map(({ m, mailbox }): Item => ({
       kind: "out", id: m.id, at: m.sentAt, subject: m.subject, text: stripQuoted(htmlToText(m.bodyHtml)), from: mailbox ?? "",
       status: m.status, manual: !!m.sentByUserId, copies: copies.get(m.id) ?? "", opens: m.openCount, clicks: m.clickCount,
+      html: m.sentByUserId && /<(b|strong|i|em|u|s|a|ul|ol|img|h2|span|blockquote)\b/i.test(m.bodyHtml) ? m.bodyHtml : "", files: files.filter((f) => f.messageId === m.id).map((f) => ({ id: f.id, name: f.name, size: fileSize(f.size), gone: f.gone })), mine: !!m.mailboxId && mineBoxes.has(m.mailboxId),
     })),
     ...inbound.map((m): Item => ({
       kind: "in", id: m.id, at: m.receivedAt, subject: m.subject, text: m.bodyText || m.snippet, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail,
-      type: m.kind, price: m.priceMentioned,
+      type: m.kind, price: m.priceMentioned, mine: mineBoxes.has(m.mailboxId),
     })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
@@ -80,7 +89,7 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
   const lastIn = lastReply?.receivedAt.getTime() ?? 0;
   const lastOut = out.length ? out[out.length - 1].m.sentAt.getTime() : 0;
   const done = !!contact.inboxDoneAt && contact.inboxDoneAt.getTime() >= lastIn;
-  const st = deal ? stageInfo(deal.stage) : null;
+  const st = deal ? stageInfo(deal.stage) : null, blocked = contact.status === "unsubscribed" || contact.status === "bounced";
   const pickerReplies: PickerReply[] = saved.map((r) => ({
     id: r.id, title: r.title, category: r.category, shortcut: r.shortcut, body: r.body,
     mine: r.createdBy === user.id, personal: r.visibility === "personal", uses: r.useCount,
@@ -103,23 +112,28 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
           {contact.domain && <span className="text-slate-400">· {contact.domain}</span>}
           {st && deal && <Link href={`/deals/${deal.id}`} className={cx("pgx-label rounded-full px-2 py-0.5 text-xs font-medium", st.tone)}>{st.label}</Link>}
         </span>}
-        actions={<>
+        actions={!own && <>
           <InlineAction action={markUnread} fields={{ contactId }} label="Mark unread" variant="ghost" />
           {done
             ? <InlineAction action={setConversationDone} fields={{ contactId, done: "0" }} label="Reopen" />
             : <InlineAction action={setConversationDone} fields={{ contactId, done: "1" }} label="Mark done" />}
         </>} />
+      {own && <ThreadBar key={contactId} id={contactId} labels={labels} ready={ready} replied={!!lastReply} state={{
+        starred: !!state?.starredAt, important: state?.important ?? (lastReply?.ai?.priority === "urgent" || lastReply?.ai?.priority === "high"), archived: done && !!lastReply,
+        trashed: !!state?.trashedAt && state.trashedAt.getTime() >= (lastIn || lastOut), spam: !!state?.spamAt, snoozed: state?.snoozedUntil && (!lastIn || !state.snoozedAt || state.snoozedAt.getTime() >= lastIn) ? state.snoozedUntil.toISOString() : null,
+        labels: state?.labels ?? [],
+      }} />}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-4">
           {items.map((it) => it.kind === "out" ? (
-            <div key={it.id} className="ml-8 rounded-xl border border-brand-100 bg-brand-50/60 p-4">
+            <div key={it.id} className="ml-8 rounded-xl border border-[var(--pgx-card-border)] bg-brand-50/60 p-4">
               <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-500">
                 <span><b className="text-slate-700">{it.manual ? "You" : "Campaign"}</b> from {it.from}{it.status === "bounced" && <span className="ml-2 text-red-600">bounced</span>}</span>
-                <span className="tabular-nums">{fmtDate(it.at)}{it.opens > 0 && ` · opened ${it.opens}×`}{it.clicks > 0 && ` · ${it.clicks} click${it.clicks > 1 ? "s" : ""}`}</span>
+                <span className="flex items-center gap-2 tabular-nums">{fmtDate(it.at)}{it.opens > 0 && ` · opened ${it.opens}×`}{it.clicks > 0 && ` · ${it.clicks} click${it.clicks > 1 ? "s" : ""}`}{ready && it.mine && <MessageTools kind="out" id={it.id} blocked={blocked} />}</span>
               </div>
               {it.copies && <p className="mb-1 break-words text-xs text-slate-500">{it.copies}</p>}
               <p className="text-sm font-medium text-slate-800">{it.subject || "(no subject)"}</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>
+              <SentBody html={it.html} files={it.files}><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p></SentBody>
             </div>
           ) : (
             <div key={it.id} className={cx("mr-8 rounded-xl border bg-surface p-4 shadow-sm", it.type === "reply" ? "border-slate-200" : "border-dashed border-slate-300")}>
@@ -129,16 +143,16 @@ async function Body({ params }: { params: Promise<{ contactId: string }> }) {
                   {it.type === "unsubscribe" && <Badge tone="amber">Asked to stop</Badge>}
                   {it.type === "bounce" && <Badge tone="red">Bounce</Badge>}
                 </span>
-                <span className="tabular-nums">{fmtDate(it.at)}</span>
+                <span className="flex items-center gap-2 tabular-nums">{fmtDate(it.at)}{ready && it.mine && it.type === "reply" && <MessageTools kind="in" id={it.id} blocked={blocked} />}</span>
               </div>
               <p className="text-sm font-medium text-slate-800">{it.subject || "(no subject)"}</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>
+              {it.mine && it.type === "reply" ? <ShowOriginal id={it.id}><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p></ShowOriginal> : <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{it.text}</p>}
               {it.price && <p className="mt-2"><Badge tone="blue">Price mentioned: {it.price}</Badge></p>}
             </div>
           ))}
 
           {lastReply ? (
-            contact.status === "unsubscribed" || contact.status === "bounced" ? (
+            blocked ? (
               <Notice tone="amber">This contact is {contact.status}, so PitchGix will not email them.</Notice>
             ) : (
               <Card title={lastOut > lastIn ? "Send another reply" : "Reply"}>

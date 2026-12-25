@@ -3,7 +3,7 @@
 import { isEmail } from "./import-map";
 
 export type Person = { email: string; name: string };
-/** The most people in Cc and Bcc together: this is for one email to a person, a campaign is for many. */
+/** The most people next to the first one in To, Cc and Bcc together: this is for one email to a person, a campaign is for many. */
 export const MAX_COPIES = 10;
 
 const bare = (s: string) => s.replace(/["<>,;\r\n]/g, " ").replace(/\s+/g, " ").trim();
@@ -41,12 +41,12 @@ export function parseRecipients(text: string): { people: Person[]; bad: string[]
   return { people, bad };
 }
 
-/** "Cc: a@x.com, b@y.com · Bcc: c@z.com": kept in the email's "sent" event and shown in the conversation. */
-export function copiesText(cc: string[], bcc: string[]): string {
-  return [cc.length && `Cc: ${cc.join(", ")}`, bcc.length && `Bcc: ${bcc.join(", ")}`].filter(Boolean).join(" · ");
+/** "To: d@x.com · Cc: a@x.com, b@y.com · Bcc: c@z.com" (To: only the people after the first): kept in the email's "sent" event and shown in the conversation. */
+export function copiesText(cc: string[], bcc: string[], also: string[] = []): string {
+  return [also.length && `To: ${also.join(", ")}`, cc.length && `Cc: ${cc.join(", ")}`, bcc.length && `Bcc: ${bcc.join(", ")}`].filter(Boolean).join(" · ");
 }
 
-export function readCopies(text: string | null | undefined): { cc: string[]; bcc: string[] } {
+export function readCopies(text: string | null | undefined): { also: string[]; cc: string[]; bcc: string[] } {
   const of = (name: string) => new RegExp(`(?:^|· )${name}: ([^·]*)`).exec(text ?? "")?.[1].split(",").map((x) => x.trim()).filter(Boolean) ?? [];
-  return { cc: of("Cc"), bcc: of("Bcc") };
+  return { also: of("To"), cc: of("Cc"), bcc: of("Bcc") };
 }

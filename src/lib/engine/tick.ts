@@ -11,8 +11,13 @@ async function pruneAuth() {
   await pool().query(`DELETE FROM auth_attempts WHERE first_at < now() - interval '1 day' AND (locked_until IS NULL OR locked_until < now())`);
   // Ask box history (client messages from other channels) is kept for 90 days
   await pool().query(`DELETE FROM desk_queries WHERE created_at < now() - interval '90 days'`);
+  if (await mailReady()) await pruneFiles();
 }
 import { syncTick } from "./sync";
+import { sendDueDrafts } from "../webmail/drafts";
+import { pruneFiles } from "../webmail/files";
+import { mailReady } from "../webmail/ready";
+import { wakeSnoozed } from "../webmail/threads";
 
 const KEY = "engine";
 export type EngineState = { leaseUntil?: string; lastTickAt?: string; lastSource?: string; lastSummary?: string; lastError?: string };
@@ -52,6 +57,11 @@ export async function runTick(opts: { source: string; budgetMs: number; log?: Lo
     // inboxes first: someone who replied or asked to stop must not get the follow-up that is due now.
     // At most half the time, so many or slow inboxes cannot hold up sending.
     synced = await syncTick(log, started + opts.budgetMs / 2);
+    // emails people planned, and snoozed conversations. A problem here must not stop the campaigns.
+    try {
+      await wakeSnoozed();
+      sent += await sendDueDrafts(log, started + opts.budgetMs * 0.7);
+    } catch (e) { log("[inbox] failed: " + ((e as Error).stack || e)); }
     // send passes until nothing more is due or time runs short (mailbox gaps usually allow one per mailbox)
     while (Date.now() < deadline - 8_000) {
       const n = await sendTick(log);

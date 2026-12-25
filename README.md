@@ -76,6 +76,13 @@ npm run selftest
 
 This checks templates, schedule windows, the reply / auto-reply / bounce rules and what they do to campaigns. It creates and then deletes its own test rows.
 
+```powershell
+npm run e2e:compose
+npm run e2e:inbox
+```
+
+These check Compose (sending, refusals) and the inbox (drafts, files, send later, undo, folders, labels, snooze, search). They need `npm run test-mail` running and refuse any database that is not local.
+
 ## Connecting mailboxes
 
 ### Gmail / Google Workspace

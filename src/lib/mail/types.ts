@@ -5,9 +5,12 @@ export type Mailbox = typeof t.mailboxes.$inferSelect;
 export type OutgoingMail = {
   from: { name: string; email: string };
   to: { name?: string; email: string };
-  /** Copies: only an email written by hand has them. */
+  /** More people in To, after the first. Like the copies and the files, only an email written by hand has them. */
+  alsoTo?: { name?: string; email: string }[];
   cc?: { name?: string; email: string }[];
   bcc?: { name?: string; email: string }[];
+  /** `cid`: a picture inside the message (<img src="cid:...">). */
+  files?: { name: string; mime: string; data: Buffer; cid?: string }[];
   replyTo?: string | null;
   subject: string;
   html: string;

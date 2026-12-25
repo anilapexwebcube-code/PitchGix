@@ -18,7 +18,7 @@ export type Tool = {
 export const TOOLS: Tool[] = [
   {
     key: "outreach", label: "Sales Engagement", group: "Outreach", href: "/sales", icon: "campaigns", status: "live",
-    description: "Dashboard, campaigns, contacts, lists, templates, inbox, Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
+    description: "Dashboard, campaigns, contacts, lists, templates, inbox, writing emails (Compose), Reply Desk, deals, mailboxes, do-not-contact and the browser extension.",
   },
   {
     key: "link_building", label: "Link Building", group: "Outreach", href: "/link-building", icon: "link", status: "live",

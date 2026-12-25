@@ -72,7 +72,7 @@ export async function verifySmtp(mb: Mailbox) {
 
 export async function sendSmtp(mb: Mailbox, m: OutgoingMail): Promise<SendResult> {
   const raw = await buildMime(m);
-  const to = [m.to, ...(m.cc ?? []), ...(m.bcc ?? [])].map((p) => p.email);
+  const to = [m.to, ...(m.alsoTo ?? []), ...(m.cc ?? []), ...(m.bcc ?? [])].map((p) => p.email);
   let refused: string[];
   try {
     const info = await transport(mb).sendMail({ envelope: { from: mb.email, to }, raw });
@@ -111,6 +111,24 @@ function parseHeaderBlock(buf?: Buffer): Record<string, string> {
     }
   }
   return out;
+}
+
+/** One received email as it arrived, or null when it is no longer in the inbox. `id` is "uidvalidity:uid". */
+export async function readSmtpOriginal(mb: Mailbox, id: string): Promise<Buffer | null> {
+  if (!mb.imapHost) return null;
+  const [validity, uid] = id.split(":");
+  const c = imap(mb);
+  await c.connect();
+  try {
+    const lock = await c.getMailboxLock("INBOX");
+    try {
+      if (!c.mailbox || String(c.mailbox.uidValidity) !== validity) return null;
+      const msg = await c.fetchOne(uid, { uid: true, source: { maxLength: 40_000_000 } }, { uid: true });
+      return msg && msg.source ? msg.source : null;
+    } finally { lock.release(); }
+  } finally {
+    await c.logout().catch(() => {});
+  }
 }
 
 /**

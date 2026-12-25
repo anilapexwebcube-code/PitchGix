@@ -11,6 +11,7 @@ import { suppress } from "../suppression";
 import { findPrice, stripQuoted } from "../price";
 import { dealFromReply } from "../deals";
 import { adminIds, notify, type NotifyInput } from "../notify";
+import { mailReady } from "../webmail/ready";
 import { readCopies } from "../recipients";
 
 type Log = (msg: string) => void;
@@ -121,7 +122,16 @@ export type Maps = {
  * All or nothing: if any part fails, the email is not marked as handled and can be processed again.
  */
 export async function processInbound(mb: Mailbox, m: InboundMail, maps: Maps): Promise<boolean> {
-  const r = await db.transaction((tx) => handleInbound(tx, mb, m, maps));
+  const spamReady = await mailReady();
+  const r = await db.transaction(async (tx) => {
+    const h = await handleInbound(tx, mb, m, maps);
+    if (!h.isNew || !h.contactId || !spamReady) return h;
+    // a conversation the user marked as spam stays put away, and is not announced
+    const spam = await tx.query.mailThreads.findFirst({ columns: { spamAt: true }, where: eq(t.mailThreads.contactId, h.contactId) });
+    if (!spam?.spamAt) return h;
+    await tx.update(t.contacts).set({ inboxDoneAt: new Date(Math.max(Date.now(), m.receivedAt.getTime())) }).where(eq(t.contacts.id, h.contactId));
+    return { isNew: true };
+  });
   if (r.notice) {
     try {
       await notify(r.notice.to ? [r.notice.to] : await adminIds(), r.notice.input);
@@ -130,16 +140,16 @@ export async function processInbound(mb: Mailbox, m: InboundMail, maps: Maps): P
   return r.isNew;
 }
 
-/** The people in Cc and Bcc of an email written by hand (a campaign email has none). */
+/** Everyone but the first person in To of an email written by hand (a campaign email has none). */
 async function copiesOf(tx: Executor, m: SentRow): Promise<string[]> {
   if (m.campaignId || m.step !== null) return [];
   const e = await tx.query.events.findFirst({ columns: { detail: true }, where: and(eq(t.events.messageId, m.id), eq(t.events.type, "sent")) });
-  const { cc, bcc } = readCopies(e?.detail);
-  return [...cc, ...bcc];
+  const { also, cc, bcc } = readCopies(e?.detail);
+  return [...also, ...cc, ...bcc];
 }
 
 /** `notice` is sent after the changes are saved; `to` null = the admins. */
-type Handled = { isNew: boolean; notice?: { to: string | null; input: NotifyInput } };
+type Handled = { isNew: boolean; contactId?: string | null; notice?: { to: string | null; input: NotifyInput } };
 
 async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Maps): Promise<Handled> {
   if (looksLikeBounce(m)) {
@@ -242,7 +252,7 @@ async function handleInbound(tx: Executor, mb: Mailbox, m: InboundMail, maps: Ma
     return { isNew: true, notice: { to: mb.ownerId, input: { kind: "review", title: `${m.fromName || m.fromEmail} answered your review request`, body: `${m.subject} · Read it in ${mb.email}`, href: "/gmb/get-reviews" } } };
   }
   return {
-    isNew: true,
+    isNew: true, contactId: target.contactId,
     // only the mailbox owner (who also owns the campaign and contact) hears about it, not every member
     notice: {
       to: mb.ownerId,

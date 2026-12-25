@@ -11,7 +11,7 @@ const person = (p: { name?: string; email: string }) => (p.name ? { name: p.name
 export async function buildMime(m: OutgoingMail, keepBcc = false): Promise<Buffer> {
   const composer = new MailComposer({
     from: { name: m.from.name, address: m.from.email },
-    to: person(m.to),
+    to: [m.to, ...(m.alsoTo ?? [])].map(person),
     cc: m.cc?.length ? m.cc.map(person) : undefined,
     bcc: m.bcc?.length ? m.bcc.map(person) : undefined,
     replyTo: m.replyTo || undefined,
@@ -22,6 +22,7 @@ export async function buildMime(m: OutgoingMail, keepBcc = false): Promise<Buffe
     inReplyTo: m.inReplyTo || undefined,
     references: m.references && m.references.length ? m.references : undefined,
     headers: m.headers,
+    attachments: m.files?.length ? m.files.map((f) => ({ filename: f.name, contentType: f.mime, content: f.data, ...(f.cid ? { cid: f.cid, contentDisposition: "inline" as const } : {}) })) : undefined,
     date: new Date(),
   });
   const mime = composer.compile();

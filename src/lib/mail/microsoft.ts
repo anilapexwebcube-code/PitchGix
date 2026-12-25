@@ -40,6 +40,16 @@ export async function sendMicrosoft(mb: Mailbox, m: OutgoingMail): Promise<SendR
   };
 }
 
+/** One received email as it arrived, or null when it was deleted. */
+export async function readMicrosoftOriginal(mb: Mailbox, id: string): Promise<Buffer | null> {
+  try {
+    return Buffer.from(await (await call(mb, `/me/messages/${encodeURIComponent(id)}/$value`)).arrayBuffer());
+  } catch (e) {
+    if (/^Microsoft Graph 404/.test((e as Error).message)) return null;
+    throw e;
+  }
+}
+
 type GraphMsg = {
   id: string; subject?: string; bodyPreview?: string; receivedDateTime: string; conversationId?: string;
   from?: { emailAddress?: { address?: string; name?: string } };

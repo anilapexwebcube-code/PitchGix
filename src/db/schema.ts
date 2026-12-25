@@ -696,7 +696,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank" | "mail";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1511,3 +1511,82 @@ export const rankPrefs = pgTable("rank_prefs", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   email: boolean("email").notNull().default(true),
 });
+
+// ---------- Inbox: folders, labels, drafts, files ----------
+// New tables only: until they are in the database the inbox works without these features (src/lib/webmail/ready.ts).
+
+/** What the user did with a conversation (one per contact, so it belongs to the contact's owner). No row = nothing. Archived is contacts.inbox_done_at. */
+export const mailThreads = pgTable("mail_threads", {
+  contactId: uuid("contact_id").primaryKey().references(() => contacts.id, { onDelete: "cascade" }),
+  starredAt: ts("starred_at"),
+  /** null = the AI's priority decides */
+  important: boolean("important"),
+  snoozedUntil: ts("snoozed_until"),
+  snoozedAt: ts("snoozed_at"),
+  spamAt: ts("spam_at"),
+  /** a newer reply brings it back */
+  trashedAt: ts("trashed_at"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("mail_threads_snoozed_idx").on(t.snoozedUntil)]);
+
+/** A user's own labels. "Clients/Acme" is shown inside "Clients". */
+export const mailLabels = pgTable("mail_labels", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("gray"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("mail_labels_owner_name_uq").on(t.ownerId, sql`lower(${t.name})`)]);
+
+export const mailThreadLabels = pgTable("mail_thread_labels", {
+  contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  labelId: uuid("label_id").notNull().references(() => mailLabels.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.contactId, t.labelId] }), index("mail_thread_labels_label_idx").on(t.labelId)]);
+
+export type DraftOptions = {
+  mode: "new" | "reply" | "forward";
+  /** the email that is answered or forwarded */
+  source?: { kind: "in" | "out"; id: string };
+  /** false = without the mailbox signature */
+  signature: boolean;
+  plain: boolean;
+  /** saved replies used in it */
+  used: string[];
+};
+
+/** An email being written, or waiting to go out. Its id becomes the id of the sent email. */
+export const mailDrafts = pgTable("mail_drafts", {
+  id: uuid("id").primaryKey(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+  to: text("to_line").notNull().default(""),
+  cc: text("cc_line").notNull().default(""),
+  bcc: text("bcc_line").notNull().default(""),
+  subject: text("subject").notNull().default(""),
+  html: text("html").notNull().default(""),
+  options: jsonb("options").$type<DraftOptions>().notNull(),
+  status: text("status").$type<"draft" | "scheduled" | "sending">().notNull().default("draft"),
+  sendAt: ts("send_at"),
+  /** picked by the user, not just the seconds in which Send can be undone */
+  planned: boolean("planned").notNull().default(false),
+  error: text("error"),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("mail_drafts_owner_idx").on(t.ownerId, t.updatedAt), index("mail_drafts_due_idx").on(t.status, t.sendAt)]);
+
+/** A file of a draft or of a sent email. The content of a sent file is dropped after 30 days; the mailbox's Sent folder keeps it. */
+export const mailFiles = pgTable("mail_files", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  draftId: uuid("draft_id").references(() => mailDrafts.id, { onDelete: "cascade" }),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  /** bytes received so far: large files arrive in parts */
+  received: integer("received").notNull().default(0),
+  /** a picture inside the message */
+  inline: boolean("inline").notNull().default(false),
+  data: bytea("data"),
+  createdAt: createdAt(),
+}, (t) => [index("mail_files_draft_idx").on(t.draftId), index("mail_files_message_idx").on(t.messageId)]);

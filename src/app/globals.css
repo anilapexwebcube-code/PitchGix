@@ -561,6 +561,22 @@ tr:focus-within .pgx-row-actions {
   font-size: 14px;
 }
 
+.pgx-mail-editor .ProseMirror {
+  min-height: 160px;
+  padding: 14px 16px;
+  flex: 1;
+}
+.pgx-mail-editor .ProseMirror > :last-child {
+  margin-bottom: 0;
+}
+.pgx-mail-editor img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+}
+.pgx-mail-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--color-brand-500);
+}
 .om-editor .ProseMirror p {
   margin: 0 0 0.75em;
 }

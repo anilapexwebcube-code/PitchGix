@@ -22,10 +22,11 @@ test("a chosen contact reads back as the same person", () => {
 });
 
 test("copies are kept and read back", () => {
-  assert.deepEqual(readCopies(copiesText(["a@x.com", "b@y.com"], ["c@z.com"])), { cc: ["a@x.com", "b@y.com"], bcc: ["c@z.com"] });
-  assert.deepEqual(readCopies(copiesText([], ["c@z.com"])), { cc: [], bcc: ["c@z.com"] });
+  assert.deepEqual(readCopies(copiesText(["a@x.com", "b@y.com"], ["c@z.com"])), { also: [], cc: ["a@x.com", "b@y.com"], bcc: ["c@z.com"] });
+  assert.deepEqual(readCopies(copiesText([], ["c@z.com"], ["d@x.com"])), { also: ["d@x.com"], cc: [], bcc: ["c@z.com"] });
+  assert.deepEqual(readCopies(copiesText([], ["c@z.com"])), { also: [], cc: [], bcc: ["c@z.com"] });
   assert.equal(copiesText([], []), "");
-  assert.deepEqual(readCopies("Step 1"), { cc: [], bcc: [] });
+  assert.deepEqual(readCopies("Step 1"), { also: [], cc: [], bcc: [] });
 });
 
 test("Bcc is written only for providers that read it from the headers", async () => {

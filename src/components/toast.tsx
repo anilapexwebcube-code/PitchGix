@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type ToastTone = "ok" | "error" | "warning" | "info";
-type Toast = { id: number; text: string; tone: ToastTone; title?: string };
-const EVENT = "pgx-toast";
+type Toast = { id: number; text: string; tone: ToastTone; title?: string; action?: { label: string; run: () => void }; ms?: number };
+const EVENT = "pgx-toast", CLOSE = "pgx-toast-close";
 let seq = 0;
 
 /** Shows a corner message from anywhere on the client. */
@@ -19,13 +19,20 @@ toast.error = (text: string, title?: string) => toast(text, "error", title);
 toast.warning = (text: string, title?: string) => toast(text, "warning", title);
 toast.info = (text: string, title?: string) => toast(text, "info", title);
 
+/** A message with one button, such as Undo. Returns a function that takes it away again. */
+toast.action = (text: string, o: { label: string; run: () => void; title?: string; ms?: number }) => {
+  const id = ++seq;
+  window.dispatchEvent(new CustomEvent<Toast>(EVENT, { detail: { id, text, tone: "ok", title: o.title, action: { label: o.label, run: o.run }, ms: o.ms } }));
+  return () => { window.dispatchEvent(new CustomEvent<number>(CLOSE, { detail: id })); };
+};
+
 const LOOK: Record<ToastTone, { title: string; color: string; path: string }> = {
   ok: { title: "Done", color: "bg-emerald-500", path: "M20 6 9 17l-5-5" },
   error: { title: "Something went wrong", color: "bg-[#ef4444]", path: "M12 7v6M12 17h.01" },
   warning: { title: "Please check", color: "bg-amber-400", path: "M12 7v6M12 17h.01" },
   info: { title: "Note", color: "bg-brand-500", path: "M12 11v6M12 7h.01" },
 };
-const life = (t: Toast) => Math.min(12_000, (t.tone === "error" ? 6500 : t.tone === "warning" ? 5000 : 3500) + t.text.length * 40);
+const life = (t: Toast) => t.ms ?? Math.min(12_000, (t.tone === "error" ? 6500 : t.tone === "warning" ? 5000 : 3500) + t.text.length * 40);
 
 function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
   const look = LOOK[t.tone];
@@ -52,6 +59,7 @@ function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
       <div className="min-w-0">
         <p className="font-semibold">{t.title || look.title}</p>
         <p className="mt-0.5 break-words text-[0.8125rem] leading-snug text-[#cbd5e1]">{t.text}</p>
+        {t.action && <button type="button" onClick={() => { t.action!.run(); onClose(); }} className="mt-2 rounded-lg border border-white/40 px-3 py-1 text-[0.8125rem] font-semibold text-white hover:bg-white/15">{t.action.label}</button>}
       </div>
       <button type="button" onClick={onClose} aria-label="Close message"
         className="absolute right-2 top-2 grid size-6 place-items-center rounded-md text-[#94a3b8] hover:bg-white/10 hover:text-white">
@@ -92,10 +100,12 @@ export function Toaster() {
         return el;
       });
       // the same message twice in a row (double click) shows once
-      setItems((xs) => (xs.some((x) => x.text === t.text && x.tone === t.tone) ? xs : [...xs.slice(-3), t]));
+      setItems((xs) => (!t.action && xs.some((x) => x.text === t.text && x.tone === t.tone) ? xs : [...xs.slice(-3), t]));
     };
+    const off = (e: Event) => setItems((xs) => xs.filter((x) => x.id !== (e as CustomEvent<number>).detail));
     window.addEventListener(EVENT, on);
-    return () => window.removeEventListener(EVENT, on);
+    window.addEventListener(CLOSE, off);
+    return () => { window.removeEventListener(EVENT, on); window.removeEventListener(CLOSE, off); };
   }, []);
   // a new message comes to the front; when a dialog opens or closes under it, it moves along
   useEffect(() => { if (box && last) bringUp(box, true); }, [box, last]);
