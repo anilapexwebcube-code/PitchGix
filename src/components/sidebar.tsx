@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
-import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, type Labels, type MenuItem as Item } from "@/lib/menu";
+import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, SUPPORT, SUPPORT_ADMIN, type Labels, type MenuItem as Item } from "@/lib/menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
 
 /** `themes`: this person may pick a theme. */
@@ -137,6 +137,7 @@ export function Sidebar({ inbox = 0, access, labels }: { inbox?: number; access:
           })}
           {groups.length === 0 && item({ href: "/welcome", label: "Getting started", icon: "dashboard" })}
           {(access.tools.includes("outreach") || access.tools.includes("gmb_audit")) && item({ href: "/extension", label: "Browser extension", icon: "puzzle" })}
+          {item({ ...SUPPORT, href: access.admin ? SUPPORT_ADMIN : SUPPORT.href, label: labels[SUPPORT.href] ?? SUPPORT.label })}
           {access.admin
             ? <>{divider}{ADMIN_MENU.map((n) => item({ ...n, label: labels[n.href] ?? n.label }))}</>
             : access.themes && item({ href: "/appearance", label: labels["/appearance"] ?? "Appearance", icon: "palette" })}

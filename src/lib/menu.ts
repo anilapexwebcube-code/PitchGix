@@ -56,6 +56,9 @@ export const GMB_BUSINESSES: MenuItem[] = [
   { href: "/gmb/birdeye", label: "Birdeye view", icon: "binoculars", section: "Businesses" },
   { href: "/gmb/businesses/google", label: "Business accounts", icon: "store", section: "Businesses" },
 ];
+/** One item for everyone. It opens a user's own tickets, and for an admin every user's (`SUPPORT_ADMIN`). */
+export const SUPPORT: MenuItem = { href: "/support", label: "Support", icon: "headset" };
+export const SUPPORT_ADMIN = "/support/all";
 export const ADMIN_MENU: MenuItem[] = [
   { href: "/users", label: "Users", icon: "contacts" },
   { href: "/activity", label: "Activity", icon: "clock" },
@@ -74,7 +77,7 @@ const gmbItems = [GMB_ALL, ...GMB_BUSINESSES, ...GMB_TOOL_ITEMS];
 
 /** Everything that can be renamed, in groups, for the Appearance page. */
 export const RENAMABLE: { title: string; items: { key: string; label: string; icon?: IconName }[] }[] = [
-  { title: "Menus", items: [{ key: HOME.href, label: HOME.label, icon: HOME.icon }, ...(Object.keys(MENUS) as (keyof typeof MENUS)[]).map((k) => ({ key: `menu:${k}`, label: MENUS[k], icon: MENU_ICONS[k] }))] },
+  { title: "Menus", items: [{ key: HOME.href, label: HOME.label, icon: HOME.icon }, ...(Object.keys(MENUS) as (keyof typeof MENUS)[]).map((k) => ({ key: `menu:${k}`, label: MENUS[k], icon: MENU_ICONS[k] })), { key: SUPPORT.href, label: SUPPORT.label, icon: SUPPORT.icon }] },
   { title: MENUS.sales, items: OUTREACH_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
   { title: MENUS.gmb, items: gmbItems.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
   { title: MENUS.links, items: LINK_MENU.map((x) => ({ key: x.href, label: x.label, icon: x.icon })) },
