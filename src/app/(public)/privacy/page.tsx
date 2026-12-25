@@ -26,13 +26,20 @@ export default function PrivacyPage() {
       <H>Google user data we access</H>
       <p>When a workspace member connects a Gmail or Google Workspace mailbox, PitchGix requests these permissions, and only these:</p>
       <ul className="list-disc space-y-2 pl-6">
-        <li><b>Send email on your behalf</b> (<code>gmail.send</code>): to deliver the outreach emails and follow-ups that the member writes and schedules in PitchGix.</li>
+        <li><b>Send email on your behalf</b> (<code>gmail.send</code>): to deliver the emails, replies and follow-ups that the member writes and schedules in PitchGix.</li>
         <li>
-          <b>Read your email</b> (<code>gmail.readonly</code>): to find messages that are replies, auto-replies, unsubscribe requests or bounces to emails PitchGix sent,
-          so the sequence stops for people who replied and invalid addresses are not emailed again. To check a message, PitchGix reads its headers and, where needed,
-          its text. Messages that are not related to an email PitchGix sent are not stored.
+          <b>Read your email</b> (<code>gmail.readonly</code>): to show the member their own mail in the PitchGix inbox, old and new, with drafts, sent mail, spam, trash and labels,
+          and to find replies, auto-replies, unsubscribe requests and bounces to emails PitchGix sent, so the sequence stops for people who replied and invalid addresses are not emailed again.
+        </li>
+        <li>
+          <b>Sort your email</b> (<code>gmail.modify</code>): to do in Gmail what the member does in PitchGix: mark as read, star, archive, move to spam or trash, and add, rename or remove labels.
+          PitchGix does not use it to delete email for good.
         </li>
       </ul>
+      <p>
+        Outlook and Microsoft 365 mailboxes (<code>Mail.Send</code>, <code>Mail.ReadWrite</code>, <code>User.Read</code>) and mailboxes connected with SMTP and IMAP are used for the same purposes,
+        and what this policy says about stored mail holds for them too.
+      </p>
       <p>We also store the email address of the connected mailbox so the member can see which mailbox sends each campaign.</p>
       <p>Rank alerts, Site audit and Birdeye view use a separate connection, which a member makes only for those tools. It can read, never change:</p>
       <ul className="list-disc space-y-2 pl-6">
@@ -45,16 +52,37 @@ export default function PrivacyPage() {
       <ul className="list-disc space-y-2 pl-6">
         <li>OAuth tokens for connected mailboxes and Google accounts, encrypted at rest with AES-256-GCM.</li>
         <li>The emails PitchGix sent: recipient, subject, body and send status.</li>
-        <li>For related replies and bounces only: sender address and name, subject, a short text snippet, date, and which campaign and contact it belongs to.</li>
+        <li>
+          For all mail of a mailbox whose mail is shown in the PitchGix inbox: sender, recipients, subject, the one-line preview, date, labels and folder, and whether it has files.
+          The full text of an email is stored when the member first opens it. Its attachments stay in the mailbox and are read from there when needed.
+        </li>
+        <li>For replies, auto-replies, unsubscribe requests and bounces to emails PitchGix sent: sender address and name, subject, a short text snippet, the text of a reply, date, and which campaign and contact it belongs to.</li>
+        <li>Drafts, scheduled emails and the files attached to them. The content of a sent file is removed after 30 days.</li>
         <li>Contacts imported by the workspace, campaigns, templates, and open, click and unsubscribe events.</li>
       </ul>
       <p>Data is stored in a PostgreSQL database hosted by Supabase (Mumbai region); the application runs on Vercel.</p>
+
+      <H>Who can see your mail</H>
+      <p>
+        The mail of a connected mailbox is shown only to the member who connected it. Workspace admins cannot see it in PitchGix. The exception is outreach:
+        emails sent to a workspace&apos;s contacts and the replies to them can be seen by that member and the workspace admins.
+      </p>
+      <p>
+        The member can switch off &quot;all mail&quot; on the page of the mailbox at any time. PitchGix then deletes the mail it stored for the inbox. Nothing changes in the mailbox itself.
+      </p>
+
+      <H>AI help with emails</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>When a workspace has AI switched on and a member opens a conversation with a contact who replied, or asks for a draft answer, the recent emails of that conversation, the contact&apos;s name, email address and website, and the details of the deal are sent to OpenAI to sum up the reply and suggest an answer.</li>
+        <li>When a member asks the AI to write or improve an email, the text and subject of that email, the sender&apos;s name and what the member asked for are sent. In Get Replies, the message the member types or pastes is sent, and PitchGix keeps it with the answer.</li>
+        <li>OpenAI is asked not to store any of this (<code>store: false</code>), and it is not used to train models. PitchGix does not send other mail in the inbox to OpenAI.</li>
+      </ul>
 
       <H>How we use and share it</H>
       <p>
         Google user data is used only to provide the features described above to the workspace that connected the account. We do not sell it, do not use it
         for advertising, and do not use it to train AI or machine-learning models. We do not share it with third parties, except the hosting providers that run the
-        service and what a member sends out with a feature named on this page.
+        service, OpenAI for the AI help described above, and what a member sends out with a feature named on this page.
         People do not read your email, except with your permission for a specific message, when needed for security or to comply with law.
       </p>
       <p>
@@ -123,7 +151,7 @@ export default function PrivacyPage() {
 
       <H>Retention and deletion</H>
       <ul className="list-disc space-y-2 pl-6">
-        <li>Deleting a mailbox in PitchGix deletes its stored tokens and the replies and bounces recorded for it.</li>
+        <li>Deleting a mailbox in PitchGix deletes its stored tokens, the mail stored for the inbox, and the replies and bounces recorded for it.</li>
         <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
         <li>Deleting a website from Rank alerts deletes its keywords, positions, notes, alerts and client link. Deleting a user deletes the Google accounts and Slack channels they connected.</li>
         <li>Removing a business deletes its saved reviews, written replies, templates, planned posts and their photos, customer list, review requests and private notes.</li>
