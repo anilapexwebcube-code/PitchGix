@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { openCompose } from "@/components/compose";
 import { Icon, type IconName } from "@/components/icons";
 import { MenuHead, MenuItem, MenuLine, Pop } from "@/components/pop";
+import { PersonCard } from "@/components/person-card";
 import { toast } from "@/components/toast";
 import { Badge, cx } from "@/components/ui";
 import { WhenMenu, whenText } from "@/components/when-menu";
@@ -42,8 +43,10 @@ const PATCH: Partial<Record<ThreadAct, (r: MailRow) => MailRow>> = {
 
 const SHORTCUTS: [string, string][] = [["c", "Compose"], ["/", "Search"], ["j / k", "Next / previous conversation"], ["Enter or o", "Open"], ["x", "Select"], ["e", "Archive"], ["s", "Star"], ["#", "Delete"], ["!", "Spam"], ["Shift + i", "Mark as read"], ["Shift + u", "Mark as unread"], ["r", "Refresh"], ["?", "Show this list"]];
 
-export function MailList({ rows, folder, labels, ready, own, from, total, older, newer, priority, sort }: {
+export function MailList({ rows, folder, labels, ready, own, from, total, older, newer, priority, sort, owners }: {
   rows: MailRow[]; folder: Folder | ""; labels: Label[]; ready: boolean; own: boolean; from: number; total: number; older: string; newer: string;
+  /** names by user id, while an admin looks at everyone's conversations */
+  owners: Record<string, string> | null;
   /** links for the filter menu */
   priority: { on: string; links: Record<string, string> }; sort: { on: boolean; newest: string; first: string };
 }) {
@@ -169,10 +172,11 @@ export function MailList({ rows, folder, labels, ready, own, from, total, older,
               </span>}
               <div className="flex min-w-0 flex-1 flex-col gap-x-3 pl-1 md:h-8 md:flex-row md:items-center">
                 <p className={cx("min-w-0 truncate text-sm max-md:pr-14 md:w-44 md:shrink-0 xl:w-52", r.unread ? "font-bold text-slate-900" : "text-slate-700")} title={r.email}>
-                  <Link href={`/inbox/${r.id}`} className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-500">{(folder === "sent" || !r.got) && <span className="font-normal text-slate-500">To: </span>}{who}</Link>
+                  <Link href={`/inbox/${r.id}`} className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-500">{(folder === "sent" || !r.got) && <span className="font-normal text-slate-500">To: </span>}<PersonCard kind="contact" id={r.id} name={who} within className="relative z-10" /></Link>
                   {r.n > 1 && <span className="ml-1.5 text-xs font-normal text-slate-500">{r.n}</span>}
                 </p>
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex-nowrap">
+                  {owners && r.owner_id && <span className="relative z-10 max-w-48 shrink-0 truncate text-xs text-slate-600">Contact of <PersonCard kind="user" id={r.owner_id} name={owners[r.owner_id] ?? "a removed user"} className="font-semibold text-slate-800" /></span>}
                   {r.labels.slice(0, 3).map((l) => <LabelTag key={l.id} label={l} />)}
                   {r.labels.length > 3 && <span className="text-xs text-slate-500">+{r.labels.length - 3}</span>}
                   {r.bounced && <Badge tone="red">Did not arrive</Badge>}

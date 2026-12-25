@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireTool } from "@/lib/auth";
 import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
 import { OwnerFilter } from "@/components/owner";
+import { PersonCard } from "@/components/person-card";
 import { listDrafts } from "@/lib/webmail/drafts";
 import { TABS, listMail, listUpdates, mailCounts, type Tab } from "@/lib/webmail/list";
 import { mailReady } from "@/lib/webmail/ready";
@@ -98,14 +99,14 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
               ))}
             </nav>
           ) : (label || q) && <p className="border-b border-[var(--pgx-line)] px-5 py-3 text-sm font-semibold text-slate-900">{label ? label.name : `Results for ${q}`}</p>}
-          {mail && <MailList rows={mail.rows} folder={label ? "" : folder} labels={labels} ready={ready} own={own} from={(page - 1) * PAGE + 1} total={total} older={older} newer={newer}
+          {mail && <MailList rows={mail.rows} folder={label ? "" : folder} labels={labels} ready={ready} own={own} owners={owners?.all ? Object.fromEntries(mail.rows.filter((r) => r.owner_id).map((r) => [r.owner_id!, owners.nameOf(r.owner_id)])) : null} from={(page - 1) * PAGE + 1} total={total} older={older} newer={newer}
             priority={{ on: pri, links: Object.fromEntries(["", ...PRIORITIES, "none"].map((p) => [p, href({ pri: p, page: "" })])) }} sort={{ on: byPriority, newest: href({ sort: "", page: "" }), first: href({ sort: "priority", page: "" }) }} />}
           {drafts && <DraftsList scheduled={folder === "scheduled"} rows={drafts.rows.map((r) => ({ ...r, at: r.at.toISOString(), sendAt: r.sendAt?.toISOString() ?? null }))} />}
           {updates && (
             <ul className="divide-y divide-[var(--pgx-line)]">
               {updates.rows.map((u) => {
                 const inner = <>
-                  <span className="flex min-w-0 items-center gap-2 md:w-72 md:shrink-0"><Badge tone={u.kind === "bounce" ? "red" : u.kind === "unsubscribe" ? "amber" : "gray"}>{u.kind === "bounce" ? "Bounced" : u.kind === "unsubscribe" ? "Asked to stop" : "Auto-reply"}</Badge><span className="truncate text-slate-800">{u.from}</span></span>
+                  <span className="flex min-w-0 items-center gap-2 md:w-72 md:shrink-0"><Badge tone={u.kind === "bounce" ? "red" : u.kind === "unsubscribe" ? "amber" : "gray"}>{u.kind === "bounce" ? "Bounced" : u.kind === "unsubscribe" ? "Asked to stop" : "Auto-reply"}</Badge><span className="truncate text-slate-800">{u.contactId ? <PersonCard kind="contact" id={u.contactId} name={u.from} within /> : u.from}</span></span>
                   <span className="min-w-0 flex-1 truncate"><span className="text-slate-800">{u.subject || "(no subject)"}</span>{u.snippet && <span className="text-slate-500"> - {u.snippet}</span>}</span>
                   <span className="shrink-0 text-xs tabular-nums text-slate-500">{fmtDate(u.at)}</span>
                 </>;
