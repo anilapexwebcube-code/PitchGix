@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ALL_RULES, NO_MAP_RULES, addDays, bandDays, cleanKeywords, countryOf, lineOf, mapEvents, replay, samePage, siteName, type Day, type RuleSet } from "./rules";
+import { ALL_RULES, NO_MAP_RULES, addDays, cleanKeywords, countryOf, lineOf, mapEvents, replay, samePage, siteName, type Day, type RuleSet } from "./rules";
 
 const START = "2026-11-01", A = "https://a.com/x", B = "https://a.com/y";
 /** One number per day from START; null = Google did not show the keyword. */
@@ -68,7 +68,7 @@ test("the table: changes only between reported days, few views are marked", () =
   const l = lineOf(rows, addDays(START, 7));
   assert.deepEqual([l.position, l.d1, l.d3, l.d7, l.d30], [6, { by: 2, thin: true }, { by: 2, thin: true }, { by: 4, thin: true }, null]);
   assert.equal(lineOf(rows, addDays(START, 60)).position, null);
-  assert.deepEqual(bandDays([rows, days([1, 1])], addDays(START, 1), 2).map((d) => d.counts), [[1, 1, 0, 0], [1, 1, 0, 0]]);
+  assert.equal(lineOf(days([4, 5, 6, 7, 8, 9, 10, 11, 12]), addDays(START, 8)).before, 5);
 });
 test("map scans: percent, percentage points and places", () => {
   const on = { ...NO_MAP_RULES, voiceDrop: { on: true, by: 15 }, top3Rise: { on: true, by: 15 }, rankWorse: { on: true, by: 2 } };

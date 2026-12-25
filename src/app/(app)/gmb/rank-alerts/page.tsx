@@ -4,18 +4,20 @@ import Link from "next/link";
 import { requireTool, type CurrentUser } from "@/lib/auth";
 import { nameOwners, ownersFor, viewAs } from "@/lib/owners";
 import { isAdmin } from "@/lib/scope";
-import { GROUPS, countryName, siteName } from "@/lib/gmb/rank/rules";
-import { hasSearchConsole, listAlerts, listMapSchedules, listTrackers, type AlertFilter, type TrackerCard } from "@/lib/gmb/rank/store";
+import { siteName } from "@/lib/gmb/rank/rules";
+import { emailOn, hasSearchConsole, listAlerts, listMapSchedules, listSlack, listTrackers, type AlertFilter, type TrackerCard } from "@/lib/gmb/rank/store";
 import { mailTo } from "@/lib/gmb/rank/work";
 import { googleReady } from "@/lib/site-audit/google";
-import { Badge, Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Stat, buttonClass, cx } from "@/components/ui";
+import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Stat } from "@/components/ui";
 import { BrandGradient, CountUp, GlowLink } from "@/components/premium";
 import { Icon, InlineIcon } from "@/components/icons";
-import { AddedBy, OwnerFilter } from "@/components/owner";
+import { OwnerFilter } from "@/components/owner";
 import { dayText } from "@/components/gmb/business-parts";
 import { AlertList } from "@/components/gmb/rank/alert-list";
 import { Connect } from "@/components/gmb/rank/connect";
 import { MapRulesCard } from "@/components/gmb/rank/map-rules";
+import { EmailSwitch, SlackChannels } from "@/components/gmb/rank/send";
+import { SiteList } from "@/components/gmb/rank/site-list";
 
 export const metadata = { title: "Rank alerts" };
 export const maxDuration = 60;
@@ -26,29 +28,6 @@ const one = (sp: Params, k: string) => (typeof sp[k] === "string" ? (sp[k] as st
 const hrefOf = (q: Record<string, string | undefined>) => { const s = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])); return s.size ? `${PATH}?${s}` : PATH; };
 const n = (to: number) => <CountUp to={to} separator="," duration={0.9} />;
 const words = (x: number, w: string) => `${x.toLocaleString("en-US")} ${x === 1 ? w : `${w}s`}`;
-
-function SiteCard({ x, owners }: { x: TrackerCard; owners: Awaited<ReturnType<typeof ownersFor>> }) {
-  const ranked = x.groups.reduce((a, b) => a + b, 0), href = `${PATH}/${x.id}`;
-  return (
-    <Card className="flex flex-col">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><Link href={href} className="block break-words text-base font-semibold text-slate-900 hover:text-brand-700">{siteName(x.property)}</Link><p className="mt-0.5 text-sm text-slate-600">{x.country ? countryName(x.country) : "Every country"}{x.device && `, ${x.device.toLowerCase()}`}, {words(x.keywords, "keyword")}</p></div>
-        {x.error ? <Badge tone="red" dot>Cannot read</Badge> : x.reading ? <Badge tone="blue" dot>Reading history</Badge> : x.unread > 0 ? <Badge tone="blue" dot>{x.unread} new</Badge> : <Badge tone="green" dot>Following</Badge>}
-      </div>
-      {x.error ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">{x.error}</p> : <>
-        <div className="mt-4 grid grid-cols-3 gap-3">
-          {([["In the top 10", x.now.top10], ["Up in 7 days", x.up], ["Down in 7 days", x.down]] as const).map(([k, v]) => <div key={k} className="rounded-xl border border-line bg-surface-2 px-3 py-2.5"><p className="text-xs text-slate-600">{k}</p><p className={cx("mt-0.5 font-mono text-xl font-semibold tabular-nums", k.startsWith("Up") && v ? "text-emerald-700 dark:text-emerald-400" : k.startsWith("Down") && v ? "text-red-700 dark:text-red-400" : "text-slate-900")}>{v}</p></div>)}
-        </div>
-        <div className="mt-4">
-          <div className="flex h-3 gap-0.5 overflow-hidden rounded-md bg-slate-100" role="img" aria-label={GROUPS.map((g, i) => `${g.label}: ${x.groups[i]}`).join(", ")}>{x.groups.map((c, i) => c > 0 && <span key={i} style={{ flexGrow: c, background: `var(--pgx-band-${i + 1})` }} />)}</div>
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">{ranked ? GROUPS.map((g, i) => <span key={g.key} className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: `var(--pgx-band-${i + 1})` }} />{g.label} <b className="tabular-nums text-slate-900">{x.groups[i]}</b></span>) : "No keyword has a position yet"}</p>
-        </div>
-      </>}
-      <div className="mt-auto flex flex-wrap items-center gap-2 pt-4"><Link href={href} className={buttonClass("secondary", "sm")}>See rankings</Link><Link href={`${href}?tab=alerts`} className={buttonClass("secondary", "sm")}>Alerts and rules</Link>{x.latest && <span className="ml-auto text-xs text-slate-500">Google data to {dayText(x.latest, "UTC")}</span>}</div>
-      <AddedBy owners={owners} id={x.owner} className="mt-3" />
-    </Card>
-  );
-}
 
 async function Websites({ u, sp }: { u: CurrentUser; sp: Params }) {
   const owners = await ownersFor(u, sp.by), list = await listTrackers(viewAs(u, owners));
@@ -61,13 +40,10 @@ async function Websites({ u, sp }: { u: CurrentUser; sp: Params }) {
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Keywords" value={n(keywords)} sub={`on ${words(list.length, "website")}`} />
         <Stat label="In the top 10" value={n(sum((x) => x.now.top10))} sub={`${sum((x) => x.now.top3)} of them in the top 3`} />
-        <Stat label="Moved in 7 days" value={n(sum((x) => x.up + x.down))} sub={`${sum((x) => x.up)} up, ${sum((x) => x.down)} down`} />
+        <Stat label="Moved in 7 days" value={n(sum((x) => x.moved.up + x.moved.down))} sub={`${sum((x) => x.moved.up)} up, ${sum((x) => x.moved.down)} down`} />
         <Stat label="Unread alerts" value={n(unread)} sub={unread ? <Link href={hrefOf({ tab: "alerts", kind: "unread", by: owners?.param })} className="font-semibold text-brand-700 hover:underline">Read them</Link> : "You are up to date"} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {list.map((x) => <SiteCard key={x.id} x={x} owners={owners} />)}
-        {!owners?.other && <Link href={`${PATH}/new`} className="group flex min-h-44 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--pgx-card-border)] p-6 text-center transition-colors hover:border-brand-500 hover:bg-brand-50/50"><span className="grid size-11 place-items-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700"><Icon name="plus" size={20} /></span><span className="text-sm font-semibold text-slate-900">Alerts for another website</span><span className="text-sm text-slate-600">Or the same one in another country</span></Link>}
-      </div>
+      <SiteList rows={list} owners={owners?.all ? Object.fromEntries(list.map((x) => [x.owner, owners.nameOf(x.owner)])) : null} />
     </div>
   );
 }
@@ -101,14 +77,20 @@ async function Maps({ u, sp }: { u: CurrentUser; sp: Params }) {
   );
 }
 
+/** The signed-in user's own places: an admin does not set these for others. */
+async function Send({ u }: { u: CurrentUser }) {
+  const [on, mail, list, sites] = await Promise.all([emailOn(u.id), mailTo(u.id), listSlack(u.id), listTrackers({ id: u.id, role: "member" })]);
+  return <div className="space-y-5"><EmailSwitch key={String(on)} start={on} mailbox={mail?.to ?? ""} /><SlackChannels list={list} sites={sites.map((x) => ({ id: x.id, name: x.name || siteName(x.property) }))} /></div>;
+}
+
 async function Body({ searchParams }: { searchParams: Promise<Params> }) {
   const u = await requireTool("gmb_rank_alerts"), sp = await searchParams;
-  const tabs = [["", "Websites"], ["alerts", "All alerts"], ...(u.tools.includes("gmb_grid_scan") ? [["maps", "Map scans"]] : [])] as [string, string][];
+  const tabs = [["", "Websites"], ["alerts", "All alerts"], ...(u.tools.includes("gmb_grid_scan") ? [["maps", "Map scans"]] : []), ["send", "Email and Slack"]] as [string, string][];
   const tab = tabs.find(([k]) => k === one(sp, "tab"))?.[0] ?? "";
   return (
     <div className="space-y-5">
       <nav aria-label="Rank alerts" className="pgx-seg">{tabs.map(([k, label]) => <Link key={k} href={hrefOf({ tab: k })} aria-current={k === tab ? "page" : undefined}>{label}</Link>)}</nav>
-      <Suspense key={tab} fallback={<PanelSkeleton rows={8} />}>{tab === "alerts" ? <Alerts u={u} sp={sp} /> : tab === "maps" ? <Maps u={u} sp={sp} /> : <Websites u={u} sp={sp} />}</Suspense>
+      <Suspense key={tab} fallback={<PanelSkeleton rows={8} />}>{tab === "alerts" ? <Alerts u={u} sp={sp} /> : tab === "maps" ? <Maps u={u} sp={sp} /> : tab === "send" ? <Send u={u} /> : <Websites u={u} sp={sp} />}</Suspense>
     </div>
   );
 }

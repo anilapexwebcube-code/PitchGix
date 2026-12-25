@@ -1,15 +1,18 @@
 import "server-only";
 // Reading keyword positions from Search Console for Rank alerts.
 import { analytics, type GoogleLink } from "@/lib/site-audit/google";
+import { HISTORY, compare, almostThere, clickCurve, competing, freshSearches, isLocal, lowClicks, months, movers, splitOf, spans, topSearch, total, wordPattern, type Overview, type PairRow, type Row, type SiteDay } from "./overview-rules";
 import { addDays, type Day, type Device } from "./rules";
 
 const PAGE = 25_000;
-type Where = { country: string; device: Device };
-const filters = (w: Where, regex?: string) => {
+export type Where = { country: string; device: Device };
+type Filter = { dimension: string; operator: string; expression: string };
+const filters = (w: Where, regex?: string, more: Filter[] = []) => {
   const f = [
     ...(w.country ? [{ dimension: "country", operator: "equals", expression: w.country }] : []),
     ...(w.device ? [{ dimension: "device", operator: "equals", expression: w.device }] : []),
     ...(regex ? [{ dimension: "query", operator: "includingRegex", expression: regex }] : []),
+    ...more,
   ];
   return f.length ? { dimensionFilterGroups: [{ groupType: "and", filters: f }] } : {};
 };
@@ -27,9 +30,9 @@ export function patterns(keywords: string[]): string[] {
   return out;
 }
 
-async function all(link: GoogleLink, site: string, body: object) {
+async function all(link: GoogleLink, site: string, body: object, pages = 12) {
   const rows: NonNullable<Awaited<ReturnType<typeof analytics>>["rows"]> = [];
-  for (let startRow = 0; startRow < PAGE * 12; startRow += PAGE) {
+  for (let startRow = 0; startRow < PAGE * pages; startRow += PAGE) {
     const got = (await analytics(link, site, { ...body, rowLimit: PAGE, startRow })).rows ?? [];
     rows.push(...got);
     if (got.length < PAGE) break;
@@ -69,7 +72,53 @@ export async function keywordDays(link: GoogleLink, site: string, keywords: stri
 export type Suggestion = { query: string; position: number; impressions: number; clicks: number };
 /** The searches that already show the website, most views first: the last 90 days. */
 export async function topSearches(link: GoogleLink, site: string, w: Where, today: string, limit: number): Promise<Suggestion[]> {
-  const r = await analytics(link, site, { startDate: addDays(today, -92), endDate: addDays(today, -2), dimensions: ["query"], rowLimit: 250, ...filters(w) });
+  const r = await analytics(link, site, { startDate: addDays(today, -92), endDate: addDays(today, -2), dimensions: ["query"], rowLimit: Math.max(250, limit), ...filters(w) });
   return (r.rows ?? []).map((x) => ({ query: x.keys?.[0] ?? "", position: x.position, impressions: Math.round(x.impressions), clicks: Math.round(x.clicks) }))
     .filter((x) => x.query && x.query.length <= 120).sort((a, b) => b.impressions - a.impressions).slice(0, limit);
+}
+
+// ---------- the whole website ----------
+
+/** Rows of one report: two pages of 25,000. The rest are searches with a view or two. */
+const MOST = 2;
+const rowOf = (r: { keys?: string[]; clicks: number; impressions: number; position: number }, i = 0): Row => ({ key: r.keys?.[i] ?? "", clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), position: Math.round(r.position * 10) / 10 });
+
+/** Everything the Overview, Searches and Pages tabs show, in nine reports read side by side. */
+export async function readOverview(link: GoogleLink, site: string, w: Where, latest: string, days: number, words: { brand: string[]; brandSuggested: boolean; area: string[]; areaSuggested: boolean }): Promise<Overview> {
+  const at = spans(latest, days), oldest = addDays(latest, 1 - HISTORY), brandRx = wordPattern(words.brand);
+  const ask = (s: { from: string; to: string }, dimensions: string[], more: Filter[] = []) => all(link, site, { startDate: s.from, endDate: s.to, dimensions, ...filters(w, undefined, more) }, MOST);
+  const daily = (operator: string) => ask(at.now, ["date"], [{ dimension: "query", operator, expression: brandRx }]);
+  const [byDay, q1, q0, p1, p0, pairs, brandDays, otherDays] = await Promise.all([
+    ask({ from: oldest, to: latest }, ["date"]), ask(at.now, ["query"]), ask(at.previous, ["query"]), ask(at.now, ["page"]), ask(at.previous, ["page"]), ask(at.now, ["query", "page"]),
+    brandRx ? daily("includingRegex") : [], brandRx ? daily("excludingRegex") : ask(at.now, ["date"], [{ dimension: "query", operator: "includingRegex", expression: "." }]),
+  ]);
+  const toDay = (r: (typeof byDay)[number]): SiteDay => ({ day: r.keys?.[0] ?? "", clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), position: Math.round(r.position * 100) / 100 });
+  const site16 = byDay.map(toDay).filter((d) => d.day).sort((a, b) => a.day.localeCompare(b.day));
+  const now = q1.map((r) => rowOf(r)), before = q0.map((r) => rowOf(r)), pages = p1.map((r) => rowOf(r)), pagesBefore = p0.map((r) => rowOf(r));
+  const pair: PairRow[] = pairs.map((r) => ({ ...rowOf(r), page: r.keys?.[1] ?? "" })), best = topSearch(pair);
+  const periods = compare(site16, latest, days, oldest), brandDay = brandDays.map(toDay), otherDay = otherDays.map(toDay);
+  const brand = total(brandDay), other = total(otherDay), whole = periods.now.sum!, bd = new Map(brandDay.map((d) => [d.day, d.clicks])), od = new Map(otherDay.map((d) => [d.day, d.clicks]));
+  const isBrand = (q: string) => !!brandRx && new RegExp(brandRx).test(q), notBrand = now.filter((r) => !isBrand(r.key)), curve = clickCurve(notBrand);
+  const top = (list: Row[]) => list.toSorted((a, b) => b.clicks - a.clicks || b.impressions - a.impressions).slice(0, 10);
+  return {
+    latest, days, oldest, daily: site16, periods, months: months(site16, latest, oldest),
+    brand: {
+      words: words.brand, suggested: words.brandSuggested, brand, other,
+      hidden: { clicks: Math.max(0, whole.clicks - brand.clicks - other.clicks), impressions: Math.max(0, whole.impressions - brand.impressions - other.impressions) },
+      days: Array.from({ length: days }, (_, i) => { const day = addDays(at.now.from, i); return { day, brand: bd.get(day) ?? 0, other: od.get(day) ?? 0 }; }),
+      topBrand: top(now.filter((r) => isBrand(r.key))), topOther: top(notBrand),
+    },
+    local: { ...splitOf(now, before, (q) => isLocal(q, words.area)), words: words.area, suggested: words.areaSuggested },
+    movers: { searches: { clicks: movers(now, before, "clicks"), impressions: movers(now, before, "impressions") }, pages: { clicks: movers(pages, pagesBefore, "clicks"), impressions: movers(pages, pagesBefore, "impressions") } },
+    almost: almostThere(notBrand, curve), low: lowClicks(notBrand, curve), fresh: freshSearches(now, before), goal: curve.get(3) ?? null,
+    pages: pages.toSorted((a, b) => b.clicks - a.clicks || b.impressions - a.impressions).slice(0, 1000).map((r) => ({ ...r, top: best.get(r.key) ?? "" })), pageCount: pages.length,
+    rivals: competing(pair), searchCount: now.length,
+    cut: [q1, q0, p1, p0, pairs].some((x) => x.length >= PAGE * MOST),
+  };
+}
+
+/** The searches one page was shown for. */
+export async function pageSearches(link: GoogleLink, site: string, w: Where, page: string, from: string, to: string): Promise<Row[]> {
+  const r = await analytics(link, site, { startDate: from, endDate: to, dimensions: ["query"], rowLimit: 100, ...filters(w, undefined, [{ dimension: "page", operator: "equals", expression: page }]) });
+  return (r.rows ?? []).map((x) => rowOf(x)).sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
 }

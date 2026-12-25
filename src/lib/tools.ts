@@ -58,7 +58,7 @@ export const TOOLS: Tool[] = [
   },
   {
     key: "gmb_rank_alerts", label: "Rank alerts", group: "GMB", href: "/gmb/rank-alerts", icon: "bell", status: "live",
-    description: "Know when a Google ranking moves, without checking: daily positions from Search Console, one message a day by email, Slack or in the app, and alerts for scheduled map scans.",
+    description: "Know when a Google ranking moves: daily positions from Search Console, one message a day by email, Slack or in the app, the whole website against last month and last year, searches within reach, and map scans next to web positions.",
   },
   {
     key: "gmb_deep_audit", label: "Deep GBP audit", group: "GMB", href: "/gmb/deep-audit", icon: "layers", status: "live",

@@ -135,6 +135,14 @@ type Raw = { rows?: { keys?: string[]; clicks: number; impressions: number; ctr:
 const rows = (r: Raw): GscRow[] => (r.rows ?? []).map((x) => ({ key: x.keys?.join(" | ") ?? "", clicks: x.clicks, impressions: x.impressions, ctr: x.ctr, position: Math.round(x.position * 10) / 10 }));
 const tot = (r: Raw) => { const x = r.rows?.[0]; return x ? { clicks: x.clicks, impressions: x.impressions, ctr: x.ctr, position: Math.round(x.position * 10) / 10 } : { clicks: 0, impressions: 0, ctr: 0, position: 0 }; };
 
+/** What Google knows about one page: is it in the index, and when was it last read. Google allows 2,000 a day for each website. */
+export async function inspectUrl(link: GoogleLink, site: string, url: string): Promise<GscData["inspected"][number]> {
+  const j = await call<{ inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; googleCanonical?: string; userCanonical?: string; lastCrawlTime?: string } } }>(
+    link, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", { inspectionUrl: url, siteUrl: site });
+  const s = j.inspectionResult?.indexStatusResult ?? {};
+  return { url, verdict: s.verdict ?? "", coverage: s.coverageState ?? "", googleCanonical: s.googleCanonical ?? "", userCanonical: s.userCanonical ?? "", lastCrawl: s.lastCrawlTime ?? "" };
+}
+
 /** Last 28 days (ending 3 days ago, as Search Console runs behind) against the 28 before, plus what the checks need. */
 export async function readGsc(link: GoogleLink, site: string, inspect: string[]): Promise<GscData> {
   const base = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`;
@@ -161,10 +169,7 @@ export async function readGsc(link: GoogleLink, site: string, inspect: string[])
   const inspected: GscData["inspected"] = [];
   for (const url of inspect.slice(0, 10)) {
     try {
-      const j = await call<{ inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; googleCanonical?: string; userCanonical?: string; lastCrawlTime?: string } } }>(
-        link, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", { inspectionUrl: url, siteUrl: site });
-      const s = j.inspectionResult?.indexStatusResult ?? {};
-      inspected.push({ url, verdict: s.verdict ?? "", coverage: s.coverageState ?? "", googleCanonical: s.googleCanonical ?? "", userCanonical: s.userCanonical ?? "", lastCrawl: s.lastCrawlTime ?? "" });
+      inspected.push(await inspectUrl(link, site, url));
     } catch { /* inspection has a daily quota; the rest of the data still counts */ }
   }
   return {

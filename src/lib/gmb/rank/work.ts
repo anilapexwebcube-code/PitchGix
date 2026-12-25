@@ -12,8 +12,8 @@ import { notify } from "@/lib/notify";
 import { loadLink } from "@/lib/site-audit/google";
 import { myRanks, rankStats } from "../grid/stats";
 import type { KeywordData } from "../grid/types";
-import { headline, rankMail, slackText, type Told } from "./mail";
-import { addDays, countryName, mapEvents, replay, siteName, type Day } from "./rules";
+import { headline, rankMail, slackText, weeklyMail, weeklySlack, type Told, type Week } from "./mail";
+import { addDays, average, countUp, countryName, lineOf, mapEvents, moved, replay, siteName, type Day } from "./rules";
 import { keywordDays, latestDay } from "./search-console";
 
 const T = t.rankTrackers, K = t.rankKeywords, D = t.rankDays, A = t.rankAlerts;
@@ -26,8 +26,15 @@ const LOOK_BACK = 120;
 const EVERY_H = 8, KEEP_ALERTS = 365;
 const DAY_MS = 86_400_000;
 
-export const trackerName = (x: Pick<Tracker, "property" | "country" | "device">) =>
-  [siteName(x.property), x.country && countryName(x.country), x.device && x.device.toLowerCase()].filter(Boolean).join(" · ");
+export const trackerName = (x: Pick<Tracker, "name" | "property" | "country" | "device">) =>
+  [x.name || siteName(x.property), x.country && countryName(x.country), x.device && x.device.toLowerCase()].filter(Boolean).join(" · ");
+
+/** The coming Monday, 3:30 in the morning UTC: 9:00 in India. */
+export function nextMonday(now = new Date()): Date {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 3, 30));
+  do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 1);
+  return d;
+}
 
 async function saveDays(ids: Map<string, string>, got: Map<string, Day[]>) {
   const rows = [...got].flatMap(([k, days]) => days.map((d) => ({ keywordId: ids.get(k)!, ...d })));
@@ -36,6 +43,16 @@ async function saveDays(ids: Map<string, string>, got: Map<string, Day[]>) {
       target: [D.keywordId, D.day],
       set: { position: sql`excluded.position`, clicks: sql`excluded.clicks`, impressions: sql`excluded.impressions`, pages: sql`excluded.pages` },
     });
+  }
+}
+
+/** Works out every keyword's row of the table once, after a read. */
+export async function saveLines(trackerId: string, latest: string): Promise<void> {
+  const ids = (await db.select({ id: K.id }).from(K).where(and(eq(K.trackerId, trackerId), isNotNull(K.handledDay)))).map((k) => k.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200), days = Map.groupBy(await db.select().from(D).where(and(inArray(D.keywordId, part), sql`${D.day} > ${addDays(latest, -62)}`)), (d) => d.keywordId);
+    const lines = part.map((id) => ({ id, line: lineOf(days.get(id) ?? [], latest) }));
+    await db.execute(sql`UPDATE rank_keywords k SET line = x.line FROM jsonb_to_recordset(${JSON.stringify(lines)}::jsonb) AS x(id uuid, line jsonb) WHERE k.id = x.id`);
   }
 }
 
@@ -58,8 +75,8 @@ async function findChanges(tr: Tracker, keywords: (typeof K.$inferSelect)[], lat
   });
 }
 
-/** Reads what is new for one website. The caller has claimed it. Exported for the tests. */
-export async function checkTracker(tr: Tracker, now = new Date()): Promise<void> {
+/** Reads what is new for one website. The caller has claimed it. False: more history is left for the next run. Exported for the tests. */
+export async function checkTracker(tr: Tracker, now = new Date(), until = Date.now() + 35_000): Promise<boolean> {
   const today = now.toISOString().slice(0, 10);
   const link = tr.linkId ? await loadLink(tr.linkId, tr.ownerId) : null;
   if (!link) throw new Error("Its Google account is not connected any more. Connect Search Console again.");
@@ -70,15 +87,19 @@ export async function checkTracker(tr: Tracker, now = new Date()): Promise<void>
     if (list.length && from <= latest) await saveDays(new Map(list.map((k) => [k.keyword, k.id])), await keywordDays(link, tr.property, list.map((k) => k.keyword), from, latest, tr));
   };
   if (known.length && (!tr.latestDay || latest > tr.latestDay)) await read(known, addDays(tr.latestDay ?? latest, -3));
-  // 16 months of a few keywords at a time, so that one check stays short
-  for (let i = 0; i < fresh.length; i += 25) {
+  // 16 months of a few keywords at a time; a long list goes on in the next run, so that one check stays short
+  let i = 0;
+  for (; i < fresh.length && (!i || Date.now() < until); i += 25) {
     const part = fresh.slice(i, i + 25);
     await read(part, addDays(today, -HISTORY));
     // their past is history, not news: alerts start with the next day Google publishes
     await db.update(K).set({ handledDay: latest }).where(inArray(K.id, part.map((k) => k.id)));
   }
   await findChanges(tr, known, latest);
-  await db.update(T).set({ latestDay: latest, checkedAt: now, error: "", nextAt: new Date(now.getTime() + EVERY_H * 3_600_000) }).where(eq(T.id, tr.id));
+  if (fresh.length || latest !== tr.latestDay || known.some((k) => !k.line)) await saveLines(tr.id, latest);
+  const done = i >= fresh.length;
+  await db.update(T).set({ latestDay: latest, checkedAt: now, error: "", nextAt: done ? new Date(now.getTime() + EVERY_H * 3_600_000) : now }).where(eq(T.id, tr.id));
+  return done;
 }
 
 /** Claims the website first, so the cron, the worker and the page never read it at the same time. */
@@ -108,7 +129,10 @@ export async function mailTo(userId: string) {
 }
 const NO_MAILBOX = "The email was not sent: connect a mailbox under Mailboxes first. PitchGix sends from your own address.";
 
+/** Sends unless the user has switched every rank email off. */
 async function email(userId: string, m: { subject: string; html: string; text: string }): Promise<string> {
+  const [off] = await db.select({ id: t.rankPrefs.userId }).from(t.rankPrefs).where(and(eq(t.rankPrefs.userId, userId), eq(t.rankPrefs.email, false)));
+  if (off) return "";
   const via = await mailTo(userId);
   if (!via) return NO_MAILBOX;
   try {
@@ -127,6 +151,23 @@ export async function slack(hook: string, text: string): Promise<string> {
   } catch { return "Slack could not be reached."; }
 }
 
+const C = t.rankSlack, MOST_FAILS = 5;
+type Channel = typeof C.$inferSelect;
+/** Sends to every channel of the user that wants it. `text` gives "" when a channel has nothing to get. */
+async function slackAll(userId: string, wants: (c: Channel) => boolean, text: (c: Channel) => string): Promise<string[]> {
+  const problems: string[] = [];
+  for (const c of await db.select().from(C).where(and(eq(C.ownerId, userId), eq(C.paused, false)))) {
+    const m = wants(c) ? text(c) : "";
+    if (!m) continue;
+    const error = await slack(decrypt(c.hookEnc), m), fails = error ? c.fails + 1 : 0, paused = fails >= MOST_FAILS;
+    if (error || c.fails) await db.update(C).set({ error, fails, paused }).where(eq(C.id, c.id));
+    if (error) problems.push(`${c.name}: ${error}`);
+    if (paused) await notify([userId], { kind: "rank", title: `Slack channel paused: ${c.name}`, body: `${MOST_FAILS} messages in a row did not arrive. ${error}`, href: "/gmb/rank-alerts?tab=send" });
+  }
+  return problems;
+}
+const gets = (c: Channel, trackerId: string) => !c.trackers || c.trackers.includes(trackerId);
+
 /** Sends what is waiting, once a day at most. Exported for the tests. */
 export async function tell(id: string): Promise<void> {
   const waiting = db.select({ n: sql`1` }).from(A).where(and(eq(A.trackerId, id), isNull(A.sentAt)));
@@ -141,9 +182,34 @@ export async function tell(id: string): Promise<void> {
   if (c.inApp) await notify([tr.ownerId], { kind: "rank", title: headline(name, list), body: list.slice(0, 4).map((a) => `${a.keyword}: ${a.text}`).join(" · "), href });
   const problems = [
     c.email ? await email(tr.ownerId, rankMail(name, list, url, "You get at most one email a day for each website. Change it under Rank alerts in PitchGix.")) : "",
-    c.slack && tr.slackEnc ? await slack(decrypt(tr.slackEnc), slackText(name, list, url)) : "",
+    ...await slackAll(tr.ownerId, (x) => gets(x, id), (x) => { const mine = list.filter((a) => (x.rules as string[]).includes(a.rule)); return mine.length ? slackText(name, mine, url) : ""; }),
   ].filter(Boolean);
   await db.update(T).set({ sendError: problems.join(" ") }).where(eq(T.id, id));
+}
+
+/** The week in a few numbers, from what is saved: nothing is asked of Google. Null: no positions yet. */
+export async function weekOf(tr: Tracker): Promise<Week | null> {
+  const rows = (await db.select({ keyword: K.keyword, line: K.line }).from(K).where(eq(K.trackerId, tr.id))).flatMap((k) => (k.line ? [{ keyword: k.keyword, ...k.line }] : []));
+  if (!tr.latestDay || !rows.some((r) => r.position != null)) return null;
+  const by = (sign: number) => rows.filter((r) => r.d7 && !r.d7.thin && r.d7.by * sign > 0).sort((a, b) => sign * (b.d7!.by - a.d7!.by) || b.impressions - a.impressions).slice(0, 5).map((r) => ({ keyword: r.keyword, by: r.d7!.by, position: r.position }));
+  const at = rows.map((r) => r.position), was = rows.map((r) => r.before);
+  return { latest: tr.latestDay, keywords: rows.length, now: countUp(at), before: countUp(was), average: average(at), averageBefore: average(was), moved: moved(rows), up: by(1), down: by(-1) };
+}
+
+/** Mondays: one summary for each website that wants one. Exported for the tests. */
+export async function weeklyTick(deadline: number): Promise<void> {
+  const due = await db.select({ id: T.id }).from(T).where(lte(T.weeklyAt, sql`now()`)).orderBy(asc(T.weeklyAt)).limit(100);
+  for (const x of due) {
+    if (Date.now() > deadline - 10_000) return;
+    // claimed by moving the date, so two runs never send the same summary
+    const [tr] = await db.update(T).set({ weeklyAt: nextMonday() }).where(and(eq(T.id, x.id), lte(T.weeklyAt, sql`now()`))).returning();
+    const w = tr && (await weekOf(tr));
+    if (!w) continue;
+    const name = trackerName(tr), href = `/gmb/rank-alerts/${tr.id}`, m = weeklyMail(name, w, env.appUrl + href);
+    if (tr.channels.inApp) await notify([tr.ownerId], { kind: "rank", title: m.subject, body: `${w.moved.up} up, ${w.moved.down} down, ${w.now.top10} in the top 10`, href });
+    const problems = [tr.channels.email ? await email(tr.ownerId, m) : "", ...await slackAll(tr.ownerId, (c) => c.weekly && gets(c, tr.id), () => weeklySlack(name, w, env.appUrl + href))].filter(Boolean);
+    await db.update(T).set({ sendError: problems.join(" ") }).where(eq(T.id, tr.id));
+  }
 }
 
 /** Called by the cron and the worker. */
@@ -153,6 +219,7 @@ export async function rankTick(deadline: number): Promise<void> {
     if (Date.now() > deadline - 12_000) return;
     await runTracker(x.id).catch((e) => console.error("[rank] tick", x.id, e));
   }
+  await weeklyTick(deadline).catch((e) => console.error("[rank] weekly", e));
   if (due.length) await db.delete(A).where(lt(A.createdAt, new Date(Date.now() - KEEP_ALERTS * DAY_MS)));
 }
 
@@ -187,6 +254,7 @@ export async function mapAlerts(scan: Scan, results: { keyword: string; data: Ke
   if (!list.length) return;
   const href = `/gmb/grid-scan/${scan.id}`;
   if (rules.inApp) await notify([scan.createdBy], { kind: "rank", title: headline(name, list), body: list.map((a) => `${a.keyword}: ${a.text}`).join(" · "), href });
+  await slackAll(scan.createdBy, (c) => c.maps, () => slackText(name, list, env.appUrl + href, "Open the scan"));
   if (rules.email) {
     const problem = await email(scan.createdBy, rankMail(name, list, env.appUrl + href, "A scheduled map scan found this. Change it under Rank alerts in PitchGix."));
     if (problem) await notify([scan.createdBy], { kind: "rank", title: `Map alert email not sent: ${name}`, body: problem, href: "/gmb/rank-alerts?tab=maps" });

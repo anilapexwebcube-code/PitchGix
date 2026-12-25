@@ -14,7 +14,8 @@ export const RULES = [
 ] as const;
 export type RuleId = (typeof RULES)[number]["id"];
 export type RuleSet = Record<RuleId, boolean>;
-export type Channels = { inApp: boolean; email: boolean; slack: boolean };
+/** Where the owner is told. Slack channels pick their own websites (rank_slack). */
+export type Channels = { inApp: boolean; email: boolean };
 export const ALL_RULES: RuleSet = { cross: true, move: true, wrongPage: true, split: true, vanished: true, fresh: true };
 export const MOVES = [1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 50, 100] as const;
 
@@ -40,8 +41,21 @@ export const siteName = (property: string) => property.replace(/^sc-domain:/, ""
 export function cleanKeywords(raw: readonly string[]): string[] {
   return [...new Set(raw.map((k) => k.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase()).filter((k) => k && k.length <= 120))];
 }
-export const MOST_KEYWORDS = 200;
-export const MOST_AT_START = 50;
+export const MOST_KEYWORDS = 1000;
+
+export const MOST_TAGS = 10;
+export const TAG_LENGTH = 30;
+/** Tags as they are kept: single spaces, no doubles (large and small letters are the same). */
+export function cleanTags(raw: readonly unknown[]): string[] {
+  const out = new Map<string, string>();
+  for (const x of raw) { const v = String(x ?? "").replace(/\s+/g, " ").trim().slice(0, TAG_LENGTH); if (v && !out.has(v.toLowerCase())) out.set(v.toLowerCase(), v); }
+  return [...out.values()];
+}
+/** Tags after adding and taking away, for one row of a bulk change. */
+export function retag(now: readonly string[], add: readonly string[], drop: readonly string[]): string[] {
+  const off = new Set(drop.map((x) => x.toLowerCase()));
+  return cleanTags([...now.filter((x) => !off.has(x.toLowerCase())), ...add]).slice(0, MOST_TAGS);
+}
 
 export type PageShare = { page: string; impressions: number };
 export type Day = { day: string; position: number; clicks: number; impressions: number; /** most views first */ pages: PageShare[] };
@@ -169,6 +183,7 @@ export type Line = {
   position: number | null; /** the day of that position */ day: string; page: string;
   d1: Move; d3: Move; d7: Move; d30: Move;
   impressions: number; clicks: number; trend: (number | null)[]; split: number;
+  /** the position it had a week earlier */ before: number | null;
 };
 /** A keyword's row. A change is only given when Google reported the keyword on both days. */
 export function lineOf(rows: Day[], latest: string): Line {
@@ -185,22 +200,41 @@ export function lineOf(rows: Day[], latest: string): Line {
     impressions: recent.reduce((a, d) => a + d.impressions, 0), clicks: recent.reduce((a, d) => a + d.clicks, 0),
     trend: Array.from({ length: 28 }, (_, k) => by.get(addDays(latest, k - 27))?.position ?? null),
     split: sharing(rows.filter((d) => d.day > addDays(latest, -7) && d.day <= latest)).length,
+    before: rows.filter((d) => d.day > addDays(latest, -35) && d.day <= addDays(latest, -7)).sort((a, b) => a.day.localeCompare(b.day)).at(-1)?.position ?? null,
   };
 }
 
 export const GROUPS = [
-  { key: "top3", label: "Top 3", to: 3 }, { key: "top10", label: "4 to 10", to: 10 }, { key: "top20", label: "11 to 20", to: 20 }, { key: "rest", label: "21 and lower", to: Infinity },
+  { key: "top3", label: "1 to 3", to: 3 }, { key: "top10", label: "4 to 10", to: 10 }, { key: "top20", label: "11 to 20", to: 20 },
+  { key: "top50", label: "21 to 50", to: 50 }, { key: "top100", label: "51 to 100", to: 100 }, { key: "rest", label: "Over 100", to: Infinity },
 ] as const;
-export type BandDay = { day: string; counts: [number, number, number, number]; none: number };
-/** How many keywords sat in each group, day by day. */
-export function bandDays(keywords: Day[][], latest: string, days: number): BandDay[] {
-  const maps = keywords.map((k) => new Map(k.map((d) => [d.day, d.position])));
+/** The group of a position, 0 to 5. */
+export const groupOf = (position: number) => GROUPS.findIndex((g) => place(position) <= g.to);
+export type BandDay = { day: string; /** one number for each group */ counts: number[]; none: number };
+/** Fills the days up to the last one: a day without a row had no keyword with a position. */
+export function bandDays(by: Map<string, number[]>, keywords: number, latest: string, days: number): BandDay[] {
   return Array.from({ length: days }, (_, k) => {
-    const day = addDays(latest, k - days + 1), counts: BandDay["counts"] = [0, 0, 0, 0];
-    let none = 0;
-    for (const m of maps) { const p = m.get(day); if (p === undefined) none++; else counts[GROUPS.findIndex((g) => place(p) <= g.to)]++; }
-    return { day, counts, none };
+    const day = addDays(latest, k - days + 1), counts = by.get(day) ?? GROUPS.map(() => 0);
+    return { day, counts, none: Math.max(0, keywords - counts.reduce((a, b) => a + b, 0)) };
   });
+}
+
+export type Counts = { top3: number; top10: number; top20: number; top100: number };
+export const countUp = (positions: (number | null | undefined)[]): Counts => {
+  const p = positions.filter((x): x is number => x != null).map(place), n = (to: number) => p.filter((x) => x <= to).length;
+  return { top3: n(3), top10: n(10), top20: n(20), top100: n(100) };
+};
+/** The plain average of the keywords that have a position. */
+export const average = (positions: (number | null | undefined)[]): number | null => {
+  const p = positions.filter((x): x is number => x != null);
+  return p.length ? Math.round((p.reduce((a, b) => a + b, 0) / p.length) * 10) / 10 : null;
+};
+export type Moved = { up: number; same: number; down: number; none: number };
+/** How the keywords moved in 7 days. "none": Google did not report both days. */
+export function moved(lines: Pick<Line, "d7">[]): Moved {
+  const out: Moved = { up: 0, same: 0, down: 0, none: 0 };
+  for (const l of lines) out[!l.d7 ? "none" : l.d7.by > 0 ? "up" : l.d7.by < 0 ? "down" : "same"]++;
+  return out;
 }
 
 // ---------- map scans ----------

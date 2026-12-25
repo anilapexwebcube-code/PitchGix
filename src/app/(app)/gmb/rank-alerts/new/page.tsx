@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { requireTool } from "@/lib/auth";
 import { isAdmin } from "@/lib/scope";
 import { countryOf } from "@/lib/gmb/rank/rules";
-import { listProperties } from "@/lib/gmb/rank/store";
+import { listBusinessesOf, listProperties, listTrackers } from "@/lib/gmb/rank/store";
 import { mailTo } from "@/lib/gmb/rank/work";
 import { googleReady } from "@/lib/site-audit/google";
 import { Setup } from "@/components/gmb/rank/setup";
@@ -17,7 +17,7 @@ export const maxDuration = 60;
 async function Body({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await requireTool("gmb_rank_alerts"), sp = await searchParams;
   const error = typeof sp.google_error === "string" ? sp.google_error.slice(0, 300) : "";
-  const [ready, { accounts, properties }, mail, h] = await Promise.all([googleReady(), listProperties(u.id), mailTo(u.id), headers()]);
+  const [ready, { accounts, properties }, mail, h, businesses, mine] = await Promise.all([googleReady(), listProperties(u.id), mailTo(u.id), headers(), listBusinessesOf(u.id), listTrackers({ id: u.id, role: "member" })]);
   const broken = accounts.filter((a) => a.error);
   const notes = <>
     {error && <Notice tone="red">{error}</Notice>}
@@ -26,7 +26,7 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
   </>;
   if (!accounts.length) return <div className="space-y-5">{notes}<Connect ready={ready} admin={isAdmin(u)} /></div>;
   if (!properties.length) return <div className="space-y-5">{notes}{!broken.length && <Card><EmptyState title="No website in this Google account" description={<>{accounts.map((a) => a.email).join(", ")} has no website in Search Console. Use the Google account that owns the website, or add the website in Search Console first.</>} action={<GlowLink external href="/api/oauth/google/rank" className="h-10 text-sm">Use another Google account</GlowLink>} /></Card>}</div>;
-  return <div className="space-y-5">{notes}<Setup properties={properties} accounts={accounts.filter((a) => !a.error)} country={countryOf((h.get("accept-language") ?? "").split(",")[0])} mailbox={mail?.to ?? ""} /></div>;
+  return <div className="space-y-5">{notes}<Setup properties={properties} accounts={accounts.filter((a) => !a.error)} country={countryOf((h.get("accept-language") ?? "").split(",")[0])} mailbox={mail?.to ?? ""} businesses={businesses} known={[...new Set(mine.flatMap((x) => x.tags))].sort()} /></div>;
 }
 
 export default function Page({ searchParams }: PageProps<"/gmb/rank-alerts/new">) {

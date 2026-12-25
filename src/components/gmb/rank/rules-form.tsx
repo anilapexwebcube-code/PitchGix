@@ -2,31 +2,27 @@
 // What to tell about a website and where. Changes are saved together, with one button.
 import { useState } from "react";
 import Link from "next/link";
-import { saveRulesAction, testSlack } from "@/app/(app)/gmb/rank-alerts/actions";
-import { Icon, type IconName } from "@/components/icons";
+import { saveRulesAction } from "@/app/(app)/gmb/rank-alerts/actions";
+import { type IconName } from "@/components/icons";
 import { toast } from "@/components/toast";
-import { Card, Field, Input, Select, buttonClass, cx } from "@/components/ui";
+import { Badge, Card, Select, buttonClass, cx } from "@/components/ui";
 import { MOVES, RULES, type Channels, type RuleId, type RuleSet } from "@/lib/gmb/rank/rules";
 import { ToggleRow } from "./parts";
 
 const ICON: Record<RuleId, IconName> = { cross: "layers", move: "sortBoth", wrongPage: "target", split: "copy", vanished: "eyeOff", fresh: "sparkle" };
-type State = { rules: RuleSet; threshold: number; channels: Channels; hook: string };
+type State = { rules: RuleSet; threshold: number; channels: Channels; weekly: boolean };
 
-export function RulesForm({ id, start, mailbox, slackSaved }: { id: string; start: Omit<State, "hook">; mailbox: string; slackSaved: boolean }) {
-  const [saved, setSaved] = useState<State>({ ...start, hook: "" }), [now, setNow] = useState<State>({ ...start, hook: "" });
-  const [hasHook, setHasHook] = useState(slackSaved), [change, setChange] = useState(!slackSaved), [busy, setBusy] = useState("");
-  const dirty = JSON.stringify(saved) !== JSON.stringify(now), c = now.channels, none = !c.inApp && !c.email && !c.slack;
+export function RulesForm({ id, start, mailbox, emailOff, slack, own }: { id: string; start: State; mailbox: string; /** the owner switched every rank email off */ emailOff: boolean; /** the channels this website goes to */ slack: string[]; /** the viewer owns the website, so also its channels */ own: boolean }) {
+  const [saved, setSaved] = useState(start), [now, setNow] = useState(start), [busy, setBusy] = useState("");
+  const dirty = JSON.stringify(saved) !== JSON.stringify(now), c = now.channels, none = !c.inApp && !c.email && !slack.length;
   const channel = (k: keyof Channels) => (on: boolean) => setNow((s) => ({ ...s, channels: { ...s.channels, [k]: on } }));
   const save = async () => {
     setBusy("save");
     const r = await saveRulesAction(id, now).catch(() => null);
     setBusy("");
     if (!r?.ok) { toast.error(r?.error ?? "We couldn't reach the server. Try again."); return; }
-    if (now.hook) { setHasHook(true); setChange(false); }
-    const next = { ...now, hook: "" };
-    setSaved(next); setNow(next); toast.success(r.message ?? "Saved.");
+    setSaved(now); toast.success(r.message ?? "Saved.");
   };
-  const test = async () => { setBusy("test"); const r = await testSlack(id).catch(() => null); setBusy(""); if (r?.ok) toast.success(r.message ?? "Sent."); else toast.error(r?.error ?? "We couldn't reach the server. Try again."); };
   return (
     <Card title="Alert rules" description="A change becomes an alert after it has held for two days.">
       <fieldset><legend className="mb-2 text-sm font-semibold text-slate-900">Tell me when a keyword</legend>
@@ -39,13 +35,16 @@ export function RulesForm({ id, start, mailbox, slackSaved }: { id: string; star
       <fieldset className="mt-6"><legend className="mb-2 text-sm font-semibold text-slate-900">Send it to</legend>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <ToggleRow icon="bell" title="In PitchGix" about="Under the bell at the top, on every page" on={c.inApp} onChange={channel("inApp")} />
-          <ToggleRow icon="mailboxes" title="Email" on={c.email} onChange={channel("email")} disabled={!mailbox && !c.email} about={mailbox ? <>One a day at most, to <span className="break-all font-medium text-slate-800">{mailbox}</span></> : <>Sent from your own mailbox. <Link href="/mailboxes" className="font-semibold text-brand-700 hover:underline">Connect one</Link> first.</>} />
-          <ToggleRow icon="send" title="Slack" about="One message a day at most, in a channel you pick" on={c.slack} onChange={channel("slack")}>
-            {c.slack && (change || !hasHook ? (
-              <Field label="Webhook address" hint={<>In Slack: Apps, Incoming Webhooks, Add to channel. <a href="https://api.slack.com/messaging/webhooks" target="_blank" rel="noreferrer" className="font-semibold text-brand-700 hover:underline">How to make one</a></>}><Input value={now.hook} onChange={(e) => setNow((s) => ({ ...s, hook: e.target.value }))} placeholder="https://hooks.slack.com/services/…" autoComplete="off" spellCheck={false} /></Field>
-            ) : <span className="flex flex-wrap items-center gap-2 text-sm text-slate-700"><span className="flex items-center gap-1.5"><Icon name="check" size={15} className="text-emerald-600" />Webhook saved</span><button type="button" onClick={test} disabled={!!busy} className={buttonClass("secondary", "sm")}>{busy === "test" ? "Sending…" : "Send a test"}</button><button type="button" onClick={() => setChange(true)} className={buttonClass("ghost", "sm")}>Change</button></span>)}
-          </ToggleRow>
+          <ToggleRow icon="mailboxes" title="Email" on={c.email} onChange={channel("email")} disabled={!mailbox && !c.email} about={emailOff ? <>Every rank email is switched off under <Link href="/gmb/rank-alerts?tab=send" className="font-semibold text-brand-700 hover:underline">Email and Slack</Link>.</> : mailbox ? <>One a day at most, to <span className="break-all font-medium text-slate-800">{mailbox}</span></> : <>Sent from your own mailbox. <Link href="/mailboxes" className="font-semibold text-brand-700 hover:underline">Connect one</Link> first.</>} />
+          <div className={cx("rounded-xl border p-4", slack.length ? "border-brand-500 bg-brand-50/60" : "border-[var(--pgx-card-border)]")}>
+            <p className="text-sm font-semibold text-slate-900">Slack</p><p className="mt-0.5 text-sm leading-5 text-slate-600">{slack.length ? "Goes to these channels:" : "No channel gets this website yet."}</p>
+            {slack.length > 0 && <p className="mt-2 flex flex-wrap gap-1.5">{slack.map((x) => <Badge key={x} tone="blue">{x}</Badge>)}</p>}
+            {own && <Link href="/gmb/rank-alerts?tab=send" className={cx(buttonClass("secondary", "sm"), "mt-3")}>{slack.length ? "Change channels" : "Add a channel"}</Link>}
+          </div>
         </div>
+      </fieldset>
+      <fieldset className="mt-6"><legend className="mb-2 text-sm font-semibold text-slate-900">Once a week</legend>
+        <ToggleRow icon="calendar" title="Weekly summary" about="Every Monday morning, to the same places: the average position, how many keywords moved, and the biggest gains and drops. It comes also when nothing moved." on={now.weekly} onChange={(weekly) => setNow((s) => ({ ...s, weekly }))} />
       </fieldset>
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <button type="button" onClick={save} disabled={!dirty || !!busy} className={buttonClass()}>{busy === "save" ? "Saving…" : "Save rules"}</button>

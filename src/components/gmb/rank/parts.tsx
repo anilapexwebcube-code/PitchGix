@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import SquishSwitch from "@/components/reactbits/SquishSwitch";
 import { Icon, InlineIcon, type IconName } from "@/components/icons";
-import { cx } from "@/components/ui";
-import { shown, type Move } from "@/lib/gmb/rank/rules";
+import { buttonClass, cx } from "@/components/ui";
+import { groupOf, shown, type Move } from "@/lib/gmb/rank/rules";
 
 export const num = (n: number) => Math.round(n).toLocaleString("en-US");
 export const words = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
@@ -46,13 +46,11 @@ export function ToggleRow({ on, onChange, title, about, icon, children, disabled
   );
 }
 
-/** The group of a position, 1 to 4: the same four groups as the chart. */
-const bandOf = (p: number) => { const n = Math.round(p); return n <= 3 ? 1 : n <= 10 ? 2 : n <= 20 ? 3 : 4; };
 export function Position({ value, big }: { value: number | null; big?: boolean }) {
   if (value == null) return <span className="text-sm text-slate-500">None lately</span>;
   return (
     <span className={cx("inline-flex items-center gap-2 font-mono font-semibold tabular-nums text-slate-900", big ? "text-lg" : "text-sm")}>
-      <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: `var(--pgx-band-${bandOf(value)})` }} />{shown(value)}
+      <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: `var(--pgx-band-${groupOf(value) + 1})` }} />{shown(value)}
     </span>
   );
 }
@@ -92,5 +90,46 @@ export function Search({ value, onChange, label, className }: { value: string; o
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="search" size={15} /></span>
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} className="h-9 w-full rounded-lg border border-[var(--pgx-card-border)] bg-surface pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-brand-500" />
     </label>
+  );
+}
+
+export const pct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
+const GOOD = "text-emerald-700 dark:text-emerald-400", BAD = "text-red-700 dark:text-red-400";
+/** A change in words and colour. `kind`: a percent of a count, points of a rate, or places on the page (lower is better). */
+export function Change({ now, before, kind = "percent", quiet }: { now: number | null; before: number | null | undefined; kind?: "percent" | "points" | "places" | "count"; /** no arrow */ quiet?: boolean }) {
+  if (now == null || before == null) return <span className="text-slate-500" title="Nothing to compare with">–</span>;
+  const d = kind === "places" ? before - now : now - before;
+  if (kind === "percent" && !before) return <span className={cx("font-semibold", now ? GOOD : "text-slate-500")}>{now ? "New" : "–"}</span>;
+  const text = kind === "percent" ? `${Math.abs(Math.round((d / before) * 1000) / 10)}%` : kind === "points" ? `${(Math.abs(d) * 100).toFixed(1)} points` : kind === "count" ? num(Math.abs(d)) : `${shown(Math.abs(d))} ${d > 0 ? "higher" : "lower"}`;
+  if (!Number(text.replace(/[^\d.]/g, ""))) return <span className="font-semibold text-slate-600">No change</span>;
+  return <span className={cx("inline-flex items-center gap-1 whitespace-nowrap font-semibold tabular-nums", d > 0 ? GOOD : BAD)}>{!quiet && <InlineIcon name={d > 0 ? "sortUp" : "sortDown"} />}<span className="sr-only">{d > 0 ? "Up" : "Down"} </span>{text}</span>;
+}
+
+/** A few choices next to each other. */
+export function Seg<T extends string | number>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; label: string }) {
+  return <div role="group" aria-label={label} className="pgx-seg">{options.map(([k, name]) => <button key={k} type="button" aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}</div>;
+}
+
+type CsvCell = string | number | null | undefined;
+/** Saves rows as a file Excel opens. A text that would start a formula gets a quote in front. */
+export function saveCsv(name: string, rows: CsvCell[][]) {
+  const cell = (v: CsvCell) => { let s = v == null ? "" : String(v); if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = `${name.replace(/[^a-z0-9.]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}.csv`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+export function CsvButton({ name, rows, what }: { name: string; rows: () => CsvCell[][]; /** for screen readers: which table */ what: string }) {
+  return <button type="button" onClick={() => saveCsv(name, rows())} className={buttonClass("secondary", "sm")} title={`Save ${what} as CSV`}><Icon name="download" size={14} />CSV<span className="sr-only"> of {what}</span></button>;
+}
+
+/** A plain table in a box, for the numbers behind a chart. */
+export function NumberTable({ head, rows, label }: { head: string[]; rows: (string | number)[][]; label: string }) {
+  return (
+    <div className="max-h-72 overflow-auto rounded-xl border border-[var(--pgx-card-border)]" tabIndex={0} role="region" aria-label={label}>
+      <table className="w-full text-left text-sm"><thead className="sticky top-0 bg-[var(--pgx-thead)] text-xs text-[var(--pgx-thead-fg)]"><tr>{head.map((h) => <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-line text-slate-700">{r.map((c, k) => <td key={k} className="whitespace-nowrap px-3 py-1.5 tabular-nums">{typeof c === "number" ? num(c) : c}</td>)}</tr>)}</tbody></table>
+    </div>
   );
 }

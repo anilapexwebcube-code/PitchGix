@@ -38,7 +38,7 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "posts.draft": ["Tools", "Saved a draft post"], "posts.schedule": ["Tools", "Planned a Google post"], "posts.publish": ["Tools", "Put a post on Google"], "posts.sent": ["Tools", "A planned post went up on Google"], "posts.delete": ["Tools", "Deleted a planned post"],
   "posts.approve": ["Tools", "Approved planned posts"], "posts.picture": ["Tools", "Made an AI picture for a post"], "posts.plan": ["Tools", "Changed the auto posting plan"], "posts.plan_switch": ["Tools", "Switched auto posting"], "posts.fill": ["Tools", "Had the plan write its posts"],
   "posts.approval": ["Tools", "Made a link for the client to approve posts"], "posts.google_delete": ["Tools", "Deleted a post from Google"],
-  "rank.add": ["Tools", "Turned on rank alerts"], "rank.keywords": ["Tools", "Added keywords to rank alerts"], "rank.rules": ["Tools", "Changed the rank alert rules"], "rank.map_rules": ["Tools", "Changed the map scan alerts"], "rank.delete": ["Tools", "Deleted a website from Rank alerts"], "rank.connect": ["Tools", "Connected Search Console"],
+  "rank.add": ["Tools", "Turned on rank alerts"], "rank.keywords": ["Tools", "Added keywords to rank alerts"], "rank.rules": ["Tools", "Changed the rank alert rules"], "rank.map_rules": ["Tools", "Changed the map scan alerts"], "rank.settings": ["Tools", "Changed a website's ranking settings"], "rank.share": ["Tools", "Made a client link for rankings"], "rank.unshare": ["Tools", "Switched off a client link for rankings"], "rank.delete": ["Tools", "Deleted a website from Rank alerts"], "rank.connect": ["Tools", "Connected Search Console"],
   "asks.email": ["Tools", "Emailed a review request"], "asks.share": ["Tools", "Opened a review request in WhatsApp or messages"], "asks.add": ["Tools", "Added customers to ask for a review"], "asks.remove": ["Tools", "Removed a customer from Get reviews"],
   "asks.switch": ["Tools", "Switched the review request automation"], "asks.settings": ["Tools", "Changed the review request settings"], "asks.hook": ["Tools", "Changed the address for other tools in Get reviews"],
   "campaign.create": ["Outreach", "Made a campaign"], "campaign.start": ["Outreach", "Started a campaign"], "campaign.delete": ["Outreach", "Deleted a campaign"],
@@ -78,7 +78,7 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "reviews.read": case "reviews.reply": case "reviews.bulk_reply": case "reviews.marked": case "reviews.auto_reply": case "reviews.autopilot": case "reviews.export": case "reviews.post": case "reviews.post_sent":
       return { what: [named(s(d.business)) || (action === "reviews.export" ? "All businesses" : ""), plural(d.count, "reply", "replies"), action === "reviews.autopilot" ? (d.on ? "on" : "off") : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/reviews/${s(d.business)}`) };
     case "rank.add": case "rank.keywords": return { what: [s(d.site), plural(d.count, "keyword", "keywords")].filter(Boolean).join(", "), href: live(id, `/gmb/rank-alerts/${id}`) };
-    case "rank.rules": return { what: s(d.site), href: live(id, `/gmb/rank-alerts/${id}`) };
+    case "rank.rules": case "rank.settings": case "rank.share": case "rank.unshare": return { what: s(d.site), href: live(id, `/gmb/rank-alerts/${id}`) };
     case "rank.delete": return { what: s(d.site), href: null };
     case "rank.map_rules": return { what: "", href: "/gmb/rank-alerts?tab=maps" };
     case "asks.email": case "asks.share": case "asks.add": case "asks.remove": case "asks.switch": case "asks.settings": case "asks.hook":
@@ -111,7 +111,7 @@ async function namesFor(rows: { action: string; details: unknown }[]): Promise<M
   const need: Record<string, [string, string]> = {
     "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("reviews.") || k.startsWith("asks.") || k.startsWith("posts.")).map((k) => [k, ["client", "business"] as [string, string]])), "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
     "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
-    "rank.add": ["rank", "id"], "rank.keywords": ["rank", "id"], "rank.rules": ["rank", "id"],
+    "rank.add": ["rank", "id"], "rank.keywords": ["rank", "id"], "rank.rules": ["rank", "id"], "rank.settings": ["rank", "id"], "rank.share": ["rank", "id"], "rank.unshare": ["rank", "id"],
     "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "deal.create": ["deal", "id"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("link.")).map((k) => [k, ["links", "id"] as [string, string]])),
   };
   for (const r of rows) {

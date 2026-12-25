@@ -1,5 +1,5 @@
 "use client";
-// Where the keywords sit, day by day: stacked columns in four groups from best to worst, with the same numbers as a table.
+// Where the keywords sit, day by day: stacked columns in six groups from best to worst, with the same numbers as a table.
 import { useMemo, useState } from "react";
 import { GROUPS, type BandDay } from "@/lib/gmb/rank/rules";
 import { dayName, useWidth, words } from "./parts";

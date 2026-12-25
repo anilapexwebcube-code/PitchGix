@@ -9,7 +9,13 @@ import { decrypt } from "@/lib/crypto";
 import { isUuid } from "@/lib/scope";
 import type { ActionResult } from "@/components/forms";
 import { siteName, type MapRules } from "@/lib/gmb/rank/rules";
-import { addKeywords, addTracker, keywordHistory, loadTracker, markAlerts, mustLoad, saveMapRules, saveRules, setTarget, suggest, type NewTracker, type RulesInput } from "@/lib/gmb/rank/store";
+import {
+  addKeywords, addNote, addTracker, deleteKeywords, deleteTrackers, keywordHistory, listNotes, loadTracker, mapLines, markAlerts, mustLoad, pauseSlack, removeNote, removeSlack, saveMapRules, saveRules, saveSettings, saveSlack,
+  saveWords, setEmail, setShare, setTarget, suggest, tagKeywords, tagTrackers, type NewTracker, type RulesInput, type SettingsInput, type SlackInput,
+} from "@/lib/gmb/rank/store";
+import { inIndex, searchesOfPage, type Indexed } from "@/lib/gmb/rank/overview";
+import type { Row } from "@/lib/gmb/rank/overview-rules";
+import { googleUpdates } from "@/lib/gmb/rank/updates";
 import type { Suggestion } from "@/lib/gmb/rank/search-console";
 import { runTracker, slack } from "@/lib/gmb/rank/work";
 
@@ -58,6 +64,81 @@ export async function addKeywordsAction(id: string, keywords: string[]): Promise
     readSoon(tr.id);
     return `${n} ${n === 1 ? "keyword" : "keywords"} added. Reading the history now.`;
   });
+}
+
+/** The keywords of a business's map scans, to follow them on the website too. */
+export async function mapKeywordsAction(clientId: string): Promise<{ ok: true; list: string[] } | Failed> {
+  const u = await user();
+  try { return { ok: true, list: isUuid(clientId) ? [...(await mapLines(u.id, clientId)).values()].map((m) => m.keyword) : [] }; } catch (e) { return failed(e, "The map scans could not be read. Try again."); }
+}
+
+export async function tagKeywordsAction(id: string, ids: string[], add: string[], drop: string[]): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { const n = await tagKeywords(await mustLoad(u, String(id)), ids, add, drop); return `Tags changed on ${n} ${n === 1 ? "keyword" : "keywords"}.`; });
+}
+export async function deleteKeywordsAction(id: string, ids: string[]): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { const n = await deleteKeywords(await mustLoad(u, String(id)), ids); return `${n} ${n === 1 ? "keyword" : "keywords"} removed.`; });
+}
+export async function tagSitesAction(ids: string[], add: string[], drop: string[]): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { const n = await tagTrackers(u, ids, add, drop); return `Tags changed on ${n} ${n === 1 ? "website" : "websites"}.`; });
+}
+export async function deleteSitesAction(ids: string[]): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => {
+    const gone = await deleteTrackers(u, ids);
+    for (const site of gone) await audit(u.id, "rank.delete", { site });
+    return `${gone.length} ${gone.length === 1 ? "website" : "websites"} deleted.`;
+  });
+}
+
+export async function noteAction(id: string, day: string, text: string): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { await addNote(await mustLoad(u, String(id)), u.id, String(day), String(text)); return "Note saved."; });
+}
+export async function removeNoteAction(id: string, noteId: string): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { await removeNote(await mustLoad(u, String(id)), String(noteId)); return "Note deleted."; });
+}
+
+export async function pageSearchesAction(id: string, page: string, days: number): Promise<{ ok: true; list: Row[] } | Failed> {
+  const u = await user();
+  try { return { ok: true, list: await searchesOfPage(await mustLoad(u, String(id)), String(page), Number(days)) }; } catch (e) { return failed(e, "Google could not be read. Try again."); }
+}
+
+/** Asks Google whether the keyword's target page, or else the page it shows, is in its index. */
+export async function indexAction(id: string, keywordId: string): Promise<({ ok: true } & Indexed) | Failed> {
+  const u = await user();
+  try {
+    const tr = await mustLoad(u, String(id)), k = await keywordHistory(u, String(keywordId));
+    if (!k || k.tracker !== tr.id) throw new Error("That keyword is not on the list any more.");
+    const page = k.target || k.days.findLast((d) => d.pages.length)?.pages[0].page;
+    if (!page) throw new Error("There is no page to check yet. Set the target page first.");
+    return { ok: true, ...(await inIndex(tr, page)) };
+  } catch (e) { return failed(e, "Google could not be asked. Try again."); }
+}
+
+export async function saveSettingsAction(id: string, x: SettingsInput): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => {
+    const tr = await mustLoad(u, String(id));
+    await saveSettings(tr, x);
+    await audit(u.id, "rank.settings", { id: tr.id, site: siteName(tr.property) });
+    return "Settings saved.";
+  });
+}
+export async function wordsAction(id: string, kind: "brand" | "area", words: string[] | null): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { await saveWords(await mustLoad(u, String(id)), kind === "area" ? "area" : "brand", words); return "Words saved. Counting the searches again."; });
+}
+export async function shareAction(id: string, on: boolean): Promise<{ ok: true; token: string | null } | Failed> {
+  const u = await user();
+  try {
+    const tr = await mustLoad(u, String(id)), token = await setShare(tr, on === true);
+    await audit(u.id, on ? "rank.share" : "rank.unshare", { id: tr.id, site: siteName(tr.property) });
+    return { ok: true, token };
+  } catch (e) { return failed(e, "The link could not be changed. Try again."); }
 }
 
 export async function targetAction(id: string, keywordId: string, url: string): Promise<ActionResult> {
@@ -122,15 +203,26 @@ export async function saveRulesAction(id: string, x: RulesInput): Promise<Action
   });
 }
 
-export async function testSlack(id: string): Promise<ActionResult> {
+// Slack channels and the email switch are each user's own: an admin cannot open another user's.
+export async function saveSlackAction(id: string, x: SlackInput): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { await saveSlack(u.id, String(id), x); return id ? "Channel saved." : "Channel added."; });
+}
+export async function slackDo(id: string, what: "test" | "pause" | "resume" | "delete"): Promise<ActionResult> {
   const u = await user();
   return run(async () => {
-    const tr = await mustLoad(u, String(id));
-    if (!tr.slackEnc) throw new Error("Save the Slack webhook address first.");
-    const problem = await slack(decrypt(tr.slackEnc), `This is a test from PitchGix. Rank alerts for ${siteName(tr.property)} will arrive here.`);
+    if (what === "delete") { await removeSlack(u.id, String(id)); return "Channel deleted."; }
+    if (what !== "test") { await pauseSlack(u.id, String(id), what === "pause"); return what === "pause" ? "Paused. Nothing goes to this channel." : "On again."; }
+    const [c] = isUuid(id) ? await db.select().from(t.rankSlack).where(and(eq(t.rankSlack.id, id), eq(t.rankSlack.ownerId, u.id))) : [];
+    if (!c) throw new Error("That channel is not in your list any more.");
+    const problem = await slack(decrypt(c.hookEnc), "This is a test from PitchGix. Your rank alerts will arrive here.");
     if (problem) throw new Error(problem);
     return "Test sent. Look in your Slack channel.";
   });
+}
+export async function emailAction(on: boolean): Promise<ActionResult> {
+  const u = await user();
+  return run(async () => { await setEmail(u.id, on === true); return on ? "Rank alert emails are on." : "No rank alert email goes to you any more."; });
 }
 
 export async function markAction(x: { id?: string; tracker?: string }, read: boolean): Promise<ActionResult> {
@@ -144,6 +236,8 @@ export async function saveMapAction(id: string, x: MapRules): Promise<ActionResu
 }
 
 export async function historyAction(keywordId: string) {
-  const u = await user();
-  return keywordHistory(u, String(keywordId));
+  const u = await user(), k = await keywordHistory(u, String(keywordId));
+  if (!k) return null;
+  const [notes, updates] = await Promise.all([listNotes(k.tracker), googleUpdates()]);
+  return { ...k, notes, updates };
 }

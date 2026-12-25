@@ -12,7 +12,8 @@ import type { AskChannel as ReviewAskChannel, CustomerSource, CustomerStatus } f
 import type { Cta, Happening, ImageMode, PhotoSource, Plan, PostSource, Topic } from "../lib/gmb/posts/types";
 import type { AlertKind, GoogleStatus, SavedFilter } from "../lib/gmb/birdeye/types";
 import type { AutoReply, DraftStatus, PostImage, PostStatus, ReplyState, ReviewSource, ReviewVersion } from "../lib/gmb/reviews/types";
-import type { Channels, Device, MapRuleId, MapRules, PageShare, RuleId, RuleSet } from "../lib/gmb/rank/rules";
+import type { Channels, Device, Line, MapRuleId, MapRules, PageShare, RuleId, RuleSet } from "../lib/gmb/rank/rules";
+import type { Overview } from "../lib/gmb/rank/overview-rules";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
 
@@ -1372,6 +1373,15 @@ export const rankTrackers = pgTable("rank_trackers", {
   linkId: uuid("link_id").references(() => googleLinks.id, { onDelete: "set null" }),
   /** the property as Search Console names it: sc-domain:example.com or https://example.com/ */
   property: text("property").notNull(),
+  /** the user's own name for it; "" = the website's address. Needed to follow the same website twice. */
+  name: text("name").notNull().default(""),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  /** the business this website belongs to: puts its map scans next to the website's positions */
+  clientId: uuid("client_id").references(() => gmbClients.id, { onDelete: "set null" }),
+  /** words that make a search a brand search; null = suggested from the names */
+  brandWords: jsonb("brand_words").$type<string[]>(),
+  /** city and area words that make a search a local one; null = suggested from the business */
+  areaWords: jsonb("area_words").$type<string[]>(),
   /** three small letters as Google writes them; "" = every country */
   country: text("country").notNull().default(""),
   /** MOBILE or DESKTOP; "" = all */
@@ -1379,8 +1389,10 @@ export const rankTrackers = pgTable("rank_trackers", {
   rules: jsonb("rules").$type<RuleSet>().notNull(),
   threshold: integer("threshold").notNull().default(5),
   channels: jsonb("channels").$type<Channels>().notNull(),
-  /** encrypted Slack webhook address */
-  slackEnc: text("slack_enc"),
+  /** the Monday the next weekly summary goes out; null = off */
+  weeklyAt: ts("weekly_at"),
+  /** the client's link to the live report; null = not shared */
+  shareToken: text("share_token").unique(),
   /** the last day Google has published */
   latestDay: date("latest_day"),
   nextAt: ts("next_at").notNull().defaultNow(),
@@ -1392,7 +1404,7 @@ export const rankTrackers = pgTable("rank_trackers", {
   /** why the last email or Slack message did not go out */
   sendError: text("send_error").notNull().default(""),
   createdAt: createdAt(),
-}, (t) => [index("rank_trackers_owner_idx").on(t.ownerId, t.createdAt), index("rank_trackers_next_idx").on(t.nextAt), uniqueIndex("rank_trackers_owner_site_uq").on(t.ownerId, t.property, t.country, t.device)]);
+}, (t) => [index("rank_trackers_owner_idx").on(t.ownerId, t.createdAt), index("rank_trackers_next_idx").on(t.nextAt), uniqueIndex("rank_trackers_owner_name_uq").on(t.ownerId, t.property, t.country, t.device, t.name)]);
 
 export const rankKeywords = pgTable("rank_keywords", {
   id: id(),
@@ -1400,8 +1412,11 @@ export const rankKeywords = pgTable("rank_keywords", {
   keyword: text("keyword").notNull(),
   /** the page that should rank for it; "" = none set */
   targetUrl: text("target_url").notNull().default(""),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
   /** changes up to this day are handled; null = its history is not read yet */
   handledDay: date("handled_day"),
+  /** its row in the table, worked out after each read, so a list never adds up months of days; null = not yet */
+  line: jsonb("line").$type<Line>(),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("rank_keywords_tracker_uq").on(t.trackerId, t.keyword)]);
 
@@ -1450,3 +1465,49 @@ export const rankAlerts = pgTable("rank_alerts", {
   index("rank_alerts_owner_idx").on(t.ownerId, t.createdAt), index("rank_alerts_tracker_idx").on(t.trackerId, t.createdAt),
   uniqueIndex("rank_alerts_keyword_uq").on(t.keywordId, t.rule, t.day), uniqueIndex("rank_alerts_scan_uq").on(t.scanId, t.keyword, t.rule),
 ]);
+
+/** What the user wrote on the charts of a website: a new page, a redesign, a campaign. */
+export const rankNotes = pgTable("rank_notes", {
+  id: id(),
+  trackerId: uuid("tracker_id").notNull().references(() => rankTrackers.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  text: text("text").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("rank_notes_tracker_idx").on(t.trackerId, t.day)]);
+
+/** The whole-website report as last read from Google, kept for some hours. One per website and length of time. */
+export const rankReads = pgTable("rank_reads", {
+  trackerId: uuid("tracker_id").notNull().references(() => rankTrackers.id, { onDelete: "cascade" }),
+  days: integer("days").notNull(),
+  /** country, device and words it was read with: another key = read again */
+  key: text("key").notNull(),
+  data: jsonb("data").$type<Overview>().notNull(),
+  readAt: ts("read_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.trackerId, t.days] })]);
+
+/** A Slack channel rank alerts go to, with what it gets. */
+export const rankSlack = pgTable("rank_slack", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** encrypted webhook address */
+  hookEnc: text("hook_enc").notNull(),
+  /** the websites it gets; null = every website, also new ones */
+  trackers: jsonb("trackers").$type<string[]>(),
+  /** the alerts it gets */
+  rules: jsonb("rules").$type<RuleId[]>().notNull(),
+  maps: boolean("maps").notNull().default(true),
+  weekly: boolean("weekly").notNull().default(true),
+  paused: boolean("paused").notNull().default(false),
+  /** messages in a row that Slack did not take; at 5 it pauses itself */
+  fails: integer("fails").notNull().default(0),
+  error: text("error").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("rank_slack_owner_idx").on(t.ownerId, t.createdAt)]);
+
+/** One switch for every rank email of a user. No row = on. */
+export const rankPrefs = pgTable("rank_prefs", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  email: boolean("email").notNull().default(true),
+});

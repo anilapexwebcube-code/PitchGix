@@ -11,8 +11,12 @@ the end). What their server does with the numbers cannot be read from outside; w
 | Set-up (`/rank-alerts`) | Connect Search Console, pick a website and a country, tick up to 50 keywords (5 on the free plan) from the top searches of the last 90 days or type them, pick 3, 5, 10 or 20 places, email or in the app |
 | Keywords | Position, change over 1, 3, 7 and 30 days, trend, page, views and clicks of 28 days; how many keywords are in the top 3, 10, 20 and 100; a chart of position groups |
 | History | Up to 16 months for a keyword, the pages Google showed, every day, CSV |
+| Overview | 7, 28 or 90 days against the days before, last month and last year; clicks and views by day; months next to a year before; brand and other searches; notes and Google's own updates on the chart |
+| Searches and pages | Winners and losers, pages with their searches, pages that compete for one search |
+| Order in the list | Names and tags for websites and keywords, changes to many at once, up to 1,000 keywords |
 | Alert rules | Crossed the top 3, 10 or 20; moved by a number of places against 7 days before; wrong page; split between pages; vanished; new position. Email, Slack, in the app |
 | Map alerts | Per scheduled scan, off at first: visibility falls by a percent, top 3 share rises, average rank gets worse |
+| Slack | Several named channels, each with its own websites and kinds of alert, a test, a pause |
 
 Rules from their guide: a change has to hold for two days; one email a day at most; Google is about two days late.
 
@@ -32,11 +36,30 @@ Their guide does not give the exact sums, so these are PitchGix's:
 ## What PitchGix does differently
 
 - Set-up is one page with a summary at the side, not three pages. It can also follow only mobile or only desktop.
-- 50 keywords at the start, 200 per website, for everyone with the tool.
+- 50 keywords ticked at the start, 1,000 per website, for everyone with the tool.
 - All alerts of all websites and map scans in one list, besides the list of each website.
 - Email goes from the user's own mailbox, as everywhere in PitchGix. Without one, the switch says so.
 - Members see their own websites. Admins can look at anyone's, with "Added by".
-- Not rebuilt: their Overview tab. Birdeye view has the Search Console numbers of every website.
+
+## Extra, for a local SEO team
+
+- **Map and web side by side**: link a website to a business, and its latest map scans stand next to the web positions, with
+  what to do for each keyword. Keywords of map scans can be followed with one click.
+- **Chances**: searches in places 4 to 20 with the extra clicks place 3 would bring, searches with few clicks for their place,
+  and new searches. One click follows them.
+- **Local searches**: "near me", the city and areas on their own. The words can be changed, like the brand words.
+- **Client report** as PDF, Word and a link without sign-in (off at first, one token per website, not listed by search engines).
+- **Weekly summary** on Mondays, by email and Slack.
+- **Is the page in Google?** for the page of a keyword (Google's URL Inspection).
+
+How the sums work:
+
+- "Extra clicks" uses the website's own click rate at place 3. With too few searches there, no number is shown. It is an estimate.
+- Google hides rare searches. Their clicks stand apart as "Kept private by Google" and are never guessed.
+- Google's updates are read from its public status page. If that fails, the chart shows without them.
+- The overview is read from Google when the page opens and kept, so a second look is quick. If Google does not answer, the last
+  numbers stay with the reason.
+- A Slack channel that fails five times in a row is paused.
 
 ## Where it is
 
@@ -48,14 +71,17 @@ Their guide does not give the exact sums, so these are PitchGix's:
 | Reading Search Console | `src/lib/gmb/rank/search-console.ts` |
 | Checks every 8 hours, messages, map scans | `src/lib/gmb/rank/work.ts`, run by the cron route and the worker |
 | Data for the pages | `src/lib/gmb/rank/store.ts` |
+| Overview: reading, sums (tested), Google's updates | `src/lib/gmb/rank/overview.ts`, `overview-rules.ts`, `updates.ts` |
+| Client report, PDF, Word | `src/lib/gmb/rank/report.ts`, `docx.ts`, `src/app/api/gmb/rank-pdf`, `rank-docx`, `src/app/(report)/r/rank`, `rank-print` |
 | Google sign-in | `src/lib/gmb/rank/oauth.ts`, the same account and redirect address as Site audit |
 | CSV | `src/app/api/gmb/rank-csv/route.ts` |
 | Switch (React Bits) | `src/components/reactbits/SquishSwitch.tsx` |
-| Tables | migration `drizzle/0027_rank_alerts.sql` |
+| Tables | migrations `drizzle/0027_rank_alerts.sql` and `drizzle/0028_rank_overview.sql` |
 
 ## Before it is live
 
-1. `npm run db:migrate` (0027) **before** the new code runs: the dashboard counts rank alerts too.
+1. `npm run db:migrate` for 0028, right before the new code goes live (0027 is on the live database since 26 Dec 2026). 0028 turns
+   each saved Slack address into a channel and removes the old column, so the older code's rank pages stop working after it.
 2. The Google sign-in in Settings, with the Google Search Console API switched on. Site audit uses the same one.
 3. Members: tick "Rank alerts" for their team. Admins have it at once.
 
