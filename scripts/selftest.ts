@@ -15,7 +15,7 @@ const { contentTips } = await import("../src/lib/content-check");
 const { buildMaps, processInbound } = await import("../src/lib/engine/sync");
 const { isSuppressed } = await import("../src/lib/suppression");
 const { db, t, pool } = await import("../src/db");
-const { and, eq, inArray, like } = await import("drizzle-orm");
+const { and, eq, inArray, like, notInArray } = await import("drizzle-orm");
 type InboundMail = import("../src/lib/mail/types").InboundMail;
 
 let passed = 0;
@@ -500,6 +500,54 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       await db.update(P).set({ scheduledAt: at(-1) }).where(eq(P.id, one.id));
       await w.postsTick(Date.now() + 10_000, one.id);
       assert.equal((await state(one.id))[0], "due", "without a connected profile a person puts it up");
+    });
+
+    await check("support tickets: a user has only their own, an admin everyone's", async () => {
+      const s = await import("../src/lib/support/store");
+      const me = { id: owner.id, role: "member" as const, name: "Owner" }, other = { id: rival.id, role: "member" as const, name: "Rival" }, admin = { id: rival.id, role: "admin" as const, name: "Rival" };
+      const told = (userId: string) => db.select({ title: t.notifications.title, body: t.notifications.body, href: t.notifications.href }).from(t.notifications).where(and(eq(t.notifications.userId, userId), eq(t.notifications.kind, "support"))).orderBy(t.notifications.createdAt);
+      const subject = `Help ${D}`, body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "It broke" }] }] };
+      const ticket = (files: string[] = []) => ({ subject, body, priority: "high" as const, issue: "gmb" as const, files });
+      const file = await s.addFile(me, { name: "a.txt", size: 6 }, Buffer.from("abc"));
+      await assert.rejects(s.createTicket(me, ticket([file.id])), /did not arrive/, "a file that is not complete");
+      assert.equal((await s.listTickets(me, "mine")).length, 0, "no ticket without its file");
+      await assert.rejects(s.addPart(other, file.id, 3, Buffer.from("def")), /not complete/, "only its user adds to a file");
+      await s.addPart(me, file.id, 3, Buffer.from("def"));
+      await assert.rejects(s.addPart(me, file.id, 3, Buffer.from("def")), /not complete/, "the same part twice");
+      await assert.rejects(s.createTicket(other, ticket([file.id])), /did not arrive/, "someone else's file");
+      assert.equal(await s.readFile(me, file.id), null, "not on a ticket yet");
+      // the bell tells the admins: the rival is one for this moment. The notes to the real admins of this database are taken out again
+      await db.update(t.users).set({ role: "admin" }).where(eq(t.users.id, rival.id));
+      let id = 0, theirs = 0;
+      try { id = await s.createTicket(me, ticket([file.id])); theirs = await s.createTicket(other, ticket()); } finally {
+        await db.update(t.users).set({ role: "member" }).where(eq(t.users.id, rival.id));
+        await db.delete(t.notifications).where(and(eq(t.notifications.kind, "support"), like(t.notifications.body, `${subject}%`), notInArray(t.notifications.userId, [owner.id, rival.id])));
+      }
+      assert.deepEqual(await told(rival.id), [{ title: `New support ticket #${id} from Owner`, body: `${subject}\nGMB tools, high priority`, href: "/support/all" }], "an admin is told, but not about their own ticket");
+      assert.deepEqual(await told(owner.id), [], "a member is not told about new tickets");
+      await assert.rejects(s.createTicket(me, ticket([file.id])), /did not arrive/, "a file is on one ticket only");
+      await assert.rejects(s.addFile(me, { name: "a.svg", size: 1 }, Buffer.from("x")), /not accepted/);
+
+      const [mine] = await s.listTickets(me, "mine"), ids = async (v: Parameters<typeof s.listTickets>[0], scope: "mine" | "all") => (await s.listTickets(v, scope)).map((x) => x.id).filter((x) => x === id || x === theirs);
+      assert.deepEqual([mine.id, mine.status, mine.customer, mine.body, mine.files.map((x) => [x.name, x.size, x.type])], [id, "open", null, body, [["a.txt", 6, "text/plain"]]]);
+      assert.deepEqual(await ids(me, "all"), [id], "a member who asks for all still gets their own");
+      assert.deepEqual(await ids(admin, "all"), [theirs, id]);
+      assert.deepEqual(await ids(admin, "mine"), [theirs]);
+      assert.equal((await s.listTickets(admin, "all")).find((x) => x.id === id)?.customer?.email, owner.email);
+      assert.equal(await s.readFile(other, file.id), null, "the rival cannot open the file");
+      assert.equal((await s.readFile(me, file.id))?.data.toString(), "abcdef");
+      assert.equal((await s.readFile(admin, file.id))?.data.toString(), "abcdef");
+
+      await assert.rejects(s.setTicketStatus(me, id, "closed"), /Only an admin/, "not even their own");
+      await s.setTicketStatus(admin, id, "resolved");
+      await s.setTicketStatus(admin, id, "resolved");
+      await s.setTicketStatus(admin, theirs, "closed");
+      assert.deepEqual(await told(owner.id), [{ title: `Your support ticket #${id} is now resolved`, body: subject, href: "/support" }], "told once, not again for the same status");
+      assert.equal((await told(rival.id)).length, 1, "not told about a change of their own");
+      const [after] = await s.listTickets(me, "mine");
+      assert.deepEqual([after.status, after.priority, after.openedAt], ["resolved", "high", mine.openedAt]);
+      assert.ok(after.updatedAt > mine.updatedAt);
+      await assert.rejects(s.setTicketStatus(admin, 2_147_483_647, "open"), /no longer exists/);
     });
   } finally {
     await cleanup();

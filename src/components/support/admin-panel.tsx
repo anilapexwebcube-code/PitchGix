@@ -4,12 +4,13 @@ import { useState } from "react";
 import { toast } from "@/components/toast";
 import { Icon } from "@/components/icons";
 import { Button, PageHeader, Select } from "@/components/ui";
-import { PRIORITIES, PRIORITY_LABEL, useTickets, type Person, type Priority } from "./store";
-import { PreviewBadge, StatusCards, StatusTabs, TicketDetails, TicketList, TicketSearch, matches, type StatusFilter } from "./tickets";
+import { PRIORITIES, PRIORITY_LABEL, type Person, type Priority, type Ticket } from "@/lib/support/tickets";
+import { useLiveTickets } from "./store";
+import { StatusCards, StatusTabs, TicketDetails, TicketList, TicketSearch, matches, type StatusFilter } from "./tickets";
 import { NewTicketDialog } from "./user-panel";
 
-export function AdminSupport({ me }: { me: Person }) {
-  const tickets = useTickets();
+export function AdminSupport({ me, tickets }: { me: Person; tickets: Ticket[] }) {
+  useLiveTickets();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [priority, setPriority] = useState<Priority | "all">("all");
   const [q, setQ] = useState("");
@@ -29,7 +30,7 @@ export function AdminSupport({ me }: { me: Person }) {
 
   return (
     <>
-      <PageHeader title={<>Support tickets<PreviewBadge /></>} description="Every user's tickets, with their status and priority."
+      <PageHeader title="Support tickets" description="Every user's tickets, with their status and priority."
         actions={<Button type="button" className="h-10 rounded-xl px-4" onClick={() => setCreating(true)}><Icon name="plus" size={15} strokeWidth={2.4} />Create New Ticket</Button>} />
       <StatusCards tickets={found} value={status} onChange={setStatus} />
       <div className="my-5 flex flex-wrap items-center justify-between gap-3">

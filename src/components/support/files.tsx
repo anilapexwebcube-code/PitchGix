@@ -4,11 +4,8 @@ import { useRef, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { cx } from "@/components/ui";
-import type { Attachment } from "./store";
+import { FILE_MAX, FILE_TYPES, MAX_FILES, MAX_MB, fileType, type Attachment } from "@/lib/support/tickets";
 
-const MAX_FILES = 5, MAX_MB = 5;
-// no SVG or HTML: opened from here they could run a script inside the app
-const TYPES = ["png", "jpg", "jpeg", "gif", "webp", "pdf", "txt", "csv", "doc", "docx", "xls", "xlsx"];
 export const FILE_HINT = `Images, PDF, Word, Excel, CSV or text. Up to ${MAX_FILES} files, ${MAX_MB} MB each.`;
 
 const sizeOf = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -18,11 +15,11 @@ const isImage = (f: Attachment) => f.type.startsWith("image/");
 function addFiles(have: Attachment[], picked: File[]): Attachment[] {
   const out = [...have], refused: string[] = [];
   for (const f of picked) {
-    const why = !TYPES.includes(f.name.split(".").pop()?.toLowerCase() ?? "") ? "this type of file is not accepted"
-      : f.size > MAX_MB * 1024 * 1024 ? `it is larger than ${MAX_MB} MB`
+    const type = fileType(f.name), why = !type ? "this type of file is not accepted"
+      : !f.size ? "it is empty" : f.size > FILE_MAX ? `it is larger than ${MAX_MB} MB`
         : out.length >= MAX_FILES ? `a ticket takes ${MAX_FILES} files at most` : "";
     if (why) refused.push(`${f.name}: ${why}.`);
-    else out.push({ id: crypto.randomUUID(), name: f.name, size: f.size, type: f.type, url: URL.createObjectURL(f) });
+    else out.push({ id: crypto.randomUUID(), name: f.name, size: f.size, type: type!, url: URL.createObjectURL(f), file: f });
   }
   if (refused.length) toast.warning(refused.join(" "), "Not attached");
   return out;
@@ -33,7 +30,7 @@ export function FileButton({ files, onChange, className, children }: { files: At
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input ref={input} type="file" multiple hidden accept={TYPES.map((x) => `.${x}`).join(",")}
+      <input ref={input} type="file" multiple hidden accept={Object.keys(FILE_TYPES).map((x) => `.${x}`).join(",")}
         onChange={(e) => { onChange(addFiles(files, [...(e.target.files ?? [])])); e.target.value = ""; }} />
       <button type="button" onClick={() => input.current?.click()} className={className}>{children}</button>
     </>
@@ -43,7 +40,7 @@ export function FileButton({ files, onChange, className, children }: { files: At
 /** The files waiting to be sent, each with a remove button. */
 export function PickedFiles({ files, onChange, className }: { files: Attachment[]; onChange: (f: Attachment[]) => void; className?: string }) {
   if (!files.length) return null;
-  const remove = (f: Attachment) => { if (f.url) URL.revokeObjectURL(f.url); onChange(files.filter((x) => x.id !== f.id)); };
+  const remove = (f: Attachment) => { URL.revokeObjectURL(f.url); onChange(files.filter((x) => x.id !== f.id)); };
   return (
     <ul className={cx("flex flex-wrap gap-2", className)}>
       {files.map((f) => (
@@ -69,12 +66,12 @@ export function TicketFiles({ files }: { files: Attachment[] }) {
         const inside = <><Icon name={isImage(f) ? "image" : "templates"} size={14} className="text-slate-500" /><span className="min-w-0 truncate font-medium">{f.name}</span><span className="shrink-0 text-slate-500">{sizeOf(f.size)}</span></>;
         return (
           <li key={f.id} className="min-w-0 max-w-full">
-            {f.url && isImage(f) ? (
+            {isImage(f) ? (
               <a href={f.url} target="_blank" rel="noreferrer" title={`Open ${f.name}`} className="block overflow-hidden rounded-2xl border border-line">
-                {/* eslint-disable-next-line @next/next/no-img-element -- a file in this browser tab: there is nothing for the image optimizer to fetch */}
+                {/* eslint-disable-next-line @next/next/no-img-element -- a private image from the database */}
                 <img src={f.url} alt={f.name} className="max-h-56 max-w-full object-contain" />
               </a>
-            ) : f.url ? <a href={f.url} download={f.name} className={cx(chip, "hover:border-slate-400")}>{inside}</a> : <span className={chip}>{inside}</span>}
+            ) : <a href={f.url} download={f.name} className={cx(chip, "hover:border-slate-400")}>{inside}</a>}
           </li>
         );
       })}

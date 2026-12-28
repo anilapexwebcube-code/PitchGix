@@ -7,14 +7,12 @@ import { CountUp, GlowCard } from "@/components/premium";
 import { Badge, EmptyState, Input, Select, cx } from "@/components/ui";
 import { TicketFiles } from "./files";
 import { RICH_TEXT, RichText, wordsOf } from "./rich-text";
-import { ISSUE_LABEL, PRIORITY_LABEL, STATUSES, STATUS_LABEL, setStatus, type Person, type Status, type Ticket } from "./store";
+import { ISSUE_LABEL, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Person, type Status, type Ticket } from "@/lib/support/tickets";
+import { useStatus } from "./store";
 
 /** Whose panel it is: a customer reads their own tickets, the team manages everyone's. */
 export type Side = "customer" | "team";
 export type StatusFilter = Status | "all";
-
-/** Phase 1 only: remove it when tickets reach a server. */
-export const PreviewBadge = () => <span className="ml-2.5 inline-block align-middle tracking-normal"><Badge tone="amber" title="Tickets are not saved or sent to anyone yet.">Preview with sample data</Badge></span>;
 
 /* ---------- Numbers ---------- */
 
@@ -86,15 +84,18 @@ const PRIORITY_TONE = { low: "gray", medium: "blue", high: "amber", urgent: "red
 /** Chosen by whoever opens the ticket, and only shown after that, to the team too. */
 const PriorityOf = ({ t }: { t: Ticket }) => <Badge tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABEL[t.priority]}</Badge>;
 
-/** The status: a control for the team, a label for the customer. */
-function StatusOf({ t, side }: { t: Ticket; side: Side }) {
-  if (side === "customer") return <Badge tone={STATUS_TONE[t.status]} dot>{STATUS_LABEL[t.status]}</Badge>;
+function StatusSelect({ t }: { t: Ticket }) {
+  const [status, setStatus] = useStatus(t);
   return (
-    <Select value={t.status} onChange={(e) => setStatus(t.id, e.target.value as Status)} aria-label={`Status of ticket ${t.id}`} className="h-9 w-full">
+    <Select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label={`Status of ticket ${t.id}`} className="h-9 w-full">
       {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
     </Select>
   );
 }
+
+/** The status: a control for the team, a label for the customer. */
+const StatusOf = ({ t, side }: { t: Ticket; side: Side }) =>
+  side === "team" ? <StatusSelect t={t} /> : <Badge tone={STATUS_TONE[t.status]} dot>{STATUS_LABEL[t.status]}</Badge>;
 
 function Avatar({ name }: { name: string }) {
   const text = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";

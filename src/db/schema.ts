@@ -17,6 +17,8 @@ import type { Overview } from "../lib/gmb/rank/overview-rules";
 import type { LeadStage, WidgetMode, WidgetOptions } from "../lib/gmb/widget/types";
 import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, SiteSettings } from "../lib/site-audit/types";
 import type { ContactEnquiryType } from "../lib/contact-enquiry";
+import type { RichDoc } from "../components/support/rich-text";
+import type { IssueType, Priority, Status as TicketStatus } from "../lib/support/tickets";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -714,7 +716,7 @@ export const gridUsage = pgTable("grid_usage", {
 });
 
 // ---------- Notifications ----------
-export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank" | "mail" | "contact";
+export type NotificationKind = "reply" | "mailbox_error" | "gmb_issue" | "grid_scan" | "audit_lead" | "site_audit" | "gbp" | "review" | "link_campaign" | "rank" | "mail" | "contact" | "support";
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1797,3 +1799,40 @@ export const spamTests = pgTable("spam_tests", {
   results: jsonb("results").$type<{ mailboxId: string; email: string; id: string; place: SpamPlace }[]>().notNull().default([]),
   createdAt: createdAt(),
 }, (t) => [index("spam_tests_owner_idx").on(t.ownerId, t.createdAt)]);
+
+// ---------- Support tickets ----------
+// A user sees their own tickets, an admin everyone's (src/lib/support/store.ts). See docs/support-tickets.md.
+
+export const supportTickets = pgTable("support_tickets", {
+  /** the ticket's number */
+  id: serial("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  subject: text("subject").notNull(),
+  /** a small document, never HTML */
+  body: jsonb("body").$type<RichDoc>().notNull(),
+  status: text("status").$type<TicketStatus>().notNull().default("open"),
+  priority: text("priority").$type<Priority>().notNull().default("medium"),
+  issue: text("issue").$type<IssueType>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("support_tickets_user_idx").on(t.userId, t.createdAt),
+  index("support_tickets_created_idx").on(t.createdAt),
+  check("support_tickets_status_ck", sql`${t.status} in ('open', 'in_progress', 'resolved', 'closed')`),
+  check("support_tickets_priority_ck", sql`${t.priority} in ('low', 'medium', 'high', 'urgent')`),
+  check("support_tickets_issue_ck", sql`${t.issue} in ('campaigns', 'delivery', 'mailboxes', 'contacts', 'inbox', 'gmb', 'links', 'reports', 'account', 'feature', 'other')`),
+]);
+
+/** A file of a ticket. Uploaded just before its ticket is made; one that never gets a ticket is removed after a day. */
+export const supportFiles = pgTable("support_files", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  ticketId: integer("ticket_id").references(() => supportTickets.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  /** bytes received so far: large files arrive in parts */
+  received: integer("received").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("support_files_ticket_idx").on(t.ticketId)]);

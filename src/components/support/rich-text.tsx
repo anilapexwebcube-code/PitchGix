@@ -8,18 +8,16 @@ export type RichDoc = JSONContent;
 /** The look of the text, the same while writing it and while reading it. */
 export const RICH_TEXT = "whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 [&_:is(p,ul,ol)+:is(p,ul,ol)]:mt-2 [&_li+li]:mt-1 [&_li>:is(ul,ol)]:!mt-1 [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-6 [&_strong]:font-semibold [&_a]:font-medium [&_a]:text-brand-700 [&_a]:underline [&_a]:underline-offset-2";
 
-const SAFE = /^(https?:\/\/|mailto:|tel:)/i;
+/** The only addresses a link may have. */
+export const SAFE_ADDRESS = /^(https?:\/\/|mailto:|tel:)/i;
 /** What was typed as a link address, made complete ("example.com" gets https://). null = not an address that can be opened. */
 export function linkAddress(typed: string): string | null {
   const s = typed.trim();
-  const full = SAFE.test(s) ? s : /^[^\s/@]+@[^\s/@]+$/.test(s) ? `mailto:${s}` : `https://${s}`;
+  const full = SAFE_ADDRESS.test(s) ? s : /^[^\s/@]+@[^\s/@]+$/.test(s) ? `mailto:${s}` : `https://${s}`;
   if (/\s/.test(full) || !URL.canParse(full)) return null;
   const { protocol, hostname } = new URL(full);
   return !protocol.startsWith("http") || hostname.includes(".") || hostname === "localhost" ? full : null;
 }
-
-/** A document of one plain paragraph. */
-export const plain = (text: string): RichDoc => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
 /** Only the words, for the search and to see if anything was written. */
 export const wordsOf = (n: RichDoc): string => n.text ?? (n.type === "hardBreak" ? "\n" : (n.content ?? []).map(wordsOf).join(n.type === "paragraph" ? "" : "\n"));
@@ -36,7 +34,7 @@ function draw(n: RichDoc): ReactNode {
     case "text": return (n.marks ?? []).reduce<ReactNode>((el, m) => {
       const href = String(m.attrs?.href ?? "");
       return m.type === "bold" ? <strong>{el}</strong> : m.type === "italic" ? <em>{el}</em>
-        : m.type === "link" && SAFE.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer nofollow">{el}</a> : el;
+        : m.type === "link" && SAFE_ADDRESS.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer nofollow">{el}</a> : el;
     }, n.text);
     case "hardBreak": return <br />;
     case "paragraph": return <p>{inside ?? <br />}</p>;
