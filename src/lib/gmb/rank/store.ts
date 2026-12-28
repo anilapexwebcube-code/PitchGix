@@ -3,6 +3,7 @@ import "server-only";
 import { and, count, desc, eq, gte, inArray, isNull, isNotNull, lte, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
 import { encrypt, randomToken } from "@/lib/crypto";
+import { dropLink, guardNewLink } from "@/lib/share-links/store";
 import { isUuid, owned, type Viewer } from "@/lib/scope";
 import { loadBusiness } from "../businesses";
 import { plainName, sameGrid } from "../business-match";
@@ -177,6 +178,7 @@ export async function setShare(tr: Tracker, on: boolean): Promise<string | null>
   if (on && tr.shareToken) return tr.shareToken;
   const token = on ? randomToken(24) : null;
   await db.update(T).set({ shareToken: token }).where(eq(T.id, tr.id));
+  if (token) await guardNewLink(token, tr.ownerId); else await dropLink(tr.shareToken);
   return token;
 }
 

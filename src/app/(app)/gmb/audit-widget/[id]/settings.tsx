@@ -82,7 +82,7 @@ export function WidgetSettingsForm({ id, origin, publicKey, mailboxes, initial }
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
             <Switch checked={s.autoSendReport} onChange={(v) => set("autoSendReport", v)} label="Send the report on its own" hint="Off: you press Send the report." />
-            <Switch checked={s.notifyOwner} onChange={(v) => set("notifyOwner", v)} label="Email me each request" hint="You always get a notification here." />
+            <Switch checked={s.notifyOwner} onChange={(v) => set("notifyOwner", v)} label="Email me each request" hint="The bell tells you too, unless you turned audit requests off in your profile." />
             <Switch checked={s.active} onChange={(v) => set("active", v)} label="Form is on" hint="Off: visitors see a short note." />
           </div>
         </GlowCard>

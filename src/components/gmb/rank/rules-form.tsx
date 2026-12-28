@@ -7,14 +7,14 @@ import { type IconName } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Badge, Card, Select, buttonClass, cx } from "@/components/ui";
 import { MOVES, RULES, type Channels, type RuleId, type RuleSet } from "@/lib/gmb/rank/rules";
-import { ToggleRow } from "./parts";
+import { BellOff, ToggleRow } from "./parts";
 
 const ICON: Record<RuleId, IconName> = { cross: "layers", move: "sortBoth", wrongPage: "target", split: "copy", vanished: "eyeOff", fresh: "sparkle" };
 type State = { rules: RuleSet; threshold: number; channels: Channels; weekly: boolean };
 
-export function RulesForm({ id, start, mailbox, emailOff, slack, own }: { id: string; start: State; mailbox: string; /** the owner switched every rank email off */ emailOff: boolean; /** the channels this website goes to */ slack: string[]; /** the viewer owns the website, so also its channels */ own: boolean }) {
+export function RulesForm({ id, start, mailbox, emailOff, bellOff, slack, own }: { id: string; start: State; mailbox: string; /** the owner switched every rank email off */ emailOff: boolean; /** the owner turned rank alerts off in their profile */ bellOff: boolean; /** the channels this website goes to */ slack: string[]; /** the viewer owns the website, so also its channels */ own: boolean }) {
   const [saved, setSaved] = useState(start), [now, setNow] = useState(start), [busy, setBusy] = useState("");
-  const dirty = JSON.stringify(saved) !== JSON.stringify(now), c = now.channels, none = !c.inApp && !c.email && !slack.length;
+  const dirty = JSON.stringify(saved) !== JSON.stringify(now), c = now.channels, none = (!c.inApp || bellOff) && !c.email && !slack.length;
   const channel = (k: keyof Channels) => (on: boolean) => setNow((s) => ({ ...s, channels: { ...s.channels, [k]: on } }));
   const save = async () => {
     setBusy("save");
@@ -34,7 +34,7 @@ export function RulesForm({ id, start, mailbox, emailOff, slack, own }: { id: st
       </fieldset>
       <fieldset className="mt-6"><legend className="mb-2 text-sm font-semibold text-slate-900">Send it to</legend>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <ToggleRow icon="bell" title="In PitchGix" about="Under the bell at the top, on every page" on={c.inApp} onChange={channel("inApp")} />
+          <ToggleRow icon="bell" title="In PitchGix" about={bellOff ? <BellOff own={own} /> : "Under the bell at the top, on every page"} on={c.inApp} onChange={channel("inApp")} />
           <ToggleRow icon="mailboxes" title="Email" on={c.email} onChange={channel("email")} disabled={!mailbox && !c.email} about={emailOff ? <>Every rank email is switched off under <Link href="/gmb/rank-alerts?tab=send" className="font-semibold text-brand-700 hover:underline">Email and Slack</Link>.</> : mailbox ? <>One a day at most, to <span className="break-all font-medium text-slate-800">{mailbox}</span></> : <>Sent from your own mailbox. <Link href="/mailboxes" className="font-semibold text-brand-700 hover:underline">Connect one</Link> first.</>} />
           <div className={cx("rounded-xl border p-4", slack.length ? "border-brand-500 bg-brand-50/60" : "border-[var(--pgx-card-border)]")}>
             <p className="text-sm font-semibold text-slate-900">Slack</p><p className="mt-0.5 text-sm leading-5 text-slate-600">{slack.length ? "Goes to these channels:" : "No channel gets this website yet."}</p>

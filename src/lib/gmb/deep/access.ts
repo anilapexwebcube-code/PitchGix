@@ -7,6 +7,7 @@ import { requireTool } from "@/lib/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { sign, verify } from "@/lib/crypto";
 import { UUID } from "@/lib/gmb/grid/access";
+import { linkOpen } from "@/lib/share-links/visit";
 import { deepProgress, loadDeep, type LoadedDeep } from "./run";
 
 export async function deepForDownload(url: URL): Promise<LoadedDeep | null> {
@@ -15,7 +16,7 @@ export async function deepForDownload(url: URL): Promise<LoadedDeep | null> {
   if (token) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
     const [row] = await db.select({ id: t.gmbDeepAudits.id }).from(t.gmbDeepAudits).where(eq(t.gmbDeepAudits.shareToken, token)).limit(1);
-    if (!row || !(await consumeRateLimit(`deep-share-file:${row.id}`, { max: 20, windowMin: 60, lockMin: 60 }))) return null;
+    if (!row || !(await linkOpen(token)) || !(await consumeRateLimit(`deep-share-file:${row.id}`, { max: 20, windowMin: 60, lockMin: 60 }))) return null;
     const l = await loadDeep(row.id, null);
     return l && l.scan && deepProgress(l).done ? l : null;
   }

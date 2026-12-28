@@ -7,7 +7,8 @@ import { requireTool } from "@/lib/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { sign, verify } from "@/lib/crypto";
 import { isUuid } from "@/lib/scope";
-import { getSettings } from "@/lib/settings";
+import { reportBy } from "@/lib/report-brand/store";
+import { linkOpen } from "@/lib/share-links/visit";
 import { overviewOf, periodOf } from "./overview";
 import { HISTORY, type Overview } from "./overview-rules";
 import { addDays, countryName, siteName } from "./rules";
@@ -33,7 +34,7 @@ export async function reportForDownload(url: URL): Promise<{ tr: Tracker; days: 
   const days = periodOf(url.searchParams.get("days")), token = url.searchParams.get("token");
   if (token) {
     const tr = await trackerByToken(token);
-    return tr && (await consumeRateLimit(`rank-share-file:${tr.id}`, { max: 20, windowMin: 60, lockMin: 60 })) ? { tr, days } : null;
+    return tr && (await linkOpen(token)) && (await consumeRateLimit(`rank-share-file:${tr.id}`, { max: 20, windowMin: 60, lockMin: 60 })) ? { tr, days } : null;
   }
   const tr = await loadTracker(await requireTool("gmb_rank_alerts"), url.searchParams.get("site") ?? "");
   return tr && { tr, days };
@@ -55,15 +56,15 @@ export function rankFile(r: RankReport, ext: string) {
 
 /** Everything the report says, for the page, the PDF and the Word file. */
 export async function buildReport(tr: Tracker, days: number) {
-  const [view, over, notes, updates, s] = await Promise.all([
-    trackerView(tr), overviewOf(tr, days).then((r) => ({ data: r.data as Overview | null, error: r.stale }), (e: Error) => ({ data: null, error: e.message })), listNotes(tr.id), googleUpdates(), getSettings(),
+  const [view, over, notes, updates, by] = await Promise.all([
+    trackerView(tr), overviewOf(tr, days).then((r) => ({ data: r.data as Overview | null, error: r.stale }), (e: Error) => ({ data: null, error: e.message })), listNotes(tr.id), googleUpdates(), reportBy(tr.ownerId),
   ]);
   const to = over.data?.periods.now.to ?? view.latest ?? new Date().toISOString().slice(0, 10), from = addDays(to, 1 - days);
   const alerts = await db.select().from(A).where(and(eq(A.trackerId, tr.id), gte(A.day, from))).orderBy(desc(A.day), A.keyword).limit(40);
   return {
     title: titleOf(tr, view.business?.name ?? ""), site: siteName(tr.property), where: `${tr.country ? countryName(tr.country) : "Every country"}, ${tr.device ? tr.device.toLowerCase() : "all devices"}`,
     days, from, to, view, over: over.data, alerts, notes: notes.filter((n) => n.day >= from && n.day <= addDays(to, 7)), updates: updates.filter((u) => u.from <= to && (!u.to || u.to >= from) && u.from >= addDays(to, -HISTORY)),
-    by: s.companyName || s.appName, date: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
+    by, date: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
   };
 }
 export type RankReport = Awaited<ReturnType<typeof buildReport>>;

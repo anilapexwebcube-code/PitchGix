@@ -37,6 +37,7 @@ type Kind = {
 const ofBusiness = (table: string) => `${table} x JOIN gmb_clients g ON g.id = x.client_id`;
 const words = (json: string) => `(SELECT string_agg(k, ', ') FROM jsonb_array_elements_text(${json}) k)`;
 const G = "g.created_by";
+const BRAND_PART = "CASE split_part(x.id, ':', 2) WHEN 'user' THEN 'Name, website and colour' WHEN 'logo' THEN 'Logo' WHEN 'offer' THEN 'Offer' WHEN 'domain' THEN 'Report domain' ELSE 'Where the branding applies' END";
 
 const KINDS = {
   // ---------- businesses and reviews ----------
@@ -101,6 +102,18 @@ const KINDS = {
   ai: { group: "Account", one: "AI request", many: "AI requests", icon: "sparkle", from: "ai_usage x", own: "x.user_id", name: "replace(x.feature, '_', ' ')", note: "x.model || ' · ' || (x.input_tokens + x.output_tokens) || ' tokens'", at: "x.created_at", find: ["x.feature", "x.model"], id: "bigint" },
   notifications: { group: "Account", one: "notification", many: "notifications", icon: "bell", from: "notifications x", own: "x.user_id", name: "x.title", note: "nullif(x.body, '')", state: "CASE WHEN x.read_at IS NULL THEN 'unread' ELSE 'read' END", at: "x.created_at", find: ["x.title", "x.body"] },
   devices: { group: "Account", one: "signed-in device", many: "signed-in devices", icon: "shield", from: "sessions x", own: "x.user_id", where: "x.expires_at > now()", name: "coalesce(nullif(x.user_agent, ''), 'Unknown browser')", note: "'IP ' || x.ip", at: "x.last_seen_at", find: ["x.user_agent", "x.ip"], id: "text" },
+  // five rows of `settings` at most. Of the logo only that there is one, and never a password of a client link: those are only kept as a hash
+  branding: {
+    group: "Account", one: "report branding setting", many: "report branding settings", icon: "palette", from: "(SELECT key AS id, value AS v, updated_at FROM settings) x", id: "text",
+    own: "x.id = ANY(ARRAY['brand:user:' || $U, 'brand:logo:' || $U, 'brand:offer:' || $U, 'brand:domain:' || $U, 'brand:use:' || $U])",
+    name: BRAND_PART, note: `CASE split_part(x.id, ':', 2)
+      WHEN 'user' THEN concat_ws(' · ', nullif(x.v->>'name', ''), nullif(x.v->>'website', ''), nullif(x.v->>'accent', ''), CASE WHEN x.v->>'hide' = 'true' THEN 'PitchGix name hidden' END)
+      WHEN 'offer' THEN concat_ws(' · ', nullif(x.v->>'service', ''), nullif(x.v->>'price', ''))
+      WHEN 'domain' THEN x.v->>'host'
+      WHEN 'use' THEN coalesce(nullif(concat_ws(' · ', CASE WHEN x.v->>'passwords' = 'true' THEN 'password on new links' END, CASE WHEN x.v->>'campaigns' = 'true' THEN 'campaign link reports' END, CASE WHEN x.v->'send'->>'on' = 'true' THEN 'emails from their own address' END), ''), 'everything off') END`,
+    state: "CASE WHEN x.id NOT LIKE 'brand:domain:%' THEN NULL WHEN x.v->>'state' = 'live' THEN 'active' ELSE 'pending' END",
+    at: "x.updated_at", find: [BRAND_PART, "x.v->>'name'", "x.v->>'website'", "x.v->>'service'", "x.v->>'host'"],
+  },
   extensions: { group: "Account", one: "browser extension link", many: "browser extension links", icon: "puzzle", from: "api_tokens x", own: "x.user_id", name: "x.name", note: "'Last used ' || to_char(x.last_used_at, 'DD Mon YYYY')", state: "CASE WHEN x.revoked_at IS NULL THEN 'active' ELSE 'off' END", at: "x.created_at", find: ["x.name"] },
   signins: { group: "Account", one: "sign-in or account change", many: "sign-ins and account changes", icon: "clock", from: "audit_log x", own: "x.user_id", where: `x.action <> ALL('{${SHOWN_ACTIONS.join(",")}}')`, name: "x.action", note: "nullif(left(x.details::text, 160), '{}')", at: "x.created_at", find: ["x.action"], id: "bigint" },
 } satisfies Record<string, Kind>;

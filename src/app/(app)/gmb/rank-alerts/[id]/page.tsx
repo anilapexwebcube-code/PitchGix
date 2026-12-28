@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTool, type CurrentUser } from "@/lib/auth";
-import { env } from "@/lib/env";
+import { linkInfo } from "@/lib/share-links/store";
 import { overviewOf, periodOf } from "@/lib/gmb/rank/overview";
 import { PERIODS, type Overview } from "@/lib/gmb/rank/overview-rules";
 import { countryName, shown, siteName } from "@/lib/gmb/rank/rules";
@@ -22,6 +22,7 @@ import { Keywords } from "@/components/gmb/rank/keywords";
 import { WaitForHistory } from "@/components/gmb/rank/live";
 import { MapAndWeb } from "@/components/gmb/rank/map-web";
 import { OverviewPanel } from "@/components/gmb/rank/overview";
+import { whoWants } from "@/lib/notify";
 import { PagesPanel } from "@/components/gmb/rank/pages";
 import { RulesForm } from "@/components/gmb/rank/rules-form";
 import { SearchesPanel } from "@/components/gmb/rank/searches";
@@ -37,8 +38,8 @@ const nameOf = (tr: Tracker) => tr.name || siteName(tr.property);
 const TOPS = [["top3", "Top 3"], ["top10", "Top 10"], ["top20", "Top 20"], ["top100", "Top 100"]] as const;
 
 async function Rankings({ tr, justOn }: { tr: Tracker; justOn: boolean }) {
-  const [v, slack, mail] = await Promise.all([trackerView(tr), channelsOf(tr), emailOn(tr.ownerId)]), reading = v.rows.some((r) => r.reading) && !tr.error, c = tr.channels, name = nameOf(tr), m = v.moved;
-  const via = [c.email && mail && "email", slack.length > 0 && "Slack", c.inApp && "the bell in PitchGix"].filter(Boolean).join(" and "), by = v.average != null && v.averageBefore != null ? Math.round((v.averageBefore - v.average) * 10) / 10 : 0;
+  const [v, slack, mail, wanted] = await Promise.all([trackerView(tr), channelsOf(tr), emailOn(tr.ownerId), whoWants([tr.ownerId], "rank")]), reading = v.rows.some((r) => r.reading) && !tr.error, c = tr.channels, name = nameOf(tr), m = v.moved;
+  const via = [c.email && mail && "email", slack.length > 0 && "Slack", c.inApp && wanted.length > 0 && "the bell in PitchGix"].filter(Boolean).join(" and "), by = v.average != null && v.averageBefore != null ? Math.round((v.averageBefore - v.average) * 10) / 10 : 0;
   const tile = "rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-sm";
   return (
     <div className="space-y-5">
@@ -88,22 +89,22 @@ async function Site({ tr, tab, days }: { tr: Tracker; tab: ViewTab; days: number
 const KINDS = ["unread", "good", "bad"];
 async function Alerts({ u, tr, sp }: { u: CurrentUser; tr: Tracker; sp: Params }) {
   const raw = typeof sp.kind === "string" ? sp.kind : "", kind = (KINDS.includes(raw) ? raw : "") as NonNullable<AlertFilter["kind"]>;
-  const [data, mail, on, slack] = await Promise.all([listAlerts(u, { tracker: tr.id, kind, page: Number(sp.page) || 1 }), mailTo(tr.ownerId), emailOn(tr.ownerId), channelsOf(tr)]);
+  const [data, mail, on, slack, wanted] = await Promise.all([listAlerts(u, { tracker: tr.id, kind, page: Number(sp.page) || 1 }), mailTo(tr.ownerId), emailOn(tr.ownerId), channelsOf(tr), whoWants([tr.ownerId], "rank")]);
   return (
     <div className="space-y-6">
       {tr.sendError && <Notice tone="amber">{tr.sendError}</Notice>}
       <AlertList data={data} kind={kind} tracker={tr.id} href={(q) => `/gmb/rank-alerts/${tr.id}?${new URLSearchParams({ tab: "alerts", ...(q.kind ? { kind: q.kind } : {}), ...(q.page ? { page: q.page } : {}) })}`} />
-      <RulesForm id={tr.id} start={{ rules: tr.rules, threshold: tr.threshold, channels: tr.channels, weekly: !!tr.weeklyAt }} mailbox={mail?.to ?? ""} emailOff={!on} slack={slack} own={tr.ownerId === u.id} />
+      <RulesForm id={tr.id} start={{ rules: tr.rules, threshold: tr.threshold, channels: tr.channels, weekly: !!tr.weeklyAt }} mailbox={mail?.to ?? ""} emailOff={!on} bellOff={!wanted.length} slack={slack} own={tr.ownerId === u.id} />
     </div>
   );
 }
 
 async function Settings({ tr }: { tr: Tracker }) {
-  const [businesses, others] = await Promise.all([listBusinessesOf(tr.ownerId), listTrackers({ id: tr.ownerId, role: "member" })]), name = nameOf(tr);
+  const [businesses, others] = await Promise.all([listBusinessesOf(tr.ownerId), listTrackers({ id: tr.ownerId, role: "member" })]), name = nameOf(tr), link = await linkInfo("rank", tr.shareToken, tr.name || siteName(tr.property), tr.ownerId);
   return (
     <div className="space-y-5">
       <SiteSettings id={tr.id} site={siteName(tr.property)} start={{ name: tr.name, tags: tr.tags, clientId: tr.clientId ?? "" }} known={[...new Set(others.flatMap((x) => x.tags))].sort()} businesses={businesses} />
-      <ShareCard id={tr.id} start={tr.shareToken} origin={env.appUrl} />
+      <ShareCard id={tr.id} start={link} />
       <Card><div className="flex flex-wrap items-center gap-4"><div className="min-w-0 flex-1 basis-64"><h2 className="text-[0.9375rem] font-semibold text-slate-900">Stop following this website</h2><p className="mt-0.5 text-sm text-slate-600">Its keywords, history, notes and alerts are deleted for good.</p></div>
         <InlineAction action={removeTracker} fields={{ id: tr.id }} variant="danger" label="Delete website" pendingText="Deleting…" confirm={{ title: `Stop following ${name}?`, message: "Its keywords, history, notes and alerts are deleted for good. Nothing changes in Search Console.", confirmLabel: "Delete website", tone: "danger" }} /></div></Card>
     </div>

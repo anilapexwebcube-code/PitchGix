@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <article className="max-w-3xl space-y-4 leading-relaxed">
       <h1 className="text-3xl font-semibold text-slate-900">Privacy Policy</h1>
-      <p className="text-sm text-slate-500">Last updated: 26 December 2026</p>
+      <p className="text-sm text-slate-500">Last updated: 29 December 2026</p>
       <p>
         This policy explains what data PitchGix (&quot;we&quot;) handles when a workspace uses the PitchGix outreach application at pitchgix.vercel.app,
         and in particular how it accesses, uses, stores and shares Google user data.
@@ -140,6 +140,17 @@ export default function PrivacyPage() {
         <li>Alerts and weekly summaries go by email from the user&apos;s own mailbox, and to Slack only if the user adds a Slack channel. They contain the website, keywords, positions, and clicks and views. The Slack address is stored encrypted.</li>
         <li>A user can switch on a private client link to a website&apos;s report. Whoever has the link can see the report and download it, until the user turns the link off.</li>
         <li>A site audit stores the Search Console and Analytics numbers it read in its report. If a user asks a site audit whether ChatGPT names the business, up to ten of the website&apos;s searches from Search Console are sent to OpenAI for that check (<code>store: false</code>).</li>
+      </ul>
+
+      <H>Your branding on client reports</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>A signed-in user can add an agency name, website, logo, colour and an offer with a price, booking link and contact line under Report branding in their profile. PitchGix stores them and shows them on the reports of that user. Of a logo, uploaded or read from a web address, we keep only a small copy we draw ourselves, not the file.</li>
+        <li>Whoever has the link to a report, or a PDF or Word file of it, can see them.</li>
+        <li>The user can change or remove them at any time. Reports opened or downloaded after that no longer show them. Files saved before stay as they are.</li>
+        <li>A client link can have a password and a last day. We store the password only as a hash; a new one is also kept encrypted until its owner has looked at it once. After the right password we set one cookie in the client&apos;s browser that opens that report for 7 days. It is needed for this and used for nothing else.</li>
+        <li>To stop people from guessing a password, we count wrong tries per network address. The address is stored only as a hash.</li>
+        <li>A user can have client links open on a domain of their own. PitchGix stores the name of the domain, looks up its public DNS record and adds the name to our hosting provider so that it gets a security certificate.</li>
+        <li>A user can email a report link to a client. It goes from the user&apos;s own mailbox to the address they type, says when the report has a password and never contains it. The email is kept in that mailbox like any other the user sends, so it can also show in the user&apos;s PitchGix inbox.</li>
       </ul>
 
       <H>Posts calendar</H>

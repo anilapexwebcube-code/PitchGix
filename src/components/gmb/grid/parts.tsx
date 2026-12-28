@@ -121,6 +121,6 @@ export function RuleFields({ rule, onChange, zones }: { rule: ScheduleRule; onCh
 
 export function EmailSwitch({ checked, onChange, mailbox }: { checked: boolean; onChange: (on: boolean) => void; mailbox: string | null }) {
   return mailbox
-    ? <Switch checked={checked} onChange={onChange} label="Email me when a scan is finished" hint={`Sent to you from ${mailbox}. You always get a notification in PitchGix.`} />
-    : <p className="text-xs text-slate-500">You get a notification in PitchGix when a scan is finished. Connect your own mailbox to get an email too.</p>;
+    ? <Switch checked={checked} onChange={onChange} label="Email me when a scan is finished" hint={`Sent to you from ${mailbox}. The bell in PitchGix tells you too, unless you turned map scans off in your profile.`} />
+    : <p className="text-xs text-slate-500">The bell in PitchGix tells you when a scan is finished, unless you turned map scans off in your profile. Connect your own mailbox to get an email too.</p>;
 }

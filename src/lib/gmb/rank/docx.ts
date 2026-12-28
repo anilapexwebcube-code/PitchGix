@@ -4,11 +4,13 @@ import {
   AlignmentType, BorderStyle, Document, Footer, HeadingLevel, Packer, PageNumber, Paragraph, ShadingType,
   Table, TableCell, TableRow, TextRun, WidthType, type ParagraphChild,
 } from "docx";
+import { brandEnd, brandTop, wordColour } from "@/lib/report-brand/docx";
+import { preparedBy } from "@/lib/report-brand/rules";
 import { AGAINST, change, type Sum } from "./overview-rules";
 import { GROUPS, shown, type Move } from "./rules";
 import type { RankReport } from "./report";
 
-const INK = "0F172A", MUTED = "64748B", BRAND = "0B5CD5", LINE = "CBD5E1", HEAD = "EEF2F9", GOOD = "047857", BAD = "B91C1C", FONT = "Calibri";
+const INK = "0F172A", MUTED = "64748B", LINE = "CBD5E1", HEAD = "EEF2F9", GOOD = "047857", BAD = "B91C1C", FONT = "Calibri";
 const t = (text: string, o: { bold?: boolean; color?: string; size?: number } = {}) => new TextRun({ text, bold: o.bold, color: o.color, size: o.size, font: FONT });
 const p = (kids: string | ParagraphChild[], after = 120) => new Paragraph({ children: typeof kids === "string" ? [t(kids)] : kids, spacing: { after } });
 const muted = (text: string) => p([t(text, { color: MUTED, size: 19 })]);
@@ -33,9 +35,10 @@ const pctCell = (now: number, was: number | undefined): Cell => { const c = was 
 
 export async function rankDocx(r: RankReport): Promise<Buffer> {
   const { view: v, over: o } = r, out: (Paragraph | Table)[] = [
-    p([t("Google rankings", { color: BRAND, bold: true, size: 22 })], 60),
+    ...brandTop(r.by),
+    p([t("Google rankings", { color: wordColour(r.by), bold: true, size: 22 })], 60),
     new Paragraph({ heading: HeadingLevel.TITLE, spacing: { after: 80 }, children: [t(r.title, { bold: true, size: 44, color: INK })] }),
-    muted(`${r.site} · ${r.where} · ${day(r.from)} to ${day(r.to)}`), muted(`${r.date} · Prepared by ${r.by}`),
+    muted(`${r.site} · ${r.where} · ${day(r.from)} to ${day(r.to)}`), muted(`${r.date}${preparedBy(r.by)}`),
   ];
   if (o) {
     const x = o.periods, s = x.now.sum!, row = (label: string, f: (s: Sum) => number, text: (s: Sum) => string): Cell[] => [label, { text: text(s), bold: true }, ...AGAINST.map(([k]) => pctCell(f(s), x[k].sum ? f(x[k].sum!) : undefined))];
@@ -65,14 +68,14 @@ export async function rankDocx(r: RankReport): Promise<Buffer> {
   out.push(p("", 60), muted("Positions, clicks and views are Google's own numbers from Search Console. A position is the average for the day. Google publishes them two to three days late."));
 
   const doc = new Document({
-    creator: r.by, title: `Google rankings: ${r.title}`,
+    creator: r.by.name, title: `Google rankings: ${r.title}`,
     styles: { default: {
       document: { run: { font: FONT, size: 22, color: INK } }, heading1: { run: { font: FONT, size: 28, bold: true, color: INK } },
     } },
     sections: [{
       properties: { page: { margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [t(`Google rankings · ${r.title} · `, { color: MUTED, size: 16 }), new TextRun({ children: [PageNumber.CURRENT, " / ", PageNumber.TOTAL_PAGES], color: MUTED, size: 16, font: FONT })] })] }) },
-      children: out,
+      children: [...out, ...brandEnd(r.by, "rank")],
     }],
   });
   return Packer.toBuffer(doc);

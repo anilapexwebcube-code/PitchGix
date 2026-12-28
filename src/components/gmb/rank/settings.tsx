@@ -7,6 +7,8 @@ import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Card, Field, Input, Select, buttonClass } from "@/components/ui";
 import type { Business } from "@/lib/gmb/rank/store";
+import { LinkTools } from "@/components/share/link-tools";
+import type { LinkInfo } from "@/lib/share-links/rules";
 import { TagInput } from "./tags";
 import { Toggle } from "./parts";
 
@@ -30,21 +32,22 @@ export function SiteSettings({ id, site, start, known, businesses }: { id: strin
   );
 }
 
-export function ShareCard({ id, start, origin }: { id: string; start: string | null; origin: string }) {
-  const [token, setToken] = useState(start), [busy, setBusy] = useState(false), url = token ? `${origin}/r/rank/${token}` : "";
+export function ShareCard({ id, start }: { id: string; start: LinkInfo | null }) {
+  const [link, setLink] = useState(start), [busy, setBusy] = useState(false), url = link?.url ?? "";
   const set = async (on: boolean) => {
     setBusy(true);
     const r = await shareAction(id, on).catch(() => null);
     setBusy(false);
     if (!r?.ok) { toast.error(r?.error ?? "We couldn't reach the server. Try again."); return; }
-    setToken(r.token); toast.success(on ? "The client link is ready." : "The link is off. Nobody can open it any more.");
+    setLink(r.link); toast.success(on ? "The client link is ready." : "The link is off. Nobody can open it any more.");
   };
   return (
     <Card>
       <div className="flex flex-wrap items-start gap-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700"><Icon name="share" size={18} /></span>
         <div className="min-w-0 flex-1 basis-64"><h2 className="text-[0.9375rem] font-semibold text-slate-900">Client link</h2><p className="mt-0.5 text-sm leading-6 text-slate-600">Anyone with this link sees the report of this website, always with the newest numbers, and can save it as PDF or Word. No sign-in, and search engines do not list it.</p></div>
-        <Toggle on={!!token} onChange={(on) => void set(on)} disabled={busy} label="Client link" /></div>
+        <Toggle on={!!link} onChange={(on) => void set(on)} disabled={busy} label="Client link" /></div>
       {url && <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4"><Input readOnly value={url} aria-label="Client link" onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 basis-64" /><button type="button" onClick={() => copyText(url, "Link copied.")} className={buttonClass("secondary")}><Icon name="copy" size={15} />Copy</button><a href={url} target="_blank" rel="noreferrer" className={buttonClass("secondary")}><Icon name="external" size={15} />Open</a></div>}
+      {link && <LinkTools of={{ kind: "rank", id }} start={link} className="mt-4" />}
     </Card>
   );
 }

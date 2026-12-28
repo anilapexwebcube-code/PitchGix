@@ -2,7 +2,7 @@
 // pictures taken by headless Chrome from the signed print copy.
 import { connection } from "next/server";
 import { elementPngs } from "@/lib/pdf";
-import { getSettings } from "@/lib/settings";
+import { reportBy } from "@/lib/report-brand/store";
 import { deepFile, deepForDownload, deepPrintLink } from "@/lib/gmb/deep/access";
 import { deepDocx } from "@/lib/gmb/deep/docx";
 
@@ -23,8 +23,7 @@ export async function GET(req: Request) {
     console.error("deep docx maps", e);
   }
   try {
-    const s = await getSettings();
-    const file = await deepDocx(l, s.companyName || s.appName, maps);
+    const file = await deepDocx(l, await reportBy(l.deep.createdBy), maps);
     return new Response(new Uint8Array(file), { headers: { "content-type": DOCX, "content-disposition": deepFile(l, "docx"), "cache-control": "private, no-store" } });
   } catch (e) {
     console.error("deep docx", e);

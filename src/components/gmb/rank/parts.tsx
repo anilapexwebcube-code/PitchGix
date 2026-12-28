@@ -1,5 +1,6 @@
 "use client";
 // Small parts of Rank alerts: the switch, a position, a change, and a line of positions.
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import SquishSwitch from "@/components/reactbits/SquishSwitch";
 import { Icon, InlineIcon, type IconName } from "@/components/icons";
@@ -30,6 +31,13 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
     <SquishSwitch checked={on} onChange={onChange} ariaLabel={label} disabled={disabled} width={46} height={26} radius={13} colorDuration={180}
       trackColor="var(--color-slate-300)" trackOnColor="var(--color-brand-600)" thumbColor="#ffffff" thumbOnColor="#ffffff" className="shrink-0" />
   );
+}
+
+/** Why "In PitchGix" does nothing now: the person who gets the alerts turned rank alerts off, or paused the bell, in their profile. */
+export function BellOff({ own }: { own: boolean }) {
+  return own
+    ? <>Rank alerts are off or paused in <Link href="/account#notifications" className="font-semibold text-brand-700 hover:underline">your profile</Link>, so none reach your bell.</>
+    : <>The owner has rank alerts off or paused in their profile, so none reach their bell.</>;
 }
 
 /** A row with a switch at its right; the whole row is not clickable, so a text can be selected. */

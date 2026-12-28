@@ -3,6 +3,8 @@ import { after } from "next/server";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, t } from "@/db";
+import type { LinkInfo } from "@/lib/share-links/rules";
+import { linkInfo } from "@/lib/share-links/store";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { decrypt } from "@/lib/crypto";
@@ -141,12 +143,12 @@ export async function wordsAction(id: string, kind: "brand" | "area", words: str
   const u = await user();
   return run(async () => { await saveWords(await mustLoad(u, String(id)), kind === "area" ? "area" : "brand", words); return "Words saved. Counting the searches again."; });
 }
-export async function shareAction(id: string, on: boolean): Promise<{ ok: true; token: string | null } | Failed> {
+export async function shareAction(id: string, on: boolean): Promise<{ ok: true; link: LinkInfo | null } | Failed> {
   const u = await user();
   try {
     const tr = await mustLoad(u, String(id)), token = await setShare(tr, on === true);
     await audit(u.id, on ? "rank.share" : "rank.unshare", { id: tr.id, site: siteName(tr.property) });
-    return { ok: true, token };
+    return { ok: true, link: await linkInfo("rank", token, tr.name || siteName(tr.property), tr.ownerId) };
   } catch (e) { return failed(e, "The link could not be changed. Try again."); }
 }
 

@@ -101,7 +101,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
             {link && <ShareLinks business={c.name} link={link} page={pageUrlOf(ask)} reachable={reachable} designer={u.tools.includes("gmb_review_link")} />}
             <div id="notes" className="scroll-mt-20">
               <Card padded={!notes.length} title={`Private notes${unread ? ` · ${unread} new` : ""}`} description="From customers who picked a low face on the request page">
-                {notes.length ? <Notes clientId={c.id} rows={notes} /> : <p className="text-sm text-slate-500">None yet. You get a notification and an email for each one.</p>}
+                {notes.length ? <Notes clientId={c.id} rows={notes} /> : <p className="text-sm text-slate-500">None yet. You get an email for each one, and the bell tells you too, unless you turned reviews off in your profile.</p>}
               </Card>
             </div>
           </div>

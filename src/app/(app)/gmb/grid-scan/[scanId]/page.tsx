@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { requireTool } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
-import { env } from "@/lib/env";
+import { linkInfo } from "@/lib/share-links/store";
 import { getSettings } from "@/lib/settings";
 import { UUID } from "@/lib/gmb/grid/access";
 import { reportProps } from "@/lib/gmb/grid/report-data";
@@ -60,7 +60,7 @@ async function Body({ params }: { params: Promise<{ scanId: string }> }) {
             <LinkButton href={`/gmb/grid-scan/new?from=${scan.id}`} variant="secondary"><Icon name="plus" size={16} /> New scan</LinkButton>
             {done && (
               <>
-                <ShareButton id={scan.id} link={scan.shareToken ? `${env.appUrl}/r/grid/${scan.shareToken}` : null} />
+                <ShareButton id={scan.id} link={await linkInfo("grid", scan.shareToken, scan.config.business.name, scan.createdBy)} />
                 <ScheduleButton id={scan.id} zones={timeZones(settings.timezone)} rule={defaultRule(settings.timezone)} mailbox={mb?.email ?? null} credits={total * results.length} />
                 <Downloads query={`scan=${scan.id}`} />
                 <BoostMenu items={[

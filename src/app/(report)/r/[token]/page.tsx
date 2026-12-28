@@ -1,41 +1,45 @@
 import { Suspense } from "react";
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
-import { getSettings } from "@/lib/settings";
+import { reportMeta } from "@/lib/report-brand/meta";
+import { reportBy } from "@/lib/report-brand/store";
 import { previousAudit } from "@/lib/gmb/audits";
 import { rivalRanks, type RivalRank } from "@/lib/gmb/widget/rivals";
 import { AuditReport } from "@/components/gmb/audit-report";
+import { BrandStyle, OfferBlock, PreparedBy } from "@/components/report-brand";
+import { linkWall, noReport } from "@/components/share/link-wall";
 import { PanelSkeleton } from "@/components/ui";
 import { ReportDownloads } from "@/app/(app)/gmb/audit/report/[auditId]/print-button";
 
-export const metadata: Metadata = { title: "Local SEO audit", robots: { index: false, follow: false } };
+export const generateMetadata = async ({ params }: PageProps<"/r/[token]">) => reportMeta("Local SEO audit", "audit", { token: (await params).token });
 
 async function Body({ params }: { params: Promise<{ token: string }> }) {
   await connection();
   const { token } = await params;
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) notFound();
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return noReport();
   const [row] = await db.select({ audit: t.gmbAudits, client: t.gmbClients }).from(t.gmbAudits)
     .innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId))
     .where(and(eq(t.gmbAudits.shareToken, token), eq(t.gmbAudits.status, "done"))).limit(1);
-  if (!row) notFound();
-  const { audit: a, client } = row;
-  const [previous, s, [lead]] = await Promise.all([
-    previousAudit(a), getSettings(),
+  if (!row) return noReport();
+  const { audit: a, client } = row, by = await reportBy(client.createdBy);
+  const wall = await linkWall(token, by);
+  if (wall) return wall;
+  const [previous, [lead]] = await Promise.all([
+    previousAudit(a),
     // asked for through the audit widget: the competitors the person picked
     db.select({ options: t.auditRequests.options, business: t.auditRequests.business }).from(t.auditRequests)
       .where(eq(t.auditRequests.auditId, a.id)).orderBy(desc(t.auditRequests.createdAt)).limit(1),
   ]);
   const ranks = lead ? rivalRanks(a.results.rank?.ok ? a.results.rank.data : null, lead.business, lead.options.competitors) : [];
-  const by = s.companyName || s.appName;
   return (
     <>
+      <BrandStyle by={by} />
       <div className="mb-4 flex justify-end print:hidden"><ReportDownloads query={`token=${encodeURIComponent(token)}`} /></div>
       {ranks.length > 0 && <Rivals ranks={ranks} name={client.name} />}
-      <AuditReport audit={a} client={client} previous={previous} preparedBy={by} />
-      <footer className="mt-8 border-t border-line pt-4 text-xs text-slate-500">Prepared by {by}.</footer>
+      <AuditReport audit={a} client={client} previous={previous} by={by} />
+      <OfferBlock by={by} kind="audit" className="mt-6" />
+      {by.name && <footer className="mt-8 border-t border-line pt-4 text-xs text-slate-500"><PreparedBy by={by} /></footer>}
     </>
   );
 }

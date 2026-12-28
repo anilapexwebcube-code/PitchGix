@@ -74,7 +74,7 @@ async function Body() {
             <Field label="Default timezone" hint="Used for new mailboxes.">
               <Select name="timezone" defaultValue={s.timezone}>{Intl.supportedValuesOf("timeZone").map((z) => <option key={z}>{z}</option>)}</Select>
             </Field>
-            <Field label="Company name (email footer)"><Input name="companyName" defaultValue={s.companyName} /></Field>
+            <Field label="Company name (email footer)" hint="Also after &quot;Prepared by&quot; on client reports, unless the sender set their own name under Report branding in their profile."><Input name="companyName" defaultValue={s.companyName} /></Field>
             <Field label="Company postal address (email footer)" hint="US CAN-SPAM rules require a valid postal address in commercial email."><Input name="companyAddress" defaultValue={s.companyAddress} /></Field>
           </div>
         </Card>

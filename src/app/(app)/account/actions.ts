@@ -3,6 +3,7 @@
 // Every action here works before two-step sign-in is set up (it is how you set it up).
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { db, t } from "@/db";
 import {
   audit, checkPassword, clientIp, hashPassword, passwordSchema, requireUser, revokeOtherSessions, type CurrentUser,
@@ -13,6 +14,8 @@ import { getSettings } from "@/lib/settings";
 import { newRecoveryCodes, newTotpSecret, normalizeRecovery, verifyTotp } from "@/lib/totp";
 import { run } from "@/lib/action";
 import { revokeTokens } from "@/lib/api-tokens";
+import { notifyPrefsOf, saveNotifyPrefs } from "@/lib/notify";
+import { canSwitch, setKind } from "@/lib/notify-prefs";
 import type { ActionResult } from "@/components/forms";
 
 export type CodesResult = (ActionResult & { codes?: string[] }) | null;
@@ -66,6 +69,20 @@ export async function updateProfile(_p: ActionResult, f: FormData): Promise<Acti
     await audit(u.id, "account.profile", { name });
     revalidatePath("/", "layout");
     return "Profile saved.";
+  });
+}
+
+const notifyChange = z.union([
+  z.strictObject({ paused: z.boolean() }),
+  z.strictObject({ kind: z.string().refine(canSwitch, "This notification is always on."), on: z.boolean() }),
+]);
+
+/** One switch of the Notifications card, for the signed-in user only. Only the change is sent, so another tab's choices stay. */
+export async function saveNotifyChoice(input: unknown): Promise<ActionResult> {
+  const u = await me();
+  return run(async () => {
+    const c = notifyChange.parse(input), now = await notifyPrefsOf(u.id);
+    await saveNotifyPrefs(u.id, "paused" in c ? { ...now, paused: c.paused } : setKind(now, c.kind, c.on));
   });
 }
 

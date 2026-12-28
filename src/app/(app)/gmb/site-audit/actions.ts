@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, t } from "@/db";
+import { dropLink, guardNewLink, ownLink } from "@/lib/share-links/store";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { FetchError, normalizeUrl } from "@/lib/gmb/safe-fetch";
@@ -166,11 +167,16 @@ export async function shareReport(_: ActionResult, f: FormData): Promise<ActionR
     const { u, r } = await ownedRun(str(f, "run"));
     if (str(f, "off") === "1") {
       await db.update(t.siteRuns).set({ shareToken: null }).where(eq(t.siteRuns.id, r.id));
+      await dropLink(r.shareToken);
       await audit(u.id, "site_audit.share_off", { run: r.id });
       return "Link turned off.";
     }
     if (r.status !== "done") throw new Error("Share the report once the crawl has finished.");
-    if (!r.shareToken) await db.update(t.siteRuns).set({ shareToken: randomBytes(18).toString("base64url") }).where(eq(t.siteRuns.id, r.id));
+    if (!r.shareToken) {
+      const token = randomBytes(18).toString("base64url");
+      await db.update(t.siteRuns).set({ shareToken: token }).where(eq(t.siteRuns.id, r.id));
+      await guardNewLink(token, (await ownLink("site", r.id, u))?.ownerId ?? null);
+    }
     await audit(u.id, "site_audit.share", { run: r.id });
     return "Client link ready.";
   });

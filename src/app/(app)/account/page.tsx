@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import QRCode from "qrcode";
 import { db, t } from "@/db";
@@ -8,7 +9,17 @@ import { getSettings } from "@/lib/settings";
 import { otpauthUri } from "@/lib/totp";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Field, Input, Notice, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { notifyPrefsOf } from "@/lib/notify";
+import { choicesFor } from "@/lib/notify-prefs";
+import type { ToolKey } from "@/lib/tools";
+import { getLook } from "@/lib/look/store";
+import { hasClientLinks, makesReports } from "@/lib/report-brand/rules";
+import { brandOf, clientBoxes, brandUseOf } from "@/lib/report-brand/store";
+import { cnameTarget, domainOf } from "@/lib/share-links/domain";
 import { CodesForm } from "./codes-form";
+import { NotifyChoices } from "./notify-choices";
+import { ReportBranding } from "./report-branding";
+import { ScrollToHash } from "../settings/scroll-to-hash";
 import {
   cancelTwoStep, changePassword, confirmTwoStep, updateProfile, disableTwoStep, newRecoveryCodesAction, signOutDevice, signOutOthers, startTwoStep,
 } from "./actions";
@@ -120,11 +131,36 @@ async function Devices({ userId, current }: { userId: string; current: string })
   );
 }
 
-async function Body({ required }: { required: boolean }) {
-  const u = await requireUser({ allowNo2fa: true });
+/** What reaches the bell. Someone without tools gets no notifications, so there is nothing to choose. */
+async function Notifications({ userId, tools }: { userId: string; tools: ToolKey[] }) {
+  const choices = choicesFor(tools);
+  if (!choices.length) return null;
+  const saved = await notifyPrefsOf(userId);
+  // the bell links here
+  return <div id="notifications" className="scroll-mt-24"><NotifyChoices choices={choices} saved={saved} /><ScrollToHash /></div>;
+}
+
+async function Branding({ userId, tools }: { userId: string; tools: ToolKey[] }) {
+  const [{ brand, logo, offer }, s, w, use, domain, boxes] = await Promise.all([brandOf(userId), getSettings(), getLook(), brandUseOf(userId), domainOf(userId), clientBoxes(userId)]);
+  return <ReportBranding saved={brand} logo={logo} look={w.themes[w.fallback]} workspace={s.companyName || s.appName} offer={offer} use={use} domain={domain} target={cnameTarget()} boxes={boxes}
+    links={hasClientLinks(tools)} campaigns={tools.includes("link_building")} />;
+}
+
+async function Body({ required, tab }: { required: boolean; tab: "profile" | "branding" }) {
+  const u = await requireUser({ allowNo2fa: tab === "profile" });
+  const mustSetUp = required && !u.totpEnabled;
+  // someone whose tools make no client report has nothing to brand
+  const tabs = !mustSetUp && makesReports(u.tools) && (
+    <nav aria-label="Your account" className="pgx-seg">
+      <Link href="/account" aria-current={tab === "profile" ? "page" : undefined}>Profile and security</Link>
+      <Link href="/account?tab=branding" aria-current={tab === "branding" ? "page" : undefined}>Report branding</Link>
+    </nav>
+  );
+  if (tabs && tab === "branding") return <div className="space-y-6">{tabs}<Branding userId={u.id} tools={u.tools} /></div>;
   return (
     <div className="space-y-6">
-      {required && !u.totpEnabled && (
+      {tabs}
+      {mustSetUp && (
         <Notice tone="amber">Your workspace requires two-step sign-in. Set it up below to continue using PitchGix.</Notice>
       )}
       <Card title="Profile" description="Your name is shown to your team on issues, notes and the top bar.">
@@ -137,6 +173,8 @@ async function Body({ required }: { required: boolean }) {
           <SubmitButton variant="secondary">Save profile</SubmitButton>
         </ActionForm>
       </Card>
+      {/* not while two-step sign-in has to be set up first: that card comes next then */}
+      {!mustSetUp && <Notifications userId={u.id} tools={u.tools} />}
       <TwoStep userId={u.id} email={u.email} />
       <Card title="Password">
         <ActionForm action={changePassword} resetOnSuccess className="space-y-3">
@@ -157,9 +195,9 @@ async function Body({ required }: { required: boolean }) {
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
     <>
-      <PageHeader title="Profile and security" description="Your name, password, two-step sign-in and signed-in devices." />
+      <PageHeader title="Profile and security" description="Your name, notifications, sign-in and devices, and your branding on client reports." />
       <Suspense fallback={<PanelSkeleton rows={8} />}>
-        {searchParams.then((sp) => <Body required={sp.required === "2fa"} />)}
+        {searchParams.then((sp) => <Body required={sp.required === "2fa"} tab={sp.tab === "branding" ? "branding" : "profile"} />)}
       </Suspense>
     </>
   );

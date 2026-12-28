@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
-import { env } from "@/lib/env";
 import { assignable, loadAudit, pendingSteps, previousAudit, stepsFor } from "@/lib/gmb/audits";
-import { getSettings } from "@/lib/settings";
+import { reportBy } from "@/lib/report-brand/store";
+import { linkInfo } from "@/lib/share-links/store";
+import { LinkTools } from "@/components/share/link-tools";
 import { AuditReport } from "@/components/gmb/audit-report";
 import { InlineAction } from "@/components/forms";
 import { Badge, Card, Input, PageHeader, PanelSkeleton } from "@/components/ui";
@@ -40,11 +41,11 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
     return <>{header}<AuditRunner auditId={a.id} pending={pendingSteps(a)} steps={stepsFor(a)} /></>;
   }
 
-  const [previous, issues, canAssign, settings] = await Promise.all([
+  const [previous, issues, canAssign, by] = await Promise.all([
     previousAudit(a),
     db.select().from(t.gmbIssues).where(eq(t.gmbIssues.auditId, a.id)),
     assignable(u, client.createdBy),
-    getSettings(),
+    reportBy(client.createdBy),
   ]);
   // the people who can open this audit, plus whoever an issue is already given to (so it still shows)
   const shown = [...new Set([...canAssign, ...issues.flatMap((i) => (i.assigneeId ? [i.assigneeId] : []))])];
@@ -52,7 +53,7 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
     .where(and(inArray(t.users.id, shown), eq(t.users.active, true))).orderBy(asc(t.users.name));
   const issueNodes = Object.fromEntries(issues.map((i) => [i.checkKey, <IssueForm key={`${i.id}-${i.updatedAt.getTime()}`} issue={i} people={people} />]));
   const failedSteps = stepsFor(a).filter((s) => a.results[s] && !a.results[s]!.ok);
-  const link = a.shareToken ? `${env.appUrl.replace(/\/$/, "")}/r/${a.shareToken}` : null;
+  const link = await linkInfo("audit", a.shareToken, client.name, client.createdBy);
   const open = issues.filter((i) => i.status === "open").length;
 
   return (
@@ -62,12 +63,15 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
         <Card title="Client report" description="A read-only page for the client, without the team's fix steps, notes or names." className="print:hidden"
           actions={link ? <Badge tone="green" dot>Shared</Badge> : <Badge tone="gray" dot>Not shared</Badge>}>
           {link ? (
+            <>
             <div className="flex flex-wrap items-center gap-2">
-              <Input readOnly value={link} className="min-w-0 flex-1 font-mono text-xs" aria-label="Client report link" />
-              <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-700 hover:underline">Open</a>
+              <Input readOnly value={link.url} className="min-w-0 flex-1 font-mono text-xs" aria-label="Client report link" />
+              <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-700 hover:underline">Open</a>
               <InlineAction action={setSharing} fields={{ id: a.id, on: "0" }} label="Turn off link" variant="danger"
                 confirm={{ title: "Turn off the client link?", message: "The link stops working. Creating a new one later gives a different address.", confirmLabel: "Turn off", tone: "danger" }} />
             </div>
+            <LinkTools of={{ kind: "audit", id: a.id }} start={link} className="mt-4" />
+            </>
           ) : (
             <InlineAction action={setSharing} fields={{ id: a.id, on: "1" }} label="Create client link" variant="primary" />
           )}
@@ -87,7 +91,7 @@ async function Body({ params }: { params: Promise<{ auditId: string }> }) {
           </Card>
         )}
 
-        <AuditReport audit={a} client={client} previous={previous} team issues={issueNodes} preparedBy={settings.companyName || settings.appName} />
+        <AuditReport audit={a} client={client} previous={previous} team issues={issueNodes} by={by} />
 
         <div className="flex justify-end print:hidden">
           <InlineAction action={deleteAudit} fields={{ id: a.id }} label="Delete this audit" variant="danger"

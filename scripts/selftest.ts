@@ -600,6 +600,36 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
   });
 }
 
+console.log("Report branding (database)");
+{
+  const { randomUUID } = await import("node:crypto");
+  const { brandUseOf, saveUse } = await import("../src/lib/report-brand/store");
+  const { dropLink, linkInfo, setEnds, setPassword } = await import("../src/lib/share-links/store");
+  await check("two branding settings saved at the same moment both stay", async () => {
+    const id = randomUUID();
+    try {
+      await saveUse(id, { passwords: false });
+      await Promise.all([saveUse(id, { passwords: true }), saveUse(id, { campaigns: true })]);
+      const use = await brandUseOf(id);
+      assert.deepEqual([use.passwords, use.campaigns], [true, true]);
+    } finally {
+      await db.delete(t.settings).where(eq(t.settings.key, `brand:use:${id}`));
+    }
+  });
+  await check("a link password and a last day set at the same moment both stay", async () => {
+    const token = `selftest${randomUUID()}`;
+    try {
+      await setEnds(token, "2030-01-01");
+      await Promise.all([setPassword(token, true), setEnds(token, "2030-02-02")]);
+      const link = await linkInfo("audit", token, "x", null);
+      assert.ok(link?.pass, "the password stays");
+      assert.equal(link?.ends, "2030-02-02");
+    } finally {
+      await dropLink(token);
+    }
+  });
+}
+
 console.log("Map rank grid");
 {
   const { areaKm2, distanceM, dotsIn, insidePolygon, makePoints } = await import("../src/lib/gmb/grid/geo");

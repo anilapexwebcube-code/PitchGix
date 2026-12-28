@@ -5,6 +5,9 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import type { Viewer } from "@/lib/scope";
 import { loadAudit } from "./audits";
+import { linkOpen } from "@/lib/share-links/visit";
+
+const LINK_CLOSED = "This link has ended or asks for its password. Load the page again.";
 
 export type ReportFile = { ok: true; row: NonNullable<Awaited<ReturnType<typeof loadAudit>>> } | { ok: false; error: string; status: number };
 
@@ -17,6 +20,7 @@ export async function auditForDownload(url: URL): Promise<ReportFile> {
     const [row] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits)
       .where(and(eq(t.gmbAudits.shareToken, token), eq(t.gmbAudits.status, "done"))).limit(1);
     if (!row) return { ok: false, error: "This report link no longer works.", status: 404 };
+    if (!(await linkOpen(token))) return { ok: false, error: LINK_CLOSED, status: 403 };
     auditId = row.id;
   } else {
     viewer = await requireTool("gmb_audit");

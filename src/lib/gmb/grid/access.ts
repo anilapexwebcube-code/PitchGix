@@ -5,6 +5,7 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { sign, verify } from "@/lib/crypto";
 import { loadScan, type LoadedScan } from "./run";
+import { linkOpen } from "@/lib/share-links/visit";
 
 export const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +18,7 @@ export async function sharedScan(token: string): Promise<LoadedScan | null> {
 
 export async function scanForDownload(url: URL): Promise<LoadedScan | null> {
   const token = url.searchParams.get("token");
-  if (token) return sharedScan(token);
+  if (token) return (await linkOpen(token)) ? sharedScan(token) : null;
   const u = await requireTool("gmb_grid_scan");
   const id = url.searchParams.get("scan") ?? "";
   const row = UUID.test(id) ? await loadScan(id, u) : null;

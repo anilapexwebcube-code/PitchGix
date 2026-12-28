@@ -6,6 +6,7 @@ import { randomToken } from "@/lib/crypto";
 import { sendMail } from "@/lib/mail";
 import { newMessageId } from "@/lib/mail/compose";
 import { notify } from "@/lib/notify";
+import { fromNameFor } from "@/lib/report-brand/store";
 import { getSettings } from "@/lib/settings";
 import type { Client } from "../reviews/store";
 import { monthSpan, showMonth } from "./rules";
@@ -56,7 +57,7 @@ export async function emailApproval(a: Approval, c: Client, mailboxId: string): 
   const [mb] = await db.select().from(t.mailboxes).where(and(eq(t.mailboxes.id, mailboxId), eq(t.mailboxes.ownerId, c.createdBy ?? ""))).limit(1);
   if (!mb) throw new Error("Pick a mailbox to send from.");
   if (mb.status === "error") throw new Error("That mailbox needs fixing first. Open Mailboxes, or pick another one.");
-  const company = (await getSettings()).companyName.trim(), from = mb.fromName || company || mb.email, month = showMonth(a.month), url = approvalUrl(a.token);
+  const company = (await getSettings()).companyName.trim(), from = await fromNameFor(c.createdBy!, mb.id, mb.fromName || company || mb.email), month = showMonth(a.month), url = approvalUrl(a.token);
   const until = a.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const lines = [`The Google posts for ${c.name} in ${month} are ready for you to look at. Approve each one, or send it back with a short reason.`, `No sign-in is needed. The link works until ${until}.`];
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#0f172a;max-width:560px">

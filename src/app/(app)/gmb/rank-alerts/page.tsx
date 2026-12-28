@@ -7,6 +7,7 @@ import { isAdmin } from "@/lib/scope";
 import { siteName } from "@/lib/gmb/rank/rules";
 import { emailOn, hasSearchConsole, listAlerts, listMapSchedules, listSlack, listTrackers, type AlertFilter, type TrackerCard } from "@/lib/gmb/rank/store";
 import { mailTo } from "@/lib/gmb/rank/work";
+import { whoWants } from "@/lib/notify";
 import { googleReady } from "@/lib/site-audit/google";
 import { Card, EmptyState, LinkButton, PageHeader, PanelSkeleton, Stat } from "@/components/ui";
 import { BrandGradient, CountUp, GlowLink } from "@/components/premium";
@@ -65,12 +66,12 @@ async function Alerts({ u, sp }: { u: CurrentUser; sp: Params }) {
 
 async function Maps({ u, sp }: { u: CurrentUser; sp: Params }) {
   const owners = await ownersFor(u, sp.by), [list, mail] = await Promise.all([listMapSchedules(viewAs(u, owners)), mailTo(u.id)]);
-  await nameOwners(owners, list.map((x) => x.owner));
+  const people = [...new Set(list.map((x) => x.owner))].filter((x) => x !== null), [wanted] = await Promise.all([whoWants(people, "rank"), nameOwners(owners, people)]);
   return (
     <div className="space-y-4">
       <OwnerFilter owners={owners} path={PATH} params={{ tab: "maps" }} />
       <p className="text-sm text-slate-600">Each scheduled map scan is compared with the one before it, keyword by keyword, over the same points. All alerts are off until you switch them on.</p>
-      {list.length ? list.map((s) => <MapRulesCard key={s.id} id={s.id} business={s.business} active={s.active} start={s.rules} mailbox={owners?.other ? "the owner of this scan" : mail?.to ?? ""} owner={owners?.all ? <UserName id={s.owner} name={owners.nameOf(s.owner)} /> : undefined}
+      {list.length ? list.map((s) => <MapRulesCard key={s.id} id={s.id} business={s.business} active={s.active} start={s.rules} mailbox={owners?.other ? "the owner of this scan" : mail?.to ?? ""} bellOff={!!s.owner && !wanted.includes(s.owner)} own={s.owner === u.id} owner={owners?.all ? <UserName id={s.owner} name={owners.nameOf(s.owner)} /> : undefined}
         about={`${words(s.keywords.length, "keyword")}, ${words(s.points, "point")}${s.active ? `, next scan ${dayText(s.next)}` : ""}`} />)
         : <Card><EmptyState title="No scheduled map scan yet" description="Map alerts work on scans that repeat. Schedule one for a business, and switch its alerts on here." action={<LinkButton href="/gmb/grid-scan/new"><Icon name="plus" size={16} /> Schedule a map scan</LinkButton>} /></Card>}
     </div>

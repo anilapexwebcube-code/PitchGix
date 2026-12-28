@@ -15,6 +15,7 @@ import { LogoMark, Wordmark } from "@/components/logo";
 import { Icon, SIDE_ICON } from "@/components/icons";
 import { MenuButton, MenuClose, RefreshButton, SearchBox, SideTheme, SideTip, SideToggle, ThemeToggle } from "@/components/shell";
 import { buttonClass, cx } from "@/components/ui";
+import { makesReports } from "@/lib/report-brand/rules";
 import { AccountMenu, NotificationBell } from "@/components/top-menus";
 
 // the browser tab shows the platform's own name too
@@ -67,7 +68,7 @@ async function TopMenus() {
   return (
     <>
       <NotificationBell />
-      <AccountMenu name={u.name} email={u.email} role={u.role} teamName={u.teamName} twoStep={u.totpEnabled} themes={u.role === "admin" || (await getLook()).choose} />
+      <AccountMenu name={u.name} email={u.email} role={u.role} teamName={u.teamName} twoStep={u.totpEnabled} themes={u.role === "admin" || (await getLook()).choose} reports={makesReports(u.tools)} />
     </>
   );
 }

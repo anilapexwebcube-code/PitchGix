@@ -12,7 +12,7 @@ const KINDS = {
  * PDF and Word buttons for one report. `query` is "audit=<id>" (team) or "token=<share token>" (client link);
  * `paths` points them at another report's routes, such as the deep audit's.
  */
-export function ReportDownloads({ query, paths, fallbackName = "Local SEO audit" }: { query: string; paths?: { pdf: string; docx: string }; fallbackName?: string }) {
+export function ReportDownloads({ query, paths, fallbackName = "Local SEO audit", small }: { query: string; paths?: { pdf: string; docx: string }; fallbackName?: string; /** quiet buttons for a row of a list */ small?: boolean }) {
   const [busy, setBusy] = useState<keyof typeof KINDS | null>(null);
   const [error, setError] = useState("");
 
@@ -21,7 +21,7 @@ export function ReportDownloads({ query, paths, fallbackName = "Local SEO audit"
     setBusy(kind);
     setError("");
     try {
-      const res = await fetch(`${paths?.[kind] ?? k.path}?${query}`, { cache: "no-store" });
+      const res = await fetch(`${paths?.[kind] ?? k.path}${query && `?${query}`}`, { cache: "no-store" });
       if (!res.ok || !(res.headers.get("content-type") || "").includes(k.type)) {
         const body = await res.json().catch(() => null) as { error?: string } | null;
         throw new Error(body?.error || `${k.what} could not be made (HTTP ${res.status}).`);
@@ -48,8 +48,8 @@ export function ReportDownloads({ query, paths, fallbackName = "Local SEO audit"
     <span className="inline-flex flex-col items-end gap-1 print:hidden">
       <span className="inline-flex gap-2">
         {(["pdf", "docx"] as const).map((kind) => (
-          <Button key={kind} variant={kind === "pdf" ? "primary" : "secondary"} onClick={() => download(kind)} disabled={busy != null}>
-            {busy === kind ? <>{spin} {KINDS[kind].busy}</> : KINDS[kind].label}
+          <Button key={kind} size={small ? "sm" : "md"} variant={small ? "ghost" : kind === "pdf" ? "primary" : "secondary"} onClick={() => download(kind)} disabled={busy != null}>
+            {busy === kind ? <>{spin} {KINDS[kind].busy}</> : small ? KINDS[kind].label.replace("Download ", "") : KINDS[kind].label}
           </Button>
         ))}
       </span>

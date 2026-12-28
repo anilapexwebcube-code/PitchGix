@@ -6,6 +6,7 @@ import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
+import { dropLink, guardNewLink, ownLink } from "@/lib/share-links/store";
 import { assignable, finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
 import { normalizeUrl } from "@/lib/gmb/safe-fetch";
 import { placeDetails, searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
@@ -257,7 +258,10 @@ export async function setSharing(_p: ActionResult, f: FormData): Promise<ActionR
     const on = str(f, "on") === "1";
     // only the audit's owner (or an admin) creates or turns off its client link
     if (!(await canSeeAudit(u, id))) throw new Error("That audit no longer exists.");
-    await db.update(t.gmbAudits).set({ shareToken: on ? randomToken(24) : null }).where(eq(t.gmbAudits.id, id));
+    const old = await ownLink("audit", id, u), token = on ? randomToken(24) : null;
+    await db.update(t.gmbAudits).set({ shareToken: token }).where(eq(t.gmbAudits.id, id));
+    await dropLink(old?.token ?? null);
+    if (token) await guardNewLink(token, (await ownLink("audit", id, u))?.ownerId ?? null);
     await audit(u.id, on ? "gmb.audit.share" : "gmb.audit.unshare", { id });
     return on ? "Client link created." : "Client link turned off. The old link no longer opens.";
   });

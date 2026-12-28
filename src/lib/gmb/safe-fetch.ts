@@ -41,6 +41,8 @@ function safeLookup(host: string, opts: { all?: boolean }, cb: (err: Error | nul
 export class FetchError extends Error {}
 
 export type Fetched = { status: number; url: string; headers: http.IncomingHttpHeaders; body: string };
+/** The same with the body as it came. `cut`: it was longer than allowed. */
+export type FetchedFile = Omit<Fetched, "body"> & { bytes: Buffer; cut: boolean };
 
 /** Turns what a person typed ("example.com", "http://x.com/a") into a checked https/http URL. */
 export function normalizeUrl(input: string): URL {
@@ -59,9 +61,9 @@ export function normalizeUrl(input: string): URL {
 }
 
 /** `timeoutMs` = longest silence; `deadline` (ms epoch) = the end of the whole request, however slowly data drips in. */
-function once(u: URL, ua: string, timeoutMs: number, deadline: number, maxBytes: number): Promise<Fetched> {
+function onceFile(u: URL, ua: string, timeoutMs: number, deadline: number, maxBytes: number): Promise<FetchedFile> {
   return new Promise((done, reject) => {
-    const resolve = (f: Fetched) => { clearTimeout(timer); done(f); };
+    const resolve = (f: FetchedFile) => { clearTimeout(timer); done(f); };
     const fail = (e: Error) => { clearTimeout(timer); reject(e); req.destroy(); };
     const mod = u.protocol === "https:" ? https : http;
     const req = mod.request(u, {
@@ -84,10 +86,10 @@ function once(u: URL, ua: string, timeoutMs: number, deadline: number, maxBytes:
       let size = 0;
       stream.on("data", (c: Buffer) => {
         size += c.length;
-        if (size > maxBytes) { resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }); req.destroy(); stream.destroy(); return; }
+        if (size > maxBytes) { resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, bytes: Buffer.concat(chunks), cut: true }); req.destroy(); stream.destroy(); return; }
         chunks.push(c);
       });
-      stream.on("end", () => resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
+      stream.on("end", () => resolve({ status: res.statusCode || 0, url: u.toString(), headers: res.headers, bytes: Buffer.concat(chunks), cut: false }));
       stream.on("error", unreadable);
     });
     req.on("timeout", () => req.destroy(new FetchError(`No answer within ${Math.round(timeoutMs / 1000)} seconds.`)));
@@ -96,6 +98,11 @@ function once(u: URL, ua: string, timeoutMs: number, deadline: number, maxBytes:
     req.end();
   });
 }
+
+const once = async (...a: Parameters<typeof onceFile>): Promise<Fetched> => {
+  const { status, url, headers, bytes } = await onceFile(...a);
+  return { status, url, headers, body: bytes.toString("utf8") };
+};
 
 function plainError(e: Error & { code?: string }): string {
   if (e.code === "ENOTFOUND") return "The website's name does not exist (DNS).";
@@ -116,11 +123,16 @@ export async function safeGetOnce(input: string | URL, opts: { ua?: string; time
 
 /** GET a public page, following redirects (each hop checked again). */
 export async function safeGet(input: string | URL, opts: { ua?: string; timeoutMs?: number; maxBytes?: number } = {}): Promise<Fetched> {
+  const { status, url, headers, bytes } = await safeGetFile(input, opts);
+  return { status, url, headers, body: bytes.toString("utf8") };
+}
+/** The same for a file, such as a picture. */
+export async function safeGetFile(input: string | URL, opts: { ua?: string; timeoutMs?: number; maxBytes?: number } = {}): Promise<FetchedFile> {
   let u = typeof input === "string" ? normalizeUrl(input) : input;
   const timeoutMs = opts.timeoutMs ?? 15_000;
   const deadline = Date.now() + timeoutMs * 2; // for all redirects together
   for (let hop = 0; hop <= 5; hop++) {
-    const r = await once(u, opts.ua || BROWSER_UA, timeoutMs, deadline, opts.maxBytes ?? 3_000_000);
+    const r = await onceFile(u, opts.ua || BROWSER_UA, timeoutMs, deadline, opts.maxBytes ?? 3_000_000);
     if (r.status >= 300 && r.status < 400 && r.headers.location) {
       u = normalizeUrl(new URL(String(r.headers.location), u).toString());
       continue;

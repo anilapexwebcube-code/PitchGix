@@ -173,6 +173,16 @@ When the app's address (`APP_URL`, or the tracking domain in Settings) cannot be
 
 Each `/api/cron` call works for at most 25 s, so it stays inside cron-job.org's request timeout and the function limit. After it has answered, the same call starts map rank grid scans that are due and goes on with unfinished ones.
 
+### Report domains (optional)
+
+A user can have client reports open at `report.their-agency.com` (Profile → Report branding). They add one CNAME record; PitchGix checks it and switches the domain on.
+
+- **`REPORT_DOMAIN_TARGET`** - what that record points at. Empty means the host of `APP_URL`. On Vercel, use the CNAME value the project shows under Settings → Domains.
+- **On Vercel, each domain also has to be added to the project.** With `VERCEL_API_TOKEN` and `VERCEL_PROJECT_ID` (and `VERCEL_TEAM_ID` for a team) PitchGix adds and removes it by itself. Without them, an admin adds it by hand under Settings → Domains; the user's card says so.
+- **On your own server**, the proxy in front of the app has to accept these hosts, get a certificate for each, and pass the `Host` header on.
+- The certificate is made by the hosting. The cron or the worker looks again every few minutes until the domain answers, then once a day.
+- On a report domain only reports open; the app and its sign-in do not.
+
 Run `npm run db:migrate` again whenever a new migration is added. Keep `ENCRYPTION_KEY` safe: if it is lost, every mailbox must be connected again.
 
 Free tier notes, from the providers' own pages:

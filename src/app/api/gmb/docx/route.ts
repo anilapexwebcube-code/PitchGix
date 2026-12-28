@@ -7,7 +7,7 @@ import { printLink } from "@/lib/gmb/print-link";
 import { attachment, auditForDownload } from "@/lib/gmb/report-access";
 import { auditDocx } from "@/lib/gmb/docx";
 import { previousAudit } from "@/lib/gmb/audits";
-import { getSettings } from "@/lib/settings";
+import { reportBy } from "@/lib/report-brand/store";
 
 export const maxDuration = 60;
 
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const found = await auditForDownload(url);
   if (!found.ok) return Response.json({ error: found.error }, { status: found.status });
   const { audit, client } = found.row;
-  const [previous, s] = await Promise.all([previousAudit(audit), getSettings()]);
+  const [previous, by] = await Promise.all([previousAudit(audit), reportBy(client.createdBy)]);
   // the map picture is a bonus: the file is still made without it
   let map: Uint8Array | null = null;
   if (audit.results.grid?.ok) {
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   }
   let file: Buffer;
   try {
-    file = await auditDocx(audit, client, previous, s.companyName || s.appName, map);
+    file = await auditDocx(audit, client, previous, by, map);
   } catch (e) {
     console.error("gmb docx", e);
     return Response.json({ error: `The Word file could not be made: ${(e as Error).message || "unknown error"}. Try again.` }, { status: 500 });

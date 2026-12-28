@@ -125,7 +125,7 @@ async function Leads({ searchParams }: { searchParams: Search }) {
         )}
       </div>
       {!rows.length ? (
-        <GlowCard><EmptyState title="No requests yet" description="When a visitor asks for an audit on your website, the person, the business and what they asked for show here, and you get a notification." /></GlowCard>
+        <GlowCard><EmptyState title="No requests yet" description="When a visitor asks for an audit on your website, the person, the business and what they asked for show here. The bell tells you too, unless you turned audit requests off in your profile." /></GlowCard>
       ) : (
         <GlowCard className="overflow-hidden">
           <Table>
