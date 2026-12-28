@@ -260,6 +260,13 @@
       "when": 1798481644828,
       "tag": "0036_support_ticket_user",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798483030057,
+      "tag": "0037_support_ticket_column_order",
+      "breakpoints": true
     }
   ]
 }

@@ -45,7 +45,7 @@ export function AdminSupport({ me, tickets }: { me: Person; tickets: Ticket[] })
       </div>
       <TicketList list={list} side="team" me={me} onOpen={setOpenId} empty={{ title: "No tickets match", description: "Try another status, priority or search." }} />
       {opened && <TicketDetails t={opened} side="team" me={me} onClose={() => setOpenId(null)} />}
-      {creating && <NewTicketDialog me={me} description="The ticket is added to the list under your name." onClose={() => setCreating(false)} onCreated={created} />}
+      {creating && <NewTicketDialog description="The ticket is added to the list under your name." onClose={() => setCreating(false)} onCreated={created} />}
     </>
   );
 }
