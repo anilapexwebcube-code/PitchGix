@@ -11,7 +11,7 @@ import { useRun } from "@/components/gmb/reviews/shared";
 import { Card, Field, Input, Select, cx } from "@/components/ui";
 import { COUNTRIES, DEVICES, MOST_KEYWORDS, inCountry, siteName } from "@/lib/gmb/rank/rules";
 import type { Business, Property } from "@/lib/gmb/rank/store";
-import { ToggleRow, words } from "./parts";
+import { BellOff, ToggleRow, words } from "./parts";
 import { KeywordPicker, type Found } from "./picker";
 import { TagInput } from "./tags";
 
@@ -33,8 +33,8 @@ const hostOf = (u: string) => { try { return new URL(/^https?:/i.test(u) ? u : `
 /** The business whose website this is. */
 const matching = (site: string, list: Business[]) => { const h = siteName(site).split("/")[0].toLowerCase(); return list.find((b) => { const w = b.website && hostOf(b.website); return !!w && (w === h || w.endsWith(`.${h}`)); })?.id ?? ""; };
 
-export function Setup({ properties, accounts, country: start, mailbox, businesses, known }: {
-  properties: Property[]; accounts: { id: string; email: string; error: string }[]; country: string; /** the address emails go to; "" = no mailbox to send from */ mailbox: string;
+export function Setup({ properties, accounts, country: start, mailbox, bellOff, businesses, known }: {
+  properties: Property[]; accounts: { id: string; email: string; error: string }[]; country: string; /** the address emails go to; "" = no mailbox to send from */ mailbox: string; /** rank alerts are off in the user's profile */ bellOff: boolean;
   businesses: Business[]; /** tags already in use */ known: string[];
 }) {
   const router = useRouter(), { busy, run } = useRun();
@@ -89,7 +89,7 @@ export function Setup({ properties, accounts, country: start, mailbox, businesse
           </fieldset>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <ToggleRow icon="mailboxes" on={email} onChange={setEmail} disabled={!mailbox} title="Email" about={mailbox ? <>One email a day at most, to <span className="break-all font-medium text-slate-800">{mailbox}</span></> : <>PitchGix sends from your own mailbox. <Link href="/mailboxes" className="font-semibold text-brand-700 hover:underline">Connect one</Link> to use this.</>} />
-            <ToggleRow icon="bell" on={inApp} onChange={setInApp} title="In PitchGix" about="Under the bell at the top, on every page" />
+            <ToggleRow icon="bell" on={inApp} onChange={setInApp} title="In PitchGix" about={bellOff ? <BellOff own /> : "Under the bell at the top, on every page"} />
             <div className="md:col-span-2"><ToggleRow icon="calendar" on={weekly} onChange={setWeekly} title="Weekly summary" about="Every Monday: the average position and the biggest gains and drops, also when nothing moved" /></div>
           </div>
           <p className="mt-3 text-xs text-slate-600">Slack channels are under Rank alerts, Email and Slack. A channel for all websites gets this one too.</p>

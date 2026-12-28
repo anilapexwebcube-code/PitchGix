@@ -126,18 +126,17 @@ export function NotificationBell() {
               </li>
             ))}
           </ul>
-          {feed.items.some((x) => x.read) && (
-            <div className="border-t border-line px-4 py-2 text-right">
-              <button type="button" onClick={clearRead} className="text-xs text-slate-500 hover:text-slate-800 hover:underline">Clear read</button>
-            </div>
-          )}
+          <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+            <Link href="/account#notifications" onClick={() => setOpen(false)} className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline"><Icon name="settings" size={13} />Choose what you get</Link>
+            {feed.items.some((x) => x.read) && <button type="button" onClick={clearRead} className="text-xs text-slate-500 hover:text-slate-800 hover:underline">Clear read</button>}
+          </div>
         </Panel>
       )}
     </div>
   );
 }
 
-export function AccountMenu({ name, email, role, teamName, twoStep, themes }: { name: string; email: string; role: "admin" | "member"; teamName: string | null; twoStep: boolean; themes: boolean }) {
+export function AccountMenu({ name, email, role, teamName, twoStep, themes, reports }: { name: string; email: string; role: "admin" | "member"; teamName: string | null; twoStep: boolean; themes: boolean; /** has a tool that makes client reports */ reports: boolean }) {
   const { open, setOpen, ref } = useDropdown();
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "?";
   const item = "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900";
@@ -156,6 +155,7 @@ export function AccountMenu({ name, email, role, teamName, twoStep, themes }: { 
           </div>
           <div className="my-1 border-t border-line" />
           <Link href="/account" className={item} onClick={() => setOpen(false)}><Icon name="user" size={16} />Profile and security</Link>
+          {reports && <Link href="/account?tab=branding" className={item} onClick={() => setOpen(false)}><Icon name="image" size={16} />Report branding</Link>}
           {themes && <Link href="/appearance" className={item} onClick={() => setOpen(false)}><Icon name="palette" size={16} />Appearance</Link>}
           {role === "admin" && <Link href="/settings" className={item} onClick={() => setOpen(false)}><Icon name="settings" size={16} />Workspace settings</Link>}
           {role === "admin" && <Link href="/team" className={item} onClick={() => setOpen(false)}><Icon name="team" size={16} />Team</Link>}

@@ -19,7 +19,7 @@ export async function recordRun(spender: Spender, action: ToolRun, details: Reco
 }
 
 type D = Record<string, unknown>;
-type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Link building" | "Reply desk";
+type Kind = "Businesses" | "Audits and scans" | "Tools" | "Client reports" | "Outreach" | "Link building" | "Reply desk";
 /** The actions shown, in plain words. Sign-ins, settings and team changes stay in the audit log on the Team page. */
 const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "gmb.client.create": ["Businesses", "Added a business"], "gmb.client.delete": ["Businesses", "Deleted a business"],
@@ -43,6 +43,9 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "rank.slack_add": ["Tools", "Added a Slack channel to Rank alerts"], "rank.slack_change": ["Tools", "Changed a Slack channel in Rank alerts"], "rank.slack_pause": ["Tools", "Paused a Slack channel in Rank alerts"], "rank.slack_resume": ["Tools", "Switched a Slack channel in Rank alerts on again"], "rank.slack_delete": ["Tools", "Deleted a Slack channel from Rank alerts"],
   "asks.email": ["Tools", "Emailed a review request"], "asks.share": ["Tools", "Opened a review request in WhatsApp or messages"], "asks.add": ["Tools", "Added customers to ask for a review"], "asks.remove": ["Tools", "Removed a customer from Get reviews"],
   "asks.switch": ["Tools", "Switched the review request automation"], "asks.settings": ["Tools", "Changed the review request settings"], "asks.hook": ["Tools", "Changed the address for other tools in Get reviews"],
+  "account.report_brand": ["Client reports", "Changed their report branding"], "account.report_brand_reset": ["Client reports", "Reset their report branding"], "account.report_logo": ["Client reports", "Changed their report logo"], "account.report_logo_removed": ["Client reports", "Removed their report logo"], "account.report_offer": ["Client reports", "Changed the offer on their reports"],
+  "account.report_use": ["Client reports", "Changed where their branding applies"], "account.report_sender": ["Client reports", "Changed the address for emails to clients"], "account.report_domain": ["Client reports", "Added a report domain"], "account.report_domain_check": ["Client reports", "Checked the DNS of a report domain"], "account.report_domain_removed": ["Client reports", "Removed a report domain"],
+  "share.password": ["Client reports", "Set a password on a client link"], "share.password_off": ["Client reports", "Removed the password of a client link"], "share.ends": ["Client reports", "Changed the last day of a client link"], "share.email": ["Client reports", "Emailed a client link"],
   "campaign.create": ["Outreach", "Made a campaign"], "campaign.start": ["Outreach", "Started a campaign"], "campaign.delete": ["Outreach", "Deleted a campaign"],
   "contact.create": ["Outreach", "Added a contact"], "contacts.import": ["Outreach", "Imported contacts"], "contacts.delete": ["Outreach", "Deleted contacts"], "list.delete": ["Outreach", "Deleted a list"],
   "deal.create": ["Outreach", "Added a deal"], "deal.delete": ["Outreach", "Deleted a deal"], "template.create": ["Outreach", "Made a template"], "template.delete": ["Outreach", "Deleted a template"],
@@ -55,7 +58,7 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "knowledge.create": ["Reply desk", "Added a fact"], "knowledge.update": ["Reply desk", "Changed a fact"], "knowledge.delete": ["Reply desk", "Deleted a fact"],
 };
 export const SHOWN_ACTIONS = Object.keys(ACTIONS);
-export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Link building", "Reply desk"];
+export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Client reports", "Outreach", "Link building", "Reply desk"];
 
 export type ActivityItem = { id: number; at: Date; userId: string | null; text: string; what: string; href: string | null };
 
@@ -87,6 +90,12 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
       return { what: [named(s(d.business)), plural(d.count, "customer", "customers"), typeof d.on === "boolean" ? (d.on ? "on" : "off") : "", s(d.channel) === "sms" ? "text message" : s(d.channel) === "whatsapp" ? "WhatsApp" : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/get-reviews/${s(d.business)}`) };
     case "posts.draft": case "posts.schedule": case "posts.publish": case "posts.sent": case "posts.delete": case "posts.approve": case "posts.picture": case "posts.plan": case "posts.plan_switch": case "posts.fill": case "posts.approval": case "posts.google_delete":
       return { what: [named(s(d.business)), plural(d.count, "post", "posts"), typeof d.on === "boolean" ? (d.on ? "on" : "off") : ""].filter(Boolean).join(" · "), href: live(s(d.business), `/gmb/posts/${s(d.business)}`) };
+    case "account.report_use": return { what: s(d.name) && `${s(d.name)} · ${d.on ? "on" : "off"}`, href: null };
+    case "account.report_sender": return { what: d.on === false ? "off" : s(d.email), href: null };
+    case "share.password": case "share.password_off": case "share.ends": case "share.email": {
+      const page = { audit: `/gmb/audit/report/${id}`, deep: `/gmb/deep-audit/${id}`, grid: `/gmb/grid-scan/${id}`, site: `/gmb/site-audit/${named(`project:${id}`)}`, rank: `/gmb/rank-alerts/${id}` }[s(d.kind)];
+      return { what: [named(id).replace(/^(sc-domain:|https?:\/\/)/, ""), action === "share.ends" ? s(d.day) || "no last day" : ""].filter(Boolean).join(" · "), href: page ? live(id, page) : null };
+    }
     case "tool.meta_tags": return { what: [s(d.url), d.keyword && `“${s(d.keyword)}”`].filter(Boolean).join(" · "), href: null };
     case "tool.review_link": return { what: s(d.business) || s(d.url), href: null };
     case "tool.review_reply": return { what: [s(d.business) || "Business not named", d.rating && `${s(d.rating)}-star review`].filter(Boolean).join(" · "), href: null };
@@ -109,21 +118,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The current names behind the ids in these entries (deleted items have none). */
 async function namesFor(rows: { action: string; details: unknown }[]): Promise<Map<string, string>> {
-  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set(), links: new Set(), rank: new Set() };
+  const want: Record<string, Set<string>> = { client: new Set(), deep: new Set(), scan: new Set(), site: new Set(), widget: new Set(), lead: new Set(), campaign: new Set(), contact: new Set(), deal: new Set(), links: new Set(), rank: new Set(), audit: new Set(), run: new Set() };
   const need: Record<string, [string, string]> = {
     "gmb.client.create": ["client", "id"], "gmb.audit.start": ["client", "clientId"], "gbp.review_reply": ["client", "business"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("reviews.") || k.startsWith("asks.") || k.startsWith("posts.")).map((k) => [k, ["client", "business"] as [string, string]])), "gmb.deep.start": ["deep", "id"], "gmb.deep.rerun": ["deep", "id"],
     "gmb.grid.start": ["scan", "id"], "site_audit.add": ["site", "id"], "site_audit.crawl": ["site", "id"], "gmb.widget.create": ["widget", "id"], "gmb.widget.lead_run": ["lead", "id"], "gmb.widget.lead_send": ["lead", "id"],
     "rank.add": ["rank", "id"], "rank.keywords": ["rank", "id"], "rank.rules": ["rank", "id"], "rank.settings": ["rank", "id"], "rank.share": ["rank", "id"], "rank.unshare": ["rank", "id"], "rank.note": ["rank", "id"], "rank.note_delete": ["rank", "id"],
     "campaign.start": ["campaign", "id"], "inbox.reply": ["contact", "contactId"], "inbox.compose": ["contact", "contactId"], "deal.create": ["deal", "id"], ...Object.fromEntries(Object.keys(ACTIONS).filter((k) => k.startsWith("link.")).map((k) => [k, ["links", "id"] as [string, string]])),
   };
+  const shared: Record<string, string> = { audit: "audit", deep: "deep", grid: "scan", site: "run", rank: "rank" };
   for (const r of rows) {
-    const n = need[r.action], id = n && s((r.details as D | null)?.[n[1]]);
+    const n = r.action.startsWith("share.") ? [shared[s((r.details as D | null)?.kind)] ?? "client", "id"] : need[r.action], id = n && s((r.details as D | null)?.[n[1]]);
     if (id && UUID.test(id)) want[n[0]].add(id);
   }
   const pick = async (key: string, run: (ids: string[]) => Promise<{ id: string; name: string | null }[]>) => (want[key].size ? run([...want[key]]) : []);
   const found = await Promise.all([
     pick("client", (ids) => db.select({ id: t.gmbClients.id, name: t.gmbClients.name }).from(t.gmbClients).where(inArray(t.gmbClients.id, ids))),
     pick("deep", (ids) => db.select({ id: t.gmbDeepAudits.id, name: sql<string>`coalesce(nullif(${t.gmbDeepAudits.name}, ''), (select c.name from ${t.gmbClients} c where c.id = ${t.gmbDeepAudits.clientId}))` }).from(t.gmbDeepAudits).where(inArray(t.gmbDeepAudits.id, ids))),
+    pick("audit", (ids) => db.select({ id: t.gmbAudits.id, name: t.gmbClients.name }).from(t.gmbAudits).innerJoin(t.gmbClients, eq(t.gmbClients.id, t.gmbAudits.clientId)).where(inArray(t.gmbAudits.id, ids))),
+    // a crawl opens on the page of its website, so that id comes along
+    pick("run", async (ids) => (await db.select({ id: t.siteRuns.id, project: t.siteProjects.id, name: t.siteProjects.domain }).from(t.siteRuns).innerJoin(t.siteProjects, eq(t.siteProjects.id, t.siteRuns.projectId)).where(inArray(t.siteRuns.id, ids)))
+      .flatMap((x) => [{ id: x.id, name: x.name }, { id: `project:${x.id}`, name: x.project }])),
     pick("scan", (ids) => db.select({ id: t.gridScans.id, name: sql<string>`${t.gridScans.config}->'business'->>'name'` }).from(t.gridScans).where(inArray(t.gridScans.id, ids))),
     pick("site", (ids) => db.select({ id: t.siteProjects.id, name: t.siteProjects.domain }).from(t.siteProjects).where(inArray(t.siteProjects.id, ids))),
     pick("widget", (ids) => db.select({ id: t.auditWidgets.id, name: t.auditWidgets.name }).from(t.auditWidgets).where(inArray(t.auditWidgets.id, ids))),

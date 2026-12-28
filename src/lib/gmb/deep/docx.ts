@@ -5,6 +5,9 @@ import {
   AlignmentType, BorderStyle, Document, Footer, HeadingLevel, ImageRun, Packer, PageNumber, Paragraph, ShadingType,
   Table, TableCell, TableRow, TextRun, WidthType, type ParagraphChild,
 } from "docx";
+import { brandEnd, brandTop, wordColour } from "@/lib/report-brand/docx";
+import { preparedBy } from "@/lib/report-brand/rules";
+import type { ReportBy } from "@/lib/report-brand/rules";
 import { gridLabel } from "@/lib/gmb/grid/geo";
 import { pillarLabel } from "@/lib/gmb/checks";
 import type { Severity } from "@/lib/gmb/types";
@@ -13,7 +16,7 @@ import { reportOf, type LoadedDeep } from "./run";
 import { GOALS } from "./types";
 
 const TZ = "Asia/Kolkata";
-const INK = "0F172A", MUTED = "64748B", BRAND = "0B5CD5", LINE = "CBD5E1", HEAD = "EEF2F9", GOOD = "047857", BAD = "B91C1C", WARN = "B45309";
+const INK = "0F172A", MUTED = "64748B", LINE = "CBD5E1", HEAD = "EEF2F9", GOOD = "047857", BAD = "B91C1C", WARN = "B45309";
 const FONT = "Calibri";
 const SEV: Record<Severity, string> = { critical: "Critical", warning: "Important", minor: "Minor" };
 const SEV_COLOR: Record<Severity, string> = { critical: BAD, warning: WARN, minor: MUTED };
@@ -24,8 +27,8 @@ const t = (text: string, o: { bold?: boolean; color?: string; size?: number; ita
   new TextRun({ text, bold: o.bold, color: o.color, size: o.size, italics: o.italics, font: FONT });
 const p = (kids: string | ParagraphChild[], after = 120) => new Paragraph({ children: typeof kids === "string" ? [t(kids)] : kids, spacing: { after } });
 const muted = (text: string) => p([t(text, { color: MUTED, size: 19 })]);
-const h1 = (n: number, text: string) =>
-  new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, spacing: { before: 320, after: 100 }, children: [t(`${String(n).padStart(2, "0")}  `, { color: BRAND }), t(text)] });
+const h1In = (color: string) => (n: number, text: string) =>
+  new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, spacing: { before: 320, after: 100 }, children: [t(`${String(n).padStart(2, "0")}  `, { color }), t(text)] });
 const h2 = (text: string) => new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 200, after: 80 }, children: [t(text)] });
 
 const border = { style: BorderStyle.SINGLE, size: 4, color: LINE };
@@ -56,9 +59,10 @@ function planList(items: PlanItem[]) {
 }
 
 /** `maps`: a picture of each keyword's rank map, in keyword order (null where it could not be taken). */
-export async function deepDocx(l: LoadedDeep, preparedBy: string, maps: (Uint8Array | null)[]): Promise<Buffer> {
+export async function deepDocx(l: LoadedDeep, by: ReportBy, maps: (Uint8Array | null)[]): Promise<Buffer> {
   const r = reportOf(l);
   if (!r || !l.scan) throw new Error("The rank grid of this audit is missing.");
+  const BRAND = wordColour(by), h1 = h1In(BRAND);
   const config = l.scan.config;
   const title = l.deep.name || l.client.name;
   const date = (l.deep.finishedAt ?? l.deep.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: TZ });
@@ -70,10 +74,11 @@ export async function deepDocx(l: LoadedDeep, preparedBy: string, maps: (Uint8Ar
 
   // cover
   out.push(
+    ...brandTop(by),
     p([t("Deep GBP audit", { color: BRAND, bold: true, size: 22 })], 60),
     new Paragraph({ heading: HeadingLevel.TITLE, spacing: { after: 80 }, children: [t(title, { bold: true, size: 44, color: INK })] }),
     muted([l.client.address, gridLabel(config), goal && `Goal: ${goal}`].filter(Boolean).join(" · ")),
-    muted(`${date} · Prepared by ${preparedBy}`),
+    muted(`${date}${preparedBy(by)}`),
   );
 
   // 01 score
@@ -156,12 +161,12 @@ export async function deepDocx(l: LoadedDeep, preparedBy: string, maps: (Uint8Ar
   if (l.deep.notes) out.push(h2("Notes"), p(l.deep.notes));
 
   const doc = new Document({
-    creator: preparedBy, title: `Deep GBP audit · ${title}`,
+    creator: by.name, title: `Deep GBP audit · ${title}`,
     styles: { default: { document: { run: { font: FONT, size: 21, color: INK } } } },
     sections: [{
       properties: { page: { margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [t(`Deep GBP audit · ${title} · page `, { color: MUTED, size: 16 }), new TextRun({ children: [PageNumber.CURRENT], color: MUTED, size: 16, font: FONT })] })] }) },
-      children: out,
+      children: [...out, ...brandEnd(by, "deep")],
     }],
   });
   return Packer.toBuffer(doc);

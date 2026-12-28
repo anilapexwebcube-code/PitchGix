@@ -9,6 +9,7 @@ import "server-only";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { env } from "@/lib/env";
+import { linkUrl } from "@/lib/share-links/store";
 import { randomToken } from "@/lib/crypto";
 import { notify } from "@/lib/notify";
 import { sendMail } from "@/lib/mail";
@@ -386,13 +387,13 @@ export async function sendReport(requestId: string): Promise<void> {
     if (!d) throw new Error("The full audit of this request was deleted.");
     const share = d.share ?? randomToken(24);
     if (!d.share) await db.update(t.gmbDeepAudits).set({ shareToken: share }).where(eq(t.gmbDeepAudits.id, lead.deepId!));
-    link = `${base()}/r/deep/${share}`;
+    link = await linkUrl("deep", share, lead.business.name, w.ownerId);
     score = lead.auditScore ?? lead.score;
   } else {
     if (!a) throw new Error("The report of this request was deleted.");
     const share = a.shareToken ?? randomToken(24);
     if (!a.shareToken) await db.update(t.gmbAudits).set({ shareToken: share }).where(eq(t.gmbAudits.id, a.id));
-    link = `${base()}/r/${share}`;
+    link = await linkUrl("audit", share, a.profile.businessName || lead.business.name, w.ownerId);
     score = a.score;
   }
   const first = lead.name.split(/\s+/)[0] || "there", biz = lead.business.name;

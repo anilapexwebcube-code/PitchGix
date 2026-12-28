@@ -9,6 +9,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, t } from "@/db";
 import { decrypt, encrypt, randomToken, sign, verify } from "@/lib/crypto";
 import { env } from "@/lib/env";
+import { fromNameFor } from "@/lib/report-brand/store";
 import { getSettings } from "@/lib/settings";
 import { owned, type Viewer } from "@/lib/scope";
 import { sendMail } from "@/lib/mail";
@@ -331,10 +332,10 @@ export async function emailInvite(ownerId: string, mailboxId: string, to: string
   if (mb.status === "error") throw new Error("That mailbox needs fixing first. Open Mailboxes, or pick another one.");
   const { url, expiresAt } = await inviteLink(ownerId);
   const company = (await getSettings()).companyName.trim();
-  const from = mb.fromName || company || mb.email;
-  const who = company || mb.fromName || "We";
+  const mine = await fromNameFor(ownerId, mb.id, ""), from = mine || mb.fromName || company || mb.email;
+  const who = mine || company || mb.fromName || "We";
   const until = expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  const subject = `Connect your Google Business Profile to ${company || mb.fromName || "us"}`;
+  const subject = `Connect your Google Business Profile to ${mine || company || mb.fromName || "us"}`;
   const lines = [
     `${who} would like to look after your Google Business Profile. Press the button, sign in with the Google account that owns the listing, and allow access.`,
     "You sign in on Google's own page, so your password is never shared. You can remove the access at any time in your Google account.",

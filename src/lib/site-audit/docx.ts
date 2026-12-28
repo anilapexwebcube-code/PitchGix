@@ -4,6 +4,9 @@ import {
   AlignmentType, BorderStyle, Document, Footer, HeadingLevel, Packer, PageNumber, Paragraph, ShadingType,
   Table, TableCell, TableRow, TextRun, WidthType, type ParagraphChild,
 } from "docx";
+import { brandEnd, brandTop, wordColour } from "@/lib/report-brand/docx";
+import { preparedBy } from "@/lib/report-brand/rules";
+import type { ReportBy } from "@/lib/report-brand/rules";
 import { CATEGORY, CLOSING_STEP, PRIORITY_LABEL, SEVERITY, issue, severityOf } from "./catalogue";
 import { detailText, pathOf } from "./detail";
 import { active, tasksOf } from "./rows";
@@ -11,14 +14,14 @@ import type { DoneRun } from "./access";
 import type { Severity } from "./types";
 
 const TZ = "Asia/Kolkata";
-const INK = "0F172A", MUTED = "64748B", BRAND = "0B5CD5", LINE = "CBD5E1", HEAD = "EEF2F9", GOOD = "047857", BAD = "B91C1C", WARN = "B45309";
+const INK = "0F172A", MUTED = "64748B", LINE = "CBD5E1", HEAD = "EEF2F9", GOOD = "047857", BAD = "B91C1C", WARN = "B45309";
 const FONT = "Calibri";
 const SEV_COLOR: Record<Severity, string> = { critical: BAD, high: "C2410C", medium: WARN, low: MUTED };
 
 const t = (text: string, o: { bold?: boolean; color?: string; size?: number } = {}) => new TextRun({ text, bold: o.bold, color: o.color, size: o.size, font: FONT });
 const p = (kids: string | ParagraphChild[], after = 120) => new Paragraph({ children: typeof kids === "string" ? [t(kids)] : kids, spacing: { after } });
 const muted = (text: string) => p([t(text, { color: MUTED, size: 19 })]);
-const h1 = (n: number, text: string) => new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, spacing: { before: 320, after: 100 }, children: [t(`${String(n).padStart(2, "0")}  `, { color: BRAND }), t(text)] });
+const h1In = (color: string) => (n: number, text: string) => new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, spacing: { before: 320, after: 100 }, children: [t(`${String(n).padStart(2, "0")}  `, { color }), t(text)] });
 const h2 = (text: string) => new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 200, after: 80 }, children: [t(text)] });
 const border = { style: BorderStyle.SINGLE, size: 4, color: LINE };
 const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
@@ -39,8 +42,9 @@ function table(head: Cell[], rows: Cell[][], widths?: number[]) {
 const tone = (n: number | null) => (n === null ? MUTED : n >= 80 ? GOOD : n >= 60 ? WARN : BAD);
 const num = (n: number) => n.toLocaleString("en-IN");
 
-export async function siteDocx(l: DoneRun, preparedBy: string): Promise<Buffer> {
+export async function siteDocx(l: DoneRun, by: ReportBy): Promise<Buffer> {
   const { run, project } = l;
+  const BRAND = wordColour(by), h1 = h1In(BRAND);
   const s = run.summary;
   const title = project.settings.businessName || project.domain;
   const date = (run.finishedAt ?? run.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: TZ });
@@ -49,10 +53,11 @@ export async function siteDocx(l: DoneRun, preparedBy: string): Promise<Buffer> 
   let n = 0;
 
   out.push(
+    ...brandTop(by),
     p([t("Website audit", { color: BRAND, bold: true, size: 22 })], 60),
     new Paragraph({ heading: HeadingLevel.TITLE, spacing: { after: 80 }, children: [t(title, { bold: true, size: 44, color: INK })] }),
     muted(`${project.domain} · ${num(run.pagesCrawled)} pages read${run.truncated ? " (partial crawl)" : ""}`),
-    muted(`${date} · Prepared by ${preparedBy}`),
+    muted(`${date}${preparedBy(by)}`),
   );
 
   out.push(h1(++n, "The short version"),
@@ -143,12 +148,12 @@ export async function siteDocx(l: DoneRun, preparedBy: string): Promise<Buffer> 
   }
 
   const doc = new Document({
-    creator: preparedBy, title: `Website audit · ${title}`,
+    creator: by.name, title: `Website audit · ${title}`,
     styles: { default: { document: { run: { font: FONT, size: 21, color: INK } } } },
     sections: [{
       properties: { page: { margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [t(`Website audit · ${project.domain} · page `, { color: MUTED, size: 16 }), new TextRun({ children: [PageNumber.CURRENT], color: MUTED, size: 16, font: FONT })] })] }) },
-      children: out,
+      children: [...out, ...brandEnd(by, "site")],
     }],
   });
   return Packer.toBuffer(doc);

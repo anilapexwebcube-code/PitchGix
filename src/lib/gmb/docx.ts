@@ -6,6 +6,9 @@ import {
   Table, TableCell, TableRow, TextRun, WidthType, type ParagraphChild,
 } from "docx";
 import { GRADE, PILLARS, SEVERITY_ORDER, band, checkCode, checkDef, gainIfFixed, mergedProfile, pillarLabel, ratingSteps, scoreIfFixed } from "./checks";
+import { brandEnd, brandTop, wordColour } from "@/lib/report-brand/docx";
+import { preparedBy } from "@/lib/report-brand/rules";
+import type { ReportBy } from "@/lib/report-brand/rules";
 import { benchmark, gridStats } from "./visibility";
 import { headline, schemaFor } from "./report-text";
 import type { AuditResults, AuditSummary, CheckOutcome, ProfileEntry, Severity, StepResult } from "./types";
@@ -25,11 +28,10 @@ const ok = <T,>(r: StepResult<T> | undefined): T | null => (r?.ok ? r.data : nul
 const ms = (v: number | null) => (v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
 const posLabel = (p: number | null) => (p == null ? "20+" : `#${p}`);
 const SEV: Record<Severity, string> = { critical: "Critical", warning: "Important", minor: "Minor" };
-const OWNER = { team: "Our team", client: "You (the owner)", both: "Together" } as const;
 const MARK = { pass: "✓", fail: "✗", na: "–" } as const;
 
 // ---------- styling ----------
-const INK = "0F172A", MUTED = "64748B", BRAND = "0B5CD5", LINE = "E2E8F0", HEAD = "F1F5F9";
+const INK = "0F172A", MUTED = "64748B", LINE = "E2E8F0", HEAD = "F1F5F9";
 const GOOD = "047857", BAD = "B91C1C";
 const FONT = "Calibri";
 
@@ -38,8 +40,8 @@ const t = (text: string, o: { bold?: boolean; color?: string; size?: number; ita
 const p = (kids: string | ParagraphChild[], o: { after?: number; before?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; keepNext?: boolean } = {}) =>
   new Paragraph({ children: typeof kids === "string" ? [t(kids)] : kids, spacing: { after: o.after ?? 120, before: o.before ?? 0 }, alignment: o.align, keepNext: o.keepNext });
 const muted = (text: string, after = 120) => p([t(text, { color: MUTED, size: 19 })], { after });
-const h1 = (n: string, text: string, pageBreak = false) =>
-  new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: pageBreak, keepNext: true, spacing: { before: 280, after: 100 }, children: [t(`${n}  `, { color: BRAND }), t(text)] });
+const h1In = (color: string) => (n: string, text: string, pageBreak = false) =>
+  new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: pageBreak, keepNext: true, spacing: { before: 280, after: 100 }, children: [t(`${n}  `, { color }), t(text)] });
 const h2 = (text: string) => new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 200, after: 80 }, children: [t(text)] });
 const bullet = (kids: string | ParagraphChild[]) => new Paragraph({ children: typeof kids === "string" ? [t(kids)] : kids, numbering: { reference: "dots", level: 0 }, spacing: { after: 60 } });
 
@@ -65,9 +67,11 @@ function table(rows: Cell[][], o: { head?: Cell[]; widths?: number[] } = {}) {
 const mark = (s: "pass" | "fail" | "na" | undefined) => ({ text: MARK[s ?? "na"], bold: true, color: s === "pass" ? GOOD : s === "fail" ? BAD : MUTED, align: "center" as const });
 
 /** The report as a .docx file. `mapPng` is the picture of the grid map (or null). */
-export async function auditDocx(a: DocxAudit, c: DocxClient, previous: DocxAudit | null, preparedBy: string, mapPng: Uint8Array | null): Promise<Buffer> {
+export async function auditDocx(a: DocxAudit, c: DocxClient, previous: DocxAudit | null, by: ReportBy, mapPng: Uint8Array | null): Promise<Buffer> {
   const s = a.summary;
   if (!s) throw new Error("This audit has no results yet.");
+  const BRAND = wordColour(by), h1 = h1In(BRAND);
+  const OWNER = { team: by.agency || "Our team", client: "You (the owner)", both: "Together" };
   const pr = mergedProfile(a.profile, a.results);
   const listing = ok(a.results.listing);
   const rank = ok(a.results.rank);
@@ -95,10 +99,11 @@ export async function auditDocx(a: DocxAudit, c: DocxClient, previous: DocxAudit
 
   // ---------- cover ----------
   out.push(
+    ...brandTop(by),
     p([t("LOCAL SEO AUDIT", { bold: true, color: BRAND, size: 18 })], { after: 60 }),
     new Paragraph({ heading: HeadingLevel.TITLE, children: [t(name)], spacing: { after: 80 } }),
     muted([pr.address || c.address, pr.primaryCategory].filter(Boolean).join(" · ")),
-    muted(`${day(done)} · Prepared by ${preparedBy}`, 240),
+    muted(`${day(done)}${preparedBy(by)}`, 240),
     table([[
       { text: [t(`${s.score ?? "–"}`, { bold: true, size: 56, color: INK }), t(" / 100", { color: MUTED })] },
       { text: [t(s.score != null ? `Grade ${GRADE(s.score)}` : "Not scored", { bold: true, size: 32 })] },
@@ -404,7 +409,7 @@ export async function auditDocx(a: DocxAudit, c: DocxClient, previous: DocxAudit
   }
 
   const doc = new Document({
-    creator: preparedBy,
+    creator: by.name,
     title: `Local SEO audit · ${name}`,
     description: `Google Business Profile audit of ${name}`,
     styles: {
@@ -421,7 +426,7 @@ export async function auditDocx(a: DocxAudit, c: DocxClient, previous: DocxAudit
       footers: {
         default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [t(`Local SEO audit · ${name} · page `, { color: MUTED, size: 16 }), new TextRun({ children: [PageNumber.CURRENT], color: MUTED, size: 16 }), t(" of ", { color: MUTED, size: 16 }), new TextRun({ children: [PageNumber.TOTAL_PAGES], color: MUTED, size: 16 })] })] }),
       },
-      children: out,
+      children: [...out, ...brandEnd(by, "audit")],
     }],
   });
   return Packer.toBuffer(doc);

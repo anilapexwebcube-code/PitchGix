@@ -1,13 +1,15 @@
 // The Business Profile audit report. Server component, no data loading or auth here: the team
 // page, the client link and the PDF all pass the rows in. `team` adds the fix steps and issue controls.
 // Layout uses sm: breakpoints only, so the A4 PDF (about 720 CSS px wide) gets the same layout as a screen.
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   CHECKS, GRADE, PILLARS, SEVERITY_ORDER, band, checkCode, checkDef, gainIfFixed, mergedProfile, pillarLabel, ratingSteps, scoreIfFixed,
 } from "@/lib/gmb/checks";
 import { benchmark, gridStats, type Benchmark, type GridStats } from "@/lib/gmb/visibility";
 import type { AuditResults, AuditSummary, CheckOutcome, GridData, MapResult, PlaceDetails, ProfileEntry, RankData, Severity, StepResult, WebsiteData } from "@/lib/gmb/types";
+import { BrandBar } from "@/components/report-brand";
 import { cx } from "@/components/ui";
+import { coverVars, preparedBy, type ReportBy } from "@/lib/report-brand/rules";
 import { GridMap } from "./report-map";
 import { rankColor } from "@/lib/gmb/visibility";
 import { headline, schemaFor } from "@/lib/gmb/report-text";
@@ -42,7 +44,8 @@ const SEV: Record<Severity, { label: string; cls: string }> = {
   warning: { label: "Important", cls: "bg-amber-500 text-white" },
   minor: { label: "Minor", cls: "bg-slate-500 text-white" },
 };
-const OWNER = { team: "Our team", client: "You (the owner)", both: "Together" } as const;
+/** Who does a fix: the agency by its own name once it set one. */
+const ownerIn = (by?: ReportBy) => ({ team: by?.agency || "Our team", client: "You (the owner)", both: "Together" });
 
 function Icon({ kind, className }: { kind: "pass" | "fail" | "na"; className?: string }) {
   const base = cx("inline-grid size-5 shrink-0 place-items-center rounded-full", className);
@@ -124,15 +127,16 @@ function ScoreRing({ score, size = 132 }: { score: number | null; size?: number 
 /** The basics every owner should have, in the order a customer meets them. */
 const GLANCE = ["verified", "hours", "description", "phone", "website_link", "photos", "rating", "reviews_replied", "map_top3", "local_schema", "speed_mobile", "ai_access"];
 
-export function AuditReport({ audit: a, client: c, previous, team, issues, preparedBy, forPrint }: {
+export function AuditReport({ audit: a, client: c, previous, team, issues, by, forPrint }: {
   audit: ReportAudit; client: ReportClient; previous?: ReportAudit | null; team?: boolean;
   /** team view: the issue rows with their controls, keyed by check */
   issues?: Record<string, ReactNode>;
-  preparedBy?: string;
+  /** who it is from: name, logo and cover colour */
+  by?: ReportBy;
   /** the copy headless Chrome turns into a PDF or Word picture: no live map */
   forPrint?: boolean;
 }) {
-  const s = a.summary;
+  const s = a.summary, OWNER = ownerIn(by);
   if (!s) return null;
   const p = mergedProfile(a.profile, a.results);
   const listing = ok(a.results.listing);
@@ -182,11 +186,12 @@ export function AuditReport({ audit: a, client: c, previous, team, issues, prepa
     <div className="space-y-5 [print-color-adjust:exact] print:space-y-8">
       {/* ---------- Cover ---------- */}
       <section className="overflow-hidden rounded-3xl text-white print:flex print:min-h-[1080px] print:break-after-page print:flex-col print:rounded-2xl"
-        style={{ background: "radial-gradient(120% 140% at 100% 0%, var(--pgx-cover-light), transparent 55%), linear-gradient(150deg, var(--pgx-cover-1), var(--pgx-cover-2) 55%, var(--pgx-cover-3))" }}>
+        style={{ background: "radial-gradient(120% 140% at 100% 0%, var(--pgx-cover-light), transparent 55%), linear-gradient(150deg, var(--pgx-cover-1), var(--pgx-cover-2) 55%, var(--pgx-cover-3))", ...(by?.accent ? coverVars(by.accent) : {}) } as CSSProperties}>
         <div className="p-6 sm:p-8">
+          {by && <BrandBar by={by} className="mb-6 text-white" />}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/70">
             <span className="font-mono font-semibold uppercase tracking-[0.18em] text-[var(--pgx-cover-accent)]">Local SEO audit{a.kind === "followup" ? " · progress" : ""}</span>
-            <span>{day(done)}{preparedBy ? ` · Prepared by ${preparedBy}` : ""}</span>
+            <span>{day(done)}{by ? preparedBy(by) : ""}</span>
           </div>
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-[1fr_auto] sm:items-center">
             <div className="min-w-0">

@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { db, t } from "@/db";
+import { LinkTools } from "@/components/share/link-tools";
+import type { LinkInfo } from "@/lib/share-links/rules";
+import { linkInfo } from "@/lib/share-links/store";
 import { requireTool } from "@/lib/auth";
 import { isUuid } from "@/lib/scope";
-import { env } from "@/lib/env";
 import { loadProject, runHistory, runPages } from "@/lib/site-audit/run";
 import { RUNNING } from "@/lib/site-audit/types";
 import { issue, severityOf, TIER } from "@/lib/site-audit/catalogue";
@@ -83,7 +85,6 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   const needsPages = tab === "pages" || tab === "links" || tab === "content";
   const pages = needsPages ? await runPages(run.id) : [];
   const ignores = tab === "issues" ? await db.select().from(t.siteIgnores).where(eq(t.siteIgnores.projectId, project.id)).orderBy(desc(t.siteIgnores.createdAt)) : [];
-  const appUrl = env.appUrl;
   const r = { ...run, summary: run.summary };
 
   return (
@@ -118,7 +119,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
             <div className="mb-3 flex items-end justify-between"><h2 className="text-lg font-semibold text-slate-900">Start with these</h2><Link href={href("plan")} className="text-sm font-medium text-brand-700 hover:underline">View the full plan <InlineIcon name="arrowRight" /></Link></div>
             <ActionPlan findings={run.findings} compact open={false} />
           </section>
-          <ShareCard runId={run.id} token={run.shareToken} appUrl={appUrl} />
+          <ShareCard runId={run.id} link={await linkInfo("site", run.shareToken, project.settings.businessName || project.domain, project.createdBy)} />
         </div>
       )}
 
@@ -160,8 +161,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   );
 }
 
-function ShareCard({ runId, token, appUrl }: { runId: string; token: string | null; appUrl: string }) {
-  const url = token ? `${appUrl}/r/site/${token}` : "";
+function ShareCard({ runId, link }: { runId: string; link: LinkInfo | null }) {
   return (
     <section className="rounded-2xl border border-[var(--pgx-card-border)] bg-surface p-5 shadow-[var(--pgx-card-shadow)]">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -169,10 +169,10 @@ function ShareCard({ runId, token, appUrl }: { runId: string; token: string | nu
           <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Icon name="share" size={16} /> Client report link</h2>
           <p className="mt-1 text-sm text-slate-500">A read-only report with your company name: the summary, the fix plan and the evidence, without your page table or settings. Search engines do not index it. It works until you turn it off.</p>
         </div>
-        {token ? <InlineAction action={shareReport} fields={{ run: runId, off: "1" }} label="Turn the link off" confirm={{ title: "Turn the client link off?", message: "Anyone who has it will no longer be able to open the report.", tone: "danger", confirmLabel: "Turn off" }} />
+        {link ? <InlineAction action={shareReport} fields={{ run: runId, off: "1" }} label="Turn the link off" confirm={{ title: "Turn the client link off?", message: "Anyone who has it will no longer be able to open the report.", tone: "danger", confirmLabel: "Turn off" }} />
           : <InlineAction action={shareReport} fields={{ run: runId }} label="Create the client link" variant="primary" />}
       </div>
-      {token && <div className="mt-4"><CopyLink url={url} /></div>}
+      {link && <div className="mt-4 space-y-4"><CopyLink url={link.url} /><LinkTools of={{ kind: "site", id: runId }} start={link} /></div>}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { audit, requireAnyTool, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { aiEnabled } from "@/lib/ai";
 import { randomToken } from "@/lib/crypto";
+import { dropLink, guardNewLink, ownLink } from "@/lib/share-links/store";
 import { isValidTimezone } from "@/lib/schedule";
 import { searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
 import { aiIdeas, plainIdeas, writeSummary } from "@/lib/gmb/grid/ai";
@@ -148,8 +149,11 @@ export async function shareAction(_p: ActionResult, f: FormData): Promise<Action
     const id = uuid.parse(str(f, "id")), on = str(f, "on") === "1";
     // only the scan's owner (or an admin) creates or turns off its client link
     if (!(await canSeeGridScan(u, id))) throw new Error("That scan no longer exists.");
-    const done = await db.update(t.gridScans).set({ shareToken: on ? randomToken(24) : null }).where(and(eq(t.gridScans.id, id), eq(t.gridScans.status, "done"))).returning({ id: t.gridScans.id });
+    const old = await ownLink("grid", id, u), token = on ? randomToken(24) : null;
+    const done = await db.update(t.gridScans).set({ shareToken: token }).where(and(eq(t.gridScans.id, id), eq(t.gridScans.status, "done"))).returning({ id: t.gridScans.id });
     if (!done.length) throw new Error("The scan is not finished yet.");
+    await dropLink(old?.token ?? null);
+    if (token) await guardNewLink(token, (await ownLink("grid", id, u))?.ownerId ?? null);
     await audit(u.id, on ? "gmb.grid.share" : "gmb.grid.unshare", { id });
     return on ? "Client link created." : "Client link turned off. The old link no longer opens.";
   });

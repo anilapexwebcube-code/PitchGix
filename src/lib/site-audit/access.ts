@@ -8,6 +8,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { sign, verify } from "@/lib/crypto";
 import { isUuid } from "@/lib/scope";
 import { loadProject } from "./run";
+import { linkOpen } from "@/lib/share-links/visit";
 
 export async function loadDone(runId: string) {
   const [run] = await db.select().from(t.siteRuns).where(eq(t.siteRuns.id, runId));
@@ -22,7 +23,7 @@ export async function siteForDownload(url: URL): Promise<DoneRun | null> {
   if (token) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
     const [row] = await db.select({ id: t.siteRuns.id }).from(t.siteRuns).where(eq(t.siteRuns.shareToken, token)).limit(1);
-    if (!row || !(await consumeRateLimit(`site-share-file:${row.id}`, { max: 20, windowMin: 60, lockMin: 60 }))) return null;
+    if (!row || !(await linkOpen(token)) || !(await consumeRateLimit(`site-share-file:${row.id}`, { max: 20, windowMin: 60, lockMin: 60 }))) return null;
     return loadDone(row.id);
   }
   const u = await requireTool("gmb_site_audit");

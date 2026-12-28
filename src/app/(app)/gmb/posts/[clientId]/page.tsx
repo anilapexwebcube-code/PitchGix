@@ -2,9 +2,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
-import { db, t } from "@/db";
 import { aiEnabled } from "@/lib/ai";
+import { clientBoxes } from "@/lib/report-brand/store";
 import { isAdmin } from "@/lib/scope";
 import { requireTool } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -29,7 +28,7 @@ async function Body({ params, searchParams }: { params: Promise<{ clientId: stri
   const plan = await ensurePlan(c.id);
   const [posts, queue, photos, pictures, approvals, profile, aiOn, mailboxes] = await Promise.all([
     listCalendar(c.id), planQueue(plan), listPhotos(c.id), picturesUsed(u.id), listApprovals(c.id, plan.timezone), profileOf(c.id), aiEnabled(),
-    c.createdBy ? db.select({ id: t.mailboxes.id, email: t.mailboxes.email }).from(t.mailboxes).where(eq(t.mailboxes.ownerId, c.createdBy)).orderBy(asc(t.mailboxes.email)) : [],
+    c.createdBy ? clientBoxes(c.createdBy) : [],
   ]);
   return (
     <div>

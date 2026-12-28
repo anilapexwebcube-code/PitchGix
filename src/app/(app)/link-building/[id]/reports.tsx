@@ -1,5 +1,5 @@
 "use client";
-// CSV reports of a campaign: an admin generates, previews and publishes them; its user downloads the published ones.
+// Reports of a campaign, as CSV, PDF and Word: an admin generates, previews and publishes them; its user downloads the published ones.
 import { useState } from "react";
 import { useConfirm } from "@/components/confirm";
 import { Icon } from "@/components/icons";
@@ -7,6 +7,7 @@ import { toast } from "@/components/toast";
 import { Badge, Button, Card, Table, Td, Th, buttonClass } from "@/components/ui";
 import { linkCampaign, loadReport } from "../client";
 import { useAct } from "../steps";
+import { ReportDownloads } from "@/app/(app)/gmb/audit/report/[auditId]/print-button";
 
 export type ReportItem = { id: string; name: string; links: number; /** ready to show */ created: string; published: string | null };
 /** Lines of a report shown in the preview; the file has them all. */
@@ -26,7 +27,7 @@ export function Reports({ campaign, reports, admin, ready }: { campaign: string;
     if (await ask({ title: `Delete "${r.name}"?`, message: `${r.published ? "The user can no longer download it. " : ""}The links are not changed. This cannot be undone.`, confirmLabel: "Delete report", tone: "danger" })) act(() => linkCampaign.removeReport(campaign, r.id));
   };
   return (
-    <Card title="Reports" description={admin ? "A CSV file of the links as they are now. The user gets it after you publish it." : "CSV files of your links, published by an admin."} padded={false}
+    <Card title="Reports" description={admin ? "The links as they are now, as PDF, Word and CSV. The user gets them after you publish the report." : "Your links as PDF, Word and CSV, published by an admin."} padded={false}
       actions={admin && <Button size="sm" disabled={pending || !ready} title={ready ? undefined : "There are no links to report yet"} onClick={() => act(() => linkCampaign.generateReport(campaign))}>Generate Report</Button>}>
       {!reports.length ? <p className="px-5 py-4 text-sm text-slate-600">{admin ? "No report generated yet." : "No report is published yet."}</p> : (
         <ul className="divide-y divide-line">
@@ -37,7 +38,8 @@ export function Reports({ campaign, reports, admin, ready }: { campaign: string;
                 <div className="flex flex-wrap items-center gap-1">
                   {admin && <Badge dot tone={r.published ? "green" : "gray"} title={r.published ? `Published ${r.published}` : undefined}>{r.published ? "Published" : "Not published"}</Badge>}
                   <Button size="sm" variant="ghost" disabled={!!loading} aria-expanded={open?.id === r.id} onClick={() => preview(r.id)}>{loading === r.id ? "Loading…" : open?.id === r.id ? "Close preview" : "Preview"}</Button>
-                  <a href={`/api/link-campaigns/${campaign}/reports/${r.id}?download=1`} download className={buttonClass("ghost", "sm")}><Icon name="download" size={14} />Download</a>
+                  <a href={`/api/link-campaigns/${campaign}/reports/${r.id}?download=1`} download className={buttonClass("ghost", "sm")}><Icon name="download" size={14} />CSV</a>
+                  <ReportDownloads small query="" paths={{ pdf: `/api/link-campaigns/${campaign}/reports/${r.id}?download=pdf`, docx: `/api/link-campaigns/${campaign}/reports/${r.id}?download=docx` }} fallbackName={r.name} />
                   {admin && <Button size="sm" variant={r.published ? "ghost" : "secondary"} disabled={pending} onClick={() => act(() => linkCampaign.publishReport(campaign, r.id, !r.published))}>{r.published ? "Unpublish" : "Publish"}</Button>}
                   {admin && <Button size="sm" variant="ghost" className="text-red-600" disabled={pending} onClick={() => remove(r)}>Delete</Button>}
                 </div>

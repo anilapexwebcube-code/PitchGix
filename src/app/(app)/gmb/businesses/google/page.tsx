@@ -2,9 +2,8 @@
 // (each becomes a business in Businesses), and send clients a link to connect theirs.
 import { Suspense } from "react";
 import Link from "next/link";
-import { eq } from "drizzle-orm";
-import { db, t } from "@/db";
 import { requireAnyTool } from "@/lib/auth";
+import { clientBoxes } from "@/lib/report-brand/store";
 import { isAdmin } from "@/lib/scope";
 import { BUSINESS_TOOLS } from "@/lib/tools";
 import { gbpStatus, inviteLink, listConnections } from "@/lib/gmb/gbp";
@@ -57,7 +56,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
   const [connections, invite, boxes] = await Promise.all([
     listConnections(u),
     ready ? inviteLink(u.id) : Promise.resolve(null),
-    db.select({ id: t.mailboxes.id, email: t.mailboxes.email, status: t.mailboxes.status }).from(t.mailboxes).where(eq(t.mailboxes.ownerId, u.id)),
+    clientBoxes(u.id),
   ]);
   const notice = one("gbp") === "connected" ? { ok: true, text: `Connected ${one("account").slice(0, 120)}. Tick the profiles to add.` }
     : one("gbp") === "error" ? { ok: false, text: (one("reason") || "The Google account could not be connected.").slice(0, 300) } : null;

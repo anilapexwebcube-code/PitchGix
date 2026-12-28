@@ -86,7 +86,7 @@ export function Designer({ saved, name }: { saved: { themes: Look[]; fallback: n
             <button type="button" aria-pressed={at === draft.fallback} disabled={at === draft.fallback} onClick={() => setDraft({ ...draft, fallback: at })}
               className={cx("flex items-center gap-3 rounded-xl border p-3 text-left", at === draft.fallback ? "border-brand-600 bg-[var(--pgx-selected)]" : "border-[var(--pgx-card-border)] bg-surface hover:border-brand-500")}>
               <span className={cx("grid size-5 shrink-0 place-items-center rounded-full", at === draft.fallback ? "bg-btn text-btn-fg" : "border border-slate-400")}>{at === draft.fallback && <Icon name="check" size={12} strokeWidth={3} />}</span>
-              <span><span className="block text-sm font-medium text-slate-900">Default theme</span><span className="block text-xs text-slate-600">Everyone starts with it. Sign-in and client reports always use it.</span></span>
+              <span><span className="block text-sm font-medium text-slate-900">Default theme</span><span className="block text-xs text-slate-600">Everyone starts with it. Also on sign-in, and on client reports whose sender has no report colour.</span></span>
             </button>
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--pgx-card-border)] bg-surface p-3">
               <input type="checkbox" checked={draft.choose} onChange={(e) => setDraft({ ...draft, choose: e.target.checked })} />

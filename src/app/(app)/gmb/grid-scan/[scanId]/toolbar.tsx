@@ -8,6 +8,8 @@ import { InlineAction } from "@/components/forms";
 import { toast } from "@/components/toast";
 import { EmailSwitch, RuleFields } from "@/components/gmb/grid/parts";
 import type { ScheduleRule } from "@/lib/gmb/grid/types";
+import { LinkTools } from "@/components/share/link-tools";
+import type { LinkInfo } from "@/lib/share-links/rules";
 import { scheduleFromScan, shareAction } from "../actions";
 
 /** A button that opens a small window. */
@@ -33,13 +35,14 @@ function Popup({ icon, label, title, children }: { icon: IconName; label: string
   );
 }
 
-export function ShareButton({ id, link }: { id: string; link: string | null }) {
+export function ShareButton({ id, link: info }: { id: string; link: LinkInfo | null }) {
+  const link = info?.url;
   return (
     <Popup icon="share" label={link ? "Shared" : "Share"} title="Share with the client">
       {() => (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">A read-only report that opens without signing in. Anyone with the link can see it.</p>
-          {link ? (
+          {info && link ? (
             <>
               <Input readOnly value={link} aria-label="Client link" className="w-full font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <div className="flex flex-wrap gap-2">
@@ -47,6 +50,7 @@ export function ShareButton({ id, link }: { id: string; link: string | null }) {
                 <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center px-2 text-xs font-medium text-brand-700 hover:underline">Open</a>
                 <InlineAction action={shareAction} fields={{ id, on: "0" }} label="Turn off link" variant="danger" />
               </div>
+              <LinkTools of={{ kind: "grid", id }} start={info} />
             </>
           ) : <InlineAction action={shareAction} fields={{ id, on: "1" }} label="Create client link" variant="primary" pendingText="Creating…" />}
         </div>

@@ -253,7 +253,7 @@ export function SubmitPopup({ onClose, onSubmit }: { onClose: () => void; /** gi
   );
 }
 
-const NEXT: [IconName, string][] = [["clock", "An admin reviews the campaign. You get a notification when it is approved or needs changes."], ["check", "After it is approved, the admin starts it and every link gets its date."]];
+const NEXT: [IconName, string][] = [["clock", "An admin reviews the campaign. The bell tells you when it is approved or needs changes, unless you turned link campaigns off in your profile."], ["check", "After it is approved, the admin starts it and every link gets its date."]];
 export function SubmitDone({ id, restart }: { id: string; restart: () => void }) {
   const { strategy: s, business: b, terms } = useWizard();
   const title = useRef<HTMLHeadingElement>(null);
