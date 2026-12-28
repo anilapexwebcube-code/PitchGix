@@ -5,7 +5,7 @@ const guides: Guide[] = [
   {
     slug: "sign-in-and-security",
     title: "Sign in and keep your account safe",
-    summary: "Sign in, add a second step with your phone, change your password and see which devices are signed in.",
+    summary: "Sign in, add a second step with your phone, choose your notifications, change your password and see which devices are signed in.",
     icon: "shield",
     open: { href: "/account", label: "Open Profile and security" },
     access: "signed-in",
@@ -29,9 +29,17 @@ const guides: Guide[] = [
         text: "Press the circle with your initials at the top right and choose **Profile and security**. You can change your name here. Only an admin can change the email you sign in with.",
         shot: {
           name: "sign-in-and-security-account",
-          alt: "The Profile and security page with the profile, two-step sign-in, password and devices cards",
-          caption: "Your name, two-step sign-in, password and devices are all on one page.",
+          alt: "The Profile and security page with the two tabs at the top, the profile card and the notification choices",
+          caption: "Your name and notifications come first. Two-step sign-in, password and devices are further down the page.",
         },
+      },
+      {
+        title: "Choose your notifications",
+        text: "In the **Notifications** card, switch off the kinds you do not want in your bell. Each change is saved at once and counts for you only. **Pause notifications** holds them back for a while and keeps your choices. Important ones, such as a mailbox that stopped working, always arrive. You see only the kinds that belong to your tools.",
+      },
+      {
+        title: "Put your brand on client reports",
+        text: "Open the **Report branding** tab and fill in your agency name, website, logo and colour, then press **Save branding**. Your client reports show them from then on, also the ones you already sent. On the same tab you can add an offer, use your own web address for client links and ask for a password on new links. The **Read the setup guide** button there explains each part. The tab only shows if your team has a tool that makes client reports.",
       },
       {
         title: "Turn on two-step sign-in",
@@ -71,6 +79,10 @@ const guides: Guide[] = [
     ],
     faq: [
       {
+        q: "Why did I not get a notification?",
+        a: "Open **Profile and security** and look at the **Notifications** card. That kind may be switched off, or **Pause notifications** may be on.",
+      },
+      {
         q: "I forgot my password. What now?",
         a: "Ask an admin. They can set a new password for you on the **Team** page. Change it to one of your own after you sign in.",
       },
@@ -88,7 +100,7 @@ const guides: Guide[] = [
       },
     ],
     related: ["find-your-way", "team-and-access", "browser-extension"],
-    keywords: ["login", "password", "2fa", "authenticator", "recovery codes", "locked out", "sessions", "log out"],
+    keywords: ["login", "password", "2fa", "authenticator", "recovery codes", "locked out", "sessions", "log out", "notifications", "bell", "mute", "report branding", "logo on reports", "white label"],
   },
   {
     slug: "dashboard",

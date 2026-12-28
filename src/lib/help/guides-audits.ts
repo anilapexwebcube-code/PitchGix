@@ -395,7 +395,7 @@ const guides: Guide[] = [
       },
       {
         title: "Get told when it is done",
-        text: "You always get a notification in PitchGix when a scheduled scan is finished. Switch on **Email me when a scan is finished** to get an email too. The switch only shows if you have a mailbox connected.",
+        text: "You get a notification in PitchGix when a scheduled scan is finished, unless you switched off **Map scans** under **Profile and security**. Switch on **Email me when a scan is finished** to get an email too. The switch only shows if you have a mailbox connected.",
       },
       {
         title: "Manage your schedules",
