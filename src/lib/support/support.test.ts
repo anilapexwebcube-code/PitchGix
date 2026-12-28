@@ -35,7 +35,7 @@ test("a new ticket is checked like in the form", () => {
   assert.match(problem({ files: Array.from({ length: 6 }, () => crypto.randomUUID()) }), /5 files/);
   const id = crypto.randomUUID();
   assert.match(problem({ files: [id, id] }), /twice/);
-  const r = ticket({ status: "closed", userId: "someone", body: doc({ type: "paragraph" }, p("a\u0000b"), { type: "paragraph" }) });
+  const r = ticket({ status: "closed", userId: "someone", userName: "Someone", userEmail: "someone@example.com", body: doc({ type: "paragraph" }, p("a\u0000b"), { type: "paragraph" }) });
   assert.deepEqual(r.data, { subject: "Help", body: doc(p("ab")), priority: "medium", issue: "gmb", files: [] }, "nothing else comes through, and empty lines around the text go");
 });
 test("files: the type comes from the ending", () => {

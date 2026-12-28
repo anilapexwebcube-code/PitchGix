@@ -1807,6 +1807,9 @@ export const supportTickets = pgTable("support_tickets", {
   /** the ticket's number */
   id: serial("id").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** who opened it, as their account said at that moment; the screens show the account's name and email of today */
+  userName: text("user_name").notNull(),
+  userEmail: text("user_email").notNull(),
   subject: text("subject").notNull(),
   /** a small document, never HTML */
   body: jsonb("body").$type<RichDoc>().notNull(),

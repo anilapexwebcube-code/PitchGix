@@ -504,7 +504,7 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
 
     await check("support tickets: a user has only their own, an admin everyone's", async () => {
       const s = await import("../src/lib/support/store");
-      const me = { id: owner.id, role: "member" as const, name: "Owner" }, other = { id: rival.id, role: "member" as const, name: "Rival" }, admin = { id: rival.id, role: "admin" as const, name: "Rival" };
+      const me = { id: owner.id, role: "member" as const, name: "Owner", email: owner.email }, other = { id: rival.id, role: "member" as const, name: "Rival", email: rival.email }, admin = { ...other, role: "admin" as const };
       const told = (userId: string) => db.select({ title: t.notifications.title, body: t.notifications.body, href: t.notifications.href }).from(t.notifications).where(and(eq(t.notifications.userId, userId), eq(t.notifications.kind, "support"))).orderBy(t.notifications.createdAt);
       const subject = `Help ${D}`, body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "It broke" }] }] };
       const ticket = (files: string[] = []) => ({ subject, body, priority: "high" as const, issue: "gmb" as const, files });
@@ -525,6 +525,8 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       }
       assert.deepEqual(await told(rival.id), [{ title: `New support ticket #${id} from Owner`, body: `${subject}\nGMB tools, high priority`, href: "/support/all" }], "an admin is told, but not about their own ticket");
       assert.deepEqual(await told(owner.id), [], "a member is not told about new tickets");
+      const saved = await db.select({ userId: t.supportTickets.userId, name: t.supportTickets.userName, email: t.supportTickets.userEmail }).from(t.supportTickets).where(eq(t.supportTickets.id, id));
+      assert.deepEqual(saved, [{ userId: owner.id, name: "Owner", email: owner.email }], "the ticket itself says who opened it");
       await assert.rejects(s.createTicket(me, ticket([file.id])), /did not arrive/, "a file is on one ticket only");
       await assert.rejects(s.addFile(me, { name: "a.svg", size: 1 }, Buffer.from("x")), /not accepted/);
 

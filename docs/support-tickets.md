@@ -32,15 +32,18 @@ a history of changes, editing or deleting a ticket.
 | Files | Up to 5, 5 MB each: png, jpg, jpeg, gif, webp, pdf, txt, csv, doc, docx, xls, xlsx |
 | Created, updated | Updated changes with the status |
 
-## Tables (migration 0035)
+## Tables (migrations 0035 and 0036)
 
-**`support_tickets`**: `id` (the number), `user_id` → `users`, `subject`, `body` (jsonb), `status`, `priority`, `issue`,
+**`support_tickets`**: `id` (the number), `user_id` → `users`, `user_name`, `user_email`, `subject`, `body` (jsonb), `status`, `priority`, `issue`,
 `created_at`, `updated_at`. Checks allow only the values above. Indexes: `(user_id, created_at)` for a user's list,
 `(created_at)` for the admins' list.
 
 **`support_files`**: `id`, `user_id` → `users`, `ticket_id` → `support_tickets`, `name`, `mime`, `size`, `received`, `data`,
 `created_at`. Index: `ticket_id`. The content is in the database, like the files of the inbox and of Link Building.
 `ticket_id` is empty while the form is still being sent.
+
+`user_name` and `user_email` come from the signed-in account on the server, never from the form. They say who opened the
+ticket at that moment. The screens show the name and email the account has today, so an answer goes to the right address.
 
 Users, sign-in and roles are the existing `users` table and `src/lib/auth.ts`. Deleting a user deletes their tickets, and
 deleting a ticket deletes its files. Both tables have Row Level Security on, like every other table.

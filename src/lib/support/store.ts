@@ -33,10 +33,10 @@ export async function listTickets(viewer: Viewer, scope: "mine" | "all"): Promis
   }));
 }
 
-/** Opens a ticket for the signed-in user, with the files they uploaded for it, and returns its number. The other admins are told. */
-export async function createTicket(user: Viewer & { name: string }, { files, ...ticket }: TicketInput): Promise<number> {
+/** Opens a ticket for the signed-in user, with their name and email and the files they uploaded for it, and returns its number. The other admins are told. */
+export async function createTicket(user: Viewer & { name: string; email: string }, { files, ...ticket }: TicketInput): Promise<number> {
   const number = await db.transaction(async (tx) => {
-    const [{ id }] = await tx.insert(k).values({ ...ticket, userId: user.id }).returning({ id: k.id });
+    const [{ id }] = await tx.insert(k).values({ ...ticket, userId: user.id, userName: user.name, userEmail: user.email }).returning({ id: k.id });
     if (files.length) {
       const joined = await tx.update(f).set({ ticketId: id }).where(and(inArray(f.id, files), eq(f.userId, user.id), isNull(f.ticketId), whole)).returning({ id: f.id });
       if (joined.length !== files.length) throw new SupportError("A file did not arrive. Remove your files, choose them again and send the ticket once more.", 409);
