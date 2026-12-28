@@ -13,7 +13,7 @@ import { BODY_MAX, ISSUE_LABEL, ISSUE_TYPES, PRIORITIES, PRIORITY_LABEL, SUBJECT
 import { sendTicket, useLiveTickets } from "./store";
 import { StatusCards, StatusTabs, TicketDetails, TicketList, TicketSearch, matches, type StatusFilter } from "./tickets";
 
-export function NewTicketDialog({ onClose, onCreated, description = "Describe the problem for our team." }: { onClose: () => void; onCreated: (id: number) => void; description?: string }) {
+export function NewTicketDialog({ me, onClose, onCreated, description = "Describe the problem for our team." }: { me: Person; onClose: () => void; onCreated: (id: number) => void; description?: string }) {
   const subject = useRef<HTMLInputElement>(null), issue = useRef<HTMLSelectElement>(null), editor = useRef<Editor>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [errors, setErrors] = useState<{ subject?: string; issue?: string; message?: string }>({});
@@ -43,6 +43,11 @@ export function NewTicketDialog({ onClose, onCreated, description = "Describe th
   return (
     <Dialog title="New support ticket" description={description} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-4">
+        {/* only shown: the server takes both from the signed-in account */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Name"><Input value={me.name} title={me.name} readOnly disabled /></Field>
+          <Field label="Email"><Input type="email" value={me.email} title={me.email} readOnly disabled /></Field>
+        </div>
         <div>
           <Field label="Subject"><Input ref={subject} name="subject" onInput={() => setErrors((x) => ({ ...x, subject: undefined }))} maxLength={SUBJECT_MAX} placeholder="A short summary" aria-invalid={!!errors.subject} aria-describedby={errors.subject ? "ticket-subject-error" : undefined} /></Field>
           {problem("ticket-subject-error", errors.subject)}
@@ -113,7 +118,7 @@ export function UserSupport({ me, tickets: mine }: { me: Person; tickets: Ticket
       <TicketList list={list} side="customer" me={me} onOpen={setOpenId}
         empty={{ title: "No tickets here", description: "Try another search or status, or create a new ticket.", action: newTicket }} />
       {opened && <TicketDetails t={opened} side="customer" me={me} onClose={() => setOpenId(null)} />}
-      {creating && <NewTicketDialog onClose={() => setCreating(false)} onCreated={created} />}
+      {creating && <NewTicketDialog me={me} onClose={() => setCreating(false)} onCreated={created} />}
     </>
   );
 }

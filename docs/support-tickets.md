@@ -8,7 +8,7 @@ memory (`src/components/support/`). The database follows those screens: no table
 | Part | User (`/support`) | Admin (`/support/all`) |
 |---|---|---|
 | Who sees what | Their own tickets | Every user's tickets, with the customer's name and email |
-| New ticket | Subject, priority, issue type, description, files | The same form; the ticket is the admin's own |
+| New ticket | Their name and email (shown, not editable), subject, priority, issue type, description, files | The same form; the ticket is the admin's own |
 | Status | Read only | Can be set to any of the four, in the list and in the details |
 | Priority, issue type, text, files | Read only after the ticket is created | The same: read only |
 | Number cards | All, open, in progress, resolved, closed. They follow the search | They follow the search and the priority |
