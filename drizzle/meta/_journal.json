@@ -232,6 +232,20 @@
       "when": 1798240469079,
       "tag": "0032_lock_mail_two_way",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798573581252,
+      "tag": "0038_credits_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798576985319,
+      "tag": "0039_credit_orders",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
+import { takeAuditCredit } from "@/lib/gmb/audit-credits";
 import { assignable, finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
 import { normalizeUrl } from "@/lib/gmb/safe-fetch";
 import { placeDetails, searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
@@ -168,9 +169,12 @@ export async function startAudit(_p: ActionResult, f: FormData): Promise<ActionR
     const profile = parseProfile(f);
     const [done] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits)
       .where(and(eq(t.gmbAudits.clientId, clientId), eq(t.gmbAudits.status, "done"))).limit(1);
-    const [row] = await db.insert(t.gmbAudits).values({
-      clientId, kind: done ? "followup" : "first", website: client.website, keywords: client.keywords, profile, createdBy: u.id,
-    }).returning({ id: t.gmbAudits.id });
+    const [row] = await db.transaction(async (tx) => {
+      await takeAuditCredit(tx, client.name, u.id);
+      return tx.insert(t.gmbAudits).values({
+        clientId, kind: done ? "followup" : "first", website: client.website, keywords: client.keywords, profile, createdBy: u.id,
+      }).returning({ id: t.gmbAudits.id });
+    });
     auditId = row.id;
     if (!pendingSteps({ website: client.website, keywords: client.keywords, profile, results: {} }).length) await finishAudit(row.id);
     await audit(u.id, "gmb.audit.start", { id: row.id, clientId });

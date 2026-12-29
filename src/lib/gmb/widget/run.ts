@@ -22,6 +22,7 @@ import type { DeepGoal, DeepRival } from "../deep/types";
 import { makePoints } from "../grid/geo";
 import { onWaterOrPark } from "../grid/land";
 import { NoCreditsError } from "../grid/run";
+import { takeAuditCredit } from "../audit-credits";
 import type { GridBusiness, GridConfig } from "../grid/types";
 import { placeDetails } from "../places";
 import type { CheckOutcome } from "../types";
@@ -84,7 +85,7 @@ export async function takeRequest(w: Widget, inp: StartInput, ipHash: string, ga
   }).returning())[0];
   const [lead] = await db.insert(t.auditRequests).values({ ...common, phone, business, clientId: client.id, stage: "pending", reason: gate.held ?? "" }).returning();
 
-  if (!gate.held) {
+  if (!gate.held) try {
     const reused = await reuseReport(lead);
     if (!reused) {
       if (w.approvalMode === "free") await startFree(lead.id);
@@ -105,6 +106,10 @@ export async function takeRequest(w: Widget, inp: StartInput, ipHash: string, ga
         }
       }
     }
+  } catch (e) {
+    // no audit credits: the request waits for the owner, as one without grid credits does
+    if (!(e instanceof NoCreditsError)) throw e;
+    await db.update(t.auditRequests).set({ stage: "queued", reason: "no_credits" }).where(eq(t.auditRequests.id, lead.id));
   }
   await notify([w.ownerId], {
     kind: "audit_lead", title: `New audit request: ${business.name}`,
@@ -132,11 +137,14 @@ async function newFreeAudit(id: string): Promise<string> {
   if (!lead?.clientId) throw new Error("This request has no business to audit.");
   const [client] = await db.select().from(t.gmbClients).where(eq(t.gmbClients.id, lead.clientId)).limit(1);
   const [done] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits).where(and(eq(t.gmbAudits.clientId, lead.clientId), eq(t.gmbAudits.status, "done"))).limit(1);
-  const [a] = await db.insert(t.gmbAudits).values({
-    clientId: lead.clientId, kind: done ? "followup" : "first", website: client?.website || lead.business.website, keywords: lead.options.keywords,
-    profile: mapsProfile(lead.business), createdBy: lead.ownerId,
-    results: { grid: { ok: false, at: new Date().toISOString(), error: "The map of the whole area is part of the full audit." } },
-  }).returning({ id: t.gmbAudits.id });
+  const [a] = await db.transaction(async (tx) => {
+    await takeAuditCredit(tx, lead.business.name, lead.ownerId);
+    return tx.insert(t.gmbAudits).values({
+      clientId: lead.clientId!, kind: done ? "followup" : "first", website: client?.website || lead.business.website, keywords: lead.options.keywords,
+      profile: mapsProfile(lead.business), createdBy: lead.ownerId,
+      results: { grid: { ok: false, at: new Date().toISOString(), error: "The map of the whole area is part of the full audit." } },
+    }).returning({ id: t.gmbAudits.id });
+  });
   return a.id;
 }
 

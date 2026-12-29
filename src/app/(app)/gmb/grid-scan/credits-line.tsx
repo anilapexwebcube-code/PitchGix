@@ -10,7 +10,7 @@ export async function CreditsLine() {
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-slate-600">
       <span className="font-semibold text-slate-900">Grid credits</span>
       {c.left == null ? <span>{n(c.used)} used this month. No limit is set.</span>
-        : <span><b className="tabular-nums text-slate-900">{n(c.left)}</b> of {n(c.limit)} left. Back to {n(c.limit)} on {c.resets.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" })}.</span>}
+        : <span><b className="tabular-nums text-slate-900">{n(c.left - c.extra)}</b> of {n(c.limit)} left this month{c.extra > 0 && <>, and <b className="tabular-nums text-slate-900">{n(c.extra)}</b> extra</>}. Back to {n(c.limit)} on {c.resets.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" })}.</span>}
       {u.role === "admin" && <Link href="/settings#grid-credits" className="ml-auto text-xs font-medium text-brand-700 hover:underline">Change the limit</Link>}
     </p>
   );
@@ -23,7 +23,7 @@ export async function CreditsText() {
   return (
     <p className="text-slate-500">
       {c.left == null ? `${n(c.used)} grid credits used this month`
-        : <><b className="font-semibold tabular-nums text-slate-900">{n(c.left)}</b> of {n(c.limit)} grid credits left, back to {n(c.limit)} on {c.resets.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" })}</>}
+        : <><b className="font-semibold tabular-nums text-slate-900">{n(c.left - c.extra)}</b> of {n(c.limit)} grid credits left{c.extra > 0 && ` and ${n(c.extra)} extra`}, back to {n(c.limit)} on {c.resets.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" })}</>}
       {u.role === "admin" && <Link href="/settings#grid-credits" className="ml-3 font-medium text-brand-700 hover:underline">Change the limit</Link>}
     </p>
   );

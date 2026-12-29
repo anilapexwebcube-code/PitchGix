@@ -36,7 +36,7 @@ export async function api(request: Request, fn: (user: CurrentUser) => Promise<u
     return opts.created ? Response.json(result, { status: 201, headers: { "Cache-Control": "no-store" } }) : jsonOk(result ?? { ok: true });
   } catch (e) {
     unstable_rethrow(e);
-    if (e instanceof LinkError) return jsonError(e.message, e.status, e.problems ? { problems: e.problems } : {});
+    if (e instanceof LinkError) return jsonError(e.message, e.status, { ...(e.problems && { problems: e.problems }), ...(e.short && { short: e.short }) });
     if (e instanceof ToolRequestError) return jsonError(e.message, e.status);
     console.error("[link-campaigns]", e);
     return jsonError("Something went wrong on the server. Try again; if it keeps happening, tell your admin.", 500);

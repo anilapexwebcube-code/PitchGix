@@ -139,7 +139,7 @@ export async function runFullAudit(_p: ActionResult, f: FormData): Promise<Actio
     } catch (e) {
       if (!(e instanceof NoCreditsError)) throw e;
       await db.update(t.auditRequests).set({ stage: "queued", reason: "no_credits" }).where(eq(t.auditRequests.id, l.id));
-      throw new Error("There are not enough grid credits for the full audit. Add credits, then approve it again.");
+      throw new Error(`${e.message} Then approve this request again.`);
     }
     await audit(u.id, "gmb.widget.lead_run", { id: l.id });
     const started = Date.now();

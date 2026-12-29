@@ -502,6 +502,29 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.equal((await state(one.id))[0], "due", "without a connected profile a person puts it up");
     });
 
+    await check("everything the background worker uses loads outside a web page", async () => {
+      const { readFileSync } = await import("node:fs");
+      const files = [...readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8").matchAll(/import\("(\.\.\/src\/[^"]+)"\)/g)].map((x) => x[1]);
+      assert.ok(files.length > 5);
+      for (const f of files) await import(f);
+    });
+    await check("a stopped map scan: the points left are not measured, and no grid credits are used for them", async () => {
+      const { stopScan } = await import("../src/lib/gmb/grid/run");
+      const { credits } = await import("../src/lib/gmb/grid/credits");
+      const { FAILED, OK, TODO } = await import("../src/lib/gmb/grid/types");
+      type Config = import("../src/lib/gmb/grid/types").GridConfig;
+      const spot = { lat: 1, lng: 1 }, config = { business: { name: "Selftest Scan" }, points: [spot, spot, spot], keywords: ["shop"] } as unknown as Config;
+      const [scan] = await db.insert(t.gridScans).values({ config, createdBy: owner.id }).returning();
+      const at = (s: typeof OK | typeof TODO) => ({ s, list: [], rank: null });
+      await db.insert(t.gridResults).values({ scanId: scan.id, position: 0, keyword: "shop", done: 1, data: { biz: [], points: [at(OK), at(TODO), at(TODO)] } });
+      const { used } = await credits();
+      await stopScan(scan.id);
+      const [now] = await db.select().from(t.gridScans).where(eq(t.gridScans.id, scan.id)), [r] = await db.select().from(t.gridResults).where(eq(t.gridResults.scanId, scan.id));
+      assert.equal(now.status, "done");
+      assert.deepEqual([r.data.points.map((x) => x.s), r.done], [[OK, FAILED, FAILED], 3]);
+      assert.equal((await credits()).used, used);
+    });
+
     await check("my links as CSV: only admins, until an admin allows a user", async () => {
       const { allowLinkDownload, linkDownloaders, mayDownloadLinks } = await import("../src/lib/link-building/csv-access");
       const me = { id: owner.id, role: "member" as const }, other = { id: rival.id, role: "member" as const };

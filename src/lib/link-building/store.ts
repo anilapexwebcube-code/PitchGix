@@ -4,20 +4,24 @@ import crypto from "node:crypto";
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { db, t, type Executor } from "@/db";
 import type { LinkCampaignStatus, LinkRates } from "@/db/schema";
-import { audit } from "@/lib/auth";
+import { audit } from "@/lib/audit-log";
 import { adminIds, notify } from "@/lib/notify";
 import { isAdmin, owned, type Viewer } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
 import { ANCHORS, MODULES, campaignName, checkStrategy, summarise, type AnchorKind, type Mix, type ModuleKind, type Strategy, type Target, type Terms } from "./strategy-data";
 import { checkBusiness, type BusinessSetup } from "./wizard-data";
+import { promoOf, quote, withPromo, type CreditPlan, type CreditUnit } from "./credit-plan";
 import type { CampaignInput } from "./input";
 import { IMAGE_MAX, IMAGE_TOO_LARGE, imageType, measure } from "./images";
 import { planLinks } from "./plan";
 import { STATUS_LABEL, STEPS, campaignCode, canChange, launched, unsent, type Step } from "./status";
 
+/** The link building credits that were needed, and those the team has. */
+export type Short = { needed: number; left: number };
 /** Something the person can act on, with the HTTP status that fits. */
 export class LinkError extends Error {
-  constructor(message: string, readonly status: number, readonly problems?: string[]) { super(message); this.name = "LinkError"; }
+  /** `short`: set when the balance does not cover what was asked. */
+  constructor(message: string, readonly status: number, readonly problems?: string[], readonly short?: Short) { super(message); this.name = "LinkError"; }
 }
 /** Who asks. A member sees only their own campaigns, and changes them only until they are submitted; an admin sees and changes everyone's. */
 export type Actor = Viewer;
@@ -33,24 +37,61 @@ const links = (n: number) => `${n.toLocaleString("en")} link${n === 1 ? "" : "s"
 export const today = (timezone: string) => new Date().toLocaleDateString("en-CA", { timeZone: timezone || "UTC" });
 
 // ---------- Credits ----------
-export async function creditBalance(tx: Executor = db): Promise<number> {
-  const [r] = await tx.select({ n: sum(t.linkCredits.amount) }).from(t.linkCredits);
+export async function creditBalance(tx: Executor = db, unit: CreditUnit = "link"): Promise<number> {
+  const [r] = await tx.select({ n: sum(t.linkCredits.amount) }).from(t.linkCredits).where(eq(t.linkCredits.unit, unit));
   return Number(r?.n ?? 0);
 }
+/** Whoever changes a balance waits for the one before, until the end of the transaction. */
+export const lockCredits = (tx: Executor) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('link_credits'))`);
 /** Adds (+) or uses (-) credits. The lock makes two launches at once wait for each other, so the balance cannot go below 0. */
-async function moveCredits(tx: Executor, amount: number, text: string, userId: string, campaignId?: string) {
+export async function moveCredits(tx: Executor, amount: number, text: string, userId: string, campaignId?: string, askedBy?: string, unit: CreditUnit = "link") {
   if (!amount) return;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('link_credits'))`);
-  const balance = await creditBalance(tx);
-  if (balance + amount < 0) throw new LinkError(campaignId ? `Not enough credits. ${-amount} are needed and ${balance} are left.` : `Only ${balance} credits are left to remove.`, 409);
-  await tx.insert(t.linkCredits).values({ amount, note: text, userId, campaignId });
+  await lockCredits(tx);
+  const balance = await creditBalance(tx, unit);
+  if (balance + amount < 0) throw campaignId ? new LinkError(`Not enough credits. ${-amount} are needed and ${balance} are left.`, 409, undefined, { needed: -amount, left: balance }) : new LinkError(`Only ${balance} credits are left to remove.`, 409);
+  const [c] = campaignId ? await tx.select({ ownerId: t.linkCampaigns.ownerId }).from(t.linkCampaigns).where(eq(t.linkCampaigns.id, campaignId)) : [];
+  const kind = campaignId ? (amount < 0 ? "usage" as const : "refund" as const) : amount < 0 ? "removal" as const : "topup" as const;
+  await tx.insert(t.linkCredits).values({ unit, kind, amount, note: text, userId, campaignId, ownerId: c?.ownerId ?? askedBy });
+  if (kind === "usage") await autoTopUp(tx, balance + amount);
 }
-export async function addCredits(user: Actor, amount: number): Promise<number> {
-  const left = await db.transaction(async (tx) => {
-    await moveCredits(tx, amount, amount > 0 ? "Added by an admin" : "Removed by an admin", user.id);
-    return creditBalance(tx);
+/** Adds credits by itself when the balance is below the line an admin set. Gives how many. The caller holds the lock of moveCredits(). */
+async function autoTopUp(tx: Executor, balance: number, byHand = false): Promise<number> {
+  const { linkCreditPlan: plan } = await getSettings(tx), { on, below, add, charge } = plan.auto;
+  if (!on || balance >= below) return 0;
+  if (charge) { await orderTopUp(tx, plan, byHand); return 0; }
+  await tx.insert(t.linkCredits).values({ kind: "auto", amount: add, note: `Automatic top-up: the balance was below ${below.toLocaleString("en")}` });
+  return add;
+}
+/** Orders the automatic top-up that the saved card pays for; credit-orders.ts charges it. Not while one is on its way, and after a failed charge not for a day, unless an admin asks for it. */
+async function orderTopUp(tx: Executor, plan: CreditPlan, byHand: boolean) {
+  const { auto: { add, promo }, currency } = plan, price = quote(plan, add)?.total, o = t.creditOrders;
+  if (!price) return;
+  if (!byHand) {
+    const [last] = await tx.select({ rests: sql<boolean>`${o.status} = 'failed' and ${o.createdAt} > now() - interval '1 day'` }).from(o).where(eq(o.kind, "auto")).orderBy(desc(o.createdAt)).limit(1);
+    if (last?.rests) return;
+  }
+  const code = promoOf(plan, promo, today("UTC"));
+  await tx.insert(o).values({ kind: "auto", unit: "link", amount: add, price: withPromo(price, code), currency, promo: code?.code ?? "" }).onConflictDoNothing();
+}
+/** The automatic top-up on an admin's click, for a balance that was already low when it was turned on. */
+export async function topUpNow(user: Actor): Promise<{ added: number; balance: number }> {
+  adminOnly(user);
+  const r = await db.transaction(async (tx) => {
+    await lockCredits(tx);
+    const balance = await creditBalance(tx), added = await autoTopUp(tx, balance, true);
+    return { added, balance: balance + added };
   });
-  await audit(user.id, "link.credits", { amount });
+  if (r.added) await audit(user.id, "link.credits", { amount: r.added });
+  return r;
+}
+/** Adds (+) or removes (-) credits of the team. `text`: what the transaction says; everyone with the tool can read it. */
+export async function addCredits(user: Actor, amount: number, text = "", unit: CreditUnit = "link"): Promise<number> {
+  adminOnly(user);
+  const left = await db.transaction(async (tx) => {
+    await moveCredits(tx, amount, text || (amount > 0 ? "Added by an admin" : "Removed by an admin"), user.id, undefined, undefined, unit);
+    return creditBalance(tx, unit);
+  });
+  await audit(user.id, "link.credits", { amount, unit });
   return left;
 }
 export async function getTerms(): Promise<Terms> {
@@ -199,7 +240,14 @@ export async function updateCampaign(user: Actor, id: string, { business: b, str
 }
 
 // ---------- Approval and status ----------
-/** Sends a complete draft, or one that was rejected, to the admins. Credits are used only when an admin starts it. */
+/** What a campaign that has not started needs now, and how many credits are missing for it. Null when it does not exist, or has started. */
+export async function campaignNeeds(user: Actor, id: string): Promise<{ id: string; name: string; status: LinkCampaignStatus; credits: number; balance: number; missing: number } | null> {
+  const c = await getCampaign(user, id);
+  if (!c || launched(c.status)) return null;
+  const now = await getTerms(), { credits, missing } = summarise(c.strategy, c.business, now);
+  return { id, name: c.name, status: c.status, credits, balance: now.balance, missing };
+}
+/** Sends a complete draft, or one that was rejected, to the admins. The balance must cover it, but credits are used only when an admin starts it. */
 export async function submitCampaign(user: Actor, id: string): Promise<Saved> {
   const now = await getTerms();
   const [done, row] = await db.transaction(async (tx) => {
@@ -207,6 +255,8 @@ export async function submitCampaign(user: Actor, id: string): Promise<Saved> {
     if (!unsent(c.status)) throw new LinkError("This campaign was already submitted.", 409);
     const s = await readPlan(tx, c);
     mustBeComplete(c.business, s, now);
+    const { missing } = summarise(s, c.business, { ...now, balance: await creditBalance(tx) });
+    if (missing) throw new LinkError(`Not enough credits: ${missing.toLocaleString("en")} more ${missing === 1 ? "is" : "are"} needed. Buy them on the Credits page, then submit the campaign again.`, 409);
     const [row] = await tx.update(t.linkCampaigns).set({ ...columns(c.business, s, now), status: "submitted", submittedAt: new Date(), rejectReason: "", revision: c.revision + 1, updatedAt: new Date() }).where(eq(t.linkCampaigns.id, id)).returning();
     await note(tx, id, user.id, "submitted", c.status === "rejected" ? "Submitted for approval again" : "Submitted for approval");
     await log(tx, user, "link.submit", row);

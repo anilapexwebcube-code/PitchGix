@@ -1,7 +1,8 @@
 // Workspace settings - one JSON row per key, all editable from the Settings page.
 import { eq } from "drizzle-orm";
-import { db, t } from "@/db";
+import { db, t, type Executor } from "@/db";
 import type { LinkRates } from "@/db/schema";
+import { DEFAULT_PLAN, fullPlan, type CreditPlan } from "@/lib/link-building/credit-plan";
 
 export type WorkspaceSettings = {
   appName: string;
@@ -35,6 +36,11 @@ export type WorkspaceSettings = {
   /** Link Building: links a month and credits per link of each module, and the cities City Blog can post in */
   linkRates: LinkRates;
   linkCities: string[];
+  /** the Credits page of Link Building: packs, prices and the automatic top-up */
+  linkCreditPlan: CreditPlan;
+  /** Stripe's secret key, for paying for credits (encrypted); empty = no payments, users ask an admin for credits */
+  stripeKeyEnc: string;
+  stripeMode: "" | "test" | "live";
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -63,13 +69,18 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   gridMonthlyCredits: 5000,
   linkRates: { citation: { limit: 50, credits: 1 }, niche: { limit: 50, credits: 5 }, city: { limit: 50, credits: 8 } },
   linkCities: [],
+  linkCreditPlan: DEFAULT_PLAN,
+  stripeKeyEnc: "",
+  stripeMode: "",
 };
 
 const KEY = "workspace";
 
-export async function getSettings(): Promise<WorkspaceSettings> {
-  const row = await db.query.settings.findFirst({ where: eq(t.settings.key, KEY) });
-  return { ...SETTINGS_DEFAULTS, ...((row?.value as Partial<WorkspaceSettings>) || {}) };
+/** `from`: the open transaction of a caller that has one. */
+export async function getSettings(from: Executor = db): Promise<WorkspaceSettings> {
+  const row = await from.query.settings.findFirst({ where: eq(t.settings.key, KEY) });
+  const saved = (row?.value as Partial<WorkspaceSettings>) || {};
+  return { ...SETTINGS_DEFAULTS, ...saved, linkCreditPlan: fullPlan(saved.linkCreditPlan) };
 }
 
 export async function saveSettings(patch: Partial<WorkspaceSettings>) {

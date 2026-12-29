@@ -8,6 +8,7 @@ import { finishAudit, pendingSteps, runStep, stepsFor } from "../audits";
 import { hasKeyword } from "../checks";
 import { placeDetails, type PlaceDetails } from "../places";
 import { checkWebsite } from "../site-check";
+import { needAuditCredit, takeAuditCredit } from "../audit-credits";
 import { startScan, stepScan, type Progress } from "../grid/run";
 import type { GridConfig } from "../grid/types";
 import type { ProfileEntry, StepName, WebsiteData } from "../types";
@@ -54,15 +55,19 @@ export async function createDeep(userId: string, n: NewDeep): Promise<string> {
     name: b.name, placeId: b.placeId, mapsUrl: b.mapsUrl, website: b.website, address: b.address,
     keywords: n.config.keywords.slice(0, 3), createdBy: userId,
   }).returning())[0];
+  await needAuditCredit();
   // the scan first: it is the one that can be refused (not enough grid credits), and then nothing is left behind
   const scanId = await startScan(n.config, userId);
   const [done] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits).where(and(eq(t.gmbAudits.clientId, client.id), eq(t.gmbAudits.status, "done"))).limit(1);
   const website = client.website || b.website;
-  const [audit] = await db.insert(t.gmbAudits).values({
+  const [audit] = await db.transaction(async (tx) => {
+    await takeAuditCredit(tx, b.name, userId);
+    return tx.insert(t.gmbAudits).values({
     clientId: client.id, kind: done ? "followup" : "first", website, keywords: n.config.keywords, profile: mapsProfile(b), createdBy: userId,
     // the audit's own 25-point grid is not needed: the deep audit scans every keyword on a full grid
     results: { grid: { ok: false, at: new Date().toISOString(), error: "Measured by the deep audit's rank grid of every keyword instead." } },
-  }).returning({ id: t.gmbAudits.id });
+    }).returning({ id: t.gmbAudits.id });
+  });
   const [deep] = await db.insert(t.gmbDeepAudits).values({
     clientId: client.id, auditId: audit.id, scanId, name: n.name, rivals: n.rivals, goal: n.goal, notes: n.notes, createdBy: userId,
   }).returning({ id: t.gmbDeepAudits.id });

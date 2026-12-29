@@ -375,7 +375,7 @@ export function GridBuilder({ initial, creditsLeft, zones, rule: firstRule, mail
           </Button>
           <p className={cx("mt-2 flex items-baseline justify-between gap-3 text-xs", tooMany || noCredit ? "text-red-700" : "text-slate-500")}>
             <span>{tooMany ? `That is more than ${MAX_POINTS} points. Use a smaller grid or more spacing.`
-              : noCredit ? `Needs ${cost} grid credits; ${creditsLeft} are left this month.`
+              : noCredit ? `Needs ${cost} grid credits; ${creditsLeft} are left.`
               : `${cost} grid credit${cost === 1 ? "" : "s"}${runMode === "scheduled" ? " each run" : ""}: 1 per point and keyword`}</span>
             <Link href="/gmb/grid-scan" className="shrink-0 font-medium text-slate-600 hover:text-slate-900 hover:underline">Cancel</Link>
           </p>

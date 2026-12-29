@@ -1,0 +1,128 @@
+// What the Credits page offers: ready packs, volume prices, promo codes and the automatic top-up. Client-safe, no server imports.
+import type { ToolKey } from "@/lib/tools";
+
+/** link: links of campaigns; audit: Business Profile audits; grid: points of map scans, on top of the monthly ones. */
+export type CreditUnit = "link" | "audit" | "grid";
+/** `per`: how many credits a volume price is for. `step`: the amounts that can be ordered. `start`: what the page suggests. */
+export const UNITS: Record<CreditUnit, { name: string; min: number; max: number; step: number; per: number; start: number }> = {
+  link: { name: "link building credit", min: 1, max: 10_000, step: 1, per: 1, start: 25 },
+  audit: { name: "audit credit", min: 1, max: 500, step: 1, per: 1, start: 10 },
+  grid: { name: "grid credit", min: 1000, max: 500_000, step: 1000, per: 1000, start: 10_000 },
+};
+export const UNIT_KEYS = Object.keys(UNITS) as CreditUnit[];
+/** The tools that use each kind of credit. Who has one of them sees that kind on the Credits page, and may buy or ask for it. */
+export const UNIT_TOOLS: Record<CreditUnit, ToolKey[]> = { link: ["link_building"], audit: ["gmb_audit", "gmb_deep_audit", "gmb_audit_widget"], grid: ["gmb_grid_scan", "gmb_deep_audit"] };
+/** The Credits page opens for anyone with one of these. */
+export const CREDIT_TOOLS: ToolKey[] = [...new Set(UNIT_KEYS.flatMap((k) => UNIT_TOOLS[k]))];
+export const unitsFor = (tools: readonly string[]): CreditUnit[] => UNIT_KEYS.filter((k) => UNIT_TOOLS[k].some((x) => tools.includes(x)));
+export const readUnit = (x: unknown): CreditUnit => UNIT_KEYS.find((k) => k === x) ?? "link";
+/** "150 link building credits" */
+export const countOf = (n: number, unit: CreditUnit) => `${n.toLocaleString("en")} ${UNITS[unit].name}${n === 1 ? "" : "s"}`;
+
+export const CURRENCIES = ["USD", "EUR", "GBP", "INR", "AUD", "CAD"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+/** `price` is for the whole pack; null = no price is shown. */
+export type Pack = { credits: number; price: number | null; popular: boolean; /** audit credits that come with it */ bonus?: number };
+/** From this many credits on, every credit of the order costs `price` (grid credits: every 1,000). */
+export type Tier = { from: number; price: number };
+/** Adds `add` credits by itself when a campaign leaves fewer than `below`. Also when it is off, fewer than `below` is a low balance.
+ *  `charge`: the saved card pays for them, with the promo code; otherwise they are free. */
+export type AutoTopUp = { on: boolean; below: number; add: number; charge: boolean; promo: string };
+export type Offer = { packs: Pack[]; tiers: Tier[] };
+/** `until`: its last day (YYYY-MM-DD), or empty. */
+export type Promo = { code: string; percent: number; until: string };
+/** `packs` and `tiers` are those of link building credits. `chargeAudits`: each Business Profile audit uses an audit credit. */
+export type CreditPlan = Offer & { currency: Currency; audit: Offer; grid: Offer; auto: AutoTopUp; promos: Promo[]; chargeAudits: boolean };
+
+/** Where an admin starts from; every number can be changed on the Credits page. */
+export const DEFAULT_PLAN: CreditPlan = {
+  currency: "USD",
+  packs: [{ credits: 50, price: 125, popular: false, bonus: 2 }, { credits: 150, price: 350, popular: true, bonus: 10 }, { credits: 300, price: 625, popular: false, bonus: 25 }],
+  tiers: [{ from: 1, price: 3 }, { from: 10, price: 2.8 }, { from: 20, price: 2.6 }, { from: 50, price: 2.5 }, { from: 100, price: 2.4 }, { from: 150, price: 2.33 }, { from: 300, price: 2.08 }],
+  audit: {
+    packs: [{ credits: 5, price: 20, popular: false }, { credits: 20, price: 70, popular: true }, { credits: 50, price: 150, popular: false }],
+    tiers: [{ from: 1, price: 4 }, { from: 20, price: 3.5 }, { from: 50, price: 3 }],
+  },
+  grid: {
+    packs: [{ credits: 5000, price: 19, popular: false }, { credits: 15_000, price: 45, popular: true }, { credits: 50_000, price: 129, popular: false }],
+    tiers: [{ from: 1000, price: 3.8 }, { from: 15_000, price: 3 }, { from: 50_000, price: 2.58 }],
+  },
+  auto: { on: false, below: 10, add: 100, charge: false, promo: "" },
+  promos: [],
+  chargeAudits: false,
+};
+/** A plan saved before newer parts existed gets those from the defaults. */
+export const fullPlan = (saved: Partial<CreditPlan> | undefined): CreditPlan => ({ ...DEFAULT_PLAN, ...saved, auto: { ...DEFAULT_PLAN.auto, ...saved?.auto } });
+/** The plan as a member's browser may have it: without the promo codes. */
+export const publicPlan = (plan: CreditPlan): CreditPlan => ({ ...plan, promos: [], auto: { ...plan.auto, promo: "" } });
+/** The most credits one order, or one automatic top-up, can have. */
+export const MAX_ORDER = 10_000;
+export const MAX_PACKS = 6, MAX_TIERS = 8, MAX_PROMOS = 20, MAX_NOTE = 300, MAX_WAITING = 5;
+const MAX_PRICE = 1_000_000;
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+export const offerOf = (plan: CreditPlan, unit: CreditUnit): Offer => (unit === "link" ? plan : plan[unit]);
+export const tierOf = (plan: CreditPlan, n: number, unit: CreditUnit = "link"): Tier | null => offerOf(plan, unit).tiers.findLast((x) => n >= x.from) ?? null;
+/** What an amount costs: a pack at its own price, anything else by volume. Null while no price is set for it. `each`: for one credit, or for 1,000 grid credits. */
+export function quote(plan: CreditPlan, n: number, unit: CreditUnit = "link"): { total: number; each: number } | null {
+  const total = offerOf(plan, unit).packs.find((p) => p.credits === n)?.price ?? null, tier = tierOf(plan, n, unit), { per } = UNITS[unit];
+  if (total !== null) return { total, each: (total / n) * per };
+  return tier && { total: cents((tier.price * n) / per), each: tier.price };
+}
+/** Audit credits that come with an amount of link building credits. */
+export const bonusOf = (plan: CreditPlan, n: number, unit: CreditUnit = "link") => (unit === "link" && plan.packs.find((p) => p.credits === n)?.bonus) || 0;
+/** The next cheaper step, and how many more credits reach it. */
+export function nextTier(plan: CreditPlan, n: number, unit: CreditUnit = "link"): (Tier & { more: number }) | null {
+  const now = tierOf(plan, n, unit), next = offerOf(plan, unit).tiers.find((x) => x.from > n && (!now || x.price < now.price));
+  return next ? { ...next, more: next.from - n } : null;
+}
+/** "10-19", "300+" */
+export const tierRange = (plan: CreditPlan, i: number) => { const next = plan.tiers[i + 1], { from } = plan.tiers[i]; return !next ? `${from.toLocaleString("en")}+` : next.from - 1 === from ? String(from) : `${from.toLocaleString("en")}-${(next.from - 1).toLocaleString("en")}`; };
+
+/** A promo code that works on this day (YYYY-MM-DD). Upper and lower case are the same. */
+export const promoOf = (plan: CreditPlan, code: string, day: string): Promo | null => plan.promos.find((p) => p.code === code.trim().toUpperCase() && (!p.until || p.until >= day)) ?? null;
+export const withPromo = (total: number, promo: { percent: number } | null) => (promo ? cents((total * (100 - promo.percent)) / 100) : total);
+
+const whole = (text: string, label: string, max: number, min = 1) => {
+  const n = Number(text.trim() || NaN);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: use a whole number from ${min.toLocaleString("en")} to ${max.toLocaleString("en")}.`);
+  return n;
+};
+const inSteps = (n: number, label: string, unit: CreditUnit) => { const { step } = UNITS[unit]; if (n % step) throw new Error(`${label}: use a multiple of ${step.toLocaleString("en")}.`); return n; };
+export const orderAmount = (text: string, unit: CreditUnit = "link") => inSteps(whole(text, "Credits", UNITS[unit].max, UNITS[unit].min), "Credits", unit);
+const money = (text: string, label: string) => {
+  const n = Number(text.trim() || NaN);
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_PRICE || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) throw new Error(`${label}: use a price above 0 with at most two decimals.`);
+  return cents(n);
+};
+
+type Typed = { currency: string; packs: { credits: string; price: string; bonus?: string }[]; popular: number; tiers: { from: string; price: string }[] };
+/** Checks what an admin typed for the packs and prices. Empty lines are left out; errors say what to fix. */
+export function readOffer(x: Typed, unit: CreditUnit = "link"): Offer & { currency: Currency } {
+  const { min, max } = UNITS[unit];
+  const currency = CURRENCIES.find((c) => c === x.currency);
+  if (!currency) throw new Error("Pick a currency from the list.");
+  const packs = x.packs.flatMap((p, i) => (p.credits.trim() || p.price.trim() ? [{ credits: inSteps(whole(p.credits, `Pack ${i + 1}`, max, min), `Pack ${i + 1}`, unit), price: p.price.trim() ? money(p.price, `Pack ${i + 1}`) : null, popular: i === x.popular, ...(p.bonus?.trim() && { bonus: whole(p.bonus, `Pack ${i + 1}, bonus`, UNITS.audit.max, 0) }) }] : [])).sort((a, b) => a.credits - b.credits);
+  const tiers = x.tiers.flatMap((p, i) => (p.from.trim() || p.price.trim() ? [{ from: inSteps(whole(p.from, `Volume price ${i + 1}`, max, min), `Volume price ${i + 1}`, unit), price: money(p.price, `Volume price ${i + 1}`) }] : [])).sort((a, b) => a.from - b.from);
+  if (packs.length > MAX_PACKS || tiers.length > MAX_TIERS) throw new Error(`Use at most ${MAX_PACKS} packs and ${MAX_TIERS} volume prices.`);
+  if (packs.some((p, i) => p.credits === packs[i + 1]?.credits)) throw new Error("Two packs have the same number of credits.");
+  if (tiers.some((p, i) => p.from === tiers[i + 1]?.from)) throw new Error("Two volume prices start at the same number of credits.");
+  if (tiers.length && tiers[0].from !== min) throw new Error(`Start the volume prices at ${min === 1 ? "1 credit" : `${min.toLocaleString("en")} credits`}, so that every amount has a price.`);
+  return { currency, packs, tiers };
+}
+export const readAuto = (x: { on: boolean; below: string; add: string; charge?: boolean; promo?: string }): AutoTopUp => ({
+  on: x.on, below: whole(x.below, "When the balance drops below", MAX_ORDER), add: whole(x.add, "Credits to add", MAX_ORDER), charge: !!x.charge, promo: (x.promo ?? "").trim().toUpperCase(),
+});
+/** Checks the promo codes an admin typed. Empty lines are left out. */
+export function readPromos(lines: { code: string; percent: string; until: string }[]): Promo[] {
+  const promos = lines.flatMap((x, i) => {
+    const code = x.code.trim().toUpperCase(), label = `Promo code ${i + 1}`;
+    if (!code && !x.percent.trim()) return [];
+    if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new Error(`${label}: use 3 to 24 letters, digits, - or _.`);
+    if (x.until && !/^\d{4}-\d{2}-\d{2}$/.test(x.until)) throw new Error(`${label}: pick its last day again.`);
+    return [{ code, percent: whole(x.percent, `${label}, percent off`, 90), until: x.until }];
+  });
+  if (promos.length > MAX_PROMOS) throw new Error(`Use at most ${MAX_PROMOS} promo codes.`);
+  if (new Set(promos.map((p) => p.code)).size < promos.length) throw new Error("Two promo codes are the same.");
+  return promos;
+}

@@ -2,6 +2,7 @@ import {
   pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, serial, primaryKey, index, uniqueIndex, numeric, real, date, customType, check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { CreditUnit } from "../lib/link-building/credit-plan";
 import type { PageCheck } from "../lib/link-building/page-check";
 import type { BusinessSetup } from "../lib/link-building/wizard-data";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
@@ -1324,15 +1325,92 @@ export const linkHistory = pgTable("link_history", {
   createdAt: createdAt(),
 }, (t) => [index("link_history_campaign_idx").on(t.campaignId, t.createdAt)]);
 
-/** Credits added (+) and used (-). The balance is the sum. */
+/** topup: added by an admin; purchase: paid for; bonus: came with a purchase; auto: added by the automatic top-up; removal: taken away by an admin;
+ *  usage and refund: a campaign's links, an audit, or a map scan beyond the monthly grid credits */
+export type LinkCreditKind = "topup" | "purchase" | "bonus" | "auto" | "removal" | "usage" | "refund";
+/** Credits added (+) and used (-). The balance of a unit is its sum. */
 export const linkCredits = pgTable("link_credits", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
+  unit: text("unit").$type<CreditUnit>().notNull().default("link"),
+  kind: text("kind").$type<LinkCreditKind>().notNull(),
   amount: integer("amount").notNull(),
   note: text("note").notNull(),
+  /** the order that was paid, or the map scan that used them */
+  ref: uuid("ref"),
+  /** whose campaign used the credits, or who asked for them; kept when the campaign is deleted */
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   campaignId: uuid("campaign_id").references(() => linkCampaigns.id, { onDelete: "set null" }),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-}, (t) => [index("link_credits_campaign_idx").on(t.campaignId)]);
+}, (t) => [
+  index("link_credits_campaign_idx").on(t.campaignId),
+  index("link_credits_owner_idx").on(t.ownerId),
+  index("link_credits_ref_idx").on(t.ref),
+  check("link_credits_kind_ck", sql`${t.kind} in ('topup', 'purchase', 'bonus', 'auto', 'removal', 'usage', 'refund')`),
+  check("link_credits_unit_ck", sql`${t.unit} in ('link', 'audit', 'grid')`),
+]);
+
+/** created: Stripe waits for the payment, or an automatic top-up waits to be charged; charging: the saved card is being charged. */
+export type CreditOrderStatus = "created" | "charging" | "paid" | "failed" | "expired";
+/** Credits someone pays for. buy: on the Credits page; auto: the automatic top-up; card: saves a card on Stripe's page, no credits and nothing to pay. */
+export const creditOrders = pgTable("credit_orders", {
+  id: id(),
+  /** null for the automatic top-up */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").$type<"buy" | "auto" | "card">().notNull(),
+  unit: text("unit").$type<CreditUnit>().notNull(),
+  amount: integer("amount").notNull(),
+  /** audit credits that come with it */
+  bonus: integer("bonus").notNull().default(0),
+  /** what is paid, after the promo code */
+  price: numeric("price", { precision: 12, scale: 2, mode: "number" }).notNull(),
+  currency: text("currency").notNull(),
+  promo: text("promo").notNull().default(""),
+  status: text("status").$type<CreditOrderStatus>().notNull().default("created"),
+  /** Stripe's page for it (cs_…) */
+  stripeSession: text("stripe_session").unique(),
+  /** Stripe's payment (pi_…) */
+  stripePayment: text("stripe_payment").unique(),
+  error: text("error").notNull().default(""),
+  /** when Stripe was last asked about it */
+  checkedAt: ts("checked_at"),
+  paidAt: ts("paid_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("credit_orders_status_idx").on(t.status, t.createdAt),
+  index("credit_orders_user_idx").on(t.userId, t.createdAt),
+  // one automatic top-up at a time
+  uniqueIndex("credit_orders_auto_uq").on(t.kind).where(sql`${t.kind} = 'auto' and ${t.status} in ('created', 'charging')`),
+  check("credit_orders_kind_ck", sql`${t.kind} in ('buy', 'auto', 'card')`),
+  check("credit_orders_unit_ck", sql`${t.unit} in ('link', 'audit', 'grid')`),
+  check("credit_orders_status_ck", sql`${t.status} in ('created', 'charging', 'paid', 'failed', 'expired')`),
+  check("credit_orders_amount_ck", sql`${t.amount} >= 0 and ${t.bonus} >= 0 and ${t.price} >= 0`),
+]);
+
+export type LinkCreditAskStatus = "pending" | "approved" | "declined" | "cancelled";
+/** Credits a user asked for on the Credits page. An admin approves them, which adds them to the balance, or declines. */
+export const linkCreditAsks = pgTable("link_credit_asks", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  unit: text("unit").$type<CreditUnit>().notNull().default("link"),
+  amount: integer("amount").notNull(),
+  /** what the page showed as the price at that time; null when none was set */
+  price: numeric("price", { precision: 12, scale: 2, mode: "number" }),
+  currency: text("currency").notNull(),
+  note: text("note").notNull().default(""),
+  status: text("status").$type<LinkCreditAskStatus>().notNull().default("pending"),
+  /** why it was declined; the user reads this */
+  reason: text("reason").notNull().default(""),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: ts("decided_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("link_credit_asks_user_idx").on(t.userId, t.createdAt),
+  index("link_credit_asks_status_idx").on(t.status, t.createdAt),
+  check("link_credit_asks_amount_ck", sql`${t.amount} > 0`),
+  check("link_credit_asks_unit_ck", sql`${t.unit} in ('link', 'audit', 'grid')`),
+  check("link_credit_asks_status_ck", sql`${t.status} in ('pending', 'approved', 'declined', 'cancelled')`),
+]);
 
 /** Uploaded images: the logo and gallery of Business Setup, images added for links on My Links, and proof of published links. */
 export const linkMedia = pgTable("link_media", {

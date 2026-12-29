@@ -272,7 +272,7 @@ function Summary({ short, creditsLeft, children }: { short: boolean; creditsLeft
   return (
     <div className={cx("rounded-xl border p-3 text-sm", short ? "border-red-200 bg-red-50 text-red-800" : "border-brand-100 bg-brand-50/60 text-slate-700")}>
       <p>{children}</p>
-      {creditsLeft != null && <p className="mt-1 text-xs">{short ? `Only ${n0(creditsLeft)} grid credits are left this month. Use a smaller grid or fewer keywords.` : `${n0(creditsLeft)} grid credits left this month.`}</p>}
+      {creditsLeft != null && <p className="mt-1 text-xs">{short ? `Only ${n0(creditsLeft)} grid credits are left. Use a smaller grid or fewer keywords.` : `${n0(creditsLeft)} grid credits left this month.`}</p>}
     </div>
   );
 }
