@@ -9,6 +9,7 @@ import { getSettings } from "@/lib/settings";
 import { otpauthUri } from "@/lib/totp";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Field, Input, Notice, PageHeader, PanelSkeleton, Table, Td, Th, fmtDate } from "@/components/ui";
+import { PasswordInput } from "@/components/password-input";
 import { notifyPrefsOf } from "@/lib/notify";
 import { choicesFor } from "@/lib/notify-prefs";
 import type { ToolKey } from "@/lib/tools";
@@ -61,7 +62,7 @@ async function TwoStep({ userId, email }: { userId: string; email: string }) {
               : (
                 <ActionForm action={disableTwoStep} className="mt-2 space-y-3"
                   confirm={{ title: "Turn off two-step sign-in?", message: "Then only your password protects this account and every mailbox in it.", confirmLabel: "Turn off", tone: "danger" }}>
-                  <Field label="Current password"><Input name="password" type="password" autoComplete="current-password" required className="sm:w-64" /></Field>
+                  <Field label="Current password"><PasswordInput name="password" aria-label="Current password" autoComplete="current-password" required className="sm:w-64" /></Field>
                   {codeInput}
                   <SubmitButton variant="danger">Turn off two-step sign-in</SubmitButton>
                 </ActionForm>
@@ -179,9 +180,9 @@ async function Body({ required, tab }: { required: boolean; tab: "profile" | "br
       <Card title="Password">
         <ActionForm action={changePassword} resetOnSuccess className="space-y-3">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Current password"><Input name="current" type="password" autoComplete="current-password" required /></Field>
-            <Field label="New password"><Input name="next" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
-            <Field label="Repeat new password"><Input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+            <Field label="Current password"><PasswordInput name="current" aria-label="Current password" autoComplete="current-password" required /></Field>
+            <Field label="New password"><PasswordInput name="next" aria-label="New password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+            <Field label="Repeat new password"><PasswordInput name="confirm" aria-label="Repeat new password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
           </div>
           <p className="text-xs text-slate-500">12+ characters; a phrase of a few words works well. Your other devices and browser extensions are signed out when you change it.</p>
           <SubmitButton variant="secondary">Change password</SubmitButton>

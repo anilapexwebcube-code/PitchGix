@@ -60,7 +60,7 @@ const guides: Guide[] = [
       },
       {
         title: "Change your password",
-        text: "In the **Password** card, fill in **Current password**, **New password** and **Repeat new password**, then press **Change password**. Use at least 12 characters. Your other devices are signed out, and the browser extension needs a new token.",
+        text: "In the **Password** card, fill in **Current password**, **New password** and **Repeat new password**, then press **Change password**. Use at least 12 characters. The eye button in each box shows or hides what you typed. Your other devices are signed out, and the browser extension needs a new token.",
       },
       {
         title: "Check your devices",

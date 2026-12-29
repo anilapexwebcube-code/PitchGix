@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { PasswordInput } from "@/components/password-input";
 import { Field, Input } from "@/components/ui";
 import { cancelLoginCode, login, setupAdmin, verifyLoginCode } from "./actions";
 
@@ -10,7 +11,7 @@ export function LoginForm() {
     <ActionForm action={login} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <Field label="Email"><Input name="email" type="email" autoComplete="username" required autoFocus /></Field>
-      <Field label="Password"><Input name="password" type="password" autoComplete="current-password" required /></Field>
+      <Field label="Password"><PasswordInput name="password" aria-label="Password" autoComplete="current-password" required /></Field>
       <SubmitButton glow className="w-full" pendingText="Signing in…">Sign in</SubmitButton>
     </ActionForm>
   );
@@ -21,8 +22,8 @@ export function SetupForm() {
     <ActionForm action={setupAdmin} className="space-y-4">
       <Field label="Your name"><Input name="name" required autoFocus /></Field>
       <Field label="Email"><Input name="email" type="email" autoComplete="username" required /></Field>
-      <Field label="Password" hint="At least 12 characters. A phrase of a few words works well."><Input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
-      <Field label="Confirm password"><Input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+      <Field label="Password" hint="At least 12 characters. A phrase of a few words works well."><PasswordInput name="password" aria-label="Password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+      <Field label="Confirm password"><PasswordInput name="confirm" aria-label="Confirm password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
       <SubmitButton glow className="w-full" pendingText="Creating…">Create admin account</SubmitButton>
     </ActionForm>
   );

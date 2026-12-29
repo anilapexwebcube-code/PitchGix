@@ -7,6 +7,7 @@ import { userNames } from "@/lib/owners";
 import { countUpTo } from "@/lib/count";
 import { likeOf, readQ } from "@/components/list-bar";
 import { PageLinks } from "@/components/page-links";
+import { PasswordInput } from "@/components/password-input";
 import { ActionForm, InlineAction, SubmitButton } from "@/components/forms";
 import { Badge, Card, Check, Field, Input, PageHeader, PanelSkeleton, Select, Table, Td, Th, buttonClass, fmtDate } from "@/components/ui";
 import { TOOLS, type ToolGroup } from "@/lib/tools";
@@ -112,7 +113,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
                     <ActionForm action={updateMember} resetOnSuccess className="mt-2 flex items-end gap-2"
                       confirm={{ title: `Set a new password for ${u.name}?`, message: "Their old password stops working and they are signed out everywhere.", confirmLabel: "Set password", tone: "danger" }}>
                       <input type="hidden" name="id" value={u.id} /><input type="hidden" name="op" value="reset" />
-                      <Input name="password" type="password" placeholder="New password (12+ chars)" autoComplete="new-password" className="w-56" />
+                      <PasswordInput name="password" aria-label="New password" placeholder="New password (12+ chars)" autoComplete="new-password" className="w-60" />
                       <SubmitButton size="sm" variant="secondary">Set</SubmitButton>
                     </ActionForm>
                   </details>
@@ -145,12 +146,12 @@ async function Body({ searchParams }: { searchParams: Search }) {
       </Card>
       </div>
       <Card title="Add a team member">
-        <ActionForm action={addMember} resetOnSuccess className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6 sm:items-end">
+        <ActionForm action={addMember} resetOnSuccess className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
           <Field label="Name"><Input name="name" required /></Field>
           <Field label="Email"><Input name="email" type="email" required /></Field>
           <Field label="Role"><Select name="role" defaultValue="member"><option value="member">Member</option><option value="admin">Admin</option></Select></Field>
           <Field label="Team"><Select name="teamId" defaultValue={teams[0]?.id ?? ""}><option value="">No team</option>{teamOptions}</Select></Field>
-          <Field label="Temporary password"><Input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+          <Field label="Temporary password"><PasswordInput name="password" aria-label="Temporary password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
           <SubmitButton>Add member</SubmitButton>
         </ActionForm>
         <p className="mt-3 text-xs text-slate-500">Members see only the tools of their team. Admins see every tool and can also change settings and the team.</p>
