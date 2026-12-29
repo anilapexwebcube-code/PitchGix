@@ -103,8 +103,8 @@ function Kinds({ id, counts, show }: { id: string; counts: Counts; show: DataKey
   );
 }
 
-const GOOD = new Set(["active", "done", "sent", "posted", "published", "approved", "delivered", "finished", "connected", "ready", "completed", "ok", "won", "live", "replied", "answered"]);
-const BAD = new Set(["failed", "error", "rejected", "blocked", "suspended", "broken", "bounced", "deleted", "lost", "revoked", "stopped", "disconnected"]);
+const GOOD = new Set(["paid", "active", "done", "sent", "posted", "published", "approved", "delivered", "finished", "connected", "ready", "completed", "ok", "won", "live", "replied", "answered"]);
+const BAD = new Set(["failed", "error", "rejected", "declined", "blocked", "suspended", "broken", "bounced", "deleted", "lost", "revoked", "stopped", "disconnected"]);
 const toneOf = (s: string) => (GOOD.has(s.toLowerCase()) ? "green" : BAD.has(s.toLowerCase()) ? "red" : "gray") as "green" | "red" | "gray";
 const words = (s: string) => { const x = s.replace(/_/g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
 

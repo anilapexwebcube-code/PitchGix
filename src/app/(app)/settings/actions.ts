@@ -8,7 +8,6 @@ import { isValidTimezone } from "@/lib/schedule";
 import { getSettings, saveSettings } from "@/lib/settings";
 import { LOOK_TAG } from "@/lib/look/store";
 import { checkKey } from "@/lib/ai";
-import { addCredits } from "@/lib/link-building/store";
 import type { ActionResult } from "@/components/forms";
 
 export async function saveGeneral(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -131,15 +130,6 @@ export async function saveLinkRates(_p: ActionResult, f: FormData): Promise<Acti
     await saveSettings({ linkRates, linkCities });
     await audit(u.id, "settings.linkBuilding", { linkRates, cities: linkCities.length });
     return "Saved. Drafts and new campaigns use the new values. Launched campaigns keep the rates they started with.";
-  });
-}
-
-export async function changeLinkCredits(_p: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await requireAdmin();
-  return run(async () => {
-    const n = Number(str(f, "amount"));
-    if (!Number.isInteger(n) || !n || Math.abs(n) > 1_000_000) throw new Error("Use a whole number, such as 500 or -100.");
-    return `Saved. The team now has ${(await addCredits(u, n)).toLocaleString("en-IN")} credits.`;
   });
 }
 

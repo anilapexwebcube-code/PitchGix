@@ -15,7 +15,8 @@ import { LogoMark, Wordmark } from "@/components/logo";
 import { Icon, SIDE_ICON } from "@/components/icons";
 import { MenuButton, MenuClose, RefreshButton, SearchBox, SideTheme, SideTip, SideToggle, ThemeToggle } from "@/components/shell";
 import { buttonClass, cx } from "@/components/ui";
-import { AccountMenu, NotificationBell } from "@/components/top-menus";
+import { AccountMenu, CreditsMenu, NotificationBell } from "@/components/top-menus";
+import { topBalances } from "@/lib/link-building/credits";
 
 // the browser tab shows the platform's own name too
 export async function generateMetadata() {
@@ -61,6 +62,12 @@ async function Compose() {
   return u.tools.includes("outreach") ? <ComposeHost userId={u.id} /> : null;
 }
 
+/** The team's credits: only for users with a tool that uses them. */
+async function Credits() {
+  const u = await requireUser({ allowNo2fa: true }), balances = await topBalances(u);
+  return balances && <CreditsMenu balances={balances} crowded={u.tools.includes("outreach")} />;
+}
+
 /** Top right: the notification bell and the account menu. */
 async function TopMenus() {
   const u = await requireUser({ allowNo2fa: true });
@@ -84,8 +91,8 @@ async function EngineStatus() {
   const inner = (
     <>
       <span className={cx("size-2 rounded-full", ok ? "pgx-glow bg-emerald-500 shadow-[0_0_10px_#10b981]" : "bg-amber-500")} />
-      {/* only the dot on a tablet: the words would push the top bar past the edge of the screen */}
-      <span className="max-lg:sr-only">{ok ? "Engine live" : "Engine not running"}</span>
+      {/* only the dot on a smaller screen: the words would push the top bar past the edge of the screen */}
+      <span className="max-xl:sr-only">{ok ? "Engine live" : "Engine not running"}</span>
     </>
   );
   // An admin can open the engine's settings from it; for everyone else it is only a status, not a button.
@@ -125,9 +132,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="flex items-center gap-2.5 px-4 py-3 sm:px-8">
             <MenuButton />
             <Suspense fallback={null}><HeaderSearch /></Suspense>
-            <div className="flex-1 max-sm:hidden" />
             <div className="ml-auto flex items-center gap-2.5">
               <Suspense fallback={null}><EngineStatus /></Suspense>
+              <Suspense fallback={null}><Credits /></Suspense>
               <ThemeToggle />
               <RefreshButton />
               <Suspense fallback={null}><NewCampaign /></Suspense>

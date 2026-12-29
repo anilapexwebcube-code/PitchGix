@@ -1,15 +1,17 @@
 "use client";
-// Top-right of the app: the notification bell and the account menu.
+// Top-right of the app: the credits button, the notification bell and the account menu.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
 import { ConfirmForm } from "@/components/forms";
 import { cx } from "@/components/ui";
 import {
   clearReadNotifications, loadNotifications, markAllNotificationsRead, markNotificationRead,
   type NotificationFeed, type NotificationItem,
 } from "@/app/(app)/notifications-actions";
+import { loadBalances } from "@/app/(app)/credits/actions";
+import type { Balances } from "@/lib/link-building/credits";
 
 /** Open/close a dropdown: closes on outside click and on Escape. */
 function useDropdown() {
@@ -131,6 +133,65 @@ export function NotificationBell() {
               <button type="button" onClick={clearRead} className="text-xs text-slate-500 hover:text-slate-800 hover:underline">Clear read</button>
             </div>
           )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The credits the team has left, link building credits first, with every balance in its menu. `crowded`: the top bar also holds
+ * the contact search and the outreach buttons, so the words need a wider screen.
+ */
+export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded: boolean }) {
+  const { open, setOpen, ref } = useDropdown();
+  // the server's numbers, until a newer answer arrives; a refresh of the page brings new ones again
+  const [from, setFrom] = useState(balances), [now, setNow] = useState(balances);
+  if (from !== balances) { setFrom(balances); setNow(balances); }
+  const refresh = useCallback(async () => {
+    try { const b = await loadBalances(); if (b) setNow(b); } catch { /* signed out or offline: keep the last state */ }
+  }, []);
+  // others use the same balance, so it can change while this page is open
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [refresh]);
+
+  const { link: links, audit, grid } = now, en = (n: number) => n.toLocaleString("en");
+  const rows: { icon: IconName; label: string; note: string; left: number | null; low: boolean; word: string }[] = [
+    ...(links ? [{ icon: "link" as const, label: "Link building credits", note: `Per link: citation ${links.citation}, Niche Blog ${links.niche}, City Blog ${links.city}`, left: links.left, low: links.low, word: "link building" }] : []),
+    ...(grid ? [{ icon: "grid" as const, label: "Grid credits", note: "1 credit = 1 point on a map scan", left: grid.left, low: grid.left === 0, word: "grid" }] : []),
+    ...(audit ? [{ icon: "audit" as const, label: "Audit credits", note: audit.used ? "1 credit = 1 Business Profile audit" : "Audits do not use credits now", left: audit.left, low: audit.used && audit.left === 0, word: "audit" }] : []),
+  ];
+  // the button shows the first balance that has a number
+  const main = rows.find((r) => r.left !== null), left = main ? en(main.left!) : "", unit = main?.left === 1 ? "credit" : "credits";
+  const link = "block rounded-lg px-3 py-2 text-center text-sm hover:bg-slate-50";
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => { setOpen(!open); if (!open) refresh(); }} aria-expanded={open} aria-label={main ? `${left} ${main.word} ${unit}${main.low ? ", low balance" : ""}` : "Credits"}
+        className={cx("inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border bg-surface px-3 text-sm font-medium transition-colors",
+          main?.low ? "border-red-600 text-red-700 hover:bg-red-50" : "border-slate-300 text-slate-700 hover:border-slate-400 hover:text-slate-900")}>
+        <Icon name="dollar" size={15} className={main && "max-sm:hidden"} />
+        <span>{main && <b className="font-semibold tabular-nums">{left}</b>}<span className={crowded ? "max-xl:hidden" : "max-sm:hidden"}>{main ? <><span className={crowded ? "max-[1359px]:hidden" : undefined}> {main.word}</span> {unit}</> : "Credits"}</span></span>
+        <Icon name="chevronDown" size={14} className={cx("transition-[rotate]", open && "rotate-180")} />
+      </button>
+      {open && (
+        <Panel className={cx("w-[min(350px,calc(100vw-2rem))]", crowded ? "max-sm:-right-[157px]" : "max-sm:-right-[100px]")}>
+          <p className="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-[.06em] text-slate-500">{rows.length > 1 ? "Your balances" : "Your balance"}</p>
+          <ul>
+            {rows.map((r) => (
+              <li key={r.label} className="flex items-center gap-3 px-4 py-2.5">
+                <Icon name={r.icon} size={16} className="shrink-0 text-brand-700" />
+                <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">{r.label}</span><span className="block text-xs text-slate-500">{r.note}</span></span>
+                <b className={cx("text-sm font-semibold tabular-nums", r.low ? "text-red-600" : "text-slate-900")}>{r.left === null ? "No limit" : en(r.left)}</b>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 border-t border-line p-1.5">
+            <Link href="/credits#get" onClick={() => setOpen(false)} className={cx(link, "font-semibold text-brand-700")}>Buy credits</Link>
+            <Link href="/credits#transactions" onClick={() => setOpen(false)} className={cx(link, "text-slate-600 hover:text-slate-900")}>See the transaction history</Link>
+          </div>
         </Panel>
       )}
     </div>

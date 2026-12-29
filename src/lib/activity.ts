@@ -7,6 +7,8 @@ import { db, t } from "@/db";
 import type { Spender } from "@/lib/gmb/tool-allowance";
 import { byOwner, nameOwners, ownersFor } from "./owners";
 import type { CurrentUser } from "./auth";
+import { countOf, readUnit } from "./link-building/credit-plan";
+import { formatMoney } from "./price";
 import { owned, type Viewer } from "./scope";
 
 export type ToolRun = "tool.meta_tags" | "tool.review_link" | "tool.review_reply" | "tool.suspension_check";
@@ -19,8 +21,8 @@ export async function recordRun(spender: Spender, action: ToolRun, details: Reco
 }
 
 type D = Record<string, unknown>;
-type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Link building" | "Reply desk";
-/** The actions shown, in plain words. Sign-ins, settings and team changes stay in the audit log on the Team page. */
+type Kind = "Businesses" | "Audits and scans" | "Tools" | "Outreach" | "Link building" | "Credits" | "Reply desk";
+/** The actions shown, in plain words. Sign-ins, settings and team changes stay in the audit log on the Team page, except those about credits and their payments. */
 const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "gmb.client.create": ["Businesses", "Added a business"], "gmb.client.delete": ["Businesses", "Deleted a business"],
   "gmb.workspace.create": ["Businesses", "Made a workspace"], "gmb.workspace.delete": ["Businesses", "Deleted a workspace"], "gbp.stop_watching": ["Businesses", "Stopped watching a Google profile"],
@@ -50,17 +52,22 @@ const ACTIONS: Record<string, [kind: Kind, text: string]> = {
   "inbox.reply": ["Outreach", "Answered a reply"], "inbox.compose": ["Outreach", "Wrote an email"], "inbox.schedule": ["Outreach", "Scheduled an email"], "suppression.add": ["Outreach", "Blocked addresses"], "contacts.suppress": ["Outreach", "Blocked contacts"], "suppression.remove": ["Outreach", "Unblocked addresses"],
   "link.create": ["Link building", "Made a link campaign"], "link.submit": ["Link building", "Sent a link campaign for approval"], "link.review": ["Link building", "Started to review a link campaign"], "link.approve": ["Link building", "Approved a link campaign"], "link.reject": ["Link building", "Rejected a link campaign"],
   "link.start": ["Link building", "Started a link campaign"], "link.pause": ["Link building", "Paused a link campaign"], "link.resume": ["Link building", "Resumed a link campaign"], "link.complete": ["Link building", "Completed a link campaign"], "link.edit": ["Link building", "Changed another user's link campaign"], "link.delete": ["Link building", "Deleted a link campaign"],
-  "link.posted": ["Link building", "Published a planned link"], "link.added": ["Link building", "Added a link by hand"], "link.report": ["Link building", "Made a link report"], "link.credits": ["Link building", "Changed the link credits"],
+  "link.posted": ["Link building", "Published a planned link"], "link.added": ["Link building", "Added a link by hand"], "link.report": ["Link building", "Made a link report"],
+  "link.credits": ["Credits", "Added or removed credits"], "link.credits_ask": ["Credits", "Asked for credits"], "link.credits_cancel": ["Credits", "Cancelled a request for credits"], "link.credits_decline": ["Credits", "Declined a request for credits"],
+  "credits.buy": ["Credits", "Bought credits"], "settings.payments": ["Credits", "Changed the Stripe connection"], "settings.creditsCard": ["Credits", "Changed the saved card"], "settings.linkCredits": ["Credits", "Changed the credit settings"],
   "saved_reply.create": ["Reply desk", "Saved a reply"], "saved_reply.from_ask": ["Reply desk", "Saved a reply from Ask"], "saved_reply.from_inbox": ["Reply desk", "Saved a reply from the inbox"], "saved_reply.delete": ["Reply desk", "Deleted a saved reply"],
   "knowledge.create": ["Reply desk", "Added a fact"], "knowledge.update": ["Reply desk", "Changed a fact"], "knowledge.delete": ["Reply desk", "Deleted a fact"],
 };
 export const SHOWN_ACTIONS = Object.keys(ACTIONS);
-export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Link building", "Reply desk"];
+export const KINDS: Kind[] = ["Businesses", "Audits and scans", "Tools", "Outreach", "Link building", "Credits", "Reply desk"];
 
-export type ActivityItem = { id: number; at: Date; userId: string | null; text: string; what: string; href: string | null };
+/** `auto`: nobody did it, PitchGix did by itself. */
+export type ActivityItem = { auto: boolean; id: number; at: Date; userId: string | null; text: string; what: string; href: string | null };
 
 const s = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const plural = (n: unknown, one: string, many: string) => (typeof n === "number" ? `${n} ${n === 1 ? one : many}` : "");
+
+const unitOf = (d: D) => readUnit(d.unit), isAuto = (action: string, d: D) => action === "credits.buy" && d.auto === true;
 
 /** What an entry is about, from its own details; an entry with only an id gets its name from `names`. */
 function describe(action: string, d: D, names: Map<string, string>): { what: string; href: string | null } {
@@ -91,7 +98,12 @@ function describe(action: string, d: D, names: Map<string, string>): { what: str
     case "tool.review_link": return { what: s(d.business) || s(d.url), href: null };
     case "tool.review_reply": return { what: [s(d.business) || "Business not named", d.rating && `${s(d.rating)}-star review`].filter(Boolean).join(" · "), href: null };
     case "tool.suspension_check": return { what: [s(d.business), s(d.level) && `${s(d.level)} risk`].filter(Boolean).join(" · "), href: null };
-    case "link.credits": return { what: typeof d.amount === "number" ? `${d.amount > 0 ? "+" : ""}${d.amount.toLocaleString("en")}` : "", href: null };
+    case "link.credits": return { what: typeof d.amount === "number" ? `${d.amount > 0 ? "+" : ""}${countOf(d.amount, unitOf(d))}` : "", href: "/credits" };
+    case "link.credits_ask": case "link.credits_cancel": case "link.credits_decline": return { what: typeof d.amount === "number" ? countOf(d.amount, unitOf(d)) : "", href: "/credits" };
+    case "credits.buy": return { what: [typeof d.amount === "number" ? countOf(d.amount, unitOf(d)) : "", typeof d.price === "number" && s(d.currency) ? formatMoney(d.price, s(d.currency)) : "", d.auto === true ? "automatic top-up" : ""].filter(Boolean).join(" · "), href: "/credits" };
+    case "settings.payments": return { what: d.on ? (d.mode === "live" ? "connected, live" : "connected, test mode") : "disconnected", href: "/credits#payments" };
+    case "settings.creditsCard": return { what: d.saved ? "card saved" : "card removed", href: "/credits#payment" };
+    case "settings.linkCredits": return { what: "auto" in d ? "automatic top-up" : "promos" in d ? "promo codes" : "chargeAudits" in d ? `audits use credits: ${d.chargeAudits ? "on" : "off"}` : "packs and prices", href: "/credits" };
     case "link.create": case "link.submit": case "link.review": case "link.approve": case "link.reject": case "link.start": case "link.pause": case "link.resume": case "link.complete": case "link.edit": case "link.posted": case "link.added": case "link.report":
       return { what: named(id) || s(d.name), href: live(id, `/link-building/${id}`) };
     case "campaign.start": return { what: named(id), href: live(id, `/campaigns/${id}`) };
@@ -150,7 +162,7 @@ export async function listActivity(viewer: CurrentUser, o: { by: unknown; start?
     .orderBy(desc(t.auditLog.id)).limit(o.limit + 1);
   const rows = found.slice(0, o.limit);
   const [names] = await Promise.all([namesFor(rows), nameOwners(owners, rows.map((r) => r.userId))]);
-  const items: ActivityItem[] = rows.map((r) => ({ id: r.id, at: r.createdAt, userId: r.userId, text: ACTIONS[r.action]?.[1] ?? r.action, ...describe(r.action, (r.details ?? {}) as D, names) }));
+  const items: ActivityItem[] = rows.map((r) => ({ auto: isAuto(r.action, (r.details ?? {}) as D), id: r.id, at: r.createdAt, userId: r.userId, text: ACTIONS[r.action]?.[1] ?? r.action, ...describe(r.action, (r.details ?? {}) as D, names) }));
   return { owners, items, next: found.length > o.limit ? rows[rows.length - 1].id : null };
 }
 
@@ -162,7 +174,7 @@ export async function recentWork(viewer: Viewer, limit: number): Promise<(Activi
   const rows = await db.select({ l: t.auditLog, userName: t.users.name }).from(t.auditLog).leftJoin(t.users, eq(t.users.id, t.auditLog.userId))
     .where(workOf(viewer)).orderBy(desc(t.auditLog.id)).limit(limit);
   const names = await namesFor(rows.map((r) => r.l));
-  return rows.map(({ l, userName }) => ({ id: l.id, at: l.createdAt, userId: l.userId, userName, text: ACTIONS[l.action]?.[1] ?? l.action, ...describe(l.action, (l.details ?? {}) as D, names) }));
+  return rows.map(({ l, userName }) => ({ auto: isAuto(l.action, (l.details ?? {}) as D), id: l.id, at: l.createdAt, userId: l.userId, userName, text: ACTIONS[l.action]?.[1] ?? l.action, ...describe(l.action, (l.details ?? {}) as D, names) }));
 }
 
 /** Entries per day, oldest first, with days cut in the workspace time zone. */

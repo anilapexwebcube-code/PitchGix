@@ -210,7 +210,7 @@ async function Body() {
           </Field>
         </ActionForm>
       </Card>
-      <LinkBuildingCard rates={s.linkRates} cities={s.linkCities} />
+      <LinkBuildingCard rates={s.linkRates} cities={s.linkCities} payments={s.stripeKeyEnc ? (s.stripeMode === "live" ? "live" : "test") : ""} />
       <div id="pagespeed" className="scroll-mt-20" />
       <Card title="Google PageSpeed (Business Profile audit)" description="The audit measures mobile and desktop speed with Google PageSpeed Insights, which is free. Without a key Google allows a small shared number of tests; a free key from your own Google Cloud project gives the audit its own limit."
           actions={s.pagespeedKeyEnc ? <Badge tone="green" dot>Key saved</Badge> : <Badge tone="gray" dot>No key</Badge>}>

@@ -14,7 +14,7 @@ const KEYS = [
   "postsPlanned", "postsWaiting", "postsAttention", "posted", "asked", "customers", "notes",
   "audits", "auditsBefore", "auditsAll", "scans", "scansBefore", "scansAll", "deeps", "deepsBefore", "deepsAll", "crawls", "crawlsBefore",
   "sites", "sitesPoor", "leadsWaiting", "leadsNew", "campaigns", "mailboxesBroken", "googleBroken", "rankSites", "rankUnread",
-  "linksActive", "linksWaiting", "linksApproved", "linksRejected", "linksLate", "linksPosted",
+  "linksActive", "linksWaiting", "linksApproved", "linksRejected", "linksLate", "linksPosted", "creditAsks",
 ] as const;
 export type Counts = Record<(typeof KEYS)[number], number>;
 
@@ -84,6 +84,7 @@ async function groups(v: { id: string | SQL; role: Viewer["role"] }, tools: read
     add(sql`link_campaigns c WHERE true ${own("c.owner_id")}`, {
       linksActive: sql`c.status = 'active'`, linksWaiting: sql`c.status IN ('submitted', 'review')`, linksApproved: sql`c.status = 'approved'`, linksRejected: sql`c.status = 'rejected'`,
     });
+    add(sql`link_credit_asks x WHERE x.status = 'pending' ${own("x.user_id")}`, { creditAsks: all });
     // the same "late" as on the Link Building pages, in the workspace time zone
     add(sql`link_activities x JOIN link_campaigns c ON c.id = x.campaign_id ${own("c.owner_id")} WHERE true`, {
       linksLate: sql`c.status = 'active' AND x.source = 'plan' AND x.status = 'planned' AND x.due_on < (now() AT TIME ZONE ${(await getSettings()).timezone || "UTC"})::date`,
@@ -107,12 +108,12 @@ export async function waitingCount(id: SQL): Promise<SQL> {
 
 /**
  * `adminLinks`: an admin who looks at one user's numbers still gets every user's link campaigns that wait for an
- * admin (to approve, to start, late): nobody else can act on those.
+ * admin (to approve, to start, late), and every credit request: nobody else can act on those.
  */
 export async function dashboardCounts(v: Viewer, tools: readonly ToolKey[], since: Date, before: Date, o: { adminLinks?: boolean } = {}): Promise<Counts> {
   const q = await groups(v, tools, since, before);
   if (o.adminLinks && !isAdmin(v)) {
-    const waits = ["linksWaiting", "linksApproved", "linksLate"] as const;
+    const waits = ["linksWaiting", "linksApproved", "linksLate", "creditAsks"] as const;
     for (const { from, nums } of await groups({ id: v.id, role: "admin" }, tools.filter((x) => x === "link_building"), since, before)) {
       const kept = waits.filter((k) => nums[k]);
       if (kept.length) q.push({ from, nums: Object.fromEntries(kept.map((k) => [k, nums[k]])) }); // later groups win

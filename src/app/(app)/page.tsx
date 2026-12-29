@@ -90,6 +90,7 @@ async function todos(v: View): Promise<Todo[]> {
       { n: c.linksWaiting, text: plural(c.linksWaiting, "link campaign to approve", "link campaigns to approve"), note: "Sent by its user in Link Building", icon: "link" as const, href: links("/link-building/all") },
       { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: links("/link-building/all") },
       { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: links("/link-building/links?status=planned") },
+      { n: c.creditAsks, text: plural(c.creditAsks, "credit request to answer", "credit requests to answer"), note: "Users ask for link building, audit or grid credits", icon: "dollar" as const, href: links("/credits") },
     ] : []),
     { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.admin ? v.toAll("/link-building/all") : "/link-building", urgent: true },
   ];
@@ -367,10 +368,10 @@ async function Recent({ searchParams, narrow = false }: Props & { narrow?: boole
         <ol className={v.everyone || narrow ? "divide-y divide-line" : "grid grid-cols-1 gap-x-6 py-1.5 lg:grid-cols-2"}>
           {items.map((i) => (
             <li key={i.id} className="flex min-w-0 items-start gap-3 px-5 py-3 text-[0.8125rem] leading-snug">
-              {v.everyone && <Initials name={i.userName ?? "Removed user"} size={28} />}
+              {v.everyone && <Initials name={i.auto ? "Automatic" : i.userName ?? "Removed user"} size={28} />}
               <span className="min-w-0 flex-1 text-slate-600">
                 <span className="line-clamp-2 break-words">{i.text}{i.what && <>: {i.href ? <Link href={i.href} className="font-medium text-brand-700 hover:underline">{i.what}</Link> : <span className="font-medium text-slate-900">{i.what}</span>}</>}</span>
-                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : <UserName id={i.userName ? i.userId : null} name={i.userName ?? "A removed user"} />}</span>}
+                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : <UserName id={i.userName ? i.userId : null} name={i.auto ? "Automatic" : i.userName ?? "A removed user"} />}</span>}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-slate-500">{ago(i.at)}</span>
             </li>
