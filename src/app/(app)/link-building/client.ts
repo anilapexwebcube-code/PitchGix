@@ -3,18 +3,19 @@ import type { ActionResult } from "@/components/forms";
 import type { LinkInput, campaignImages } from "@/lib/link-building/links";
 import type { Health } from "@/lib/link-building/page-check";
 import { STEPS, type Step } from "@/lib/link-building/status";
-import type { SavedMedia } from "@/lib/link-building/store";
+import type { SavedMedia, Short } from "@/lib/link-building/store";
 
 const LINKS = "/api/link-campaigns/links";
-export type Failed = { error: string };
+/** `short`: the balance does not cover it. */
+export type Failed = { error: string; short?: Short };
 const OFFLINE = "The server could not be reached. Check your connection and try again.";
 
 async function answer<T extends object>(send: () => Promise<Response>): Promise<T | Failed> {
   try {
     const r = await send();
-    const data = r.headers.get("content-type")?.includes("json") ? ((await r.json()) as T & { message?: string }) : null;
+    const data = r.headers.get("content-type")?.includes("json") ? ((await r.json()) as T & { message?: string; short?: Short }) : null;
     if (r.ok && data) return data;
-    return { error: data?.message ?? (r.status === 413 ? "This file is too large for the server." : r.redirected ? "Your session has ended. Sign in again in another tab, then try once more." : OFFLINE) };
+    return { error: data?.message ?? (r.status === 413 ? "This file is too large for the server." : r.redirected ? "Your session has ended. Sign in again in another tab, then try once more." : OFFLINE), short: data?.short };
   } catch { return { error: OFFLINE }; }
 }
 
@@ -24,9 +25,9 @@ export const sendJson = <T extends object>(method: "POST" | "PUT" | "PATCH" | "D
 export const uploadImage = (id: string, kind: SavedMedia["kind"], file: File) =>
   answer<SavedMedia>(() => fetch(`/api/link-campaigns/${id}/media?${new URLSearchParams({ kind, name: file.name })}`, { method: "POST", headers: { "Content-Type": file.type }, body: file }));
 
-const act = async (send: Promise<object | Failed>, message: (r: object) => string): Promise<ActionResult> => {
+const act = async (send: Promise<object | Failed>, message: (r: object) => string): Promise<ActionResult & { short?: Short }> => {
   const r = await send;
-  return "error" in r ? { ok: false, error: String(r.error) } : { ok: true, message: message(r) };
+  return "error" in r ? { ok: false, error: String(r.error), short: "short" in r ? (r.short as Short | undefined) : undefined } : { ok: true, message: message(r) };
 };
 export type ImageChoice = Awaited<ReturnType<typeof campaignImages>>[number];
 export const loadImages = (campaign: string) => answer<{ images: ImageChoice[] }>(() => fetch(`/api/link-campaigns/${campaign}/media`));

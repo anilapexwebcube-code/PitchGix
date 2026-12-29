@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Badge, Button, Field, Input, LinkButton, Notice, cx } from "@/components/ui";
 import { Err, Section } from "./business-setup";
-import { ICONS, LinkTable, Popup, TopUp, box, count } from "./campaign-strategy";
+import { Facts, ICONS, LinkTable, Popup, ShortFacts, TopUp, box, count } from "./campaign-strategy";
 import { ANCHORS, KINDS, MODULES, MONTH_DAYS, anchorAdvice, blogLinks, campaignName, checkStrategy, cityOpen, liveLines, mixText, monthTotals, postingDays, splitAnchors, summarise, type Strategy, type Target, type Terms } from "@/lib/link-building/strategy-data";
 import { launched, unsent } from "@/lib/link-building/status";
 import { useWizard } from "./wizard";
@@ -22,7 +22,7 @@ function labelOf(field: string) {
   return LABELS[field] ?? SOCIALS.find((s) => s.key === field)?.label ?? (field.startsWith("hours-") ? DAYS[Number(field.slice(6))] : undefined);
 }
 
-/** `problems` must be fixed before it is submitted, `warnings` need not. `short`: credits missing, which only stops a campaign that has started. */
+/** `problems` must be fixed before it is submitted, `warnings` need not. `short`: credits missing, which are bought first. */
 export function reviewCampaign(s: Strategy, b: BusinessSetup, terms: Terms): { problems: Point[]; warnings: Point[]; short: number } {
   const problems: Point[] = [], warnings: Point[] = [], sum = summarise(s, b, terms), open = cityOpen(terms, b.city);
   if (!campaignName(s, b)) problems.push({ text: "Enter a campaign name.", step: 2, field: "campaignName" });
@@ -84,9 +84,9 @@ function Checks() {
             {short > 0 && paying && <p className="mt-2">Not enough credits: {count(short, "more credit")} needed. See Credit Summary below.</p>}
           </Notice>
         )}
-        {short > 0 && !paying && <Notice tone="amber">{count(short, "more credit")} needed before an admin can start this campaign. You can submit it already.</Notice>}
+        {short > 0 && !paying && <Notice tone="amber"><p className="mb-3">{count(short, "more credit")} needed before you can submit this campaign.</p><BuyCredits /></Notice>}
         {warnings.length > 0 && <Notice tone="amber"><b className="font-semibold">{count(warnings.length, "warning")}</b>{list(warnings)}</Notice>}
-        {!stops && <Notice tone="green">{!unsent(status) ? "Nothing needs fixing." : warnings.length ? "The campaign can be submitted." : "Everything is filled in. The campaign is ready to submit."}</Notice>}
+        {!stops && !(short && !paying) && <Notice tone="green">{!unsent(status) ? "Nothing needs fixing." : warnings.length ? "The campaign can be submitted." : "Everything is filled in. The campaign is ready to submit."}</Notice>}
       </div>
     </Section>
   );
@@ -202,17 +202,51 @@ function LinkSummary() {
 }
 
 function CreditSummary() {
-  const { strategy: s, business: b, terms } = useWizard();
+  const { strategy: s, business: b, terms, status } = useWizard();
   const sum = summarise(s, b, terms);
   return (
-    <Section icon="dollar" title="Credit Summary" note="Credits are used when an admin starts the campaign." action={<TopUp />}>
+    <Section icon="dollar" title="Credit Summary" note="The balance must cover the campaign when you submit it. Credits are used when an admin starts it." action={<TopUp />}>
       <dl className={cx(box, "max-w-xl space-y-2 p-4 text-sm text-slate-800")}>
         {KINDS.map((k) => <div key={k} className="flex justify-between gap-4"><dt>{MODULES[k].label}: {sum.byKind[k]} × {count(terms.modules[k].credits, "credit")}</dt><dd className="tabular-nums">{sum.byKind[k] * terms.modules[k].credits}</dd></div>)}
         {([["Credits required", sum.credits], ["Available balance", terms.balance]] as const).map(([label, n], i) => <div key={label} className={cx("flex justify-between gap-4 font-semibold", !i && "border-t border-line pt-2")}><dt>{label}</dt><dd className="tabular-nums">{n.toLocaleString("en")}</dd></div>)}
         <div className={cx("flex justify-between gap-4 font-semibold", sum.missing ? "text-red-700" : "text-emerald-700")}><dt>{sum.missing ? "Credits missing" : "Left after the start"}</dt><dd className="tabular-nums">{(sum.missing || terms.balance - sum.credits).toLocaleString("en")}</dd></div>
       </dl>
-      {sum.missing > 0 && <div className="mt-4" role="status"><Notice tone="red"><b className="font-semibold">Not enough credits.</b> Top up {count(sum.missing, "credit")} or lower the quantities before the campaign starts.</Notice></div>}
+      {sum.missing > 0 && <div className="mt-4" role="status"><Notice tone="red"><b className="font-semibold">Not enough credits.</b> Get {count(sum.missing, "credit")} more or lower the quantities before you {unsent(status) ? "submit" : "save"} the campaign.{unsent(status) && <div className="mt-3"><BuyCredits /></div>}</Notice></div>}
     </Section>
+  );
+}
+
+/** Saves the draft and opens the Credits page for this campaign. Once the credits are paid, that page leads back here. */
+function BuyCredits() {
+  const { buy } = useWizard(), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  async function go() {
+    setBusy(true);
+    setError("");
+    const problem = await buy();
+    if (problem) setError(problem);
+    setBusy(false);
+  }
+  return (
+    <div>
+      <Button type="button" disabled={busy} aria-busy={busy} onClick={go}><Icon name="dollar" size={15} />{busy ? "Saving your draft…" : "Buy Credits"}</Button>
+      <div role="alert">{error && <p className="mt-2 text-sm text-red-700">{error}</p>}</div>
+    </div>
+  );
+}
+
+/** Shown in place of the submit popup while the balance does not cover the campaign. */
+export function ShortPopup({ onClose }: { onClose: () => void }) {
+  const { strategy: s, business: b, terms } = useWizard(), sum = summarise(s, b, terms);
+  return (
+    <Popup title="Not enough credits" onClose={onClose}>
+      <p className="mb-4 mt-1.5 break-words text-sm text-slate-600">{campaignName(s, b)}</p>
+      <ShortFacts needed={sum.credits} left={terms.balance} />
+      <p className="mt-3 text-sm text-slate-600">Buy the missing credits on the Credits page, then come back to submit. Your draft is saved first.</p>
+      <div className="mt-5 flex flex-wrap items-start justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <BuyCredits />
+      </div>
+    </Popup>
   );
 }
 
@@ -224,9 +258,6 @@ const facts = (s: Strategy, b: BusinessSetup, terms: Terms): [string, string][] 
   const sum = summarise(s, b, terms);
   return [["Business", b.name], ["Target location", cityText(b)], ["Duration", count(s.months.length, "month")], ["Modules", KINDS.filter((k) => sum.byKind[k]).map((k) => `${MODULES[k].label} × ${sum.byKind[k]}`).join(", ")], ["Total links", String(sum.links)], ["Credits", String(sum.credits)]];
 };
-const Facts = ({ items }: { items: [string, string][] }) => (
-  <dl className={cx(box, "space-y-2 p-4 text-sm")}>{items.map(([k, v]) => <div key={k} className="flex justify-between gap-5"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="min-w-0 break-words text-right font-medium text-slate-900">{v}</dd></div>)}</dl>
-);
 
 /** Asks once more, then saves the campaign and sends it to the admins. */
 export function SubmitPopup({ onClose, onSubmit }: { onClose: () => void; /** gives the reason when it did not work */ onSubmit: () => Promise<string | null> }) {

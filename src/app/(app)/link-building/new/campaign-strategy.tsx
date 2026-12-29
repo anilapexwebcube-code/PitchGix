@@ -1,11 +1,15 @@
 "use client";
 // Step 2 of the campaign wizard: what is posted each month, where it links to and what it costs.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useConfirm } from "@/components/confirm";
+import { ActionForm, SubmitButton } from "@/components/forms";
 import { Icon, type IconName } from "@/components/icons";
-import { Badge, Button, Field, Input, Notice, Select, cx } from "@/components/ui";
+import { Badge, Button, Field, Input, Notice, Select, Textarea, cx } from "@/components/ui";
+import { MAX_NOTE, MAX_ORDER } from "@/lib/link-building/credit-plan";
+import { requestCredits } from "../../credits/actions";
 import { Err, Section, Tags, bad } from "./business-setup";
-import { ANCHORS, KINDS, MAX_MONTHS, MODULES, MONTH_DAYS, RECOMMENDED_MIX, TOP_UPS, addLine, addMonth, addPage, anchorAdvice, blogLinks, generateKeywords, liveLines, mixText, mixTotal, postingDays, removeMonth, removePage, splitAnchors, summarise, used, type ModuleKind, type ModuleLine, type Month, type Summary, type Target } from "@/lib/link-building/strategy-data";
+import { ANCHORS, KINDS, MAX_MONTHS, MODULES, MONTH_DAYS, RECOMMENDED_MIX, TOP_UPS, addLine, addMonth, addPage, anchorAdvice, blogLinks, campaignName, generateKeywords, liveLines, mixText, mixTotal, postingDays, removeMonth, removePage, splitAnchors, summarise, used, type ModuleKind, type ModuleLine, type Month, type Summary, type Target } from "@/lib/link-building/strategy-data";
 import { useWizard } from "./wizard";
 
 export const ICONS: Record<ModuleKind, IconName> = { citation: "tag", niche: "templates", city: "pin" };
@@ -42,6 +46,12 @@ export function Popup({ title, onClose, children }: { title: string; onClose: ()
     </dialog>
   );
 }
+
+export const Facts = ({ items }: { items: [string, string][] }) => (
+  <dl className={cx(box, "space-y-2 p-4 text-sm")}>{items.map(([k, v]) => <div key={k} className="flex justify-between gap-5"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="min-w-0 break-words text-right font-medium text-slate-900">{v}</dd></div>)}</dl>
+);
+/** The credits something needs, those the team has, and the difference. */
+export const ShortFacts = ({ needed, left }: { needed: number; left: number }) => <Facts items={[["Credits required", needed.toLocaleString("en")], ["Available balance", left.toLocaleString("en")], ["Credits missing", (needed - left).toLocaleString("en")]]} />;
 
 function Timeline() {
   const { strategy: s, setStrategy, open, strategyIssues } = useWizard();
@@ -310,12 +320,12 @@ function Allocation() {
   );
 }
 
-/** The Top Up Credits button and its popup. */
+/** The button and popup for more credits: an admin adds them here, anyone else asks the admins for them. */
 export function TopUp() {
   const { strategy: s, business, terms, topUp } = useWizard();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
-  const { missing } = summarise(s, business, terms);
+  const { missing } = summarise(s, business, terms), title = topUp ? "Top Up Credits" : "Request Credits", name = campaignName(s, business);
   async function add(amount: number) {
     setState({ busy: true });
     const error = await topUp?.(amount);
@@ -324,15 +334,25 @@ export function TopUp() {
   }
   return (
     <>
-      <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}><Icon name="plus" size={14} />Top Up Credits</Button>
+      <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}><Icon name="plus" size={14} />{title}</Button>
       {open && (
-        <Popup title="Top Up Credits" onClose={() => setOpen(false)}>
-          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing} more.`} {topUp ? "Credits are added for the whole team. No payment is taken." : "Only an admin can add credits. Ask yours to add them here or in Settings."}</p>
+        <Popup title={title} onClose={() => setOpen(false)}>
+          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing.toLocaleString("en")} more.`} {topUp ? "Credits are added for the whole team. No payment is taken." : "An admin gets your request. Once it is approved, the credits are added to the team's balance."}</p>
           {topUp && <div className="mt-4 grid grid-cols-3 gap-2">
             {TOP_UPS.map((n) => <Button key={n} type="button" variant="secondary" disabled={state.busy} onClick={() => add(n)}>Add {n}</Button>)}
           </div>}
           <div role="alert">{state.error && <div className="mt-4"><Notice tone="red">{state.error}</Notice></div>}</div>
-          <div className="mt-5 flex justify-end"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close</Button></div>
+          {!topUp && (
+            <ActionForm action={requestCredits} onSuccess={() => setOpen(false)} className="mt-4 space-y-4">
+              <Field label="Credits"><Input name="amount" type="number" min={1} max={MAX_ORDER} step={1} required defaultValue={Math.min(missing || TOP_UPS[0], MAX_ORDER)} /></Field>
+              <Field label="Note for the admin (optional)"><Textarea name="note" rows={2} maxLength={MAX_NOTE} defaultValue={name && `For "${name}"`.slice(0, MAX_NOTE)} /></Field>
+              <SubmitButton pendingText="Sending…">Send request</SubmitButton>
+            </ActionForm>
+          )}
+          <div className="mt-5 flex items-center justify-between gap-3">
+            <Link href="/credits" target="_blank" className="text-sm font-medium text-brand-700 hover:underline">Open Credits in a new tab</Link>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close</Button>
+          </div>
         </Popup>
       )}
     </>
@@ -357,7 +377,7 @@ function CampaignSummary() {
         ))}
       </dl>
       <div className="mt-4" role="status">
-        {sum.missing > 0 ? <Notice tone="red"><b className="font-semibold">Not enough credits.</b> This campaign needs {count(sum.missing, "more credit")}. You can keep planning. The credits are needed when the campaign starts.</Notice>
+        {sum.missing > 0 ? <Notice tone="red"><b className="font-semibold">Not enough credits.</b> This campaign needs {count(sum.missing, "more credit")}. You can keep planning, and buy them in the last step before you submit.</Notice>
           : sum.credits > 0 && <p className="text-sm text-slate-600">{count(terms.balance - sum.credits, "credit")} left after this campaign.</p>}
       </div>
     </Section>

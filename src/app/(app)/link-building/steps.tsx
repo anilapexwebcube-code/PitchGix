@@ -4,11 +4,13 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm, type ConfirmOptions } from "@/components/confirm";
 import type { ActionResult } from "@/components/forms";
+import { Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
-import { Badge, Button, Field, Textarea } from "@/components/ui";
+import { Badge, Button, Field, LinkButton, Textarea } from "@/components/ui";
 import type { LinkCampaignStatus } from "@/db/schema";
 import { STATUS_LABEL, launched, type Step } from "@/lib/link-building/status";
-import { Popup } from "./new/campaign-strategy";
+import type { Short } from "@/lib/link-building/store";
+import { Popup, ShortFacts } from "./new/campaign-strategy";
 import { linkCampaign } from "./client";
 
 const TONE = { draft: "gray", submitted: "blue", review: "violet", approved: "green", rejected: "red", active: "green", paused: "amber", completed: "gray" } as const;
@@ -17,8 +19,10 @@ export const CampaignStatusBadge = ({ status }: { status: LinkCampaignStatus }) 
 export function useAct() {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const act = (send: () => Promise<ActionResult>, then = () => router.refresh()) => start(async () => {
+  /** `send` gives "shown" when it already told the person what happened. */
+  const act = (send: () => Promise<ActionResult | "shown">, then = () => router.refresh()) => start(async () => {
     const r = await send();
+    if (r === "shown") return;
     if (r?.ok) { toast.success(r.message ?? "Saved."); then(); } else toast.error(r?.error ?? "Something went wrong.");
   });
   return { pending, act, router };
@@ -48,17 +52,37 @@ function RejectPopup({ campaign, onClose, onReject }: { campaign: Moving; onClos
   );
 }
 
+/** The team has too few credits to start the campaign: what is missing, and the way to the Credits page, which leads back to it. */
+function ShortPopup({ campaign, short, onClose }: { campaign: Moving; short: Short; onClose: () => void }) {
+  return (
+    <Popup title="Not enough credits" onClose={onClose}>
+      <p className="mb-4 mt-1.5 break-words text-sm text-slate-600">{campaign.name}</p>
+      <ShortFacts {...short} />
+      <p className="mt-3 text-sm text-slate-600">The campaign was not started, and no credits were used. Buy the missing credits on the Credits page, then come back to start it.</p>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <LinkButton href={`/credits?campaign=${campaign.id}`}><Icon name="dollar" size={15} />Buy Credits</LinkButton>
+      </div>
+    </Popup>
+  );
+}
+
 /** Put `popup` on the page. `then` runs after a delete. */
 export function useSteps(then?: () => void) {
-  const ask = useConfirm(), { pending, act, router } = useAct(), [rejecting, setRejecting] = useState<Moving | null>(null);
+  const ask = useConfirm(), { pending, act, router } = useAct(), [rejecting, setRejecting] = useState<Moving | null>(null), [lacking, setLacking] = useState<{ campaign: Moving; short: Short } | null>(null);
   const move = async (c: Moving, step: Step) => {
     if (step === "reject") return setRejecting(c);
-    if (step === "review" || (await ask(QUESTIONS[step](c)))) act(() => linkCampaign.move(c.id, step));
+    if (step === "review" || (await ask(QUESTIONS[step](c)))) act(async () => {
+      const r = await linkCampaign.move(c.id, step);
+      if (!r?.short) return r;
+      setLacking({ campaign: c, short: r.short });
+      return "shown";
+    });
   };
   const remove = async (c: Moving) => {
     const message = `${c.owner ? `This campaign belongs to ${c.owner}. ` : ""}Its details, plan, links, reports and history are removed.${launched(c.status) ? " Credits of links that were not posted come back." : ""}${c.owner === undefined ? "" : " The deletion is recorded in the audit log."} This cannot be undone.`;
     if (await ask({ title: `Delete "${c.name}"?`, message, confirmLabel: "Delete campaign", tone: "danger" })) act(() => linkCampaign.remove(c.id), then);
   };
-  const popup = rejecting && <RejectPopup campaign={rejecting} onClose={() => setRejecting(null)} onReject={(reason) => { setRejecting(null); act(() => linkCampaign.move(rejecting.id, "reject", reason)); }} />;
+  const popup = lacking ? <ShortPopup {...lacking} onClose={() => setLacking(null)} /> : rejecting && <RejectPopup campaign={rejecting} onClose={() => setRejecting(null)} onReject={(reason) => { setRejecting(null); act(() => linkCampaign.move(rejecting.id, "reject", reason)); }} />;
   return { pending, move, remove, popup, router };
 }
