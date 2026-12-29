@@ -18,6 +18,7 @@ import { CLEAR_COOKIE, MFA_COOKIE, PATH_HEADER, SESSION_COOKIE } from "./session
 import { ALL_TOOLS, homeFor, isToolKey, type ToolKey } from "./tools";
 
 export { SESSION_COOKIE };
+export { audit } from "./audit-log";
 const SESSION_DAYS = 7;
 const IDLE_HOURS = 24;
 const MFA_MINUTES = 5;
@@ -184,8 +185,4 @@ export async function clearMfaPending() {
 export async function userCount(): Promise<number> {
   const r = await db.select({ n: sql<number>`count(*)::int` }).from(t.users);
   return r[0]?.n ?? 0;
-}
-
-export async function audit(userId: string | null, action: string, details?: unknown) {
-  await db.insert(t.auditLog).values({ userId, action, details: (details ?? null) as never });
 }
