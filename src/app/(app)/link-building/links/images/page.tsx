@@ -3,7 +3,6 @@ import { z } from "zod";
 import { requireTool } from "@/lib/auth";
 import { campaignChoices, listImages } from "@/lib/link-building/links";
 import { PageHeader, PanelSkeleton, Stat, pct } from "@/components/ui";
-import { LinkTabs } from "../tabs";
 import { ImageGrid } from "./image-grid";
 
 export const metadata = { title: "Link Building images" };
@@ -33,8 +32,7 @@ async function Body({ searchParams }: Props) {
 export default function ImagesPage(props: Props) {
   return (
     <>
-      <PageHeader title="Images" description="The images of your Link Building campaigns, what to improve, and the links that use them." />
-      <LinkTabs on="/link-building/links/images" />
+      <PageHeader back={{ href: "/link-building/links", label: "My Links" }} title="Images" description="The images of your Link Building campaigns, what to improve, and the links that use them." />
       <Suspense fallback={<PanelSkeleton rows={8} />}><Body {...props} /></Suspense>
     </>
   );

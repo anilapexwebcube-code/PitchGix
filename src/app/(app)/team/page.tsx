@@ -3,6 +3,7 @@ import { desc, ilike, or, sql } from "drizzle-orm";
 import Form from "next/form";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { linkDownloaders } from "@/lib/link-building/csv-access";
 import { userNames } from "@/lib/owners";
 import { countUpTo } from "@/lib/count";
 import { likeOf, readQ } from "@/components/list-bar";
@@ -59,6 +60,8 @@ async function Body({ searchParams }: { searchParams: Search }) {
   ]);
   const href = (p: number) => `/team?${new URLSearchParams(Object.entries({ q, page: p > 1 ? String(p) : "" }).filter(([, v]) => v))}`;
   const teams = await db.select().from(t.teams).orderBy(sql`lower(${t.teams.name})`);
+  const downloaders = await linkDownloaders(users.map((u) => u.id));
+  const hasLinks = (teamId: string | null) => !!teams.find((x) => x.id === teamId)?.tools.includes("link_building");
   const members = (id: string) => perTeam.find((x) => x.id === id)?.n ?? 0;
   const teamOptions = teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>);
   const log = await db.select().from(t.auditLog).orderBy(desc(t.auditLog.id)).limit(50);
@@ -104,6 +107,12 @@ async function Body({ searchParams }: { searchParams: Search }) {
                           : { title: `Make ${u.name} an admin?`, message: "Admins see every tool, can add and remove team members, and change settings and OAuth credentials.", confirmLabel: "Make admin", tone: "primary" }} />
                       <InlineAction action={updateMember} fields={{ id: u.id, op: "toggle" }} label={u.active ? "Disable" : "Enable"} variant={u.active ? "danger" : "secondary"}
                         confirm={u.active ? { title: `Disable ${u.name}?`, message: "They are signed out at once and cannot sign in until enabled again.", confirmLabel: "Disable", tone: "danger" } : undefined} />
+                      {/* admins may always; nobody else may until this is pressed */}
+                      {u.role !== "admin" && hasLinks(u.teamId) && (downloaders.has(u.id)
+                        ? <InlineAction action={updateMember} fields={{ id: u.id, op: "links-csv", allow: "no" }} label="Stop links CSV"
+                            confirm={{ title: `Stop CSV downloads for ${u.name}?`, message: "The Export CSV button leaves their My Links page. Files they already downloaded stay with them.", confirmLabel: "Stop downloads", tone: "primary" }} />
+                        : <InlineAction action={updateMember} fields={{ id: u.id, op: "links-csv", allow: "yes" }} label="Allow links CSV"
+                            confirm={{ title: `Allow CSV downloads for ${u.name}?`, message: "They get an Export CSV button on My Links, for the links of their own campaigns.", confirmLabel: "Allow downloads", tone: "primary" }} />)}
                       {u.totpEnabledAt && <InlineAction action={updateMember} fields={{ id: u.id, op: "reset2fa" }} label="Reset 2FA" variant="ghost"
                         confirm={{ title: `Reset two-step sign-in for ${u.name}?`, message: "Only for a lost phone. They are signed out and can sign in with just the password until they set it up again. Confirm it is really them first (call them).", confirmLabel: "Reset 2FA", tone: "danger" }} />}
                     </div>

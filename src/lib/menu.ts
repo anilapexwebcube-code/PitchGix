@@ -24,8 +24,7 @@ export const OUTREACH_MENU: MenuItem[] = [
 
 export const LINK_MENU: MenuItem[] = [
   { href: "/link-building", label: "Link campaigns", icon: "campaigns", section: "Plan", not: "/link-building/links" },
-  { href: "/link-building/links", label: "My Links", icon: "link", section: "Links", not: "/link-building/links/images" },
-  { href: "/link-building/links/images", label: "Link images", icon: "image", section: "Links" },
+  { href: "/link-building/links", label: "My Links", icon: "link", section: "Plan" },
 ];
 
 // GMB Tools menu: each tool's category, its place in the menu, and a shorter name where the menu needs one

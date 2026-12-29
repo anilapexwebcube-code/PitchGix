@@ -60,6 +60,14 @@ export async function setTicketStatus(user: Viewer, id: number, status: Status):
   if (done.userId !== user.id) await notify([done.userId], { kind: "support", title: `Your support ticket #${id} is now ${STATUS_LABEL[status].toLowerCase()}`, body: done.subject, href: "/support" });
 }
 
+/** Admins only, for anyone's ticket. Its files go with it (the foreign key), and nothing can bring it back. Returns who had opened it. */
+export async function deleteTicket(user: Viewer, id: number): Promise<{ userName: string }> {
+  if (!isAdmin(user)) throw new SupportError("Only an admin can do this.", 403);
+  const [gone] = await db.delete(k).where(eq(k.id, id)).returning({ userName: k.userName });
+  if (!gone) throw new SupportError("This ticket no longer exists.", 404);
+  return gone;
+}
+
 /** Starts the upload of a file for a new ticket with its first part. Larger files go on with addPart(). */
 export async function addFile(user: Viewer, o: { name: string; size: number }, first: Buffer): Promise<{ id: string }> {
   const name = o.name.replace(/[\u0000-\u001f\u007f/\\]/g, " ").replace(/\s+/g, " ").trim().slice(-150), mime = fileType(name);

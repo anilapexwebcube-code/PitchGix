@@ -502,6 +502,21 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.equal((await state(one.id))[0], "due", "without a connected profile a person puts it up");
     });
 
+    await check("my links as CSV: only admins, until an admin allows a user", async () => {
+      const { allowLinkDownload, linkDownloaders, mayDownloadLinks } = await import("../src/lib/link-building/csv-access");
+      const me = { id: owner.id, role: "member" as const }, other = { id: rival.id, role: "member" as const };
+      assert.equal(await mayDownloadLinks(me), false, "off for everyone at first");
+      assert.equal(await mayDownloadLinks({ ...me, role: "admin" }), true, "an admin always may");
+      try {
+        await allowLinkDownload(me.id, true);
+        await allowLinkDownload(me.id, true);
+        assert.equal(await mayDownloadLinks(me), true);
+        assert.equal(await mayDownloadLinks(other), false, "only the user it was given to");
+        assert.deepEqual([...await linkDownloaders([me.id, other.id])], [me.id]);
+      } finally { await allowLinkDownload(me.id, false); }
+      assert.equal(await mayDownloadLinks(me), false, "taken back");
+    });
+
     await check("support tickets: a user has only their own, an admin everyone's", async () => {
       const s = await import("../src/lib/support/store");
       const me = { id: owner.id, role: "member" as const, name: "Owner", email: owner.email }, other = { id: rival.id, role: "member" as const, name: "Rival", email: rival.email }, admin = { ...other, role: "admin" as const };
@@ -550,6 +565,15 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       assert.deepEqual([after.status, after.priority, after.openedAt], ["resolved", "high", mine.openedAt]);
       assert.ok(after.updatedAt > mine.updatedAt);
       await assert.rejects(s.setTicketStatus(admin, 2_147_483_647, "open"), /no longer exists/);
+
+      await assert.rejects(s.deleteTicket(me, id), /Only an admin/, "not even their own");
+      assert.deepEqual(await ids(admin, "all"), [theirs, id], "a refused delete deletes nothing");
+      assert.deepEqual(await s.deleteTicket(admin, id), { userName: "Owner" });
+      assert.deepEqual(await ids(admin, "all"), [theirs], "only that ticket");
+      assert.equal(await db.$count(t.supportFiles, eq(t.supportFiles.id, file.id)), 0, "its file is gone too");
+      await assert.rejects(s.deleteTicket(admin, id), /no longer exists/, "deleted twice");
+      await s.deleteTicket(admin, theirs);
+      assert.deepEqual(await ids(admin, "all"), [], "an admin's own ticket");
     });
   } finally {
     await cleanup();

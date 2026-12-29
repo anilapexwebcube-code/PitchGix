@@ -1,8 +1,9 @@
 "use client";
-// What the support panels do with the server: send a new ticket, set a status, and keep the list on the screen fresh.
+// What the support panels do with the server: send a new ticket, set a status, delete a ticket, and keep the list on the screen fresh.
 import { useEffect, useOptimistic, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createTicketAction, setStatusAction } from "@/app/(app)/support/actions";
+import { createTicketAction, deleteTicketAction, setStatusAction } from "@/app/(app)/support/actions";
+import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
 import { PART_BYTES, type Attachment, type Status, type Ticket } from "@/lib/support/tickets";
 
@@ -75,4 +76,24 @@ export function useStatus(t: Ticket): [Status, (s: Status) => void] {
     const r = await setStatusAction(t.id, next).catch(() => null);
     if (r?.ok) tellTabs(); else toast.error(r?.error ?? OFFLINE);
   })];
+}
+
+/** The admin's delete: asks first. The ticket leaves the list, and its open popup closes, when the server has deleted it. */
+export function useDelete(t: Ticket): [boolean, () => void] {
+  const ask = useConfirm(), router = useRouter(), [busy, start] = useTransition();
+  return [busy, async () => {
+    const files = t.files.length ? ` and its ${t.files.length === 1 ? "file" : `${t.files.length} files`}` : "";
+    const sure = await ask({
+      title: `Delete ticket #${t.id}?`,
+      message: `"${t.subject}"${files} will be deleted for good${t.customer ? `, also for ${t.customer.name}` : ""}. This cannot be undone.`,
+      confirmLabel: "Delete ticket", tone: "danger",
+    });
+    if (!sure) return;
+    start(async () => {
+      const r = await deleteTicketAction(t.id).catch(() => null);
+      if (r?.ok) { tellTabs(); toast.success(`Ticket #${t.id} was deleted.`, "Ticket deleted"); return; }
+      toast.error(r?.error ?? OFFLINE);
+      router.refresh(); // another admin may have deleted it already
+    });
+  }];
 }

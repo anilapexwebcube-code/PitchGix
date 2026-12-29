@@ -4,11 +4,11 @@ import { type ReactNode } from "react";
 import { Dialog, LocalTime } from "@/components/gmb/reviews/shared";
 import { Icon, type IconName } from "@/components/icons";
 import { CountUp, GlowCard } from "@/components/premium";
-import { Badge, EmptyState, Input, Select, cx } from "@/components/ui";
+import { Badge, Button, EmptyState, Input, Select, cx } from "@/components/ui";
 import { TicketFiles } from "./files";
 import { RICH_TEXT, RichText, wordsOf } from "./rich-text";
 import { ISSUE_LABEL, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Person, type Status, type Ticket } from "@/lib/support/tickets";
-import { useStatus } from "./store";
+import { useDelete, useStatus } from "./store";
 
 /** Whose panel it is: a customer reads their own tickets, the team manages everyone's. */
 export type Side = "customer" | "team";
@@ -97,6 +97,18 @@ function StatusSelect({ t }: { t: Ticket }) {
 const StatusOf = ({ t, side }: { t: Ticket; side: Side }) =>
   side === "team" ? <StatusSelect t={t} /> : <Badge tone={STATUS_TONE[t.status]} dot>{STATUS_LABEL[t.status]}</Badge>;
 
+/** For the team only: a small button in the list, and one with its name in the details. */
+function DeleteTicket({ t, small }: { t: Ticket; small?: boolean }) {
+  const [busy, remove] = useDelete(t);
+  if (!small) return <Button type="button" variant="danger" disabled={busy} onClick={remove}><Icon name="trash" size={15} />{busy ? "Deleting…" : "Delete ticket"}</Button>;
+  return (
+    <button type="button" disabled={busy} onClick={remove} aria-label={`Delete ticket ${t.id}`} title="Delete ticket"
+      className="grid size-9 place-items-center rounded-[var(--pgx-r-ctl)] text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-500 disabled:opacity-50">
+      <Icon name="trash" size={16} />
+    </button>
+  );
+}
+
 function Avatar({ name }: { name: string }) {
   const text = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
   return <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">{text}</span>;
@@ -126,6 +138,7 @@ export function TicketDetails({ t, side, me, onClose }: { t: Ticket; side: Side;
           <div className={cx(RICH_TEXT, "rounded-xl border border-line bg-surface-2 px-4 py-3")}><RichText doc={t.body} /></div>
         </section>
         {t.files.length > 0 && <section><h3 className={heading}>Attachments</h3><TicketFiles files={t.files} /></section>}
+        {side === "team" && <div className="flex justify-end border-t border-line pt-4"><DeleteTicket t={t} /></div>}
       </div>
     </Dialog>
   );
@@ -135,10 +148,10 @@ export function TicketDetails({ t, side, me, onClose }: { t: Ticket; side: Side;
 
 // columns on a wide screen; below it each ticket is a small block of its own
 const GRID = {
-  team: "grid grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-x-3 gap-y-3 xl:grid-cols-[minmax(0,1fr)_14rem_6rem_9rem_10.5rem] xl:gap-x-4",
+  team: "grid grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-x-3 gap-y-3 xl:grid-cols-[minmax(0,1fr)_14rem_6rem_9rem_10.5rem_2.25rem] xl:gap-x-4",
   customer: "grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2.5 gap-y-3 xl:grid-cols-[minmax(0,1fr)_8rem_9rem_10.5rem] xl:gap-x-4",
 };
-const HEADINGS = { team: ["Ticket", "Customer", "Priority", "Status", "Created"], customer: ["Ticket", "Priority", "Status", "Created"] };
+const HEADINGS = { team: ["Ticket", "Customer", "Priority", "Status", "Created", ""], customer: ["Ticket", "Priority", "Status", "Created"] };
 
 export function TicketList({ list, side, me, onOpen, empty }: { list: Ticket[]; side: Side; me: Person; onOpen: (id: number) => void; empty: { title: string; description: string; action?: ReactNode } }) {
   return (
@@ -150,14 +163,15 @@ export function TicketList({ list, side, me, onOpen, empty }: { list: Ticket[]; 
             {list.map((t) => (
               <li key={t.id} className={cx(GRID[side], "relative items-center px-4 py-3.5 transition-colors hover:bg-slate-50 sm:px-5")}>
                 <div className="min-w-0 max-xl:col-span-full">
-                  {/* its ::after covers the row, so a press anywhere on it opens the ticket; the status control lies above it */}
+                  {/* its ::after covers the row, so a press anywhere on it opens the ticket; the status control and the delete button lie above it */}
                   <button type="button" aria-haspopup="dialog" onClick={() => onOpen(t.id)} className="block max-w-full break-words text-left text-sm font-semibold text-slate-900 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-500">{t.subject}</button>
                   <p className="mt-0.5 truncate text-xs text-slate-500">#{t.id} · {ISSUE_LABEL[t.issue]}</p>
                 </div>
                 {side === "team" && <div className="min-w-0 max-xl:col-span-2"><Customer from={t.customer ?? me} /></div>}
                 <div className={cx(side === "team" && "max-xl:order-2")}><PriorityOf t={t} /></div>
-                <div className={cx(side === "team" && "relative z-[1] max-xl:order-2 max-xl:col-span-2")}><StatusOf t={t} side={side} /></div>
+                <div className={cx(side === "team" && "relative z-[1] max-xl:order-2 max-xl:col-span-2 max-xl:mr-11")}><StatusOf t={t} side={side} /></div>
                 <p className="text-xs text-slate-500 max-xl:order-1 max-xl:text-right xl:text-[0.8125rem]"><LocalTime iso={t.openedAt} /></p>
+                {side === "team" && <div className="relative z-[1] justify-self-end max-xl:absolute max-xl:bottom-3.5 max-xl:right-4 sm:max-xl:right-5"><DeleteTicket t={t} small /></div>}
               </li>
             ))}
           </ul>
