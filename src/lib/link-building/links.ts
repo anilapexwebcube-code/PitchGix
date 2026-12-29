@@ -7,6 +7,7 @@ import { db, t } from "@/db";
 import type { LinkCampaignStatus } from "@/db/schema";
 import { isAdmin, owned } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
+import { mayDownloadLinks } from "./csv-access";
 import { MODULES, type ModuleKind } from "./strategy-data";
 import { parseUrl } from "./wizard-data";
 import { imageAdvice } from "./images";
@@ -110,7 +111,9 @@ const cell = (v: string | null) => {
 const HEALTH: Record<Health, string> = { ok: "OK", warning: "Warning", broken: "Broken" };
 export const toCsv = (rows: (string | null)[][]) => "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 const state = (l: MyLink) => (l.lost ? "Lost" : l.status === "posted" ? "Published" : "Planned");
+/** My Links as a file, for admins and for whoever an admin allowed it. */
 export async function linksCsv(user: Actor, f: LinkFilters): Promise<string> {
+  if (!(await mayDownloadLinks(user))) throw new LinkError("You need an admin's permission to download your links as CSV.", 403);
   const head = ["Title", "Campaign", "Type", "Status", "Date", "Domain", "URL", "Links to", "Anchor text", "Added", "Image", "Image alt text", "Check", "Check notes", "Checked on", ...(isAdmin(user) ? ["Created by", "Creator email"] : [])];
   const lines = (await rows(user, f, 50_000)).map((l) => [
     l.title || l.check?.title || "", l.campaign, MODULES[l.kind].label, state(l), l.date, l.domain, l.url, l.targetUrl, l.anchorText, l.source === "plan" ? "From the plan" : "By hand",

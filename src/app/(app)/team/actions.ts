@@ -5,6 +5,7 @@ import { db, t } from "@/db";
 import { audit, hashPassword, passwordSchema, requireAdmin } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { revokeTokens } from "@/lib/api-tokens";
+import { allowLinkDownload } from "@/lib/link-building/csv-access";
 import type { ActionResult } from "@/components/forms";
 import { TOOL_KEYS } from "@/lib/tools";
 
@@ -115,6 +116,12 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
       await revokeTokens(id);
       await audit(admin.id, "team.reset-2fa", { email: target.email });
       return `Two-step sign-in turned off for ${target.name}. They were signed out everywhere.`;
+    }
+    if (op === "links-csv") {
+      const allowed = str(f, "allow") === "yes";
+      await allowLinkDownload(target.id, allowed);
+      await audit(admin.id, "team.links-csv", { email: target.email, allowed });
+      return allowed ? `${target.name} can now download their links as CSV.` : `${target.name} can no longer download their links as CSV.`;
     }
     if (op === "toggle") {
       await db.update(t.users).set({ active: !target.active }).where(eq(t.users.id, id));

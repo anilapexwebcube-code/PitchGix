@@ -501,6 +501,21 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       await w.postsTick(Date.now() + 10_000, one.id);
       assert.equal((await state(one.id))[0], "due", "without a connected profile a person puts it up");
     });
+
+    await check("my links as CSV: only admins, until an admin allows a user", async () => {
+      const { allowLinkDownload, linkDownloaders, mayDownloadLinks } = await import("../src/lib/link-building/csv-access");
+      const me = { id: owner.id, role: "member" as const }, other = { id: rival.id, role: "member" as const };
+      assert.equal(await mayDownloadLinks(me), false, "off for everyone at first");
+      assert.equal(await mayDownloadLinks({ ...me, role: "admin" }), true, "an admin always may");
+      try {
+        await allowLinkDownload(me.id, true);
+        await allowLinkDownload(me.id, true);
+        assert.equal(await mayDownloadLinks(me), true);
+        assert.equal(await mayDownloadLinks(other), false, "only the user it was given to");
+        assert.deepEqual([...await linkDownloaders([me.id, other.id])], [me.id]);
+      } finally { await allowLinkDownload(me.id, false); }
+      assert.equal(await mayDownloadLinks(me), false, "taken back");
+    });
   } finally {
     await cleanup();
     await dropMailbox();
