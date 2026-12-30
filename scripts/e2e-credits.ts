@@ -1,5 +1,5 @@
-// Local end-to-end check of the credits: the move to a balance for each team (migration 0040), what links, audits and map scans
-// use, packages with their renewals, payments, refunds and the automatic top-up. Stripe is played by this script, nothing is
+// Local end-to-end check of the credits: the move to a balance for each team (migration 0040) and then for each user (0041), what
+// links, audits and map scans use, packages with their renewals, payments, refunds and the automatic top-up. Stripe is played by this script, nothing is
 // charged. It makes its own database next to the one in .env and drops it again.
 //   npm run e2e:credits
 import assert from "node:assert/strict";
@@ -30,14 +30,21 @@ const check = async (name: string, fn: () => void | Promise<void>) => {
 };
 
 // ---------- The database as it was before, with things in it ----------
-const HOUSE = "00000000-0000-4000-8000-000000000001", folder = path.join(process.cwd(), "drizzle"), before = fs.mkdtempSync(path.join(os.tmpdir(), "pitchgix-before-"));
-fs.cpSync(folder, before, { recursive: true });
-const journal = JSON.parse(fs.readFileSync(path.join(before, "meta", "_journal.json"), "utf8"));
-journal.entries = journal.entries.filter((x: { tag: string }) => x.tag < "0040");
-fs.writeFileSync(path.join(before, "meta", "_journal.json"), JSON.stringify(journal));
+const HOUSE = "00000000-0000-4000-8000-000000000001", folder = path.join(process.cwd(), "drizzle");
 const old = new Pool({ connectionString: url.toString(), max: 1 }), q = async (text: string, values: unknown[] = []) => (await old.query(text, values)).rows;
-await migrate(drizzle(old), { migrationsFolder: before });
-fs.rmSync(before, { recursive: true });
+/** Runs the migrations before this one. */
+const migrateBefore = async (tag: string) => {
+  const some = fs.mkdtempSync(path.join(os.tmpdir(), "pitchgix-before-"));
+  fs.cpSync(folder, some, { recursive: true });
+  const journal = JSON.parse(fs.readFileSync(path.join(some, "meta", "_journal.json"), "utf8"));
+  journal.entries = journal.entries.filter((x: { tag: string }) => x.tag < tag);
+  fs.writeFileSync(path.join(some, "meta", "_journal.json"), JSON.stringify(journal));
+  await migrate(drizzle(old), { migrationsFolder: some });
+  fs.rmSync(some, { recursive: true });
+};
+/** Runs the statements of one migration once more. */
+const again = async (file: string) => { for (const part of fs.readFileSync(path.join(folder, file), "utf8").split("--> statement-breakpoint")) await q(part); };
+await migrateBefore("0040");
 const team = async (name: string) => (await q("insert into teams (name, tools) values ($1, $2) returning id", [name, '["link_building","gmb_audit","gmb_grid_scan","gmb_deep_audit"]']))[0].id as string;
 const person = async (name: string, role: string, teamId: string | null) => (await q("insert into users (email, name, password_hash, role, team_id) values ($1, $2, '-', $3, $4) returning id", [`${name.toLowerCase()}@e2e.invalid`, name, role, teamId]))[0].id as string;
 const red = await team("Red"), blue = await team("Blue"), boss = await person("Boss", "admin", null), ann = await person("Ann", "member", red), ben = await person("Ben", "member", red), cat = await person("Cat", "member", blue), dan = await person("Dan", "member", null);
@@ -59,7 +66,7 @@ const running = await campaign("Old running", "active", ann), draft = await camp
 console.log("Migration");
 const sums = async () => Object.fromEntries((await q("select account_id || ' ' || unit || ' ' || pool as k, sum(amount)::int as n from link_credits group by 1")).map((r) => [r.k, r.n]));
 await check("everything that was there belongs to the workspace, with the card and the paid top-up", async () => {
-  await migrate(drizzle(old), { migrationsFolder: folder });
+  await migrateBefore("0041");
   assert.deepEqual(await sums(), { [`${HOUSE} link pack`]: 40, [`${HOUSE} grid pack`]: 400, [`${HOUSE} audit pack`]: 3, [`${HOUSE} grid month`]: 800 });
   const [house] = await q("select * from credit_accounts where id = $1", [HOUSE]);
   assert.deepEqual([house.customer, house.payer_id, house.card.last4, house.card.customer, house.auto], ["cus_old", boss, "1111", undefined, { on: true, below: 50, add: 50, promo: "" }]);
@@ -82,8 +89,39 @@ await check("a payment page that is still open pays for the team of who opened i
 });
 await check("it can run again without changing anything", async () => {
   const was = [await sums(), await q("select * from credit_accounts order by id"), await q("select prepaid, id from link_campaigns order by id"), await q("select value from settings order by key")];
-  for (const part of fs.readFileSync(path.join(folder, "0040_team_credits.sql"), "utf8").split("--> statement-breakpoint")) await q(part);
+  await again("0040_team_credits.sql");
   assert.deepEqual([await sums(), await q("select * from credit_accounts order by id"), await q("select prepaid, id from link_campaigns order by id"), await q("select value from settings order by key")], was);
+});
+const eve = await person("Eve", "member", red);
+await check("then each user gets their own: what they bought and used, the package goes to who pays for it, and no credit is lost", async () => {
+  const [{ id: R }] = await q("select id from credit_accounts where team_id = $1", [red]);
+  const line = (account: string, unit: string, pool: string, kind: string, amount: number, owner: string | null) => q("insert into link_credits (account_id, unit, pool, kind, amount, note, owner_id) values ($1, $2, $3, $4, $5, 'x', $6)", [account, unit, pool, kind, amount, owner]);
+  await q("update credit_accounts set payer_id = $2, package = '{\"id\":\"solo\",\"name\":\"Solo\",\"price\":35}', renews = true, paid_until = now() + interval '9 days', period_end = now() + interval '9 days', card = '{\"last4\":\"2222\"}', auto = auto || '{\"on\": true}' where id = $1", [R, ann]);
+  await line(R, "link", "pack", "purchase", 100, ann); await line(R, "link", "pack", "usage", -20, ann);
+  await line(R, "link", "pack", "purchase", 40, ben); await line(R, "link", "pack", "usage", -10, ben);
+  await line(R, "link", "pack", "usage", -15, eve);
+  await line(R, "audit", "pack", "topup", 5, null);
+  await line(R, "grid", "month", "monthly", 250, null); await line(R, "grid", "month", "usage", -50, ben);
+  await line(HOUSE, "link", "pack", "purchase", 10, boss);
+  await q("insert into credit_orders (account_id, user_id, kind, unit, amount, price, currency, status, paid_at) values ($1, $2, 'buy', 'link', 40, 100, 'USD', 'paid', now())", [R, ben]);
+  const total = async () => (await q("select unit, sum(amount)::int as n from link_credits group by 1 order by 1")), was = await total();
+  await migrate(drizzle(old), { migrationsFolder: folder });
+  const of = async (id: string) => Object.fromEntries((await q("select unit || ' ' || pool as k, sum(l.amount)::int as n from link_credits l join credit_accounts a on a.id = l.account_id where a.user_id = $1 group by 1 having sum(l.amount) <> 0", [id])).map((r) => [r.k, r.n]));
+  assert.deepEqual([await of(ann), await of(ben), await of(eve), await of(boss)], [{ "link pack": 65, "audit pack": 5, "grid month": 200 }, { "link pack": 30 }, {}, { "link pack": 10 }]);
+  assert.deepEqual([(await sums())[`${HOUSE} link pack`], await total()], [40, was]);
+  const accounts = await q("select user_id, package->>'name' as package, renews, card->>'last4' as card, (auto->>'on')::boolean as auto from credit_accounts"), mine = (id: string | null) => accounts.find((r) => r.user_id === id);
+  assert.deepEqual([mine(ann), mine(boss)?.card, mine(null)?.card, mine(ben)?.package, mine(ben)?.card], [{ user_id: ann, package: "Solo", renews: true, card: "2222", auto: false }, "1111", null, null, null]);
+  assert.equal((await q("select 1 from credit_orders o join credit_accounts a on a.id = o.account_id where o.user_id is distinct from a.user_id")).length, 0);
+  assert.equal((await q("select 1 from link_credit_asks o join credit_accounts a on a.id = o.account_id where o.user_id is distinct from a.user_id")).length, 0);
+});
+await check("that can run again too", async () => {
+  const was = [await sums(), await q("select * from credit_accounts order by id")];
+  await again("0041_user_credits.sql");
+  assert.deepEqual([await sums(), await q("select * from credit_accounts order by id")], was);
+  // the rest starts with empty accounts
+  await q("delete from link_credits where account_id <> $1", [HOUSE]);
+  await q("delete from credit_orders where amount = 40");
+  await q("update credit_accounts set package = null, renews = false, paid_until = null, card = null, customer = null, period_end = now() where user_id = $1", [ann]);
 });
 await old.end();
 
@@ -151,7 +189,7 @@ const audits = await import("../src/lib/gmb/audit-credits"), grid = await import
 const TOOLS = ["link_building", "gmb_audit", "gmb_grid_scan"];
 const user = (id: string, name: string, role: "admin" | "member" = "member") => ({ id, name, role, email: `${name.toLowerCase()}@e2e.invalid`, tools: TOOLS });
 const Boss = user(boss, "Boss", "admin"), Ann = user(ann, "Ann"), Ben = user(ben, "Ben"), Cat = user(cat, "Cat"), Dan = user(dan, "Dan");
-const R = await acc.accountOf(ann), B = await acc.accountOf(cat);
+const R = await acc.accountOf(ann), B = await acc.accountOf(cat), teammate = await acc.accountOf(ben);
 const now = async (id: string) => { const x = await acc.balances(id); return { link: [x.link.month, x.link.extra], audit: [x.audit.month, x.audit.extra], grid: [x.grid.month, x.grid.extra] }; };
 const account = async (id: string) => (await db.select().from(t.creditAccounts).where(eq(t.creditAccounts.id, id)))[0];
 const lastOrder = async (id: string) => (await db.select().from(t.creditOrders).where(eq(t.creditOrders.accountId, id)).orderBy(desc(t.creditOrders.createdAt)).limit(1))[0];
@@ -181,15 +219,15 @@ const activity = async (campaignId: string, n: number) => db.insert(t.linkActivi
 try {
   await saveSettings({ stripeKeyEnc: encrypt("sk_test_played"), stripeMode: "test" });
   console.log("Balances");
-  await check("a team starts with the free grid credits, apart from other teams", async () => {
-    assert.deepEqual(await now(R), { link: [0, 0], audit: [0, 0], grid: [250, 0] });
-    assert.deepEqual(await now(B), { link: [0, 0], audit: [0, 0], grid: [250, 0] });
+  await check("everyone starts with their own free grid credits, also two people of one team", async () => {
+    assert.equal(new Set([R, B, teammate, HOUSE]).size, 4);
+    for (const id of [R, B, teammate]) assert.deepEqual(await now(id), { link: [0, 0], audit: [0, 0], grid: [250, 0] });
     assert.deepEqual(await now(HOUSE), { link: [0, 40], audit: [0, 3], grid: [800, 400] });
   });
-  await check("a member without a team has no credits, an admin without one uses the workspace's", async () => {
-    await assert.rejects(acc.accountOf(dan), /no team/);
-    assert.equal(await credits.topBalances(Dan), null);
-    assert.equal(await acc.accountOf(boss), HOUSE);
+  await check("someone without a team has their own too, an admin gets those of admins, and work of removed users is the workspace's", async () => {
+    assert.equal((await credits.topBalances(Dan))?.grid?.left, 250);
+    assert.deepEqual((await now(await acc.accountOf(boss))).grid, [1000, 0]);
+    assert.deepEqual([await acc.accountOf(null), await acc.accountOf("00000000-0000-4000-8000-0000000000ff")], [HOUSE, HOUSE]);
   });
   await check("free grid credits start again each month and do not add up", async () => {
     await grid.spend(100, { id: running, name: "Shop", ownerId: cat });
@@ -198,13 +236,14 @@ try {
     assert.deepEqual((await now(B)).grid, [250, 0]);
     assert.deepEqual(await kinds(B, "expired"), ["grid -150"]);
   });
-  await check("an approved request goes to the team, a member sees no credits of others", async () => {
+  await check("an approved request goes to who asked, a member sees no credits of others", async () => {
     const { waiting } = await credits.listAsks(Boss);
     await credits.answerAsk(Boss, waiting.find((x) => x.userId === ann)!.id, true);
-    assert.deepEqual((await now(R)).link, [0, 7]);
+    assert.deepEqual([(await now(R)).link, (await now(teammate)).link], [[0, 7], [0, 0]]);
     await assert.rejects(store.addCredits(Ann, R, 5, "", "link"), /Only an admin/);
-    assert.equal((await credits.pickAccount(Ann, B, "")).id, R, "?team= is only for admins");
-    assert.equal((await credits.pickAccount(Boss, B, "")).id, B);
+    assert.equal((await credits.pickAccount(Ann, B)).id, R, "?account= is only for admins");
+    assert.equal((await credits.pickAccount(Ben, R)).id, teammate, "nor for someone of the same team");
+    assert.equal((await credits.pickAccount(Boss, B)).id, B);
   });
 
   console.log("Links");
@@ -269,12 +308,13 @@ try {
     await db.transaction((tx) => audits.returnAuditCredit(tx, { id: audit.id, results: { a: { ok: false } } }, "Shop"));
     assert.equal(await audits.auditsLeft(ann), 1);
   });
-  await check("a map scan of someone who was taken out of their team stops, and does not hold up others", async () => {
-    const { stepScan } = await import("../src/lib/gmb/grid/run");
+  await check("a running map scan holds the credits of its user, not those of a teammate", async () => {
     const config = { points: [{ lat: 1, lng: 1 }, { lat: 1, lng: 2 }], keywords: ["plumber"], business: { name: "Shop", country: "IN" } };
-    const [scan] = await db.insert(t.gridScans).values({ config: config as never, createdBy: dan }).returning();
+    const [scan] = await db.insert(t.gridScans).values({ config: config as never, createdBy: ben }).returning();
     await db.insert(t.gridResults).values({ scanId: scan.id, position: 0, keyword: "plumber", data: { biz: [], points: config.points.map(() => ({ s: 0, list: [], rank: null })) } as never });
-    assert.equal((await stepScan(scan.id, 1000))?.status, "done");
+    await db.transaction((tx) => grid.holdForScan(tx, ann, 250));
+    await assert.rejects(db.transaction((tx) => grid.holdForScan(tx, ben, 250)), /250 grid credits and 248 are left, because other scans/);
+    await db.delete(t.gridScans).where(eq(t.gridScans.id, scan.id));
   });
   await check("a map scan needs its credits, uses those of the month first and writes one line", async () => {
     await assert.rejects(db.transaction((tx) => grid.holdForScan(tx, ann, 251)), /251 grid credits and 250 are left/);
@@ -304,6 +344,27 @@ try {
     assert.deepEqual([(await now(R)).link, (await now(R)).audit], [[0, 50], [0, 3]]);
     assert.equal((await lastOrder(R)).receipt, "https://pay.stripe.com/r");
     assert.equal((await account(R)).card, null, "a pack does not save the card");
+  });
+  await check("what one person buys, nobody else of the team gets, sees or can use", async () => {
+    assert.deepEqual(await now(teammate), { link: [0, 0], audit: [0, 0], grid: [250, 0] });
+    assert.deepEqual([(await credits.topBalances(Ann))?.link?.left, (await credits.topBalances(Ben))?.link?.left], [50, 0]);
+    const x = await credits.pickAccount(Ben, R), rows = await credits.allTransactions(x, { show: "all", units: ["link", "audit", "grid"] });
+    assert.deepEqual([rows.map((r) => `${r.unit} ${r.kind}`), (await orders.listOrders(x)).length], [["grid monthly"], 0]);
+    const theirs = await campaign2("Of Ben", ben), [l] = await activity(theirs, 1);
+    await assert.rejects(store.setLinkPosted(Boss, theirs, l.id, true, "https://a.example/ben"), /0 link building credits left/);
+    await assert.rejects(db.transaction((tx) => audits.takeAuditCredit(tx, { id: crypto.randomUUID(), business: "Shop", ownerId: ben })), grid.NoCreditsError);
+    // and the other way round
+    await orders.startOrder(Ben, "link", 50, "", "/credits");
+    await orders.confirmOrder(Ben, pay().order);
+    assert.deepEqual([(await now(teammate)).link, (await now(R)).link], [[0, 50], [0, 50]]);
+    await store.setLinkPosted(Boss, theirs, l.id, true, "https://a.example/ben");
+    assert.deepEqual([(await now(teammate)).link, (await now(R)).link], [[0, 49], [0, 50]]);
+  });
+  await check("another team, or none, changes nothing about someone's credits", async () => {
+    for (const teamId of [blue, null, red]) {
+      await db.update(t.users).set({ teamId }).where(eq(t.users.id, ben));
+      assert.deepEqual([await acc.accountOf(ben), (await now(teammate)).link, (await now(B)).link], [teammate, [0, 49], [0, 0]]);
+    }
   });
   await check("a payment of another amount gives nothing", async () => {
     await orders.startOrder(Cat, "link", 50, "", "/credits");
@@ -359,16 +420,17 @@ try {
     await orders.confirmOrder(Ann, order);
     assert.deepEqual(await now(R), { link: [10, 5], audit: [1, 1], grid: [5000, 950] });
     const x = await account(R);
-    assert.deepEqual([x.package?.name, x.renews, x.card?.last4, x.payerId], ["Solo", true, "1001", ann]);
+    assert.deepEqual([x.package?.name, x.renews, x.card?.last4], ["Solo", true, "1001"]);
+    assert.deepEqual([(await account(teammate)).package, (await account(teammate)).card, (await now(teammate)).link], [null, null, [0, 49]], "not for a teammate");
     assert.equal(x.paidUntil?.getTime(), addMonths(x.anchor, 1).getTime());
     await store.setLinkPosted(Boss, mine, l1.id, false, null);
     await store.setLinkPosted(Boss, mine, l1.id, true, "https://a.example/1");
     assert.deepEqual((await now(R)).link, [9, 6], "the link from before the package came back as a bought credit");
   });
-  await check("only who pays, or an admin, changes it; the same one cannot be bought twice", async () => {
-    await assert.rejects(pick(Ben, "growth"), /Only the person who set up the payments/);
-    await assert.rejects(orders.cancelPackage(Ben, R), /Only the person/);
-    await assert.rejects(pick(Ann, "solo"), /already has the Solo/);
+  await check("only its user, or an admin, changes it; the same one cannot be bought twice", async () => {
+    await assert.rejects(orders.removeCard(Ben, R), /Only the user/);
+    await assert.rejects(orders.cancelPackage(Ben, R), /Only the user/);
+    await assert.rejects(pick(Ann, "solo"), /already have the Solo/);
     await assert.rejects(pick(Ann, "solo", true), /Cancel the Solo package first/);
     await assert.rejects(orders.removeCard(Ann, R), /Cancel the package first/);
   });
@@ -554,14 +616,14 @@ try {
     await soon(); await tick();
     assert.deepEqual([stripe.charges, (await lastOrder(B)).status, (await now(B)).link], [n + 1, "paid", [10, 0]]);
   });
-  await check("a renewal that never reached Stripe is dropped once the team paid by itself", async () => {
+  await check("a renewal that never reached Stripe is dropped once the user paid by hand", async () => {
     await later(B, 31);
     stripe.down = true;
     await tick();
     stripe.down = false;
     const renewal = await lastOrder(B), n = stripe.charges;
     assert.equal(renewal.status, "charging");
-    // as the tick does after five minutes, just before the team picks a package
+    // as the tick does after five minutes, just before the user picks a package
     await db.update(t.creditOrders).set({ status: "created" }).where(eq(t.creditOrders.id, renewal.id));
     await start("solo");
     await tick();
@@ -580,48 +642,31 @@ try {
     await tick();
     assert.deepEqual([stripe.charges, (await now(B)).link, (await account(B)).paidUntil?.getTime()], [n, [10, 0], addMonths((await account(B)).anchor, 1).getTime()]);
   });
-  await check("who pays leaves the team: their card is charged no more, and someone else can go on", async () => {
+  await check("someone who is disabled: their card is charged no more, and what is paid stays until its end", async () => {
     await orders.saveAuto(Cat, B, { on: true, below: 5, add: 50, promo: "" });
     const { method } = (await account(B)).card!;
-    assert.equal(await orders.releasePayer(cat), false, "still there");
-    await db.update(t.users).set({ teamId: red }).where(eq(t.users.id, cat));
-    await db.update(t.users).set({ teamId: blue }).where(eq(t.users.id, dan));
-    assert.equal(await orders.releasePayer(cat), true);
-    const x = await account(B);
-    assert.deepEqual([x.card, x.customer, x.payerId, x.renews, x.auto.on, x.package?.name, cards.has(method)], [null, null, null, false, false, "Solo", false]);
-    await assert.rejects(pick(Dan, "solo"), /Save a card first/);
-    await orders.startCard(Dan, "/credits");
-    await orders.confirmOrder(Dan, pay().order);
-    await pick(Dan, "solo");
-    assert.deepEqual([(await account(B)).payerId, (await account(B)).renews], [dan, true]);
-    await db.update(t.users).set({ teamId: blue }).where(eq(t.users.id, cat));
-    await db.update(t.users).set({ teamId: null }).where(eq(t.users.id, dan));
-    await orders.releasePayer(dan);
+    await db.update(t.users).set({ active: false }).where(eq(t.users.id, cat));
+    assert.deepEqual([await orders.releaseCard(cat), await orders.releaseCard(cat), await orders.releaseCard(dan)], [true, false, false]);
+    const x = await account(B), n = stripe.charges;
+    assert.deepEqual([x.card, x.customer, x.renews, x.auto.on, x.package?.name, cards.has(method)], [null, null, false, false, "Solo", false]);
+    await tick();
+    assert.equal(stripe.charges, n);
+    await db.update(t.users).set({ active: true }).where(eq(t.users.id, cat));
+    await assert.rejects(pick(Cat, "solo"), /Save a card first/);
+    await orders.startCard(Cat, "/credits");
+    await orders.confirmOrder(Cat, pay().order);
+    await pick(Cat, "solo");
+    assert.equal((await account(B)).renews, true);
   });
-  await check("the card belongs to who saved it last: only they take it along", async () => {
-    await none();
-    await start("solo");
-    await db.update(t.users).set({ teamId: blue }).where(eq(t.users.id, boss));
-    await orders.startCard(Boss, "/credits");
-    await orders.confirmOrder(Boss, pay("pm_boss").order);
-    assert.deepEqual([(await account(B)).payerId, (await account(B)).card?.method], [boss, "pm_boss"]);
-    await db.update(t.users).set({ teamId: red }).where(eq(t.users.id, cat));
-    assert.equal(await orders.releasePayer(cat), false);
-    assert.equal((await account(B)).card?.method, "pm_boss");
-    await db.update(t.users).set({ teamId: null }).where(eq(t.users.id, boss));
-    assert.equal(await orders.releasePayer(boss), true);
-    assert.deepEqual([(await account(B)).card, cards.has("pm_boss")], [null, false]);
-    await db.update(t.users).set({ teamId: blue }).where(eq(t.users.id, cat));
-  });
-  await check("who left while Stripe's page was open: the team gets the package, their card is not kept", async () => {
+  await check("someone who was disabled while Stripe's page was open: the package is theirs, their card is not kept", async () => {
     await none();
     await pick(Cat, "solo");
-    await db.update(t.users).set({ teamId: red }).where(eq(t.users.id, cat));
-    await orders.releasePayer(cat);
+    await db.update(t.users).set({ active: false }).where(eq(t.users.id, cat));
+    await orders.releaseCard(cat);
     await orders.confirmOrder(Cat, pay("pm_gone").order);
     const x = await account(B);
-    assert.deepEqual([x.package?.name, x.renews, x.card, x.payerId, cards.has("pm_gone"), (await now(B)).link], ["Solo", false, null, null, false, [10, 0]]);
-    await db.update(t.users).set({ teamId: blue }).where(eq(t.users.id, cat));
+    assert.deepEqual([x.package?.name, x.renews, x.card, cards.has("pm_gone"), (await now(B)).link], ["Solo", false, null, false, [10, 0]]);
+    await db.update(t.users).set({ active: true }).where(eq(t.users.id, cat));
   });
   await check("a page from before another Stripe key does not stand in the way", async () => {
     await none();
@@ -654,7 +699,7 @@ try {
     await tick(); await tick();
     assert.deepEqual([stripe.charges, (await now(R)).link, await kinds(R, "auto")], [n + 1, [0, 54], ["link 50"]]);
     assert.equal(await orders.topUpNow(Ann, R), false, "not low any more");
-    await assert.rejects(orders.topUpNow(Ben, R), /Only the person/);
+    await assert.rejects(orders.topUpNow(Ben, R), /Only the user/);
   });
   await check("a balance that is already low is topped up too; not once it was switched off", async () => {
     await store.addCredits(Boss, R, -54, "", "link");
@@ -697,28 +742,32 @@ try {
     const { dataRows } = await import("../src/lib/users/data"), { rows } = await dataRows(Boss, cat, "creditOrders", {});
     assert.ok(rows.some((r) => r.name === "Solo package") && rows.some((r) => r.name === "50 link building credits"), rows.map((r) => r.name).join());
   });
-  await check("the lists: balance after each line, only the own use for a member, everyone for who pays", async () => {
-    const x = await acc.getAccount(R), all = { show: "all" as const, by: "", units: ["link", "audit", "grid"] as ("link" | "audit" | "grid")[] };
-    const rows = await credits.allTransactions(Ann, x, all), theirs = await credits.allTransactions(Ben, x, all);
+  await check("the lists: balance after each line, and every user with their own credits for an admin", async () => {
+    const x = await acc.getAccount(R), all = { show: "all" as const, units: ["link", "audit", "grid"] as ("link" | "audit" | "grid")[] };
+    const rows = await credits.allTransactions(x, all);
     for (const unit of all.units) assert.equal(rows.find((r) => r.unit === unit)!.balance, (await acc.balances(R))[unit].left);
-    assert.ok(rows.some((r) => r.kind === "usage") && !theirs.some((r) => r.kind === "usage"));
-    assert.deepEqual((await credits.useByMember(Ann, x, 3650)).map((r) => r.name), ["Ann"]);
-    assert.deepEqual(await credits.useByMember(Ben, x, 3650), []);
-    assert.ok((await credits.listTransactions(Ann, x, { ...all, page: 1 })).total === rows.length);
-    const names = (await credits.listAccounts(Boss)).map((r) => r.name);
-    assert.ok(names[0] === "Workspace" && names.includes("Blue") && names.includes("Red"), names.join());
+    assert.ok(rows.every((r) => !r.ownerId || r.ownerId === ann), "nothing of others");
+    assert.equal((await credits.listTransactions(x, { ...all, page: 1 })).total, rows.length);
+    const { rows: people, shown, total } = await credits.listAccounts(Boss), links = (name: string) => people.find((r) => r.user?.name === name)?.left.link;
+    assert.deepEqual([people.map((r) => r.user?.name ?? "Workspace"), shown, total], [["Workspace", "Ann", "Ben", "Boss", "Cat", "Dan", "Eve"], 6, 6]);
+    assert.deepEqual([links("Ann"), links("Ben")], [(await now(R)).link[0] + (await now(R)).link[1], 49]);
+    assert.deepEqual((await credits.listAccounts(Boss, { q: "ben@" })).rows.map((r) => r.user?.name), ["Ben"]);
     await assert.rejects(credits.listAccounts(Ann), /Only an admin/);
-    assert.ok((await orders.listOrders(Ann, x)).length > 0 && (await orders.listOrders(Ben, x)).length === 0);
-    assert.equal((await credits.dailyUse(Ann, x, "link", "", 30, "Asia/Kolkata")).length, 30);
-    assert.equal((await credits.useByCampaign(Ann, x, "", 4)).rows[0].name, "New running");
+    assert.ok((await orders.listOrders(x)).length > 0);
+    assert.equal((await credits.dailyUse(x, "link", 30, "Asia/Kolkata")).length, 30);
+    assert.equal((await credits.useByCampaign(x, 4)).rows[0].name, "New running");
   });
-  await check("the workspace's monthly grid credits: a new limit counts for this month, 0 is no limit", async () => {
-    await acc.saveHouseGrid(0);
-    assert.equal((await acc.balances(HOUSE)).grid.left, null);
+  await check("the monthly grid credits of admins: a new limit counts for this month, 0 is no limit", async () => {
+    const mine = await acc.accountOf(boss);
+    await acc.saveStaffGrid(0);
+    assert.deepEqual([(await acc.balances(HOUSE)).grid.left, (await acc.balances(mine)).grid.left, (await acc.balances(teammate)).grid.left], [null, null, 250]);
     await grid.spend(500, { id: running, name: "Shop", ownerId: boss });
-    await acc.saveHouseGrid(2000);
-    assert.equal((await acc.balances(HOUSE)).grid.month, 2000);
-    assert.equal((await getSettings()).gridMonthlyCredits, 2000);
+    await acc.saveStaffGrid(2000);
+    assert.deepEqual([(await acc.balances(HOUSE)).grid.month, (await acc.balances(mine)).grid.month], [2000, 2000]);
+    await grid.spend(500, { id: running, name: "Shop", ownerId: boss });
+    await acc.saveStaffGrid(1500);
+    assert.deepEqual([(await acc.balances(HOUSE)).grid.month, (await acc.balances(mine)).grid.month], [1500, 1000]);
+    assert.equal((await getSettings()).gridMonthlyCredits, 1500);
   });
   await check("a key of another Stripe account: saved cards are forgotten and the top-up stops", async () => {
     assert.equal(await orders.testCard("sk_test_other"), true, "this one still knows a card");

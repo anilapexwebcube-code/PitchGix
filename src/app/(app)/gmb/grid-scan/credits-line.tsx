@@ -1,4 +1,4 @@
-// How many grid credits the team has left.
+// How many grid credits the user has left.
 import Link from "next/link";
 import { requireTool } from "@/lib/auth";
 import { credits, type Credits } from "@/lib/gmb/grid/credits";

@@ -140,7 +140,7 @@ export function NotificationBell() {
 }
 
 /**
- * The credits the team has left, link building credits first, with every balance in its menu. `crowded`: the top bar also holds
+ * The credits the user has left, link building credits first, with every balance in its menu. `crowded`: the top bar also holds
  * the contact search and the outreach buttons, so the words need a wider screen.
  */
 export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded: boolean }) {
@@ -151,7 +151,7 @@ export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded
   const refresh = useCallback(async () => {
     try { const b = await loadBalances(); if (b) setNow(b); } catch { /* signed out or offline: keep the last state */ }
   }, []);
-  // others use the same balance, so it can change while this page is open
+  // links that are published and scans that run use credits, so the balance can change while this page is open
   useEffect(() => {
     const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
     window.addEventListener("focus", refresh);
@@ -189,7 +189,7 @@ export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded
             ))}
           </ul>
           <div className="mt-1 border-t border-line p-1.5">
-            <Link href="/credits#get" onClick={() => setOpen(false)} className={cx(link, "font-semibold text-brand-700")}>Buy credits</Link>
+            <Link href="/credits#get" onClick={() => setOpen(false)} className={cx(link, "font-semibold text-brand-700")}>{now.get}</Link>
             {now.packages && <Link href="/credits/packages" onClick={() => setOpen(false)} className={cx(link, "font-medium text-brand-700")}>{now.package ? "See or change the package" : "See monthly packages"}</Link>}
             <Link href="/credits#transactions" onClick={() => setOpen(false)} className={cx(link, "text-slate-600 hover:text-slate-900")}>See the transaction history</Link>
           </div>

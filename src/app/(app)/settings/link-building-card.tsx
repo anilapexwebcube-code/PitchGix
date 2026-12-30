@@ -1,4 +1,4 @@
-// Link Building on the Settings page: prices, monthly limits and the City Blog network. The credits of the teams have their own page.
+// Link Building on the Settings page: prices, monthly limits and the City Blog network. Credits have their own page.
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, LinkButton, Notice, Textarea } from "@/components/ui";
 import type { LinkRates } from "@/db/schema";
@@ -32,9 +32,9 @@ export async function LinkBuildingCard({ rates, cities, payments }: { rates: Lin
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
             <div className="min-w-0 flex-1 basis-72">
               <p className="text-sm font-medium text-slate-900">Credits and payments. Stripe is {payments === "live" ? "on" : payments === "test" ? "on, in test mode" : "off"}.</p>
-              <p className="mt-0.5 text-sm text-slate-600">Each team has its own credits. Their balances, the packages, packs, promo codes and the Stripe key are on one page.</p>
+              <p className="mt-0.5 text-sm text-slate-600">Each user has their own credits. The balances, the packages, packs, promo codes and the Stripe key are on one page.</p>
             </div>
-            <LinkButton href="/credits/manage" variant="secondary">Teams and prices</LinkButton>
+            <LinkButton href="/credits/manage" variant="secondary">Users and prices</LinkButton>
           </div>
         </div>
       )}

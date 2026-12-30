@@ -34,7 +34,7 @@ function Statistics({ rows, balance }: { rows: CampaignListItem[]; balance: numb
       <Stat label="Active campaigns" value={active.length} sub={waiting ? `${waiting} waiting for approval` : `of ${rows.length} in total`} ring={active.length / rows.length} ringColor="green" />
       <Stat label="Links posted" value={posted.toLocaleString("en")} sub={planned ? `${pct(posted, planned)} of ${planned.toLocaleString("en")} planned` : "None planned yet"} ring={planned ? posted / planned : 0} />
       <Stat label="Links late" value={late.toLocaleString("en")} sub={`of ${open.toLocaleString("en")} still to post`} ring={open ? late / open : 0} ringColor="amber" />
-      <Stat label="Credits left" value={balance.toLocaleString("en")} sub={<>For your whole team · <Link href="/credits" className="font-medium text-brand-700 hover:underline">Open Credits</Link></>} />
+      <Stat label="Credits left" value={balance.toLocaleString("en")} sub={<Link href="/credits" className="font-medium text-brand-700 hover:underline">Open Credits</Link>} />
     </section>
   );
 }

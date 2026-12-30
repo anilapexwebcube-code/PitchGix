@@ -31,12 +31,12 @@ export type WorkspaceSettings = {
   openaiKeyEnc: string;
   /** optional Google API key for PageSpeed Insights (encrypted); empty = Google's keyless limit */
   pagespeedKeyEnc: string;
-  /** map rank grid scan: credits a month for the workspace's own account, which admins without a team use (1 credit = 1 point for 1 keyword); 0 = no limit */
+  /** map rank grid scan: credits a month for each admin, and for the workspace's own account (1 credit = 1 point for 1 keyword); 0 = no limit */
   gridMonthlyCredits: number;
   /** Link Building: links a month and credits per link of each module, and the cities City Blog can post in */
   linkRates: LinkRates;
   linkCities: string[];
-  /** the Credits page: packages, packs, prices and what teams get for free */
+  /** the Credits page: packages, packs, prices and what users get for free */
   linkCreditPlan: CreditPlan;
   /** Stripe's secret key, for paying for credits (encrypted); empty = no payments, users ask an admin for credits */
   stripeKeyEnc: string;

@@ -81,7 +81,7 @@ The paid GBP audit: a 49-point rank map per keyword, competitor benchmarks, and 
 | Rank Networks | PitchGix |
 | --- | --- |
 | Free report | Business Profile audit with its map grid off, plus the rank of the picked competitors at the address. Citations are not measured in PitchGix, so they are not claimed. |
-| Full audit (1 audit) | Deep GBP audit on a 7 × 7 grid; uses one audit credit and grid credits of the team |
+| Full audit (1 audit) | Deep GBP audit on a 7 × 7 grid; uses one audit credit and grid credits of the user |
 | No audits left | Not enough audit or grid credits, so the free report goes out instead |
 | Emails from Rank Networks under your name | Emails from a mailbox the agency picks for the form (PitchGix sends only through users' own mailboxes) |
 | Account branding, own domain, logo upload | Agency name, logo link and colour on the form; own domain and logo upload are not built |

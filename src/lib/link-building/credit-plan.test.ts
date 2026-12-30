@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_PLAN, addMonths, bonusOf, countOf, fullPlan, holdPackage, monthsSince, nextTier, orderAmount, promoOf, publicPlan, quote, raisePrice, readAuto, readOffer, readPackages, readPromos, tierOf, tierRange, withPromo, type CreditPlan } from "./credit-plan";
+import { DEFAULT_PLAN, UNIT_KEYS, addMonths, bonusOf, countOf, fullPlan, getWord, hasPrices, holdPackage, howToGet, monthsSince, nextTier, orderAmount, promoOf, publicPlan, quote, raisePrice, readAuto, readOffer, readPackages, readPromos, tierOf, tierRange, withPromo, type CreditPlan } from "./credit-plan";
 
 const plan: CreditPlan = {
   ...DEFAULT_PLAN, packs: [{ credits: 50, price: 100, popular: false }, { credits: 150, price: null, popular: true }],
@@ -66,8 +66,30 @@ test("credits: promo codes", () => {
   assert.ok(!JSON.stringify(publicPlan(p)).includes("LAUNCH20"), "members never get the codes");
 });
 test("credits: a plan saved before audit and grid credits existed still works", () => {
-  const old = fullPlan({ currency: "INR", packs: [], tiers: [], auto: { on: true, below: 5, add: 20 } } as unknown as CreditPlan);
-  assert.equal(old.currency, "INR"); assert.equal(old.grid.packs.length, 3); assert.ok(old.packages.length > 0); assert.equal(old.freeGrid, 250);
+  const old = fullPlan({ currency: "INR", packs: [], tiers: [{ from: 1, price: 250 }], auto: { on: true, below: 5, add: 20 } } as unknown as CreditPlan);
+  assert.equal(old.currency, "INR"); assert.equal(old.freeGrid, 250);
+  // the prices of the defaults are in dollars, so they are not used in another currency
+  assert.deepEqual([old.grid.packs, old.audit.tiers, old.packages], [[], [], []]);
+  assert.deepEqual(UNIT_KEYS.map((u) => hasPrices(old, u)), [true, false, false]);
+  const dollars = fullPlan({ currency: "USD", packs: [], tiers: [] });
+  assert.equal(dollars.grid.packs.length, 3); assert.ok(dollars.packages.length > 0);
+  assert.deepEqual(UNIT_KEYS.map((u) => hasPrices(dollars, u)), [false, true, true]);
+});
+test("credits: a plan that was saved without a single price shows the standard prices", () => {
+  const none = { packs: [], tiers: [] }, wiped = fullPlan({ ...none, currency: "INR", audit: none, grid: none, packages: [], chargeAudits: false, freeGrid: 100 });
+  assert.deepEqual(wiped, { ...DEFAULT_PLAN, chargeAudits: false, freeGrid: 100 });
+  // one price is enough to be a choice
+  assert.deepEqual(fullPlan({ ...none, currency: "INR", audit: none, grid: { packs: [], tiers: [{ from: 1000, price: 300 }] }, packages: [] }).packs, []);
+});
+test("credits: nobody is told to buy what has no price or cannot be paid", () => {
+  const none: CreditPlan = { ...DEFAULT_PLAN, currency: "INR", packs: [], tiers: [], audit: { packs: [], tiers: [] }, grid: { packs: [], tiers: [] }, packages: [] }, packs = { ...DEFAULT_PLAN, packages: [] };
+  assert.deepEqual([getWord(none, UNIT_KEYS, true, false), getWord(DEFAULT_PLAN, UNIT_KEYS, false, false), getWord(DEFAULT_PLAN, UNIT_KEYS, true, false)], ["Ask for credits", "Ask for credits", "Buy credits"]);
+  assert.deepEqual([getWord(none, UNIT_KEYS, true, true), getWord(DEFAULT_PLAN, UNIT_KEYS, false, true)], ["Get credits", "Buy credits"]);
+  assert.equal(howToGet(DEFAULT_PLAN, "link", true, false), "Buy credits, or pick a package, on the Credits page.");
+  assert.equal(howToGet(packs, "grid", true, false), "Buy credits on the Credits page.");
+  assert.equal(howToGet({ ...none, packages: DEFAULT_PLAN.packages }, "link", true, false), "Pick a package on the Credits page.");
+  assert.equal(howToGet(DEFAULT_PLAN, "link", false, false), "Ask an admin for credits on the Credits page.");
+  assert.equal(howToGet(none, "link", true, true), "Add credits on the Credits page.");
 });
 test("credits: a month from the 31st ends on the last day of a shorter one, and the day does not move", () => {
   const from = new Date("2027-01-31T10:00:00Z"), day = (n: number) => addMonths(from, n).toISOString().slice(0, 10);

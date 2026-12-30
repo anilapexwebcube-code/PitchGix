@@ -155,7 +155,7 @@ async function Latest({ id }: { id: string }) {
   await requireAdmin();
   const items = await recentWork({ id, role: "member" }, 25);
   return (
-    <Card title="Latest work" padded={false} description="What this user added and generated, newest first." actions={<LinkButton href={withBy("/activity", id)} variant="secondary" size="sm">All activity <Icon name="arrowRight" size={14} /></LinkButton>}>
+    <Card title="Latest work" padded={false} description="What this user added and generated, newest first." actions={<LinkButton href={`${withBy("/activity", id)}#who`} variant="secondary" size="sm">All activity <Icon name="arrowRight" size={14} /></LinkButton>}>
       {items.length ? (
         <ol className="divide-y divide-line">
           {items.map((i) => (

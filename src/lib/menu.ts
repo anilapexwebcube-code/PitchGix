@@ -50,8 +50,8 @@ export const GMB_TOOL_ITEMS: (MenuItem & { tool: string })[] = [...GMB_TOOLS]
   .sort((a, b) => (GMB_KEYS.indexOf(a.key) + 1 || 99) - (GMB_KEYS.indexOf(b.key) + 1 || 99))
   .map((x) => ({ tool: x.key, href: x.href, label: GMB_MENU[x.key]?.label ?? x.label, icon: x.icon, section: GMB_MENU[x.key]?.section ?? "Tools" }));
 export const GMB_ALL: MenuItem = { href: "/gmb", label: "All GMB tools", icon: "grid", exact: true, section: "Overview" };
-/** The Credits page for users with GMB tools that use credits; an admin has it in the main menu. */
-export const GMB_CREDITS: MenuItem = { href: "/credits", label: "Credits", icon: "dollar", section: "Overview" };
+/** In the main menu, for an admin and for everyone with a tool that uses credits. */
+export const CREDITS_ITEM: MenuItem = { href: "/credits", label: "Credits", icon: "dollar" };
 export const GMB_BUSINESSES: MenuItem[] = [
   // not lit on /gmb/businesses/google, which has its own item
   { href: "/gmb/businesses", label: "All businesses", icon: "building", section: "Businesses", not: ["/gmb/businesses/google"] },
@@ -60,7 +60,7 @@ export const GMB_BUSINESSES: MenuItem[] = [
 ];
 export const ADMIN_MENU: MenuItem[] = [
   { href: "/users", label: "Users", icon: "contacts" },
-  { href: "/credits", label: "Credits", icon: "dollar" },
+  CREDITS_ITEM,
   { href: "/activity", label: "Activity", icon: "clock" },
   { href: "/team", label: "Team", icon: "team" },
   { href: "/appearance", label: "Appearance", icon: "palette" },

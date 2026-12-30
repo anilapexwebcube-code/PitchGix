@@ -105,6 +105,14 @@ const FACTS: [IconName, string, string, boolean?][] = [
   ["spark", "AI requests are not kept for reuse", "PitchGix sends AI requests to OpenAI with storage turned off, so the response is not stored for later retrieval.", true],
 ];
 
+// What a package gives. No amounts here: an admin can change them, and the Pricing page always shows the real ones.
+const CREDITS: [AppIcon, string, string][] = [
+  ["grid", "Map scans", "Grid credits measure where a business ranks on Google Maps, point by point."],
+  ["link", "Link building", "Link building credits pay for citations and blog links, once they are published."],
+  ["audit", "Audits", "Audit credits are for Business Profile audits with a report to share."],
+  ["refresh", "New every month", "A package gives credits every month. Credits you buy on their own never expire."],
+];
+
 const FAQ = [
   ["Who can use PitchGix?", "People an admin has added to the team. There is no public sign-up, so ask your admin for an account."],
   ["Do the emails come from our own address?", "Yes. PitchGix sends each email from the mailbox you connected, one at a time, within the daily limit and sending hours you set."],
@@ -305,6 +313,21 @@ export default function LandingPage() {
                 ))}
               </div>
             ))}
+          </div>
+        </section>
+
+        <section className="block" id="pricing" aria-labelledby="pricing-title" style={{ paddingTop: 0 }}>
+          <div className="wrap sec-grid">
+            <div>
+              <h2 id="pricing-title" className="display h2">One price a month, credits included</h2>
+              <p className="body" style={{ marginTop: 16 }}>Pick a monthly package, or buy credits once when you need them. Pay by the month or by the year.</p>
+              <Link href="/pricing" className="btn btn-grad" style={{ marginTop: 24 }}>See packages and prices<Ic n="arrow" s={18} /></Link>
+            </div>
+            <div className="facts">
+              {CREDITS.map(([icon, h, p]) => (
+                <div key={h} className="fact" style={{ borderColor: "var(--pgx-card-border)" }}><span className="mini-ic"><Icon name={icon} size={20} /></span><h3>{h}</h3><p>{p}</p></div>
+              ))}
+            </div>
           </div>
         </section>
 

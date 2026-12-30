@@ -336,7 +336,7 @@ export function TopUp() {
       <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}><Icon name="plus" size={14} />{title}</Button>
       {open && (
         <Popup title={title} onClose={() => setOpen(false)}>
-          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing.toLocaleString("en")} more.`} {topUp ? "Credits are added for the whole team of this campaign's user. No payment is taken." : "An admin gets your request. Once it is approved, the credits are added to your team's balance."}</p>
+          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing.toLocaleString("en")} more.`} {topUp ? "Credits are added to the balance of this campaign's user. No payment is taken." : "An admin gets your request. Once it is approved, the credits are added to your balance."}</p>
           {topUp && <div className="mt-4 grid grid-cols-3 gap-2">
             {TOP_UPS.map((n) => <Button key={n} type="button" variant="secondary" disabled={state.busy} onClick={() => add(n)}>Add {n}</Button>)}
           </div>}
@@ -376,7 +376,7 @@ function CampaignSummary() {
         ))}
       </dl>
       <div className="mt-4" role="status">
-        {sum.missing > 0 ? <Notice tone="amber">All links of this campaign need {count(sum.missing, "more credit")} than your team has. You can plan, submit and start it without them: links wait when the balance runs out.</Notice>
+        {sum.missing > 0 ? <Notice tone="amber">All links of this campaign need {count(sum.missing, "more credit")} than there are. You can plan, submit and start it without them: links wait when the balance runs out.</Notice>
           : sum.credits > 0 && <p className="text-sm text-slate-600">{count(terms.balance - sum.credits, "credit")} left once every link is published.</p>}
       </div>
     </Section>

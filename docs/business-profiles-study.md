@@ -39,7 +39,7 @@ Not visible in their client code: how their server decides "verified". PitchGix 
 | Tick to add, untick with Removed / Add back | Same. Adding re-reads the location from Google, then matches or creates the business in Businesses by Place ID. |
 | Client invite link, copy, email with a note, 30 days | Same. The email goes from the user's own mailbox. "Make a new link" ends the old one. |
 | Client connect and thank-you pages | `/r/connect/<link>` and `/r/connect/done`. The user is notified when a client connects. |
-| Billing packages (Stripe plans with monthly credits per tool) | Monthly packages for each team on the Credits page. |
+| Billing packages (Stripe plans with monthly credits per tool) | Monthly packages for each user on the Credits page. |
 | Report domain (white-label domain for reports and links) | Left for later, as asked on 23 Dec 2026. |
 
 Privacy: a member sees only their own Google accounts, invite link and profiles; an admin sees all

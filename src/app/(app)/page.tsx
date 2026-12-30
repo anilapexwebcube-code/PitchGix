@@ -92,7 +92,7 @@ async function todos(v: View): Promise<Todo[]> {
       { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: links("/link-building/all") },
       { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: links("/link-building/links?status=planned") },
       { n: c.creditAsks, text: plural(c.creditAsks, "credit request to answer", "credit requests to answer"), note: "Users ask for link building, audit or grid credits", icon: "dollar" as const, href: links("/credits") },
-      { n: c.packagesUnpaid, text: plural(c.packagesUnpaid, "team package was not paid", "team packages were not paid"), note: `The card could not be charged. A package ends after ${GRACE_DAYS} days`, icon: "dollar" as const, href: links("/credits/manage"), urgent: true },
+      { n: c.packagesUnpaid, text: plural(c.packagesUnpaid, "user's package was not paid", "users' packages were not paid"), note: `The card could not be charged. A package ends after ${GRACE_DAYS} days`, icon: "dollar" as const, href: links("/credits/manage"), urgent: true },
     ] : []),
     { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.admin ? v.toAll("/link-building/all") : "/link-building", urgent: true },
   ];
@@ -243,7 +243,7 @@ async function Work({ searchParams }: Props) {
   const n = series.reduce((a, d) => a + d.value, 0);
   return (
     <Card title="Work per day" className="h-full" description={`${fmt(n)} ${plural(n, "thing", "things")} done in ${v.range} days${v.everyone ? " by all users" : ""}: audits, scans, replies, posts, campaigns and more.`}
-      actions={v.admin && <More href={v.toAll("/activity")}>All activity</More>}>
+      actions={v.admin && <More href={`${v.toAll("/activity")}#who`}>All activity</More>}>
       <DailyBars label="Things done" data={series} />
     </Card>
   );

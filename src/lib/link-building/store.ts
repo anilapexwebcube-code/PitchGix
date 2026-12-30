@@ -31,15 +31,15 @@ const planOf = (id: string) => and(eq(t.linkActivities.campaignId, id), eq(t.lin
 const links = (n: number) => `${n.toLocaleString("en")} link${n === 1 ? "" : "s"}`;
 
 // ---------- Credits ----------
-/** Adds (+) or removes (-) credits of a team, without a payment. `text`: what the transaction says; the team can read it. */
+/** Adds (+) or removes (-) credits of an account, without a payment. `text`: what the transaction says; its user can read it. */
 export async function addCredits(user: Actor, accountId: string, amount: number, text: string, unit: CreditUnit): Promise<void> {
   adminOnly(user);
   await db.transaction((tx) => addTo(tx, accountId, { unit, kind: amount > 0 ? "topup" : "removal", amount, note: text || (amount > 0 ? "Added by an admin" : "Removed by an admin"), userId: user.id }));
   await audit(user.id, "link.credits", { amount, unit, account: accountId });
 }
-/** Prices, cities and the balance for the campaigns of a user, whose team pays for them. No balance for a user without a team. */
+/** Prices, cities and the balance for the campaigns of a user, who pays for them. */
 export async function getTerms(ownerId: string | null): Promise<Terms> {
-  const [s, balance] = await Promise.all([getSettings(), accountOf(ownerId).then(linkBalance).catch((e) => { if (e instanceof LinkError) return 0; throw e; })]);
+  const [s, balance] = await Promise.all([getSettings(), accountOf(ownerId).then(linkBalance)]);
   return { modules: s.linkRates, cities: s.linkCities, balance };
 }
 /** The credits a campaign has used so far, less what came back. */
@@ -193,11 +193,11 @@ async function settlePrepaid(tx: Executor, c: Row, credits: number, text: string
 
 // ---------- Approval and status ----------
 /** What a campaign that has not started needs for all of its links, and how many credits are missing for that. Null when it does not exist, or has started. */
-export async function campaignNeeds(user: Actor, id: string): Promise<{ id: string; name: string; status: LinkCampaignStatus; credits: number; balance: number; missing: number } | null> {
+export async function campaignNeeds(user: Actor, id: string): Promise<{ id: string; name: string; status: LinkCampaignStatus; credits: number; balance: number; missing: number; /** the account that pays for it */ account: string } | null> {
   const c = await getCampaign(user, id);
   if (!c || launched(c.status)) return null;
   const now = await getTerms(c.ownerId), { credits, missing } = summarise(c.strategy, c.business, now);
-  return { id, name: c.name, status: c.status, credits, balance: now.balance, missing };
+  return { id, name: c.name, status: c.status, credits, balance: now.balance, missing, account: await accountOf(c.ownerId) };
 }
 /** Sends a complete draft, or one that was rejected, to the admins. Making, submitting and starting a campaign is free: each link uses its credits when it is published. */
 export async function submitCampaign(user: Actor, id: string): Promise<Saved> {
@@ -296,14 +296,14 @@ export async function setLinkPosted(user: Actor, id: string, linkId: string, pos
   if (finished) await tellFinished(user, finished);
 }
 export const tellFinished = (user: Actor, c: Row) => tell(user, [c.ownerId], c, `"${c.name}" was completed`, "All links are posted");
-/** Pays for a planned link that was published, from the credits of its user's team, or gives them back when it is set back to planned. */
+/** Pays for a planned link that was published, from the credits of its user, or gives them back when it is set back to planned. */
 async function payLink(tx: Executor, c: Row, user: Actor, link: { id: string; kind: ModuleKind }, posted: boolean) {
   const label = `${MODULES[link.kind].label} link in "${c.name}"`, amount = c.rates?.[link.kind].credits ?? 0;
   if (c.prepaid) return;
   if (!posted) { await returnCredits(tx, link.id, `${label}, set back to planned`, user.id); return; }
   try { await spendCredits(tx, await accountOf(c.ownerId, tx), { unit: "link", amount, note: label, ownerId: c.ownerId, userId: user.id, campaignId: c.id, ref: link.id }); }
   catch (e) {
-    if (e instanceof LinkError && e.short) throw new LinkError(`The team of this campaign has ${e.short.left.toLocaleString("en")} link building credits left and this link needs ${amount}. It waits until they buy credits, their next month starts, or you add some on the Credits page.`, 409, undefined, e.short);
+    if (e instanceof LinkError && e.short) throw new LinkError(`The user of this campaign has ${e.short.left.toLocaleString("en")} link building credits left and this link needs ${amount}. It waits until they buy credits, their next month starts, or you add some on the Credits page.`, 409, undefined, e.short);
     throw e;
   }
 }

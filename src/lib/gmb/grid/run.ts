@@ -9,7 +9,6 @@ import { sendMail } from "@/lib/mail";
 import { owned, type Viewer } from "@/lib/scope";
 import { MAP_SPAN } from "../map-check";
 import { MapsLimitError, positionOf, rankedNear, searchPlaces, type PlaceDetails } from "../places";
-import { LinkError, accountOf } from "@/lib/link-building/credit-accounts";
 import { NoCreditsError, holdForScan, spend } from "./credits";
 import { mapAlerts } from "../rank/work";
 import { nextRun } from "./schedule";
@@ -69,8 +68,6 @@ export async function stepScan(id: string, budgetMs: number): Promise<Progress |
       or(isNull(t.gridScans.leaseUntil), lte(t.gridScans.leaseUntil, sql`now()`)), or(isNull(t.gridScans.waitUntil), lte(t.gridScans.waitUntil, sql`now()`))))
     .returning();
   if (!scan) return progress(id);
-  // whoever made it was taken out of their team, so nobody pays for it
-  if (!(await accountOf(scan.createdBy).catch(noTeam))) { await stopScan(id); return progress(id); }
   const deadline = Date.now() + budgetMs, { config } = scan;
   const results = await db.select().from(t.gridResults).where(eq(t.gridResults.scanId, id)).orderBy(asc(t.gridResults.position));
   const queue = results.flatMap((r) => r.data.points.flatMap((p, i) => (p.s === TODO ? [{ r, i }] : [])));
@@ -122,9 +119,8 @@ async function save(rows: Iterable<Result>, used: number, scan: Scan) {
     const done = r.data.points.filter((p) => p.s !== TODO).length;
     await db.update(t.gridResults).set({ data: r.data, done, avgRank: done === r.data.points.length ? rankStats(myRanks(r.data)).avg : null }).where(eq(t.gridResults.id, r.id));
   }
-  if (used) await spend(used, { id: scan.id, name: scan.config.business.name, ownerId: scan.createdBy }).catch(noTeam);
+  if (used) await spend(used, { id: scan.id, name: scan.config.business.name, ownerId: scan.createdBy });
 }
-const noTeam = (e: unknown) => { if (e instanceof LinkError) return null; throw e; };
 
 /** Ends a running scan now: points not searched yet are marked as not measured. */
 export async function stopScan(id: string): Promise<void> {

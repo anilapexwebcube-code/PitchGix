@@ -1,5 +1,6 @@
-// Whose credits: every team has its own, for links, audits and map scans. Two pools for each. The credits of a month (from
-// the package, or the free ones) are used first and end with the month; those that were bought or added never expire.
+// Whose credits: every user has their own, for links, audits and map scans. Nobody else sees or uses them, whatever team they
+// are in. Two pools for each. The credits of a month (from the package, or the free ones) are used first and end with the
+// month; those that were bought or added never expire.
 // Months are turned when someone looks (roll), so nothing depends on a job that runs in time.
 import "server-only";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
@@ -7,9 +8,9 @@ import { db, t, type Executor } from "@/db";
 import type { LinkCreditKind } from "@/db/schema";
 import { adminIds, notify } from "@/lib/notify";
 import { getSettings } from "@/lib/settings";
-import { NO_AUTO, UNIT_KEYS, UNITS, addMonths, countOf, monthsOf, monthsSince, promoOf, quote, withPromo, type CreditUnit, type Held } from "./credit-plan";
+import { NO_AUTO, UNIT_KEYS, UNITS, addMonths, countOf, howToGet, monthsOf, monthsSince, promoOf, quote, withPromo, type CreditUnit, type Held } from "./credit-plan";
 
-/** The link building credits that were needed, and those the team has. */
+/** The link building credits that were needed, and those that are left. */
 export type Short = { needed: number; left: number };
 /** Something the person can act on, with the HTTP status that fits. */
 export class LinkError extends Error {
@@ -18,14 +19,14 @@ export class LinkError extends Error {
 }
 
 export const CREDITS_PATH = "/credits";
-/** The workspace's own account: for admins without a team, and for the work of users who were removed. Made by migration 0040. */
+/** The workspace's own account: for the work of users who were removed. Made by migration 0040. */
 export const HOUSE = "00000000-0000-4000-8000-000000000001";
 /** While a package waits for its next payment its month has ended, so it gives nothing; after this many days it ends. */
 export const GRACE_DAYS = 7;
 const c = t.linkCredits, a = t.creditAccounts;
 export type Account = typeof a.$inferSelect;
 type Pool = "month" | "pack";
-/** `month`: ends at the end of the month. `extra`: never ends. Null `left` = no limit (only the workspace's own map scans). */
+/** `month`: ends at the end of the month. `extra`: never ends. Null `left` = no limit (only map scans of admins and the workspace). */
 export type Left = { left: number | null; month: number; extra: number };
 
 /** Whoever changes a balance waits for the one before, until the end of the transaction. */
@@ -33,25 +34,26 @@ export const lockCredits = (tx: Executor) => tx.execute(sql`select pg_advisory_x
 export const today = (timezone: string) => new Date().toLocaleDateString("en-CA", { timeZone: timezone || "UTC" });
 
 // ---------- Which account ----------
-async function teamAccount(teamId: string | null, tx: Executor = db): Promise<string> {
-  if (!teamId) return HOUSE;
-  const find = async () => (await tx.select({ id: a.id }).from(a).where(eq(a.teamId, teamId)))[0]?.id;
+/** The account that pays for someone's work: their own, made the first time it is needed. */
+export async function accountOf(userId: string | null, tx: Executor = db): Promise<string> {
+  if (!userId) return HOUSE;
+  const find = async () => (await tx.select({ id: a.id }).from(a).where(eq(a.userId, userId)))[0]?.id;
   const have = await find();
   if (have) return have;
-  await tx.insert(a).values({ teamId, auto: NO_AUTO }).onConflictDoNothing();
+  if (!(await tx.$count(t.users, eq(t.users.id, userId)))) return HOUSE;
+  await tx.insert(a).values({ userId, auto: NO_AUTO }).onConflictDoNothing();
   return (await find())!;
 }
-/** The account that pays for someone's work: that of their team. A member without a team has none, so nobody else pays for them. */
-export async function accountOf(userId: string | null, tx: Executor = db): Promise<string> {
-  const [u] = userId ? await tx.select({ teamId: t.users.teamId, role: t.users.role }).from(t.users).where(eq(t.users.id, userId)) : [];
-  if (u && !u.teamId && u.role !== "admin") throw new LinkError("This user has no team, so there are no credits for this. An admin picks the team on the Team page.", 409);
-  return teamAccount(u?.teamId ?? null, tx);
-}
-/** The active users of an account; the admins for the workspace's own. */
+/** Who is told about an account: its user while they are active; the admins for the workspace's own. */
 export async function usersOf(accountId: string, tx: Executor = db): Promise<string[]> {
   if (accountId === HOUSE) return adminIds(tx);
-  return (await tx.select({ id: t.users.id }).from(t.users).innerJoin(a, eq(a.teamId, t.users.teamId)).where(and(eq(a.id, accountId), eq(t.users.active, true)))).map((u) => u.id);
+  return (await tx.select({ id: t.users.id }).from(t.users).innerJoin(a, eq(a.userId, t.users.id)).where(and(eq(a.id, accountId), eq(t.users.active, true)))).map((u) => u.id);
 }
+/** An admin's account, or the workspace's own: its monthly grid credits are a setting of their own, which can be without a limit. */
+export async function isStaff(accountId: string, tx: Executor = db): Promise<boolean> {
+  return accountId === HOUSE || (await staffIds(tx)).includes(accountId);
+}
+const staffIds = async (tx: Executor) => (await tx.select({ id: a.id }).from(a).innerJoin(t.users, eq(t.users.id, a.userId)).where(eq(t.users.role, "admin"))).map((x) => x.id);
 export const tellAccount = async (accountId: string, title: string, body: string, tx: Executor = db) => notify(await usersOf(accountId, tx), { kind: "link_campaign", title, body, href: CREDITS_PATH }, tx);
 
 // ---------- Balances ----------
@@ -63,7 +65,7 @@ async function pools(tx: Executor, accountId: string): Promise<Pools> {
 }
 const row = async (tx: Executor, id: string): Promise<Account> => {
   const [x] = await tx.select().from(a).where(eq(a.id, id));
-  if (!x) throw new LinkError("This team no longer exists. Reload the page.", 404);
+  if (!x) throw new LinkError("These credits no longer exist. Reload the page.", 404);
   return x;
 };
 /** Has a package that is paid (or was given) for now. */
@@ -81,9 +83,9 @@ async function endMonth(tx: Executor, accountId: string) {
 async function startMonth(tx: Executor, x: Account): Promise<Account> {
   const n = monthsSince(x.anchor, new Date()), { linkCreditPlan: plan, gridMonthlyCredits } = await getSettings(tx);
   const next = { ...x, periodStart: addMonths(x.anchor, n), periodEnd: addMonths(x.anchor, n + 1) };
-  await tx.update(a).set({ package: next.package, next: next.next, renews: next.renews, paidUntil: next.paidUntil, anchor: next.anchor, payerId: next.payerId, periodStart: next.periodStart, periodEnd: next.periodEnd }).where(eq(a.id, x.id));
+  await tx.update(a).set({ package: next.package, next: next.next, renews: next.renews, paidUntil: next.paidUntil, anchor: next.anchor, periodStart: next.periodStart, periodEnd: next.periodEnd }).where(eq(a.id, x.id));
   if (x.package) await grant(tx, x.id, x.package, `Monthly credits of the ${x.package.name} package`);
-  else await grant(tx, x.id, { link: 0, audit: 0, grid: x.id === HOUSE ? gridMonthlyCredits : plan.freeGrid }, "Free grid credits of the month");
+  else await grant(tx, x.id, { link: 0, audit: 0, grid: (await isStaff(x.id, tx)) ? gridMonthlyCredits : plan.freeGrid }, "Free grid credits of the month");
   return next;
 }
 const NONE = { package: null, next: null, renews: false, paidUntil: null };
@@ -108,7 +110,7 @@ export async function balances(id: string): Promise<Record<CreditUnit, Left>> {
   return leftOf(db, id);
 }
 async function leftOf(tx: Executor, id: string): Promise<Record<CreditUnit, Left>> {
-  const now = await pools(tx, id), free = id === HOUSE && !(await getSettings(tx)).gridMonthlyCredits;
+  const now = await pools(tx, id), free = !(await getSettings(tx)).gridMonthlyCredits && (await isStaff(id, tx));
   return Object.fromEntries(UNIT_KEYS.map((u) => [u, { left: u === "grid" && free ? null : now[u].month + now[u].pack, month: now[u].month, extra: now[u].pack }])) as Record<CreditUnit, Left>;
 }
 /** The same inside a transaction, which then keeps the balance from changing until it ends. */
@@ -119,16 +121,21 @@ export async function heldBalance(tx: Executor, id: string, unit: CreditUnit): P
 }
 export const linkBalance = async (accountId: string) => (await balances(accountId)).link.left ?? 0;
 
-/** Saves how many grid credits the workspace's own account gets a month (0 = no limit), and settles the month that runs. */
-export async function saveHouseGrid(limit: number): Promise<void> {
+/** Saves how many grid credits each admin, and the workspace's own account, gets a month (0 = no limit), and settles the month that runs. */
+export async function saveStaffGrid(limit: number): Promise<void> {
   await db.transaction(async (tx) => {
     await lockCredits(tx);
-    const x = await roll(tx, HOUSE), s = await getSettings(tx), value = { ...s, gridMonthlyCredits: limit };
+    const staff: Account[] = [];
+    for (const id of [HOUSE, ...(await staffIds(tx))]) staff.push(await roll(tx, id));
+    const s = await getSettings(tx), value = { ...s, gridMonthlyCredits: limit };
     await tx.insert(t.settings).values({ key: "workspace", value }).onConflictDoUpdate({ target: t.settings.key, set: { value, updatedAt: new Date() } });
-    if (x.package || s.gridMonthlyCredits === limit) return;
-    const [{ used }] = await tx.select({ used: sql<number>`coalesce(-sum(${c.amount}) filter (where ${c.kind} in ('usage', 'refund')), 0)`.mapWith(Number) }).from(c).where(and(eq(c.accountId, HOUSE), eq(c.unit, "grid"), eq(c.pool, "month"), gte(c.createdAt, x.periodStart)));
-    const now = (await pools(tx, HOUSE)).grid.month, change = Math.max(0, limit - used) - now;
-    if (change) await write(tx, HOUSE, { unit: "grid", pool: "month", kind: change > 0 ? "monthly" : "expired", amount: change, note: "The monthly grid credits were changed" });
+    if (s.gridMonthlyCredits === limit) return;
+    for (const x of staff) {
+      if (x.package) continue;
+      const [{ used }] = await tx.select({ used: sql<number>`coalesce(-sum(${c.amount}) filter (where ${c.kind} in ('usage', 'refund')), 0)`.mapWith(Number) }).from(c).where(and(eq(c.accountId, x.id), eq(c.unit, "grid"), eq(c.pool, "month"), gte(c.createdAt, x.periodStart)));
+      const now = (await pools(tx, x.id)).grid.month, change = Math.max(0, limit - used) - now;
+      if (change) await write(tx, x.id, { unit: "grid", pool: "month", kind: change > 0 ? "monthly" : "expired", amount: change, note: "The monthly grid credits were changed" });
+    }
   });
 }
 
@@ -153,7 +160,10 @@ export async function spendCredits(tx: Executor, id: string, x: Use): Promise<vo
   }
   const after = now.left - amount, line = x.unit === "link" ? acc.auto.below : LOW[x.unit];
   if (x.unit === "link" && acc.auto.on && after < line) await orderTopUp(tx, acc, false);
-  if (now.left >= line && after < line) await tellAccount(id, after ? `Only ${countOf(after, x.unit)} left` : `No ${UNITS[x.unit].name}s are left`, x.unit === "link" ? "New links wait when there are none. Buy credits, or pick a package, on the Credits page." : "Buy credits, or pick a package, on the Credits page.", tx);
+  if (now.left >= line && after < line) {
+    const { linkCreditPlan: plan, stripeKeyEnc } = await getSettings(tx);
+    await tellAccount(id, after ? `Only ${countOf(after, x.unit)} left` : `No ${UNITS[x.unit].name}s are left`, `${x.unit === "link" ? "New links wait when there are none. " : ""}${howToGet(plan, x.unit, !!stripeKeyEnc, await isStaff(id, tx))}`, tx);
+  }
 }
 /** Gives back what was used for something, to the pools it came from. False when nothing was. */
 export async function returnCredits(tx: Executor, ref: string, note: string, userId: string | null): Promise<boolean> {
@@ -191,10 +201,10 @@ export async function orderTopUp(tx: Executor, acc: Account, byHand: boolean): P
 /** Months paid from the running one on. */
 export const monthsLeft = (x: Account) => Math.max(1, monthsSince(x.anchor, x.paidUntil!) - monthsSince(x.anchor, x.periodStart));
 /** Starts a package now, in place of what there was. `months`: how long it is paid. */
-export async function startPackage(tx: Executor, x: Account, held: Held, months: number, renews: boolean, payerId: string | null): Promise<Account> {
+export async function startPackage(tx: Executor, x: Account, held: Held, months: number, renews: boolean): Promise<Account> {
   const now = new Date();
   await endMonth(tx, x.id);
-  return startMonth(tx, { ...x, package: held, next: null, renews, anchor: now, paidUntil: addMonths(now, months), payerId });
+  return startMonth(tx, { ...x, package: held, next: null, renews, anchor: now, paidUntil: addMonths(now, months) });
 }
 /** Ends the package now, and with it the credits of the month. */
 export async function stopPackage(tx: Executor, x: Account): Promise<void> {
@@ -204,25 +214,25 @@ export async function stopPackage(tx: Executor, x: Account): Promise<void> {
 export type Detail = NonNullable<(typeof t.creditOrders.$inferSelect)["detail"]>;
 type Term = NonNullable<Detail["term"]>;
 const termOf = (x: Account, before?: Held): Term => ({ anchor: x.anchor.toISOString(), to: x.paidUntil!.toISOString(), before });
-/** Does what was paid for. Gives the time it paid for, or why it could not, when the package changed between ordering and paying. `left`: the buyer is not in the team any more, so nothing goes on with their card. The caller holds the lock. */
-export async function applyPackage(tx: Executor, o: { accountId: string; kind: string; userId: string | null }, { package: held, from, until }: Detail, left = false): Promise<{ term: Term } | { problem: string }> {
-  const x = await roll(tx, o.accountId), paid = active(x) && x.package!.price > 0, same = !!until && x.paidUntil?.getTime() === new Date(until).getTime(), payerId = left ? x.payerId : (o.userId ?? x.payerId);
+/** Does what was paid for. Gives the time it paid for, or why it could not, when the package changed between ordering and paying. `left`: the buyer was disabled in the meantime, so nothing goes on with their card. The caller holds the lock. */
+export async function applyPackage(tx: Executor, o: { accountId: string; kind: string }, { package: held, from, until }: Detail, left = false): Promise<{ term: Term } | { problem: string }> {
+  const x = await roll(tx, o.accountId), paid = active(x) && x.package!.price > 0, same = !!until && x.paidUntil?.getTime() === new Date(until).getTime();
   const longer = () => addMonths(x.anchor, monthsSince(x.anchor, x.paidUntil!) + monthsOf(held));
   if (o.kind === "renew" && x.package && same) {
     // its month ended when it was no longer paid: the next one starts where that one stopped
     return { term: termOf(await startMonth(tx, { ...x, package: held, next: null, paidUntil: longer() })) };
   }
   if (from && paid && same && x.package!.id === from) {
-    await tx.update(a).set({ package: held, next: null, renews: !left, payerId }).where(eq(a.id, x.id));
+    await tx.update(a).set({ package: held, next: null, renews: !left }).where(eq(a.id, x.id));
     await grant(tx, x.id, { link: held.link - x.package!.link, audit: held.audit - x.package!.audit, grid: held.grid - x.package!.grid }, `More monthly credits with the ${held.name} package`);
     return { term: termOf(x, x.package!) };
   }
   // only the difference was paid: that is no whole month, or year, of the bigger one
   if (from) return { problem: "This was the difference to a bigger package, but the package it was for had ended or changed by then. Pay it back in Stripe, or add the credits by hand." };
-  if (!paid) return { term: termOf(await startPackage(tx, x, held, monthsOf(held), !left, payerId)) };
+  if (!paid) return { term: termOf(await startPackage(tx, x, held, monthsOf(held), !left)) };
   // the same package paid twice, in two tabs: it is paid for longer
   if (x.package!.id === held.id && x.package!.yearly === held.yearly) { const paidUntil = longer(); await tx.update(a).set({ paidUntil }).where(eq(a.id, x.id)); return { term: termOf({ ...x, paidUntil }) }; }
-  return { problem: "This was paid, but the team already had another package by then. Pay it back in Stripe, or add the credits by hand." };
+  return { problem: "This was paid, but there already was another package by then. Pay it back in Stripe, or add the credits by hand." };
 }
 /** Takes back what one payment gave, after it was paid back in full. Null: nothing, as the time it paid for is over, or it gave nothing. The caller holds the lock. */
 export async function unpayPackage(tx: Executor, accountId: string, { package: held, term }: Detail, ref: string): Promise<"ended" | "shorter" | "before" | null> {

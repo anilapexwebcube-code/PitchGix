@@ -62,7 +62,7 @@ async function Compose() {
   return u.tools.includes("outreach") ? <ComposeHost userId={u.id} /> : null;
 }
 
-/** The team's credits: only for users with a tool that uses them. */
+/** The user's credits: only for users with a tool that uses them. */
 async function Credits() {
   const u = await requireUser({ allowNo2fa: true }), balances = await topBalances(u);
   return balances && <CreditsMenu balances={balances} crowded={u.tools.includes("outreach")} />;

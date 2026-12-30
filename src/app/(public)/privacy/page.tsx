@@ -152,10 +152,10 @@ export default function PrivacyPage() {
       <H>Payments for credits</H>
       <ul className="list-disc space-y-2 pl-6">
         <li>When a workspace takes payments for credits, they are paid on a page of Stripe, our payment provider. The card number is typed there; PitchGix never sees or stores it.</li>
-        <li>Stripe receives the buyer&apos;s email address, what is bought and the price. When someone pays for a monthly or yearly package, or saves a card for their team, Stripe also receives their name, and keeps the card to charge it for renewals and automatic top-ups. Stripe handles this data under its own <a className="text-brand-600 underline" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</li>
-        <li>PitchGix stores who bought which credits or package, for which team, when, the price, the promo code, refunds, and Stripe&apos;s reference and receipt address for the payment. Of a saved card it stores the brand, the last four digits, the expiry date and Stripe&apos;s references for it.</li>
-        <li>If the person who pays for a team leaves it or is disabled, their card is removed from that team and at Stripe.</li>
-        <li>The workspace admins, and the person who pays for a team, see the team&apos;s payments, its saved card, and how many credits each person used and for what. Other members see their own purchases and use, and without a name the credits others added for the team, with the price paid.</li>
+        <li>Stripe receives the buyer&apos;s email address, what is bought and the price. When someone pays for a monthly or yearly package, or saves a card, Stripe also receives their name, and keeps the card to charge it for renewals and automatic top-ups. Stripe handles this data under its own <a className="text-brand-600 underline" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</li>
+        <li>PitchGix stores who bought which credits or package, when, the price, the promo code, refunds, and Stripe&apos;s reference and receipt address for the payment. Of a saved card it stores the brand, the last four digits, the expiry date and Stripe&apos;s references for it.</li>
+        <li>If a user is disabled, their saved card is removed in PitchGix and at Stripe.</li>
+        <li>Users see only their own credits, payments, saved card and use, not those of others in their team. The workspace admins see these of every user, and what the credits were used for.</li>
       </ul>
 
       <H>Retention and deletion</H>

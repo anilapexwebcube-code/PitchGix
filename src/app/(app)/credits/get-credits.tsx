@@ -11,7 +11,7 @@ import { useConfirm } from "@/components/confirm";
 import { MAX_NOTE, MAX_ORDER, UNITS, UNIT_KEYS, countOf, nextTier, offerOf, quote, tierOf, tierRange, withPromo, type AutoTopUp, type CreditPlan, type CreditUnit, type Package, type Promo } from "@/lib/link-building/credit-plan";
 import { formatMoney } from "@/lib/price";
 import { Popup } from "../link-building/new/campaign-strategy";
-import { addCard, buyCredits, changeCredits, choosePackage, confirmPayment, declineRequest, giveTeamPackage, requestCredits, saveAutoTopUp, savePackages, savePromos, tryPromo } from "./actions";
+import { addCard, buyCredits, changeCredits, choosePackage, confirmPayment, declineRequest, giveFreePackage, requestCredits, saveAutoTopUp, savePackages, savePromos, tryPromo } from "./actions";
 
 const num = (n: number) => n.toLocaleString("en");
 /** The price of one credit, always with cents. */
@@ -78,13 +78,14 @@ function useGo() {
 const Problem = ({ text }: { text: string }) => <div role="alert">{text && <p className="mt-3 text-sm text-red-700">{text}</p>}</div>;
 
 /** Buying one kind of credit: straight to Stripe's page, or what to do while payments are off. */
-function useBuy(unit: CreditUnit, admin: boolean, pay: boolean, campaign: string, promo = "") {
+function useBuy(unit: CreditUnit, admin: boolean, pay: boolean, campaign: string, promo = "", locked = false) {
   const { busy, error, go } = useGo(), [off, setOff] = useState<number | null>(null);
   const buy = (amount: number) => (pay ? void go(() => buyCredits({ unit, amount: String(amount), promo, campaign }), String(amount)) : setOff(amount));
-  return { busy, error, buy, popup: off !== null && <PaymentsOff unit={unit} amount={off} admin={admin} onClose={() => setOff(null)} /> };
+  return { busy, error, buy, popup: off !== null && <PaymentsOff unit={unit} amount={off} admin={admin} locked={locked} onClose={() => setOff(null)} /> };
 }
 /** Nothing can be paid yet: an admin connects Stripe, anyone else can ask an admin for the credits. */
-function PaymentsOff({ unit, amount, admin, onClose }: { unit: CreditUnit; amount: number; admin: boolean; onClose: () => void }) {
+function PaymentsOff({ unit, amount, admin, locked, onClose }: { unit: CreditUnit; amount: number; admin: boolean; locked: boolean; onClose: () => void }) {
+  if (locked) return <Ask unit={unit} amount={amount} onClose={onClose} title="Your team does not have this tool yet" text={`${UNITS[unit].name.replace(/^./, (c) => c.toUpperCase())}s can be bought once an admin turns on ${TOOL[unit]} for your team. You can ask an admin for them here.`} />;
   if (!admin) return <Ask unit={unit} amount={amount} onClose={onClose} title="Payments are not on yet" text="An admin has not connected Stripe yet, so nothing can be paid now. You can ask an admin for these credits instead." />;
   return (
     <Popup title="Connect Stripe first" onClose={onClose}>
@@ -102,15 +103,17 @@ function Ask({ unit, amount, title, text, onClose }: { unit: CreditUnit; amount:
   return <NoteForm title={title} text={text} onClose={onClose} action={requestCredits} fields={{ unit }} submit="Send request" note={{ label: "Note for the admin (optional)", hint: "For example, what you need them for." }}>{amountField(unit, amount)}</NoteForm>;
 }
 
+const TOOL: Record<CreditUnit, string> = { link: "Link Building", audit: "the audit tools", grid: "grid scans" };
 const MOST: Record<CreditUnit, string> = { link: "Most popular", audit: "Best value", grid: "Best value" };
 /** 102 scans are "about 100". */
 const about = (n: number) => { const at = 10 ** Math.max(0, String(Math.floor(n)).length - 2); return num(Math.floor(n / at) * at); };
 
-/** The packs and the custom amount of one kind of credit. `campaign`: the one that needs them, to come back to. */
-export function GetCredits({ unit, plan, admin, pay, campaign }: { unit: CreditUnit; plan: CreditPlan; admin: boolean; pay: boolean; campaign: string }) {
+/** The packs and the custom amount of one kind of credit. `campaign`: the one that needs them, to come back to. `locked`: the user has no tool that uses them, so they are shown but not sold. */
+export function GetCredits({ unit, plan, admin, pay: on, campaign, locked }: { unit: CreditUnit; plan: CreditPlan; admin: boolean; pay: boolean; campaign: string; locked: boolean }) {
+  const pay = on && !locked;
   const { min, max, step, start } = UNITS[unit], { packs, tiers } = offerOf(plan, unit);
   const [typed, setTyped] = useState(String(start)), [promo, setPromo] = useState<{ code: string; percent: number } | null>(null), [asking, setAsking] = useState(false);
-  const { busy, error, buy, popup } = useBuy(unit, admin, pay, campaign, promo?.code);
+  const { busy, error, buy, popup } = useBuy(unit, admin, pay, campaign, promo?.code, locked);
   const n = Number(typed || NaN), ok = Number.isInteger(n) && n >= min && n <= max && n % step === 0;
   const cost = ok ? quote(plan, n, unit) : null, tier = ok ? tierOf(plan, n, unit) : null, next = ok ? nextTier(plan, n, unit) : null;
   const money = (x: number) => formatMoney(x, plan.currency), verb = unit === "link" ? "Purchase" : "Buy";
@@ -123,10 +126,10 @@ export function GetCredits({ unit, plan, admin, pay, campaign }: { unit: CreditU
     <>
       <Problem text={error} />
       <div className="mt-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        {pay ? <PromoCode unit={unit} amount={packs.find((p) => quote(plan, p.credits, unit))?.credits ?? start} promo={promo} onChange={setPromo} /> : <p className="text-sm text-slate-600">Payments are not on yet.</p>}
+        {pay ? <PromoCode unit={unit} amount={packs.find((p) => quote(plan, p.credits, unit))?.credits ?? start} promo={promo} onChange={setPromo} /> : <p className="text-sm text-slate-600">{locked ? `Your team cannot use these yet: an admin has to turn on ${TOOL[unit]} for it.` : "Payments are not on yet."}{admin && <> <a href="/credits/manage#payments" className="font-medium text-brand-700 hover:underline">Connect Stripe</a></>}</p>}
         {!admin && <button type="button" className="text-sm font-medium text-brand-700 hover:underline" onClick={() => setAsking(true)}>Ask an admin for credits instead</button>}
       </div>
-      {asking && <Ask unit={unit} amount={ok ? n : start} onClose={() => setAsking(false)} title={`Ask for ${UNITS[unit].name}s`} text="An admin gets your request. Once it is approved, the credits are added to your team's balance. No payment is taken." />}
+      {asking && <Ask unit={unit} amount={ok ? n : start} onClose={() => setAsking(false)} title={`Ask for ${UNITS[unit].name}s`} text="An admin gets your request. Once it is approved, the credits are added to your balance. No payment is taken." />}
       {popup}
     </>
   );
@@ -168,11 +171,11 @@ export function GetCredits({ unit, plan, admin, pay, campaign }: { unit: CreditU
   return (
     <>
       {packs.length > 0 && (
-        <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+        <ul className="flex flex-wrap gap-4">
           {packs.map((p) => {
             const q = quote(plan, p.credits);
             return (
-              <li key={p.credits} className={cx("flex flex-col items-center gap-3 text-center", frame(p.popular))}>
+              <li key={p.credits} className={cx("flex flex-1 basis-44 flex-col items-center gap-3 text-center", frame(p.popular))}>
                 <span className={cx("flex h-6 items-center", !p.popular && "max-sm:hidden")}>{p.popular && <Badge tone="blue">{MOST.link}</Badge>}</span>
                 <p><span className="block text-3xl font-bold tabular-nums text-slate-900">{num(p.credits)}</span><span className="text-sm text-slate-600">link building credits</span></p>
                 {q && <p><span className="block text-lg font-semibold tabular-nums text-slate-900">{price(q.total)}</span><span className="text-xs text-slate-500">{rate(q.each, plan.currency)} per credit</span></p>}
@@ -184,20 +187,24 @@ export function GetCredits({ unit, plan, admin, pay, campaign }: { unit: CreditU
         </ul>
       )}
       <form className={cx(box, "p-5", packs.length > 0 && "mt-4")} onSubmit={(e) => { e.preventDefault(); if (ok) buy(n); }}>
-        <p className="text-sm font-semibold text-slate-900">{packs.length ? "Or buy a custom amount" : "Choose an amount"}</p>
-        {tiers.length > 1 && <p className="mt-0.5 text-xs text-slate-600">Volume pricing: the more link building credits you buy, the less each one costs.</p>}
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <Field label="Link building credits" className="w-44">{field}</Field>
-          {cost && ([["Rate", `${rate(cost.each, plan.currency)}/credit`], ["Total", price(cost.total)]] as const).map(([label, value]) => <div key={label} aria-live="polite"><p className="mb-1 text-sm font-medium text-slate-700">{label}</p><p className={shown}>{value}</p></div>)}
-          <Button type="submit" disabled={!ok || !!busy}>{button(n)}</Button>
-          {wrong}
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-sm font-semibold text-slate-900">{packs.length ? "Or buy a custom amount" : "Choose an amount"}</p>
+            {tiers.length > 1 && <p className="mt-0.5 text-xs text-slate-600">Volume pricing: the more link building credits you buy, the less each one costs.</p>}
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="Link building credits" className="w-36">{field}</Field>
+            {cost && ([["Rate", `${rate(cost.each, plan.currency)}/credit`], ["Total", price(cost.total)]] as const).map(([label, value]) => <div key={label} aria-live="polite"><p className="mb-1 text-sm font-medium text-slate-700">{label}</p><p className={shown}>{value}</p></div>)}
+            <Button type="submit" disabled={!ok || !!busy}>{button(n)}</Button>
+          </div>
         </div>
+        {wrong && <div className="mt-3">{wrong}</div>}
         {tiers.length > 0 && (
           <div className={cx(box, "mt-4 p-4")}>
             <p className="mb-3 text-xs font-semibold uppercase tracking-[.06em] text-slate-500">Volume pricing tiers</p>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6.25rem,1fr))]">
+            <ul className="flex flex-wrap gap-2">
               {tiers.map((x, i) => (
-                <li key={x.from} aria-current={x === tier || undefined} className={cx("rounded-lg border px-2.5 py-2 text-sm", x === tier ? "border-brand-600 bg-brand-50/60" : "border-[var(--pgx-card-border)]")}>
+                <li key={x.from} aria-current={x === tier || undefined} className={cx("flex-1 basis-24 whitespace-nowrap rounded-lg border px-2.5 py-2 text-sm", x === tier ? "border-brand-600 bg-brand-50/60" : "border-[var(--pgx-card-border)]")}>
                   <span className="block text-xs text-slate-600">{tierRange(plan, i)} credits</span><span className="font-semibold tabular-nums text-slate-900">{rate(x.price, plan.currency)}/credit</span>
                 </li>
               ))}
@@ -241,27 +248,29 @@ export function AutoTopUpForm({ auto, plan, card }: { auto: AutoTopUp; plan: Cre
   const [add, setAdd] = useState(String(auto.add)), n = Number(add), cost = Number.isInteger(n) && n > 0 && n <= MAX_ORDER ? quote(plan, n) : null;
   return (
     <ActionForm action={saveAutoTopUp} className="space-y-5">
-      <label className={cx("flex w-fit items-center gap-3 text-sm font-medium text-slate-800", card && "cursor-pointer")}><input type="checkbox" name="on" defaultChecked={auto.on} disabled={!card} />{card ? `Top up automatically with ${card}` : "Add a card first to top up automatically"}</label>
       <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-3">
         <Field label="When the balance drops below" hint="1 to 500. Below this the page also says Low balance."><Input name="below" type="number" min={1} max={500} step={1} required defaultValue={auto.below} /></Field>
         <Field label="Buy this many link building credits" hint={cost ? `${rate(cost.each, plan.currency)} per credit at this volume: ${formatMoney(cost.total, plan.currency)} each time.` : "No price is set for this amount."}><Input name="add" type="number" min={1} max={MAX_ORDER} step={1} required value={add} onChange={(e) => setAdd(e.target.value)} /></Field>
         <Field label="Promo code (optional)" hint="Every automatic charge is reduced by it."><Input name="promo" defaultValue={auto.promo} maxLength={24} autoComplete="off" className="font-mono uppercase" /></Field>
       </div>
-      <div className="flex justify-end"><SubmitButton>Save</SubmitButton></div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className={cx("flex w-fit items-center gap-3 text-sm font-medium text-slate-800", card && "cursor-pointer")}><input type="checkbox" name="on" defaultChecked={auto.on} disabled={!card} />{card ? `Top up automatically with ${card}` : "Add a card first to top up automatically"}</label>
+        <SubmitButton>Save</SubmitButton>
+      </div>
     </ActionForm>
   );
 }
 
-/** What one package means for the team now: what its button does, and what is paid at once. */
+/** What one package means for the user now: what its button does, and what is paid at once. */
 export type Choice = Omit<Package, "month" | "year"> & Record<"month" | "year", { price: number; move: "start" | "raise" | "lower" | "keep" | "now" | "wait"; now: number } | null>;
 const LABEL = { start: "Choose", raise: "Upgrade now", lower: "Switch at the next payment", keep: "Keep this package", now: "Your package", wait: "Not now" };
 /** The monthly packages, by the month or by the year. */
-export function Packages({ list, currency, yearly: first, may, admin, pay }: { list: Choice[]; currency: string; yearly: boolean; /** may change what the team pays */ may: boolean; admin: boolean; pay: boolean }) {
+export function Packages({ list, currency, yearly: first, admin, pay }: { list: Choice[]; currency: string; yearly: boolean; admin: boolean; pay: boolean }) {
   const [yearly, setYearly] = useState(first), { busy, error, go } = useGo(), [fine, setFine] = useState(""), ask = useConfirm(), router = useRouter(), money = (x: number) => formatMoney(x, currency);
   const some = list.some((p) => p.year), saves = list.map((p) => (p.year && p.month ? Math.round(12 - p.year.price / p.month.price) : 0)), free = saves.length && saves.every((x) => x === saves[0]) ? saves[0] : 0;
   async function pick(p: Choice) {
     const x = (yearly ? p.year : p.month)!;
-    if (x.move === "lower" && !(await ask({ title: `Switch to ${p.name}?`, message: `Your team keeps what it has until the next payment, and pays ${money(x.price)} from then on.`, confirmLabel: "Switch" }))) return;
+    if (x.move === "lower" && !(await ask({ title: `Switch to ${p.name}?`, message: `You keep what you have until the next payment, and pay ${money(x.price)} from then on.`, confirmLabel: "Switch" }))) return;
     setFine("");
     await go(async () => {
       const r = await choosePackage({ id: p.id, yearly });
@@ -274,6 +283,7 @@ export function Packages({ list, currency, yearly: first, may, admin, pay }: { l
   return (
     <>
       {some && <div role="group" aria-label="How to pay" className="pgx-seg mb-5 w-fit">{([[false, "Monthly"], [true, `Yearly${free > 0 ? `, ${free} months free` : ""}`]] as const).map(([v, label]) => <button key={label} type="button" aria-pressed={yearly === v} aria-current={yearly === v ? "page" : undefined} onClick={() => setYearly(v)}>{label}</button>)}</div>}
+      {!pay && <div className="mb-6"><Notice>{admin ? <>Packages can be bought once Stripe is connected. <a href="/credits/manage#payments" className="font-medium underline">Connect Stripe</a></> : "Payments are not on yet, so packages cannot be bought. An admin can give you one."}</Notice></div>}
       <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
         {list.map((p) => {
           const x = yearly ? p.year : p.month, now = x?.move === "now";
@@ -282,9 +292,9 @@ export function Packages({ list, currency, yearly: first, may, admin, pay }: { l
               {(now || p.popular) && <span className="absolute -top-3 left-4 rounded-full bg-surface"><Badge tone={now ? "green" : "blue"}>{now ? "Your package" : "Most popular"}</Badge></span>}
               <h2 className="text-base font-semibold text-slate-900">{p.name}</h2>
               <p className="mt-2">{x ? <><span className="text-3xl font-bold tabular-nums text-slate-900">{money(yearly ? Math.round((x.price / 12) * 100) / 100 : x.price)}</span><span className="text-sm text-slate-600"> a month</span></> : <span className="text-sm text-slate-600">Only by the month</span>}</p>
-              <p className="mt-0.5 min-h-4 text-xs text-slate-500">{x && yearly ? `${money(x.price)} for a year, paid at once` : ""}</p>
+              {x && yearly && <p className="mt-0.5 text-xs text-slate-500">{money(x.price)} for a year, paid at once</p>}
               <ul className="mb-5 mt-4 space-y-2 text-sm text-slate-700">{UNIT_KEYS.filter((u) => p[u]).map((u) => <li key={u} className="flex gap-2"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand-600" /><span><b className="font-semibold tabular-nums text-slate-900">{num(p[u])}</b> {countOf(p[u], u).replace(/^[\d,]+ /, "")}</span></li>)}</ul>
-              {x && may && <div className="mt-auto">
+              {x && <div className="mt-auto">
                 <Button type="button" className="w-full" variant={p.popular && x.move !== "now" ? "primary" : "secondary"} disabled={!!busy || now || x.move === "wait" || (!pay && (x.move === "start" || x.move === "raise"))} onClick={() => void pick(p)} aria-label={`${LABEL[x.move]}: ${p.name}`}>{busy === p.id ? "One moment…" : LABEL[x.move]}</Button>
                 {x.move === "raise" && <p className="mt-2 text-xs text-slate-600">{money(x.now)} now for the difference, then {money(x.price)} a {yearly ? "year" : "month"}. The extra credits come at once.</p>}
                 {x.move === "wait" && <p className="mt-2 text-xs text-slate-600">Possible once your package has ended.</p>}
@@ -295,8 +305,6 @@ export function Packages({ list, currency, yearly: first, may, admin, pay }: { l
       </ul>
       <Problem text={error} />
       <div role="status">{fine && <div className="mt-4"><Notice tone="green">{fine}</Notice></div>}</div>
-      {!pay && <div className="mt-5"><Notice>{admin ? <>Packages can be bought once Stripe is connected. <a href="/credits/manage#payments" className="font-medium underline">Connect Stripe</a></> : "Payments are not on yet. Ask an admin for a package, or for credits on the Credits page."}</Notice></div>}
-      {pay && !may && <div className="mt-5"><Notice>Only the person who set up the payments of your team, or an admin, can change the package.</Notice></div>}
     </>
   );
 }
@@ -324,14 +332,14 @@ export function PackageLines({ packages, most }: { packages: Package[]; most: nu
         </fieldset>
       ))}
       <div className="flex flex-wrap gap-2">
-        <SubmitButton>Save packages</SubmitButton>
+        {(lines.length > 0 || packages.length > 0) && <SubmitButton>Save packages</SubmitButton>}
         {lines.length < most && <Button type="button" variant="ghost" onClick={() => setLines((all) => [...all, { key: Math.max(-1, ...all.map((x) => x.key)) + 1, p: null }])}><Icon name="plus" size={14} />Add a package</Button>}
       </div>
     </ActionForm>
   );
 }
 
-/** Gives a team a package without a payment. Admins only. */
+/** Gives a user a package without a payment. Admins only. */
 export function GivePackage({ account, packages }: { account: string; packages: Package[] }) {
   const [open, setOpen] = useState(false), close = () => setOpen(false);
   if (!packages.length) return null;
@@ -340,8 +348,8 @@ export function GivePackage({ account, packages }: { account: string; packages: 
       <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>Give a package</Button>
       {open && (
         <Popup title="Give a package" onClose={close}>
-          <p className="mt-1.5 text-sm text-slate-600">The team gets its credits each month without paying, for as many months as you choose. The first month starts now and takes the place of the credits of the running month.</p>
-          <ActionForm action={giveTeamPackage} onSuccess={close} className="mt-4 space-y-4">
+          <p className="mt-1.5 text-sm text-slate-600">The user gets its credits each month without paying, for as many months as you choose. The first month starts now and takes the place of the credits of the running month.</p>
+          <ActionForm action={giveFreePackage} onSuccess={close} className="mt-4 space-y-4">
             <input type="hidden" name="account" value={account} />
             <Field label="Package"><Select name="package">{packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
             <Field label="Months"><Input name="months" type="number" min={1} max={36} step={1} required defaultValue={1} /></Field>
@@ -377,14 +385,14 @@ export function PromoForm({ promos, most }: { promos: Promo[]; most: number }) {
 /** Adds credits without a payment, or takes them off the balance again, after a wrong top-up for example. Admins only. */
 export function ChangeCredits({ account, balance, unit }: { account: string; /** those that never expire: only they can be removed */ balance: number; unit: CreditUnit }) {
   const [open, setOpen] = useState<"add" | "remove" | null>(null), name = `${UNITS[unit].name}s`;
-  const note = { label: "Note (optional)", hint: "Shown in the transaction history, which everyone who can open this page can read." }, close = () => setOpen(null);
+  const note = { label: "Note (optional)", hint: "Shown in the transaction history, which the user can read." }, close = () => setOpen(null);
   return (
     <span className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="secondary" onClick={() => setOpen("add")} aria-label={`Add ${name} without payment`}>Add free</Button>
       <Button type="button" size="sm" variant="secondary" disabled={balance <= 0} onClick={() => setOpen("remove")} aria-label={`Remove ${name}`}>Remove</Button>
-      {open === "add" && <NoteForm title={`Add ${name}`} text="They are added to the team's balance at once. No payment is taken." onClose={close} action={changeCredits} fields={{ how: "add", unit, account }} submit="Add credits" note={note}>{amountField(unit, UNITS[unit].start)}</NoteForm>}
+      {open === "add" && <NoteForm title={`Add ${name}`} text="They are added to this balance at once. No payment is taken." onClose={close} action={changeCredits} fields={{ how: "add", unit, account }} submit="Add credits" note={note}>{amountField(unit, UNITS[unit].start)}</NoteForm>}
       {open === "remove" && (
-        <NoteForm title={`Remove ${name}`} text={`The team has ${countOf(balance, unit)} that never expire. Those of the month end by themselves.`} onClose={close} action={changeCredits} fields={{ how: "remove", unit, account }} submit="Remove credits" danger note={note}>
+        <NoteForm title={`Remove ${name}`} text={`There are ${countOf(balance, unit)} that never expire. Those of the month end by themselves.`} onClose={close} action={changeCredits} fields={{ how: "remove", unit, account }} submit="Remove credits" danger note={note}>
           <Field label="Credits to remove"><Input name="amount" type="number" min={1} max={balance} step={1} required /></Field>
         </NoteForm>
       )}
@@ -395,7 +403,7 @@ export function ChangeCredits({ account, balance, unit }: { account: string; /**
 /** The credits a campaign still needs, bought in one click. */
 export function BuyMissing({ amount, price, admin, pay, campaign }: { amount: number; price: string; admin: boolean; pay: boolean; campaign: string }) {
   const { busy, error, buy, popup } = useBuy("link", admin, pay, campaign);
-  return <div><Button type="button" disabled={!!busy} aria-busy={!!busy} onClick={() => buy(amount)}>{busy ? "Opening Stripe…" : `Purchase ${countOf(amount, "link").replace(" link building", "")}${price && ` for ${price}`}`}</Button><Problem text={error} />{popup}</div>;
+  return <div><Button type="button" disabled={!!busy} aria-busy={!!busy} onClick={() => buy(amount)}>{busy ? "Opening Stripe…" : `${pay || admin ? "Buy" : "Ask an admin for"} ${countOf(amount, "link").replace(" link building", "")}${price && (pay || admin) ? ` for ${price}` : ""}`}</Button><Problem text={error} />{popup}</div>;
 }
 
 export function Decline({ id, what, name }: { id: string; what: string; name: string }) {

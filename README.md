@@ -87,7 +87,11 @@ These check Compose (sending, refusals) and the inbox (drafts, files, send later
 npm run e2e:credits
 ```
 
-This checks the credits of teams: the move to them (migration 0040), links, audits, map scans, packages, payments, refunds and the automatic top-up. Stripe is played by the script, so nothing is charged. It makes its own local database and drops it again.
+This checks the credits of users: the move to a balance for each team (migration 0040) and then for each user (0041), links, audits, map scans, packages, payments, refunds and the automatic top-up. Stripe is played by the script, so nothing is charged. It makes its own local database and drops it again.
+
+## Pricing page
+
+`/pricing` is public and shows the packages, credits and prices that an admin sets on **Credits → Users and prices**. A change there shows on the page at once. Visitors sign in before they buy; there is no public sign-up. How it works in detail: [docs/pricing-page.md](docs/pricing-page.md).
 
 ## Connecting mailboxes
 

@@ -1,4 +1,4 @@
-// What teams can buy: monthly packages, ready packs, volume prices, promo codes and the automatic top-up. Client-safe, no server imports.
+// What users can buy: monthly packages, ready packs, volume prices, promo codes and the automatic top-up. Client-safe, no server imports.
 import type { ToolKey } from "@/lib/tools";
 
 /** link: published links of campaigns; audit: Business Profile audits; grid: points of map scans. */
@@ -10,7 +10,7 @@ export const UNITS: Record<CreditUnit, { name: string; min: number; max: number;
   grid: { name: "grid credit", min: 1000, max: 500_000, step: 1000, per: 1000, start: 10_000 },
 };
 export const UNIT_KEYS = Object.keys(UNITS) as CreditUnit[];
-/** The tools that use each kind of credit. Who has one of them sees that kind on the Credits page, and may buy or ask for it. */
+/** The tools that use each kind of credit. The Credits page shows every kind to everyone; only who has one of its tools may buy it, others can ask an admin. */
 const UNIT_TOOLS: Record<CreditUnit, ToolKey[]> = { link: ["link_building"], audit: ["gmb_audit", "gmb_deep_audit", "gmb_audit_widget"], grid: ["gmb_grid_scan", "gmb_deep_audit"] };
 /** The Credits page opens for anyone with one of these. */
 export const CREDIT_TOOLS: ToolKey[] = [...new Set(UNIT_KEYS.flatMap((k) => UNIT_TOOLS[k]))];
@@ -25,17 +25,17 @@ export type Currency = (typeof CURRENCIES)[number];
 export type Pack = { credits: number; price: number | null; popular: boolean; /** audit credits that come with it */ bonus?: number };
 /** From this many credits on, every credit of the order costs `price` (grid credits: every 1,000). */
 export type Tier = { from: number; price: number };
-/** Buys `add` link building credits with the team's saved card when fewer than `below` are left. Also when it is off, fewer than `below` is a low balance. */
+/** Buys `add` link building credits with the saved card when fewer than `below` are left. Also when it is off, fewer than `below` is a low balance. */
 export type AutoTopUp = { on: boolean; below: number; add: number; promo: string };
 export const NO_AUTO: AutoTopUp = { on: false, below: 10, add: 100, promo: "" };
 /** Credits every month for a price. `year`: the price of twelve months paid at once; null = only by the month. */
 export type Package = Record<CreditUnit, number> & { id: string; name: string; month: number; year: number | null; popular: boolean };
-/** The package of a team, as it was when they picked it, so later changes here do not touch what they pay. `price` is for the month or the year; 0 = given by an admin. */
+/** The package of a user, as it was when they picked it, so later changes here do not touch what they pay. `price` is for the month or the year; 0 = given by an admin. */
 export type Held = Record<CreditUnit, number> & { id: string; name: string; price: number; yearly: boolean; currency: Currency };
 export type Offer = { packs: Pack[]; tiers: Tier[] };
 /** `until`: its last day (YYYY-MM-DD), or empty. */
 export type Promo = { code: string; percent: number; until: string };
-/** `packs` and `tiers` are those of link building credits. `freeGrid`: grid credits a team without a package gets each month. `chargeAudits`: each Business Profile audit uses an audit credit. */
+/** `packs` and `tiers` are those of link building credits. `freeGrid`: grid credits a user without a package gets each month. `chargeAudits`: each Business Profile audit uses an audit credit. */
 export type CreditPlan = Offer & { currency: Currency; audit: Offer; grid: Offer; packages: Package[]; freeGrid: number; promos: Promo[]; chargeAudits: boolean };
 
 /** Where an admin starts from; every number can be changed on the Credits page. */
@@ -61,8 +61,31 @@ export const DEFAULT_PLAN: CreditPlan = {
   promos: [],
   chargeAudits: true,
 };
-/** A plan saved before newer parts existed gets those from the defaults. */
-export const fullPlan = (saved: Partial<CreditPlan> | undefined): CreditPlan => ({ ...DEFAULT_PLAN, ...saved });
+const NO_OFFER: Offer = { packs: [], tiers: [] };
+/** Whether any amount of this kind of credit has a price. */
+export const hasPrices = (plan: CreditPlan, unit: CreditUnit) => { const { packs, tiers } = offerOf(plan, unit); return tiers.length > 0 || packs.some((p) => p.price !== null); };
+
+/**
+ * The plan to use for a saved one. A plan saved before newer parts existed gets those from the defaults, but not their
+ * prices when it is in another currency: $35 is not ₹35. One without a single price gets all prices of the defaults, in
+ * their currency, so the Credits page always has something to show. To sell nothing, Stripe is disconnected.
+ */
+export function fullPlan(saved: Partial<CreditPlan> | undefined): CreditPlan {
+  const plan: CreditPlan = { ...DEFAULT_PLAN, ...(saved?.currency && saved.currency !== DEFAULT_PLAN.currency && { ...NO_OFFER, audit: NO_OFFER, grid: NO_OFFER, packages: [] }), ...saved };
+  const { currency, packs, tiers, audit, grid, packages } = DEFAULT_PLAN;
+  return !plan.packages.length && !UNIT_KEYS.some((u) => hasPrices(plan, u)) ? { ...plan, currency, packs, tiers, audit, grid, packages } : plan;
+}
+/** What the button to more credits says. `pay`: Stripe is connected. An admin can always add some, and is shown how to connect it. */
+export function getWord(plan: CreditPlan, units: readonly CreditUnit[], pay: boolean, admin: boolean) {
+  const priced = units.some((u) => hasPrices(plan, u));
+  return priced && (pay || admin) ? "Buy credits" : admin ? "Get credits" : "Ask for credits";
+}
+/** What someone with a low balance can do about it. */
+export function howToGet(plan: CreditPlan, unit: CreditUnit, pay: boolean, admin: boolean) {
+  const ways = pay ? [hasPrices(plan, unit) && "buy credits", plan.packages.some((p) => p[unit] > 0) && "pick a package"].filter((x) => x !== false) : [];
+  const text = ways.length ? ways.join(", or ") : admin ? "add credits" : "ask an admin for credits";
+  return `${text[0].toUpperCase()}${text.slice(1)}${ways.length > 1 ? "," : ""} on the Credits page.`;
+}
 /** The plan as a member's browser may have it: without the promo codes. */
 export const publicPlan = (plan: CreditPlan): CreditPlan => ({ ...plan, promos: [] });
 /** The most credits one order, or one automatic top-up, can have. */
@@ -111,7 +134,7 @@ export function holdPackage(plan: CreditPlan, id: string, yearly: boolean): Held
 export const raisePrice = (now: Held, to: Held, monthsLeft: number) => cents(((to.price - now.price) / monthsOf(now)) * monthsLeft);
 
 /** "10-19", "300+" */
-export const tierRange = (plan: CreditPlan, i: number) => { const next = plan.tiers[i + 1], { from } = plan.tiers[i]; return !next ? `${from.toLocaleString("en")}+` : next.from - 1 === from ? String(from) : `${from.toLocaleString("en")}-${(next.from - 1).toLocaleString("en")}`; };
+export const tierRange = ({ tiers }: Pick<Offer, "tiers">, i: number) => { const next = tiers[i + 1], { from } = tiers[i]; return !next ? `${from.toLocaleString("en")}+` : next.from - 1 === from ? String(from) : `${from.toLocaleString("en")}-${(next.from - 1).toLocaleString("en")}`; };
 
 /** A promo code that works on this day (YYYY-MM-DD). Upper and lower case are the same. */
 export const promoOf = (plan: CreditPlan, code: string, day: string): Promo | null => plan.promos.find((p) => p.code === code.trim().toUpperCase() && (!p.until || p.until >= day)) ?? null;
@@ -147,7 +170,7 @@ export function readOffer(x: Typed, unit: CreditUnit = "link"): Offer & { curren
 export const readAuto = (x: { on: boolean; below: string; add: string; promo?: string }): AutoTopUp => ({
   on: x.on, below: whole(x.below, "When the balance drops below", 500), add: whole(x.add, "Credits to add", MAX_ORDER), promo: (x.promo ?? "").trim().toUpperCase(),
 });
-/** Checks the packages an admin typed. Empty lines are left out. A package keeps its id, so teams that have it are still recognised. */
+/** Checks the packages an admin typed. Empty lines are left out. A package keeps its id, so users who have it are still recognised. */
 export function readPackages(lines: Record<"id" | "name" | "month" | "year" | CreditUnit, string>[], popular: number): Package[] {
   const all = lines.flatMap((x, i): Package[] => {
     const name = x.name.trim(), label = name || `Package ${i + 1}`;

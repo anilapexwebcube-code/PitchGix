@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { t, type Executor } from "@/db";
 import { accountOf, balances, lockCredits, returnCredits, spendCredits } from "@/lib/link-building/credit-accounts";
 import { getSettings } from "@/lib/settings";
-import { NoCreditsError, noCredits } from "./grid/credits";
+import { noCredits } from "./grid/credits";
 
 /** Uses one, in the transaction that saves the audit. Throws NoCreditsError. */
 export async function takeAuditCredit(tx: Executor, audit: { id: string; business: string; ownerId: string | null }) {
@@ -22,8 +22,8 @@ export async function retakeAuditCredit(tx: Executor, audit: { id: string; busin
   const [{ back }] = await tx.select({ back: sql<boolean>`count(*) filter (where ${c.kind} = 'refund') > 0 and sum(${c.amount}) = 0` }).from(c).where(and(eq(c.ref, audit.id), inArray(c.kind, ["usage", "refund"])));
   if (back) await takeAuditCredit(tx, audit);
 }
-/** What someone's team has; null when audits use no credits. */
+/** What someone has; null when audits use no credits. */
 export async function auditsLeft(userId: string): Promise<number | null> {
   if (!(await getSettings()).linkCreditPlan.chargeAudits) return null;
-  return noCredits(async () => (await balances(await accountOf(userId))).audit.left).catch((e) => { if (e instanceof NoCreditsError) return 0; throw e; });
+  return (await balances(await accountOf(userId))).audit.left;
 }

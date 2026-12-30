@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   // suppressHydrationWarning on <body>: browser extensions (Grammarly, password managers) add attributes to it.
   // It covers the body's own attributes only, not the page inside it.
   return (
-    <html lang="en" suppressHydrationWarning className={`${FONTS} h-full antialiased`}>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className={`${FONTS} h-full antialiased`}>
       <head><script dangerouslySetInnerHTML={{ __html: PREFS }} /></head>
       <body suppressHydrationWarning className="min-h-full font-sans"><ConfirmProvider>{children}</ConfirmProvider><Toaster /></body>
     </html>

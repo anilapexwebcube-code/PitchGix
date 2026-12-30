@@ -253,6 +253,13 @@
       "when": 1798653751965,
       "tag": "0040_team_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798667164818,
+      "tag": "0041_user_credits",
+      "breakpoints": true
     }
   ]
 }

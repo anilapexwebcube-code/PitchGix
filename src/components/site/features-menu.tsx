@@ -138,6 +138,12 @@ const sections = (at: At) => [
   [at("faq"), "FAQ"],
 ] as const;
 
+/** The Pricing page, in the header and in the phone menu. */
+function PricingLink({ onPick }: { onPick?: () => void }) {
+  const here = usePathname() === "/pricing";
+  return <Link href="/pricing" aria-current={here ? "page" : undefined} onClick={onPick}>Pricing</Link>;
+}
+
 const isPage = (href: string) => href.startsWith("/") && !href.startsWith("/home");
 
 function Entry({ x, on, onPick }: { x: Item; on: boolean; onPick: (label: string) => void }) {
@@ -306,6 +312,7 @@ export function FeaturesNav({ onHome = false }: { onHome?: boolean }) {
         </div>
       </div>
       <FreeToolsNav />
+      <PricingLink />
       {sections(at).map(([href, label]) => <a key={href} href={href}>{label}</a>)}
     </nav>
   );
@@ -352,6 +359,7 @@ export function MobileMenu({ onHome = false, accountLink }: { onHome?: boolean; 
           {accountLink}
         </div>
         <nav className="fm-sections" aria-label="Sections">
+          <PricingLink onPick={pick} />
           {sections(at).map(([href, label]) => <a key={href} href={href} onClick={pick}>{label}</a>)}
         </nav>
       </div>

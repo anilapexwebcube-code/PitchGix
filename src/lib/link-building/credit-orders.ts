@@ -9,11 +9,11 @@ import { audit } from "@/lib/audit-log";
 import { env } from "@/lib/env";
 import { adminIds, notify } from "@/lib/notify";
 import { formatMoney } from "@/lib/price";
-import { isUuid } from "@/lib/scope";
+import { REMOVED_USER } from "@/lib/owners";
+import { isAdmin, isUuid } from "@/lib/scope";
 import { getSettings } from "@/lib/settings";
-import { CREDITS_PATH, GRACE_DAYS, HOUSE, LinkError, accountOf, active, applyPackage, getAccount, heldBalance, linkBalance, lockCredits, monthsLeft, orderTopUp, roll, startPackage, stopPackage, tellAccount, today, unpayPackage, usersOf, write, type Account, type Detail } from "./credit-accounts";
+import { CREDITS_PATH, GRACE_DAYS, LinkError, accountOf, active, applyPackage, getAccount, heldBalance, linkBalance, lockCredits, monthsLeft, orderTopUp, roll, startPackage, stopPackage, today, unpayPackage, usersOf, write, type Account, type Detail } from "./credit-accounts";
 import { UNIT_KEYS, bonusOf, cents, countOf, holdPackage, promoOf, quote, raisePrice, withPromo, type AutoTopUp, type CreditUnit, type Held } from "./credit-plan";
-import { mayPay, seesAll } from "./credits";
 import { PayError, cardPage, chargeCard, closePage, dropMethod, findIntent, getDisputes, getIntent, getMethod, getSession, needKey, newCustomer, payKey, payPage, type Charge, type Intent, type Session } from "./stripe";
 import { adminOnly, type Actor } from "./store";
 
@@ -27,7 +27,7 @@ const DAYS_OPEN = 21, DAYS_CHARGING = 7, MAX_ORDERS_AN_HOUR = 30;
 const OPEN = ["created", "charging"] as const;
 
 function payer(user: Actor, x: Account) {
-  if (!mayPay(user, x)) throw new LinkError("Only the person who set up the payments of this team, or an admin, can change this.", 403);
+  if (!isAdmin(user) && x.userId !== user.id) throw new LinkError("Only the user these credits belong to, or an admin, can change this.", 403);
 }
 
 // ---------- The saved card ----------
@@ -52,23 +52,19 @@ export async function removeCard(user: Actor, id: string) {
   await db.update(a).set({ card: null, auto: { ...x.auto, on: false } }).where(eq(a.id, id));
   await audit(user.id, "settings.creditsCard", { saved: false });
 }
-/** After someone left a team or was disabled: their card pays for that team no more, and whoever is there can set up the payments anew. True when they had. */
-export async function releasePayer(userId: string): Promise<boolean> {
-  let left = false;
-  for (const { id } of await db.select({ id: a.id }).from(a).where(eq(a.payerId, userId))) {
-    if ((await usersOf(id)).includes(userId)) continue;
-    const card = await db.transaction(async (tx) => {
-      await lockCredits(tx);
-      const x = await roll(tx, id), goesOn = !!x.package?.price && active(x);
-      await tx.update(a).set({ payerId: null, card: null, customer: null, auto: { ...x.auto, on: false }, ...(x.package?.price && { renews: false, next: null }) }).where(eq(a.id, id));
-      await tx.update(o).set({ status: "expired" }).where(and(eq(o.accountId, id), inArray(o.kind, ["auto", "renew"]), eq(o.status, "created")));
-      if (x.card || goesOn) await tellAccount(id, "Your team needs a new card for its credits", `The person who paid for them left the team. ${goesOn ? `The ${x.package!.name} package stays until it is paid for, and ends then. Save a card on the Credits page and keep the package to go on.` : "Save a card on the Credits page for packages and automatic top-ups."}`, tx);
-      return x.card;
-    });
-    if (card) await payKey().then((key) => key && dropMethod(key, card.method)).catch(() => undefined);
-    left = true;
-  }
-  return left;
+/** After someone was disabled: their card is charged no more. Their package stays until what is paid for is over. True when a card was saved. */
+export async function releaseCard(userId: string): Promise<boolean> {
+  const card = await db.transaction(async (tx) => {
+    await lockCredits(tx);
+    const [mine] = await tx.select({ id: a.id }).from(a).where(eq(a.userId, userId));
+    if (!mine) return null;
+    const x = await roll(tx, mine.id);
+    await tx.update(a).set({ card: null, customer: null, auto: { ...x.auto, on: false }, ...(x.package?.price && { renews: false, next: null }) }).where(eq(a.id, x.id));
+    await tx.update(o).set({ status: "expired" }).where(and(eq(o.accountId, x.id), inArray(o.kind, ["auto", "renew"]), eq(o.status, "created")));
+    return x.card;
+  });
+  if (card) await payKey().then((key) => key && dropMethod(key, card.method)).catch(() => undefined);
+  return !!card;
 }
 const cardOf = (m: Exclude<Intent["payment_method"], string>): Card | null => m && {
   method: m.id, last4: m.card?.last4 ?? "", network: (m.card?.brand ?? "card").replace(/^./, (c) => c.toUpperCase()),
@@ -108,17 +104,16 @@ export async function priceOf(unit: CreditUnit, amount: number, code: string) {
   if (code.trim() && !promo) throw new LinkError("This promo code does not work. Check the spelling, or leave it empty.", 409);
   return { price: withPromo(q.total, promo), promo, currency: plan.currency, bonus: bonusOf(plan, amount, unit) };
 }
-/** Starts an order for credits of the buyer's team; gives the address of Stripe's page for it. */
+/** Starts an order for the buyer's own credits; gives the address of Stripe's page for it. */
 export async function startOrder(user: Buyer, unit: CreditUnit, amount: number, code: string, back: string): Promise<string> {
   const key = await needKey(), accountId = await accountOf(user.id), { price, promo, currency, bonus } = await priceOf(unit, amount, code);
   await mayOrder(user);
   return place({ accountId, userId: user.id, kind: "buy", unit, amount, bonus, price, currency, promo: promo?.code ?? "" }, back, (x, row) =>
     payPage(key, { ...x, amount: subunits(row.price), currency, name: `${countOf(amount, unit)}${bonus ? ` and ${countOf(bonus, "audit")}` : ""}`, email: user.email }));
 }
-/** Starts Stripe's page that saves a card, for the package and the automatic top-up of the buyer's team. */
+/** Starts Stripe's page that saves a card, for the buyer's package and automatic top-up. */
 export async function startCard(user: Buyer, back: string): Promise<string> {
   const key = await needKey(), x = await getAccount(await accountOf(user.id)), { linkCreditPlan: { currency } } = await getSettings();
-  payer(user, x);
   await mayOrder(user);
   const customer = await customerOf(key, x, user);
   return place({ accountId: x.id, userId: user.id, kind: "card", unit: "link", amount: 0, price: 0, currency }, back, (p) => cardPage(key, { ...p, customer }));
@@ -131,20 +126,19 @@ export function moveTo(x: Account, held: Held): Move {
   if (!active(x) || !x.package!.price) return "start";
   if (x.package!.yearly !== held.yearly || x.package!.currency !== held.currency) return "wait";
   if (x.package!.id === held.id) return x.renews && !x.next ? "now" : "keep";
-  // more expensive, but not less of anything: a team never loses credits it already paid for
+  // more expensive, but not less of anything: nobody loses credits they already paid for
   return held.price > x.package!.price && UNIT_KEYS.every((u) => held[u] >= x.package![u]) ? "raise" : "lower";
 }
 export const priceToRaise = (x: Account, held: Held) => raisePrice(x.package!, held, monthsLeft(x));
-/** Picks a package for the buyer's team: gives Stripe's page when something is to be paid now, or what was changed. */
+/** Picks a package for the buyer: gives Stripe's page when something is to be paid now, or what was changed. */
 export async function pickPackage(user: Buyer, id: string, yearly: boolean, back: string): Promise<{ url: string } | { message: string }> {
   const x = await getAccount(await accountOf(user.id)), { linkCreditPlan: plan } = await getSettings(), held = holdPackage(plan, id, yearly), move = moveTo(x, held);
-  payer(user, x);
-  if (move === "now") throw new LinkError(`Your team already has the ${held.name} package.`, 409);
+  if (move === "now") throw new LinkError(`You already have the ${held.name} package.`, 409);
   if (move === "wait") throw new LinkError(`Cancel the ${x.package!.name} package first. You can switch between monthly and yearly once it has ended.`, 409);
   if (move === "lower" || move === "keep") {
     if (!x.card) throw new LinkError("Save a card first: the next payment is made with it.", 409);
     await changePackage(user, x, { next: move === "lower" ? held : null, renews: true });
-    return { message: move === "lower" ? `The team moves to ${held.name} at the next payment. Until then nothing changes.` : `The ${x.package!.name} package goes on.` };
+    return { message: move === "lower" ? `You move to ${held.name} at the next payment. Until then nothing changes.` : `The ${x.package!.name} package goes on.` };
   }
   const key = await needKey(), price = move === "raise" ? priceToRaise(x, held) : held.price;
   await mayOrder(user);
@@ -159,7 +153,7 @@ export async function pickPackage(user: Buyer, id: string, yearly: boolean, back
   return { url: await place({ accountId: x.id, userId: user.id, kind: "package", unit: "link", amount: 0, price, currency: held.currency, detail }, back, (p) =>
     payPage(key, { ...p, amount: subunits(price), currency: held.currency, customer, email: user.email, name: move === "raise" ? `${x.package!.name} to ${held.name} package` : `${held.name} package, ${yearly ? "one year" : "one month"}` })) };
 }
-/** Closes payment pages for a package that are still open: a team pays for one at a time. What was just paid on one is given first. */
+/** Closes payment pages for a package that are still open: one is paid at a time. What was just paid on one is given first. */
 async function closeOpen(key: string, accountId: string) {
   for (const row of await db.select().from(o).where(and(eq(o.accountId, accountId), eq(o.kind, "package"), eq(o.status, "created"), isNotNull(o.stripeSession)))) {
     const closed = await closePage(key, row.stripeSession!).then(() => true, (e) => { if (e instanceof PayError && e.sure && !e.noKey) return false; throw e; });
@@ -199,15 +193,15 @@ export async function cancelPackage(user: Actor, accountId: string) {
   });
   await audit(user.id, "credits.package", { name: x.package.name, renews: false });
 }
-/** An admin gives a team a package for some months, without a payment. */
+/** An admin gives someone a package for some months, without a payment. */
 export async function givePackage(user: Actor, accountId: string, id: string, months: number) {
   adminOnly(user);
   const { linkCreditPlan: plan } = await getSettings(), held = { ...holdPackage(plan, id, false), price: 0 };
   await db.transaction(async (tx) => {
     await lockCredits(tx);
     const x = await roll(tx, accountId);
-    if (active(x) && x.package!.price) throw new LinkError("This team pays for a package. Add credits by hand instead, or wait until it has ended.", 409);
-    await startPackage(tx, x, held, months, false, x.payerId);
+    if (active(x) && x.package!.price) throw new LinkError("This user pays for a package. Add credits by hand instead, or wait until it has ended.", 409);
+    await startPackage(tx, x, held, months, false);
   });
   await audit(user.id, "credits.package", { name: held.name, months, account: accountId });
 }
@@ -254,13 +248,13 @@ async function fulfil(row: CreditOrder, x: Paid): Promise<{ problem: string | nu
     await lockCredits(tx);
     const [now] = await tx.update(o).set({ status: "paid", stripePayment: x.payment, paidAt: new Date(), error: "", receipt: x.receipt ?? "" }).where(and(eq(o.id, row.id), ne(o.status, "paid"))).returning();
     if (!now) return null;
-    // whoever left the team while Stripe's page was open gets what they paid for to the team, but their card is not kept
+    // someone who was disabled while Stripe's page was open gets what they paid for, but their card is not kept
     const left = !!now.userId && (!!x.card || !!now.detail) && !(await usersOf(now.accountId, tx)).includes(now.userId);
     let old: Card | null = left ? x.card : null;
     if (x.card && !left) {
       const [had] = await tx.select({ card: a.card }).from(a).where(eq(a.id, now.accountId));
       if (had?.card && had.card.method !== x.card.method) old = had.card;
-      await tx.update(a).set({ card: x.card, ...(x.customer && { customer: x.customer }), payerId: sql`coalesce(${now.userId}::uuid, ${a.payerId})` }).where(eq(a.id, now.accountId));
+      await tx.update(a).set({ card: x.card, ...(x.customer && { customer: x.customer }) }).where(eq(a.id, now.accountId));
     }
     const line = { ownerId: now.userId, userId: now.userId, ref: now.id }, price = formatMoney(now.price, now.currency);
     if (now.amount) await write(tx, now.accountId, { ...line, unit: now.unit, amount: now.amount, ...(now.kind === "auto" ? { kind: "auto", note: `Automatic top-up for ${price}` } : { kind: "purchase", note: `Purchase for ${price}${now.promo && ` with a promo code`}` }) });
@@ -273,14 +267,9 @@ async function fulfil(row: CreditOrder, x: Paid): Promise<{ problem: string | nu
 export const orderName = (row: Pick<CreditOrder, "kind" | "amount" | "unit" | "bonus" | "detail">) =>
   row.detail ? `${row.detail.package.name} package${row.detail.from ? ", difference" : row.detail.package.yearly ? ", one year" : ", one month"}` : row.kind === "card" ? "Saved card" : `${countOf(row.amount, row.unit)}${row.bonus ? ` and ${countOf(row.bonus, "audit")}` : ""}`;
 const lost = (row: CreditOrder) => (row.kind === "auto" ? `The automatic top-up of ${countOf(row.amount, row.unit)} was not paid` : `The ${row.detail?.package.name} package could not be renewed`);
-/** The people who look after the payments of an account: who set them up, or else its users. */
-async function payersOf(accountId: string): Promise<string[]> {
-  const [x] = await db.select({ payerId: a.payerId }).from(a).where(eq(a.id, accountId));
-  return x?.payerId ? [x.payerId] : usersOf(accountId);
-}
 const failed = async (row: CreditOrder, error: string) => {
   const [now] = await db.update(o).set({ status: "failed", error: error.slice(0, 300) }).where(and(eq(o.id, row.id), inArray(o.status, [...OPEN]))).returning({ id: o.id });
-  if (now && (row.kind === "auto" || row.kind === "renew")) await notify(await payersOf(row.accountId), { kind: "link_campaign", title: lost(row), body: row.kind === "renew" ? `${error} It is tried again each day for ${GRACE_DAYS} days, then the package ends. Replace the card on the Credits page.` : error, href: CREDITS_PATH });
+  if (now && (row.kind === "auto" || row.kind === "renew")) await notify(await usersOf(row.accountId), { kind: "link_campaign", title: lost(row), body: row.kind === "renew" ? `${error} It is tried again each day for ${GRACE_DAYS} days, then the package ends. Replace the card on the Credits page.` : error, href: CREDITS_PATH });
 };
 /** What happens once an order is paid, or its card saved. `here`: the buyer is looking at the page. */
 async function done(row: CreditOrder, x: Paid, here: boolean) {
@@ -291,9 +280,10 @@ async function done(row: CreditOrder, x: Paid, here: boolean) {
   if (row.kind === "card") return;
   await audit(row.userId, "credits.buy", { amount: row.amount || undefined, unit: row.unit, package: row.detail?.package.name, price: row.price, currency: row.currency, auto: row.kind === "auto" || row.kind === "renew" });
   const price = formatMoney(row.price, row.currency), what = orderName(row), title = r.problem ? "A payment needs your attention" : row.detail ? `${row.detail.package.name} package ${row.kind === "renew" ? "renewed" : "started"}` : `${what} added`;
-  const buyers = row.userId ? (here ? [] : [row.userId]) : await payersOf(row.accountId), admins = (await adminIds()).filter((id) => id !== row.userId && !buyers.includes(id));
+  const buyers = row.userId ? (here ? [] : [row.userId]) : await usersOf(row.accountId), admins = (await adminIds()).filter((id) => id !== row.userId && !buyers.includes(id));
   await notify(buyers, { kind: "link_campaign", title, body: r.problem ?? `Your payment of ${price} arrived.`, href: CREDITS_PATH });
-  await notify(admins, { kind: "link_campaign", title, body: r.problem ? `${price} for ${what}. ${r.problem}` : `A team paid ${price}.`, href: CREDITS_PATH });
+  const [who] = await db.select({ name: t.users.name }).from(a).innerJoin(t.users, eq(t.users.id, a.userId)).where(eq(a.id, row.accountId));
+  await notify(admins, { kind: "link_campaign", title, body: r.problem ? `${price} for ${what}. ${r.problem}` : `${who?.name ?? REMOVED_USER} paid ${price}.`, href: CREDITS_PATH });
 }
 /** Asks Stripe about an order, and gives what was bought when it is paid. */
 async function settle(key: string, row: CreditOrder, here: boolean): Promise<"paid" | "waiting"> {
@@ -324,9 +314,9 @@ export async function confirmOrder(user: Actor, id: string): Promise<{ state: "p
   if (row.status !== "paid" && (await settle(await needKey(), row, true)) !== "paid") return { state: "waiting", row };
   return { state: "paid", row: (await db.select().from(o).where(eq(o.id, id)))[0] };
 }
-/** What an account paid, newest first: everything for who looks after the payments, or else the viewer's own. */
-export async function listOrders(user: Actor, x: Account, limit = 12): Promise<CreditOrder[]> {
-  return db.select().from(o).where(and(eq(o.accountId, x.id), ne(o.kind, "card"), eq(o.status, "paid"), seesAll(user, x) ? undefined : eq(o.userId, user.id))).orderBy(desc(o.paidAt)).limit(limit);
+/** What was paid for an account, newest first. */
+export async function listOrders(x: Account, limit = 12): Promise<CreditOrder[]> {
+  return db.select().from(o).where(and(eq(o.accountId, x.id), ne(o.kind, "card"), eq(o.status, "paid"))).orderBy(desc(o.paidAt)).limit(limit);
 }
 
 // ---------- Paid back ----------
@@ -354,9 +344,9 @@ async function takeBack(row: CreditOrder, refunded: number): Promise<void> {
   });
   if (!r) return;
   const body = row.amount ? `${countOf(r.taken, row.unit)} were taken back.${r.off ? " The automatic top-up was switched off." : ""}`
-    : { ended: "The package ended, and with it its credits of this month.", shorter: "The package stays, and is paid for a shorter time now.", before: `The team is back on the ${row.detail?.term?.before?.name} package.`, none: row.error ? "It had given the team nothing, so nothing was taken back." : "The team's package was not changed." }[r.what ?? "none"];
+    : { ended: "The package ended, and with it its credits of this month.", shorter: "The package stays, and is paid for a shorter time now.", before: `The ${row.detail?.term?.before?.name} package is there again.`, none: row.error ? "It had given nothing, so nothing was taken back." : "The package was not changed." }[r.what ?? "none"];
   await audit(null, "credits.refund", { price: total, currency: row.currency, order: row.id });
-  await notify([...new Set([...(await payersOf(row.accountId)), ...(await adminIds())])], { kind: "link_campaign", title: `${formatMoney(total, row.currency)} was paid back for ${orderName(row)}`, body, href: CREDITS_PATH });
+  await notify([...new Set([...(await usersOf(row.accountId)), ...(await adminIds())])], { kind: "link_campaign", title: `${formatMoney(total, row.currency)} was paid back for ${orderName(row)}`, body, href: CREDITS_PATH });
 }
 /** Gives credits again when less is paid back than before: a dispute was won, or a refund did not work. */
 async function giveBack(row: CreditOrder, refunded: number): Promise<void> {
@@ -378,7 +368,7 @@ async function giveBack(row: CreditOrder, refunded: number): Promise<void> {
     return out;
   });
   if (!given) return;
-  await notify([...new Set([...(await payersOf(row.accountId)), ...(await adminIds())])], { kind: "link_campaign", title: `The payment for ${orderName(row)} stands after all`, href: CREDITS_PATH,
+  await notify([...new Set([...(await usersOf(row.accountId)), ...(await adminIds())])], { kind: "link_campaign", title: `The payment for ${orderName(row)} stands after all`, href: CREDITS_PATH,
     body: given.length ? `Given again: ${given.join(" and ")}.` : row.detail ? "What was taken back of the package, its time or the change to a bigger one, does not come back by itself. An admin can make up for it on the Credits page." : "No credits had been taken back." });
 }
 /** Reads what was paid back for an order from Stripe itself. A dispute counts while the bank keeps the money. */
@@ -438,9 +428,9 @@ async function orderRenewals(): Promise<void> {
     await tx.insert(o).values({ accountId: id, kind: "renew", unit: "link", amount: 0, price: held.price, currency: held.currency, detail: { package: held, until: x.paidUntil!.toISOString() } }).onConflictDoNothing();
   }).catch((e) => console.error("[credits] renewal", id, (e as Error).message));
 }
-/** Orders the top-ups of teams whose balance is low already: after a month ended, or when a link had to wait. */
+/** Orders the top-ups of users whose balance is low already: after a month ended, or when a link had to wait. */
 async function orderTopUps(): Promise<void> {
-  const on = await db.select({ id: a.id }).from(a).where(and(sql`(${a.auto}->>'on')::boolean`, isNotNull(a.card), or(isNotNull(a.teamId), eq(a.id, HOUSE))));
+  const on = await db.select({ id: a.id }).from(a).where(and(sql`(${a.auto}->>'on')::boolean`, isNotNull(a.card), isNotNull(a.userId)));
   for (const { id } of on) await db.transaction(async (tx) => {
     const { left } = await heldBalance(tx, id, "link"), x = await roll(tx, id);
     if ((left ?? 0) < x.auto.below) await orderTopUp(tx, x, false);
@@ -465,10 +455,10 @@ export async function chargeDue(deadline = Date.now() + 20_000): Promise<void> {
       const made = next.asked && before.customer ? await findIntent(key, before.customer, row.id, row.createdAt) : null;
       if (made) { await charged(row, made); continue; }
       if (row.kind === "renew") await closeOpen(key, row.accountId);
-      const x = await getAccount(row.accountId), { card, customer, payerId } = x;
+      const x = await getAccount(row.accountId), { card, customer, userId } = x;
       if (!(await wanted(row, x))) { await db.update(o).set({ status: "expired" }).where(and(eq(o.id, row.id), eq(o.status, "charging"))); continue; }
       if (!card || !customer) throw new PayError("No card is saved for it. Add one on the Credits page.", true);
-      const [who] = payerId ? await db.select({ email: t.users.email }).from(t.users).where(eq(t.users.id, payerId)) : [];
+      const [who] = userId ? await db.select({ email: t.users.email }).from(t.users).where(eq(t.users.id, userId)) : [];
       await charged(row, await chargeCard(key, { order: row.id, amount: subunits(row.price), currency: row.currency, customer, method: card.method, name: row.detail ? orderName(row) : `Automatic top-up: ${countOf(row.amount, row.unit)}`, email: who?.email }));
     } catch (e) {
       if (e instanceof PayError && e.sure) await failed(row, e.message);
@@ -485,7 +475,7 @@ export async function creditsTick(deadline: number): Promise<void> {
   for (const row of late) await failed(row, "Stripe did not report whether this was paid. Look it up in your Stripe account.");
   const key = await payKey();
   if (key) { await orderRenewals(); await orderTopUps(); }
-  // months that are over, so a team is told of an ended package even when nobody opens a page
+  // months that are over, so someone is told that their package ended even when they do not open a page
   for (const { id } of await db.select({ id: a.id }).from(a).where(and(isNotNull(a.package), sql`${a.periodEnd} <= now()`)).limit(50)) await getAccount(id).catch((e) => console.error("[credits] month", id, (e as Error).message));
   if (!key) return;
   await chargeDue(Math.min(deadline, Date.now() + 20_000));
