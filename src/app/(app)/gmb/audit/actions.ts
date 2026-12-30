@@ -6,7 +6,7 @@ import { db, t } from "@/db";
 import { audit, requireTool } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
-import { takeAuditCredit } from "@/lib/gmb/audit-credits";
+import { retakeAuditCredit, takeAuditCredit } from "@/lib/gmb/audit-credits";
 import { assignable, finishAudit, loadAudit, pendingSteps, runStep } from "@/lib/gmb/audits";
 import { normalizeUrl } from "@/lib/gmb/safe-fetch";
 import { placeDetails, searchPlaces, type PlaceDetails } from "@/lib/gmb/places";
@@ -170,10 +170,11 @@ export async function startAudit(_p: ActionResult, f: FormData): Promise<ActionR
     const [done] = await db.select({ id: t.gmbAudits.id }).from(t.gmbAudits)
       .where(and(eq(t.gmbAudits.clientId, clientId), eq(t.gmbAudits.status, "done"))).limit(1);
     const [row] = await db.transaction(async (tx) => {
-      await takeAuditCredit(tx, client.name, u.id);
-      return tx.insert(t.gmbAudits).values({
+      const made = await tx.insert(t.gmbAudits).values({
         clientId, kind: done ? "followup" : "first", website: client.website, keywords: client.keywords, profile, createdBy: u.id,
       }).returning({ id: t.gmbAudits.id });
+      await takeAuditCredit(tx, { id: made[0].id, business: client.name, ownerId: u.id });
+      return made;
     });
     auditId = row.id;
     if (!pendingSteps({ website: client.website, keywords: client.keywords, profile, results: {} }).length) await finishAudit(row.id);
@@ -214,7 +215,10 @@ export async function retryStep(_p: ActionResult, f: FormData): Promise<ActionRe
     // the map steps need the listing's location: run them again too when they failed without it
     if (step === "listing") for (const s of ["rank", "grid"] as const) if (results[s] && !results[s]!.ok) delete results[s];
     if (step === "rank" && results.grid && !results.grid.ok) delete results.grid;
-    await db.update(t.gmbAudits).set({ results, status: "running", finishedAt: null }).where(eq(t.gmbAudits.id, id));
+    await db.transaction(async (tx) => {
+      await retakeAuditCredit(tx, { id, business: row.client.name, ownerId: row.audit.createdBy });
+      await tx.update(t.gmbAudits).set({ results, status: "running", finishedAt: null }).where(eq(t.gmbAudits.id, id));
+    });
     return "Running the check again…";
   });
 }

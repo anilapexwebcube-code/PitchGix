@@ -36,7 +36,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex flex-wrap gap-2 print:hidden">
             {p.done && <ReportDownloads query={`deep=${id}`} paths={{ pdf: "/api/gmb/deep-pdf", docx: "/api/gmb/deep-docx" }} fallbackName="Deep GBP audit" />}
             <InlineAction action={rerunDeep} fields={{ id }} label="Run again" variant="secondary"
-              confirm={{ title: "Run this audit again?", message: "The same business, keywords, grid and competitors are measured again, and the grid credits are used again. This report stays as it is.", confirmLabel: "Run again" }} />
+              confirm={{ title: "Run this audit again?", message: "The same business, keywords, grid and competitors are measured again, and the grid credits and the audit credit are used again. This report stays as it is.", confirmLabel: "Run again" }} />
             <InlineAction action={deleteDeep} fields={{ id }} label="Delete" variant="danger"
               confirm={{ title: "Delete this deep audit?", message: "The report, its profile audit and its rank grid are deleted. This cannot be undone.", confirmLabel: "Delete", tone: "danger" }} />
           </div>

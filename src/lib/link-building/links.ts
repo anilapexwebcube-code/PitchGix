@@ -103,9 +103,9 @@ export async function campaignChoices(user: Actor): Promise<CampaignChoice[]> {
   return found.map(({ creator, ...x }) => ({ ...x, ...(isAdmin(user) && { creator }) }));
 }
 
-/** Quotes a value; text that a spreadsheet would run as a formula gets a leading apostrophe. */
+/** Quotes a value; text that a spreadsheet would run as a formula gets a leading apostrophe, a negative number does not. */
 const cell = (v: string | null) => {
-  const s = v == null ? "" : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  const s = v == null ? "" : /^[=+\-@\t\r]/.test(v) && !/^-\d+$/.test(v) ? `'${v}` : v;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const HEALTH: Record<Health, string> = { ok: "OK", warning: "Warning", broken: "Broken" };

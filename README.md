@@ -83,6 +83,12 @@ npm run e2e:inbox
 
 These check Compose (sending, refusals) and the inbox (drafts, files, send later, undo, folders, labels, snooze, search). They need `npm run test-mail` running and refuse any database that is not local.
 
+```powershell
+npm run e2e:credits
+```
+
+This checks the credits of teams: the move to them (migration 0040), links, audits, map scans, packages, payments, refunds and the automatic top-up. Stripe is played by the script, so nothing is charged. It makes its own local database and drops it again.
+
 ## Connecting mailboxes
 
 ### Gmail / Google Workspace

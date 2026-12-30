@@ -8,6 +8,7 @@ import { isValidTimezone } from "@/lib/schedule";
 import { getSettings, saveSettings } from "@/lib/settings";
 import { LOOK_TAG } from "@/lib/look/store";
 import { checkKey } from "@/lib/ai";
+import { saveHouseGrid } from "@/lib/link-building/credit-accounts";
 import type { ActionResult } from "@/components/forms";
 
 export async function saveGeneral(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -109,9 +110,9 @@ export async function saveGridCredits(_p: ActionResult, f: FormData): Promise<Ac
   return run(async () => {
     const n = Number(str(f, "gridMonthlyCredits"));
     if (!Number.isInteger(n) || n < 0 || n > 1_000_000) throw new Error("Use a whole number from 0 to 1,000,000.");
-    await saveSettings({ gridMonthlyCredits: n });
+    await saveHouseGrid(n);
     await audit(u.id, "settings.gridCredits", { limit: n });
-    return n ? `Saved. The team can use ${n.toLocaleString("en-IN")} grid credits a month.` : "Saved. Grid scans have no monthly limit.";
+    return n ? `Saved. The workspace's own account gets ${n.toLocaleString("en-IN")} grid credits a month.` : "Saved. Grid scans of the workspace's own account have no limit.";
   });
 }
 

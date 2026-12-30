@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <article className="max-w-3xl space-y-4 leading-relaxed">
       <h1 className="text-3xl font-semibold text-slate-900">Privacy Policy</h1>
-      <p className="text-sm text-slate-500">Last updated: 30 December 2026</p>
+      <p className="text-sm text-slate-500">Last updated: 31 December 2026</p>
       <p>
         This policy explains what data PitchGix (&quot;we&quot;) handles when a workspace uses the PitchGix outreach application at pitchgix.vercel.app,
         and in particular how it accesses, uses, stores and shares Google user data.
@@ -152,9 +152,10 @@ export default function PrivacyPage() {
       <H>Payments for credits</H>
       <ul className="list-disc space-y-2 pl-6">
         <li>When a workspace takes payments for credits, they are paid on a page of Stripe, our payment provider. The card number is typed there; PitchGix never sees or stores it.</li>
-        <li>Stripe receives the buyer&apos;s email address, what is bought and the price. When a workspace admin saves a card for automatic top-ups, Stripe also receives the admin&apos;s name, and keeps the card. Stripe handles this data under its own <a className="text-brand-600 underline" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</li>
-        <li>PitchGix stores who bought which credits, when, the price, the promo code and Stripe&apos;s reference for the payment. Of a saved card it stores the brand, the last four digits, the expiry date and Stripe&apos;s references for it.</li>
-        <li>The purchase history is visible to the workspace admins. Members see their own purchases, and without a name the credits others added for the workspace, with the price paid.</li>
+        <li>Stripe receives the buyer&apos;s email address, what is bought and the price. When someone pays for a monthly or yearly package, or saves a card for their team, Stripe also receives their name, and keeps the card to charge it for renewals and automatic top-ups. Stripe handles this data under its own <a className="text-brand-600 underline" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</li>
+        <li>PitchGix stores who bought which credits or package, for which team, when, the price, the promo code, refunds, and Stripe&apos;s reference and receipt address for the payment. Of a saved card it stores the brand, the last four digits, the expiry date and Stripe&apos;s references for it.</li>
+        <li>If the person who pays for a team leaves it or is disabled, their card is removed from that team and at Stripe.</li>
+        <li>The workspace admins, and the person who pays for a team, see the team&apos;s payments, its saved card, and how many credits each person used and for what. Other members see their own purchases and use, and without a name the credits others added for the team, with the price paid.</li>
       </ul>
 
       <H>Retention and deletion</H>

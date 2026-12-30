@@ -178,7 +178,7 @@ export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded
       </button>
       {open && (
         <Panel className={cx("w-[min(350px,calc(100vw-2rem))]", crowded ? "max-sm:-right-[157px]" : "max-sm:-right-[100px]")}>
-          <p className="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-[.06em] text-slate-500">{rows.length > 1 ? "Your balances" : "Your balance"}</p>
+          <p className="flex items-center justify-between gap-3 px-4 pb-1 pt-3 text-xs text-slate-500"><span className="font-semibold uppercase tracking-[.06em]">{rows.length > 1 ? "Your balances" : "Your balance"}</span>{now.package && <span>{now.package} package</span>}</p>
           <ul>
             {rows.map((r) => (
               <li key={r.label} className="flex items-center gap-3 px-4 py-2.5">
@@ -190,6 +190,7 @@ export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded
           </ul>
           <div className="mt-1 border-t border-line p-1.5">
             <Link href="/credits#get" onClick={() => setOpen(false)} className={cx(link, "font-semibold text-brand-700")}>Buy credits</Link>
+            {now.packages && <Link href="/credits/packages" onClick={() => setOpen(false)} className={cx(link, "font-medium text-brand-700")}>{now.package ? "See or change the package" : "See monthly packages"}</Link>}
             <Link href="/credits#transactions" onClick={() => setOpen(false)} className={cx(link, "text-slate-600 hover:text-slate-900")}>See the transaction history</Link>
           </div>
         </Panel>

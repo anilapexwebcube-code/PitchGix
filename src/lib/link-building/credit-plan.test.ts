@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_PLAN, bonusOf, countOf, fullPlan, nextTier, orderAmount, promoOf, publicPlan, quote, readAuto, readOffer, readPromos, tierOf, tierRange, withPromo, type CreditPlan } from "./credit-plan";
+import { DEFAULT_PLAN, addMonths, bonusOf, countOf, fullPlan, holdPackage, monthsSince, nextTier, orderAmount, promoOf, publicPlan, quote, raisePrice, readAuto, readOffer, readPackages, readPromos, tierOf, tierRange, withPromo, type CreditPlan } from "./credit-plan";
 
 const plan: CreditPlan = {
   ...DEFAULT_PLAN, packs: [{ credits: 50, price: 100, popular: false }, { credits: 150, price: null, popular: true }],
@@ -36,7 +36,7 @@ test("credits: packs and prices are checked, sorted, and empty lines left out", 
   assert.equal(readOffer({ ...typed, tiers: [{ from: "1", price: "1.1" }] }).tiers[0].price, 1.1);
 });
 test("credits: the automatic top-up needs both numbers", () => {
-  assert.deepEqual(readAuto({ on: true, below: "10", add: "100" }), { on: true, below: 10, add: 100, charge: false, promo: "" });
+  assert.deepEqual(readAuto({ on: true, below: "10", add: "100" }), { on: true, below: 10, add: 100, promo: "" });
   assert.throws(() => readAuto({ on: true, below: "0", add: "100" }));
   assert.throws(() => readAuto({ on: false, below: "10", add: "" }));
 });
@@ -63,9 +63,31 @@ test("credits: promo codes", () => {
   assert.throws(() => readPromos([{ code: "AB", percent: "20", until: "" }]));
   assert.throws(() => readPromos([{ code: "ABC", percent: "100", until: "" }]));
   assert.throws(() => readPromos([{ code: "ABC", percent: "10", until: "" }, { code: "abc", percent: "5", until: "" }]), /same/);
-  assert.ok(!JSON.stringify(publicPlan({ ...p, auto: { ...p.auto, promo: "LAUNCH20" } })).includes("LAUNCH20"), "members never get the codes");
+  assert.ok(!JSON.stringify(publicPlan(p)).includes("LAUNCH20"), "members never get the codes");
 });
 test("credits: a plan saved before audit and grid credits existed still works", () => {
   const old = fullPlan({ currency: "INR", packs: [], tiers: [], auto: { on: true, below: 5, add: 20 } } as unknown as CreditPlan);
-  assert.equal(old.currency, "INR"); assert.equal(old.auto.add, 20); assert.equal(old.auto.charge, false); assert.equal(old.grid.packs.length, 3);
+  assert.equal(old.currency, "INR"); assert.equal(old.grid.packs.length, 3); assert.ok(old.packages.length > 0); assert.equal(old.freeGrid, 250);
+});
+test("credits: a month from the 31st ends on the last day of a shorter one, and the day does not move", () => {
+  const from = new Date("2027-01-31T10:00:00Z"), day = (n: number) => addMonths(from, n).toISOString().slice(0, 10);
+  assert.deepEqual([day(0), day(1), day(2), day(13)], ["2027-01-31", "2027-02-28", "2027-03-31", "2028-02-29"]);
+  assert.equal(monthsSince(from, new Date("2027-02-28T09:59:59Z")), 0);
+  assert.equal(monthsSince(from, new Date("2027-02-28T10:00:00Z")), 1);
+  assert.equal(monthsSince(from, new Date("2027-03-30T10:00:00Z")), 1);
+  assert.equal(monthsSince(from, new Date("2026-12-01T00:00:00Z")), 0);
+});
+test("credits: what a bigger package costs in the middle of what is paid", () => {
+  const held = (id: string, yearly: boolean) => holdPackage(DEFAULT_PLAN, id, yearly);
+  assert.equal(raisePrice(held("solo", false), held("growth", false), 1), 44);
+  assert.equal(raisePrice(held("solo", true), held("growth", true), 9), 330);
+  assert.throws(() => holdPackage(DEFAULT_PLAN, "gone", false), /no longer/);
+});
+test("credits: packages an admin typed", () => {
+  const line = { id: "", name: "Small Shop", month: "10", year: "", link: "5", audit: "", grid: "100" };
+  assert.deepEqual(readPackages([{ ...line, id: "big", name: "Big", month: "20", year: "200" }, line, { ...line, name: "", month: "" }], 0), [
+    { id: "small-shop", name: "Small Shop", month: 10, year: null, link: 5, audit: 0, grid: 100, popular: false }, { id: "big", name: "Big", month: 20, year: 200, link: 5, audit: 0, grid: 100, popular: true }]);
+  assert.throws(() => readPackages([line, line], -1), /same name/);
+  assert.throws(() => readPackages([{ ...line, link: "0", grid: "0" }], -1), /some credits/);
+  assert.throws(() => readPackages([{ ...line, month: "" }], -1), /price/);
 });

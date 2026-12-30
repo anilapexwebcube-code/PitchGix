@@ -201,10 +201,10 @@ async function Leads({ searchParams }: { searchParams: Search }) {
                         {done && w?.mailbox && <InlineAction action={sendLeadReport} fields={{ id: r.id }} label={r.stage === "delivered" ? "Send again" : "Send the report"} variant={r.stage === "delivered" ? "secondary" : "primary"} />}
                         {canRun && deep && (
                           <InlineAction action={runFullAudit} fields={{ id: r.id }} label={r.stage === "pending" || r.stage === "queued" ? "Approve" : r.stage === "failed" ? "Retry" : "Run the full audit"} variant={r.stage === "pending" ? "primary" : "secondary"}
-                            confirm={{ title: `Run the full audit of ${r.business.name}?`, message: `It maps ${o.keywords.length * 49} points (49 for each search) and uses that many grid credits. The report is emailed to ${r.email} when it is done${w?.autoSend ? "" : ", once you press Send the report"}.`, confirmLabel: "Run it" }} />
+                            confirm={{ title: `Run the full audit of ${r.business.name}?`, message: `It maps ${o.keywords.length * 49} points (49 for each search) and uses that many grid credits and one audit credit. The report is emailed to ${r.email} when it is done${w?.autoSend ? "" : ", once you press Send the report"}.`, confirmLabel: "Run it" }} />
                         )}
                         {["pending", "queued", "rejected"].includes(r.stage) && w?.mailbox && <InlineAction action={sendFreeReport} fields={{ id: r.id }} label="Send the free report" variant="secondary"
-                          confirm={{ title: `Send ${r.business.name} the free report?`, message: `The free report (profile, website, speed and the rank of their competitors at their address) is emailed to ${r.email}. No grid credits are used.`, confirmLabel: "Send it" }} />}
+                          confirm={{ title: `Send ${r.business.name} the free report?`, message: `The free report (profile, website, speed and the rank of their competitors at their address) is emailed to ${r.email}. No credits are used.`, confirmLabel: "Send it" }} />}
                         {(r.stage === "pending" || r.stage === "queued") && <InlineAction action={rejectLead} fields={{ id: r.id }} label="Reject" />}
                         <InlineAction action={deleteLead} fields={{ id: r.id }} label="Delete"
                           confirm={{ title: "Delete this request?", message: "The request is removed from this list. The business and its audits stay.", confirmLabel: "Delete", tone: "danger" }} />

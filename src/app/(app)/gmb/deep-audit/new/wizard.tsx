@@ -27,7 +27,7 @@ const toBusiness = (p: PlaceDetails): GridBusiness => ({
 });
 const n0 = (n: number) => n.toLocaleString("en-IN");
 
-export function DeepWizard({ creditsLeft, initial, initialKeywords = [] }: { creditsLeft: number | null; initial: GridBusiness | null; initialKeywords?: string[] }) {
+export function DeepWizard({ creditsLeft, auditsLeft, initial, initialKeywords = [] }: { creditsLeft: number | null; /** null when audits use no credits */ auditsLeft: number | null; initial: GridBusiness | null; initialKeywords?: string[] }) {
   const router = useRouter();
   const [step, setStep] = useState(initial ? 1 : 0);
   const [business, setBusiness] = useState<GridBusiness | null>(initial);
@@ -241,7 +241,7 @@ export function DeepWizard({ creditsLeft, initial, initialKeywords = [] }: { cre
               <Row k="Competitors" v={picked.length ? `${picked.length}${target ? `, one to beat: ${(found ?? []).find((r) => keyOf(r) === target)?.name ?? ""}` : ""}` : "None picked"} />
             </dl>
             <Summary short={short} creditsLeft={creditsLeft}>
-              Uses <b>{n0(searches)}</b> grid credits. The checks take a few minutes and the map about {Math.max(2, Math.round(searches / 30))} min. Keep the report open to see it fill in; the map goes on by itself if you leave.
+              Uses <b>{n0(searches)}</b> grid credits{auditsLeft != null && <> and <b>1</b> audit credit ({n0(auditsLeft)} left)</>}. The checks take a few minutes and the map about {Math.max(2, Math.round(searches / 30))} min. Keep the report open to see it fill in; the map goes on by itself if you leave.
             </Summary>
           </section>
         )}
@@ -272,7 +272,7 @@ function Summary({ short, creditsLeft, children }: { short: boolean; creditsLeft
   return (
     <div className={cx("rounded-xl border p-3 text-sm", short ? "border-red-200 bg-red-50 text-red-800" : "border-brand-100 bg-brand-50/60 text-slate-700")}>
       <p>{children}</p>
-      {creditsLeft != null && <p className="mt-1 text-xs">{short ? `Only ${n0(creditsLeft)} grid credits are left. Use a smaller grid or fewer keywords.` : `${n0(creditsLeft)} grid credits left this month.`}</p>}
+      {creditsLeft != null && <p className="mt-1 text-xs">{short ? `Only ${n0(creditsLeft)} grid credits are left. Use a smaller grid or fewer keywords.` : `${n0(creditsLeft)} grid credits left.`}</p>}
     </div>
   );
 }

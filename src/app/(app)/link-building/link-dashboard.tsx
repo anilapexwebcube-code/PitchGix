@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireTool, type CurrentUser } from "@/lib/auth";
 import { STATUSES, campaignCode, launched } from "@/lib/link-building/status";
-import { creditBalance, listCampaigns, type CampaignListItem } from "@/lib/link-building/store";
+import { getTerms, listCampaigns, type CampaignListItem } from "@/lib/link-building/store";
 import { ownersFor } from "@/lib/owners";
 import { getSettings } from "@/lib/settings";
 import { readSort, sortParams, sortRows } from "@/lib/sort";
@@ -18,7 +18,7 @@ const ALL = "/link-building/all";
 export const dashboardOf = (user: Pick<CurrentUser, "role">) => (user.role === "admin" ? ALL : "/link-building");
 
 async function load(user: CurrentUser) {
-  const [rows, settings, balance] = await Promise.all([listCampaigns(user), getSettings(), creditBalance()]);
+  const [rows, settings, { balance }] = await Promise.all([listCampaigns(user), getSettings(), getTerms(user.id)]);
   const day = (d: Date) => d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: settings.timezone || "UTC" });
   return { rows, day, balance };
 }
@@ -34,7 +34,7 @@ function Statistics({ rows, balance }: { rows: CampaignListItem[]; balance: numb
       <Stat label="Active campaigns" value={active.length} sub={waiting ? `${waiting} waiting for approval` : `of ${rows.length} in total`} ring={active.length / rows.length} ringColor="green" />
       <Stat label="Links posted" value={posted.toLocaleString("en")} sub={planned ? `${pct(posted, planned)} of ${planned.toLocaleString("en")} planned` : "None planned yet"} ring={planned ? posted / planned : 0} />
       <Stat label="Links late" value={late.toLocaleString("en")} sub={`of ${open.toLocaleString("en")} still to post`} ring={open ? late / open : 0} ringColor="amber" />
-      <Stat label="Credits left" value={balance.toLocaleString("en")} sub={<>For the whole team · <Link href="/credits" className="font-medium text-brand-700 hover:underline">Open Credits</Link></>} />
+      <Stat label="Credits left" value={balance.toLocaleString("en")} sub={<>For your whole team · <Link href="/credits" className="font-medium text-brand-700 hover:underline">Open Credits</Link></>} />
     </section>
   );
 }

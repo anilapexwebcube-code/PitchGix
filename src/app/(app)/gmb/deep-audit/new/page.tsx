@@ -4,6 +4,7 @@ import { db, t } from "@/db";
 import { requireTool } from "@/lib/auth";
 import { owned } from "@/lib/scope";
 import { UUID } from "@/lib/gmb/grid/access";
+import { auditsLeft } from "@/lib/gmb/audit-credits";
 import { credits } from "@/lib/gmb/grid/credits";
 import { PageHeader, PanelSkeleton } from "@/components/ui";
 import { BrandGradient } from "@/components/premium";
@@ -16,11 +17,11 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
   const u = await requireTool("gmb_deep_audit");
   const sp = await searchParams;
   const id = typeof sp.request === "string" && UUID.test(sp.request) ? sp.request : null;
-  const [c, [lead]] = await Promise.all([
-    credits(),
+  const [c, audits, [lead]] = await Promise.all([
+    credits(u.id), auditsLeft(u.id),
     id ? db.select({ business: t.auditRequests.business, options: t.auditRequests.options }).from(t.auditRequests).where(and(eq(t.auditRequests.id, id), owned(u, t.auditRequests.ownerId))) : Promise.resolve([]),
   ]);
-  return <DeepWizard creditsLeft={c.left} initial={lead?.business ?? null} initialKeywords={lead?.options.keywords ?? []} />;
+  return <DeepWizard creditsLeft={c.left} auditsLeft={audits} initial={lead?.business ?? null} initialKeywords={lead?.options.keywords ?? []} />;
 }
 
 export default function Page({ searchParams }: PageProps<"/gmb/deep-audit/new">) {

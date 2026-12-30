@@ -31,16 +31,18 @@ export type WorkspaceSettings = {
   openaiKeyEnc: string;
   /** optional Google API key for PageSpeed Insights (encrypted); empty = Google's keyless limit */
   pagespeedKeyEnc: string;
-  /** map rank grid scan: searches allowed per month (1 credit = 1 point for 1 keyword); 0 = no limit */
+  /** map rank grid scan: credits a month for the workspace's own account, which admins without a team use (1 credit = 1 point for 1 keyword); 0 = no limit */
   gridMonthlyCredits: number;
   /** Link Building: links a month and credits per link of each module, and the cities City Blog can post in */
   linkRates: LinkRates;
   linkCities: string[];
-  /** the Credits page of Link Building: packs, prices and the automatic top-up */
+  /** the Credits page: packages, packs, prices and what teams get for free */
   linkCreditPlan: CreditPlan;
   /** Stripe's secret key, for paying for credits (encrypted); empty = no payments, users ask an admin for credits */
   stripeKeyEnc: string;
   stripeMode: "" | "test" | "live";
+  /** signs the messages Stripe sends to /api/stripe/hook (encrypted); empty = none are accepted, and payments are only asked about every few minutes */
+  stripeHookEnc: string;
 };
 
 export const SETTINGS_DEFAULTS: WorkspaceSettings = {
@@ -67,11 +69,12 @@ export const SETTINGS_DEFAULTS: WorkspaceSettings = {
   openaiKeyEnc: "",
   pagespeedKeyEnc: "",
   gridMonthlyCredits: 5000,
-  linkRates: { citation: { limit: 50, credits: 1 }, niche: { limit: 50, credits: 5 }, city: { limit: 50, credits: 8 } },
+  linkRates: { citation: { limit: 50, credits: 1 }, niche: { limit: 50, credits: 1 }, city: { limit: 50, credits: 1 } },
   linkCities: [],
   linkCreditPlan: DEFAULT_PLAN,
   stripeKeyEnc: "",
   stripeMode: "",
+  stripeHookEnc: "",
 };
 
 const KEY = "workspace";

@@ -34,7 +34,7 @@ async function Body({ params, searchParams }: Props) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const admin = user.role === "admin";
-  const [c, links, history, reports, settings, now] = await Promise.all([getCampaign(user, id), getLinks(user, id), getHistory(user, id, admin ? 100 : 30), listReports(user, id), getSettings(), getTerms()]);
+  const [c, links, history, reports, settings, now] = await Promise.all([getCampaign(user, id), getLinks(user, id), getHistory(user, id, admin ? 100 : 30), listReports(user, id), getSettings(), getTerms(user.id)]);
   if (!c) notFound();
   const { business: b, strategy: s } = c, day = today(settings.timezone), started = launched(c.status);
   const showTime = (d: Date) => d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: settings.timezone || "UTC" });
@@ -49,7 +49,7 @@ async function Body({ params, searchParams }: Props) {
     ...s.months.map((m, i) => ({ id: m.id, name: `Main page, month ${i + 1}`, target: m.target, links: blogLinks([m], "main", open) })),
     ...s.pages.map((p, i) => ({ id: p.id, name: p.name || `Service page ${i + 1}`, target: p.target, links: blogLinks(s.months, p.id, open) })),
   ];
-  const details: [string, string][] = [["Campaign ID", campaignCode(c.number)], ["Business", b.name], ["Website", b.website], ["Location", place], ["Submitted", c.submittedAt ? showTime(c.submittedAt) : "Not submitted"], ["Start date", c.startDate ? showDay(c.startDate) : "Set when it starts"], ["Duration", plural(months.length, "month")], ["Credits", `${c.credits.toLocaleString("en")}${started ? " used" : " needed"}`]];
+  const details: [string, string][] = [["Campaign ID", campaignCode(c.number)], ["Business", b.name], ["Website", b.website], ["Location", place], ["Submitted", c.submittedAt ? showTime(c.submittedAt) : "Not submitted"], ["Start date", c.startDate ? showDay(c.startDate) : "Set when it starts"], ["Duration", plural(months.length, "month")], ["Credits", started ? `${c.used.toLocaleString("en")} used of ${c.credits.toLocaleString("en")}` : `${c.credits.toLocaleString("en")} for all links`]];
   if (c.creator !== undefined) details.push(["Added by", c.creator ? `${c.creator.name} (${c.creator.email})` : "A removed user"]);
   if (admin && s.cityAnswer?.requested) details.push(["City Blog request", s.cityAnswer.city]);
   const home = dashboardOf(user);

@@ -19,6 +19,7 @@ import type { Viewer } from "@/lib/scope";
 import { GMB_MENU, MENUS } from "@/lib/menu";
 import { Card, EmptyState, LinkButton, PanelSkeleton, Skeleton, Table, Td, Th, buttonClass, cx } from "@/components/ui";
 import { Icon, InlineIcon, type IconName } from "@/components/icons";
+import { GRACE_DAYS } from "@/lib/link-building/credit-accounts";
 import { AuroraBackdrop, BrandGradient, CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { DailyBars } from "@/components/bar-chart";
 import { Initials, OwnerFilter, UserName } from "@/components/owner";
@@ -91,6 +92,7 @@ async function todos(v: View): Promise<Todo[]> {
       { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: links("/link-building/all") },
       { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: links("/link-building/links?status=planned") },
       { n: c.creditAsks, text: plural(c.creditAsks, "credit request to answer", "credit requests to answer"), note: "Users ask for link building, audit or grid credits", icon: "dollar" as const, href: links("/credits") },
+      { n: c.packagesUnpaid, text: plural(c.packagesUnpaid, "team package was not paid", "team packages were not paid"), note: `The card could not be charged. A package ends after ${GRACE_DAYS} days`, icon: "dollar" as const, href: links("/credits/manage"), urgent: true },
     ] : []),
     { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.admin ? v.toAll("/link-building/all") : "/link-building", urgent: true },
   ];

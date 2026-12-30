@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendJson, uploadImage, type Failed } from "../client";
-import { canChange, launched, unsent } from "@/lib/link-building/status";
+import { canChange, unsent } from "@/lib/link-building/status";
 import type { Saved, SavedMedia } from "@/lib/link-building/store";
 import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
@@ -13,7 +13,7 @@ import { Button, Card, EmptyState, LinkButton, Notice, cx } from "@/components/u
 import { BusinessSetupStep } from "./business-setup";
 import { CampaignStrategyStep } from "./campaign-strategy";
 import type { Listing } from "./lookup";
-import { ReviewStep, ShortPopup, SubmitDone, SubmitPopup, reviewCampaign } from "./review-launch";
+import { ReviewStep, SubmitDone, SubmitPopup, reviewCampaign } from "./review-launch";
 import { NEW_STRATEGY, checkStrategy, cityOpen, type Issue, type Strategy, type Terms } from "@/lib/link-building/strategy-data";
 import type { LinkCampaignStatus } from "@/db/schema";
 import { EMPTY, checkBusiness, type BusinessSetup } from "@/lib/link-building/wizard-data";
@@ -47,7 +47,7 @@ type Wizard = {
   /** Is the business's city in the posting network? */
   open: boolean;
   status: LinkCampaignStatus;
-  /** Credits already used by this campaign. They count as available while it is edited. */
+  /** Credits already used by this campaign. They count as available for it. */
   paid: number;
   /** Adds credits; gives the reason when it did not work. Admins only. */
   topUp: ((amount: number) => Promise<string | null>) | null;
@@ -131,7 +131,7 @@ export function CampaignWizard({ opened, review: atReview = false, terms: now, a
   const errors = checked ? checkBusiness(business) : {};
   const strategyIssues = strategyChecked ? checkStrategy(strategy, business, terms) : [];
   const wrong = Object.keys(errors).length;
-  const review = reviewCampaign(strategy, business, terms), stops = review.problems.length + (review.short && launched(status) ? 1 : 0);
+  const stops = reviewCampaign(strategy, business, terms).problems.length;
   const message = step === 0 && wrong ? { text: `${wrong} field${wrong === 1 ? " needs" : "s need"} your attention.`, bad: true } : step === 1 && strategyIssues.length ? { text: `${strategyIssues[0].text}${strategyIssues.length > 1 ? ` (and ${strategyIssues.length - 1} more)` : ""}`, bad: true } : step === 2 && tried && stops ? { text: `Fix ${stops} problem${stops === 1 ? "" : "s"} before you ${editable ? "submit" : "save"}.`, bad: true } : note;
 
   const unsaved = !sent && (edited || newFiles);
@@ -229,7 +229,7 @@ export function CampaignWizard({ opened, review: atReview = false, terms: now, a
     return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}.` };
   }
   async function topUp(amount: number): Promise<string | null> {
-    const r = await sendJson<{ balance: number }>("POST", "/api/link-campaigns/credits", { amount });
+    const r = await sendJson<{ ok: true }>("POST", "/api/link-campaigns/credits", { amount, campaign: record?.id });
     if ("error" in r) return r.error;
     router.refresh();
     return null;
@@ -271,8 +271,7 @@ export function CampaignWizard({ opened, review: atReview = false, terms: now, a
   function finish() {
     setNote(null);
     setTried(stops > 0);
-    // credits may have been bought in another tab
-    if (!stops && editable && review.short) router.refresh();
+
     if (!stops) return editable ? setSubmitting(true) : void save();
     show("checks");
   }
@@ -352,7 +351,7 @@ export function CampaignWizard({ opened, review: atReview = false, terms: now, a
           </div>
         </div>}
       </Card>
-      {submitting && (review.short ? <ShortPopup onClose={() => setSubmitting(false)} /> : <SubmitPopup onClose={() => setSubmitting(false)} onSubmit={run} />)}
+      {submitting && <SubmitPopup onClose={() => setSubmitting(false)} onSubmit={run} />}
     </Ctx.Provider>
   );
 }

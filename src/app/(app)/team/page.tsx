@@ -4,6 +4,9 @@ import Form from "next/form";
 import { db, t } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { linkDownloaders } from "@/lib/link-building/csv-access";
+import { unitsFor } from "@/lib/link-building/credit-plan";
+import { CREDITS_PATH, listAccounts } from "@/lib/link-building/credits";
+import { UNIT } from "@/lib/link-building/credit-labels";
 import { userNames } from "@/lib/owners";
 import { countUpTo } from "@/lib/count";
 import { likeOf, readQ } from "@/components/list-bar";
@@ -14,6 +17,7 @@ import { TOOLS, type ToolGroup } from "@/lib/tools";
 import Link from "next/link";
 import { addMember, createTeam, deleteTeam, setMemberTeam, updateMember, updateTeam } from "./actions";
 import { PersonCard } from "@/components/person-card";
+import { PackageBadge } from "../credits/package-badge";
 
 const STATUS = { live: null, building: "Being built", planned: "Planned" } as const;
 
@@ -57,7 +61,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
     db.select({ id: t.users.teamId, n: sql<number>`count(*)::int` }).from(t.users).groupBy(t.users.teamId),
   ]);
   const href = (p: number) => `/team?${new URLSearchParams(Object.entries({ q, page: p > 1 ? String(p) : "" }).filter(([, v]) => v))}`;
-  const teams = await db.select().from(t.teams).orderBy(sql`lower(${t.teams.name})`);
+  const teams = await db.select().from(t.teams).orderBy(sql`lower(${t.teams.name})`), accounts = await listAccounts(me);
   const downloaders = await linkDownloaders(users.map((u) => u.id));
   const hasLinks = (teamId: string | null) => !!teams.find((x) => x.id === teamId)?.tools.includes("link_building");
   const members = (id: string) => perTeam.find((x) => x.id === id)?.n ?? 0;
@@ -145,14 +149,17 @@ async function Body({ searchParams }: { searchParams: Search }) {
         <div className="space-y-4">
           {teams.length === 0 && <p className="text-sm text-slate-500">No teams yet. Create one below.</p>}
           {teams.map((team) => {
-            const n = members(team.id);
+            const n = members(team.id), units = unitsFor(team.tools), credit = units.length ? accounts.find((a) => a.account.teamId === team.id) : undefined;
             return (
-              <details key={team.id} className="rounded-xl border border-slate-200 p-4 open:pb-5">
+              <details key={team.id} className="rounded-xl border border-[var(--pgx-card-border)] p-4 open:pb-5">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                   <span className="font-semibold text-slate-900">{team.name}</span>
                   <Badge tone="gray">{n} {n === 1 ? "person" : "people"}</Badge>
+                  {credit && <PackageBadge x={credit.account} name />}
                   <span className="text-xs text-slate-500">{team.tools.length === 0 ? "No tools" : TOOLS.filter((x) => team.tools.includes(x.key)).map((x) => x.label).join(", ")}</span>
+                  {credit && <span className="basis-full text-xs text-slate-600">Credits left: {units.map((u) => `${UNIT[u].toLowerCase()} ${credit.left[u].toLocaleString("en")}`).join(", ")}</span>}
                 </summary>
+                {credit && <p className="mt-3 text-sm"><Link href={`${CREDITS_PATH}?team=${credit.account.id}`} className="font-medium text-brand-700 hover:underline">{credit.account.package ? "Open the credits and package of this team" : "Add credits or give this team a package"}</Link></p>}
                 <ActionForm key={`${team.name}|${team.tools.join()}`} action={updateTeam} className="mt-4 space-y-4">
                   <input type="hidden" name="id" value={team.id} />
                   <Field label="Team name" className="max-w-xs"><Input name="name" defaultValue={team.name} required maxLength={40} /></Field>

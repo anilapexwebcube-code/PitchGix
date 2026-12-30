@@ -5,6 +5,7 @@ import { db, t } from "@/db";
 import { audit, hashPassword, passwordSchema, requireAdmin } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { revokeTokens } from "@/lib/api-tokens";
+import { releasePayer } from "@/lib/link-building/credit-orders";
 import { allowLinkDownload } from "@/lib/link-building/csv-access";
 import type { ActionResult } from "@/components/forms";
 import { TOOL_KEYS } from "@/lib/tools";
@@ -48,6 +49,7 @@ export async function updateTeam(_p: ActionResult, f: FormData): Promise<ActionR
   });
 }
 
+const NO_CARD = " Their saved card no longer pays for credits; someone else has to set up the payments on the Credits page.";
 export async function deleteTeam(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const admin = await requireAdmin();
   return run(async () => {
@@ -56,6 +58,9 @@ export async function deleteTeam(_p: ActionResult, f: FormData): Promise<ActionR
     const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(t.users).where(eq(t.users.teamId, team.id));
     const n = r?.n ?? 0;
     if (n > 0) throw new Error(`Move the ${n} ${n === 1 ? "person" : "people"} in ${team.name} to another team first.`);
+    const paid = await db.query.creditAccounts.findFirst({ where: eq(t.creditAccounts.teamId, team.id) });
+    if (paid?.package?.price && (paid.renews || (paid.paidUntil && paid.paidUntil > new Date()))) throw new Error(`${team.name} pays for the ${paid.package.name} package. Cancel it on the Credits page, and delete the team once it has ended.`);
+    if (paid) await db.update(t.creditAccounts).set({ payerId: null, card: null, customer: null, renews: false, auto: { ...paid.auto, on: false } }).where(eq(t.creditAccounts.id, paid.id));
     await db.delete(t.teams).where(eq(t.teams.id, team.id));
     await audit(admin.id, "team.delete", { team: team.name });
     return `Team "${team.name}" deleted.`;
@@ -70,7 +75,7 @@ export async function setMemberTeam(_p: ActionResult, f: FormData): Promise<Acti
     const teamId = await teamIdFrom(f);
     await db.update(t.users).set({ teamId }).where(eq(t.users.id, target.id));
     await audit(admin.id, "team.member-team", { email: target.email, teamId });
-    return `${target.name}'s team changed.`;
+    return `${target.name}'s team changed.${(await releasePayer(target.id)) ? NO_CARD : ""}`;
   });
 }
 
@@ -130,7 +135,7 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
         await revokeTokens(id);
       }
       await audit(admin.id, target.active ? "team.deactivate" : "team.activate", { email: target.email });
-      return;
+      return (await releasePayer(id)) ? `${target.name} is disabled.${NO_CARD}` : undefined;
     }
     if (op === "role") {
       const role = target.role === "admin" ? "member" : "admin";
@@ -141,7 +146,7 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
       }
       await db.update(t.users).set({ role }).where(eq(t.users.id, id));
       await audit(admin.id, "team.role", { email: target.email, role });
-      return;
+      return (await releasePayer(id)) ? `${target.name} is a member now.${NO_CARD}` : undefined;
     }
     throw new Error("Unknown action.");
   });

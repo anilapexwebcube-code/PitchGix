@@ -158,7 +158,7 @@ export async function rejectLead(_p: ActionResult, f: FormData): Promise<ActionR
   });
 }
 
-/** A request that waits: send it the free report (its quick audit) instead of the full audit. No grid credits. */
+/** A request that waits: send it the free report (its quick audit) instead of the full audit. No credits. */
 export async function sendFreeReport(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireTool(TOOL);
   return run(async () => {
@@ -172,7 +172,7 @@ export async function sendFreeReport(_p: ActionResult, f: FormData): Promise<Act
         if (now?.stage === "ready") await sendReport(l.id); // the owner asked for it, so it goes out even with "Send the report on its own" off
       } catch (e) { console.error("[audit widget] free report", e); }
     });
-    return `The free report goes to ${l.email} as soon as it is ready. No grid credits are used.`;
+    return `The free report goes to ${l.email} as soon as it is ready. No credits are used.`;
   });
 }
 

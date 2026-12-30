@@ -50,8 +50,7 @@ export function Popup({ title, onClose, children }: { title: string; onClose: ()
 export const Facts = ({ items }: { items: [string, string][] }) => (
   <dl className={cx(box, "space-y-2 p-4 text-sm")}>{items.map(([k, v]) => <div key={k} className="flex justify-between gap-5"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="min-w-0 break-words text-right font-medium text-slate-900">{v}</dd></div>)}</dl>
 );
-/** The credits something needs, those the team has, and the difference. */
-export const ShortFacts = ({ needed, left }: { needed: number; left: number }) => <Facts items={[["Credits required", needed.toLocaleString("en")], ["Available balance", left.toLocaleString("en")], ["Credits missing", (needed - left).toLocaleString("en")]]} />;
+
 
 function Timeline() {
   const { strategy: s, setStrategy, open, strategyIssues } = useWizard();
@@ -337,7 +336,7 @@ export function TopUp() {
       <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}><Icon name="plus" size={14} />{title}</Button>
       {open && (
         <Popup title={title} onClose={() => setOpen(false)}>
-          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing.toLocaleString("en")} more.`} {topUp ? "Credits are added for the whole team. No payment is taken." : "An admin gets your request. Once it is approved, the credits are added to the team's balance."}</p>
+          <p className="mt-1.5 text-sm text-slate-600">Balance: {count(terms.balance, "credit")}.{missing > 0 && ` This campaign needs ${missing.toLocaleString("en")} more.`} {topUp ? "Credits are added for the whole team of this campaign's user. No payment is taken." : "An admin gets your request. Once it is approved, the credits are added to your team's balance."}</p>
           {topUp && <div className="mt-4 grid grid-cols-3 gap-2">
             {TOP_UPS.map((n) => <Button key={n} type="button" variant="secondary" disabled={state.busy} onClick={() => add(n)}>Add {n}</Button>)}
           </div>}
@@ -366,8 +365,8 @@ function CampaignSummary() {
     ["Total modules", String(sum.modules)],
     ["Campaign duration", count(s.months.length, "month"), sum.lastDay ? `Last link on day ${sum.lastDay}` : undefined],
     ["Total links", sum.links.toLocaleString("en")],
-    ["Credits required", sum.credits.toLocaleString("en")],
-    ["Available balance", terms.balance.toLocaleString("en"), paid ? `Includes ${paid} already paid for this campaign` : undefined],
+    ["Credits for all links", sum.credits.toLocaleString("en"), "Used one by one, as links are published"],
+    ["Available balance", terms.balance.toLocaleString("en"), paid ? `Includes ${paid} already used for this campaign` : undefined],
   ];
   return (
     <Section icon="dollar" title="Campaign Summary" note={`Rates per link: ${KINDS.map((k) => `${MODULES[k].label} ${terms.modules[k].credits}`).join(", ")} credits.`} action={<TopUp />}>
@@ -377,8 +376,8 @@ function CampaignSummary() {
         ))}
       </dl>
       <div className="mt-4" role="status">
-        {sum.missing > 0 ? <Notice tone="red"><b className="font-semibold">Not enough credits.</b> This campaign needs {count(sum.missing, "more credit")}. You can keep planning, and buy them in the last step before you submit.</Notice>
-          : sum.credits > 0 && <p className="text-sm text-slate-600">{count(terms.balance - sum.credits, "credit")} left after this campaign.</p>}
+        {sum.missing > 0 ? <Notice tone="amber">All links of this campaign need {count(sum.missing, "more credit")} than your team has. You can plan, submit and start it without them: links wait when the balance runs out.</Notice>
+          : sum.credits > 0 && <p className="text-sm text-slate-600">{count(terms.balance - sum.credits, "credit")} left once every link is published.</p>}
       </div>
     </Section>
   );

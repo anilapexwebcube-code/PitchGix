@@ -246,6 +246,13 @@
       "when": 1798576985319,
       "tag": "0039_credit_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798653751965,
+      "tag": "0040_team_credits",
+      "breakpoints": true
     }
   ]
 }

@@ -202,7 +202,7 @@ async function Body() {
       <div id="grid-credits" className="scroll-mt-20" />
       <Card title="Map rank grid scan" description="One credit is one point searched for one keyword. A 5 × 5 grid with two keywords uses 50.">
         <ActionForm action={saveGridCredits}>
-          <Field label="Credits for the whole team each month" hint="The count starts again on the 1st. Use 0 for no limit. Very large numbers can make Google slow the scans down.">
+          <Field label="Credits of the workspace each month" hint="For admins without a team. Each team has its own credits, on the Credits page. The count starts again on the 1st. Use 0 for no limit.">
             <div className="flex max-w-md gap-2">
               <Input name="gridMonthlyCredits" type="number" min={0} max={1000000} step={1} required defaultValue={s.gridMonthlyCredits} className="flex-1" />
               <SubmitButton>Save limit</SubmitButton>

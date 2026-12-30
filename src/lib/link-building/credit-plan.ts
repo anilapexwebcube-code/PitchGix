@@ -1,7 +1,7 @@
-// What the Credits page offers: ready packs, volume prices, promo codes and the automatic top-up. Client-safe, no server imports.
+// What teams can buy: monthly packages, ready packs, volume prices, promo codes and the automatic top-up. Client-safe, no server imports.
 import type { ToolKey } from "@/lib/tools";
 
-/** link: links of campaigns; audit: Business Profile audits; grid: points of map scans, on top of the monthly ones. */
+/** link: published links of campaigns; audit: Business Profile audits; grid: points of map scans. */
 export type CreditUnit = "link" | "audit" | "grid";
 /** `per`: how many credits a volume price is for. `step`: the amounts that can be ordered. `start`: what the page suggests. */
 export const UNITS: Record<CreditUnit, { name: string; min: number; max: number; step: number; per: number; start: number }> = {
@@ -11,7 +11,7 @@ export const UNITS: Record<CreditUnit, { name: string; min: number; max: number;
 };
 export const UNIT_KEYS = Object.keys(UNITS) as CreditUnit[];
 /** The tools that use each kind of credit. Who has one of them sees that kind on the Credits page, and may buy or ask for it. */
-export const UNIT_TOOLS: Record<CreditUnit, ToolKey[]> = { link: ["link_building"], audit: ["gmb_audit", "gmb_deep_audit", "gmb_audit_widget"], grid: ["gmb_grid_scan", "gmb_deep_audit"] };
+const UNIT_TOOLS: Record<CreditUnit, ToolKey[]> = { link: ["link_building"], audit: ["gmb_audit", "gmb_deep_audit", "gmb_audit_widget"], grid: ["gmb_grid_scan", "gmb_deep_audit"] };
 /** The Credits page opens for anyone with one of these. */
 export const CREDIT_TOOLS: ToolKey[] = [...new Set(UNIT_KEYS.flatMap((k) => UNIT_TOOLS[k]))];
 export const unitsFor = (tools: readonly string[]): CreditUnit[] => UNIT_KEYS.filter((k) => UNIT_TOOLS[k].some((x) => tools.includes(x)));
@@ -25,14 +25,18 @@ export type Currency = (typeof CURRENCIES)[number];
 export type Pack = { credits: number; price: number | null; popular: boolean; /** audit credits that come with it */ bonus?: number };
 /** From this many credits on, every credit of the order costs `price` (grid credits: every 1,000). */
 export type Tier = { from: number; price: number };
-/** Adds `add` credits by itself when a campaign leaves fewer than `below`. Also when it is off, fewer than `below` is a low balance.
- *  `charge`: the saved card pays for them, with the promo code; otherwise they are free. */
-export type AutoTopUp = { on: boolean; below: number; add: number; charge: boolean; promo: string };
+/** Buys `add` link building credits with the team's saved card when fewer than `below` are left. Also when it is off, fewer than `below` is a low balance. */
+export type AutoTopUp = { on: boolean; below: number; add: number; promo: string };
+export const NO_AUTO: AutoTopUp = { on: false, below: 10, add: 100, promo: "" };
+/** Credits every month for a price. `year`: the price of twelve months paid at once; null = only by the month. */
+export type Package = Record<CreditUnit, number> & { id: string; name: string; month: number; year: number | null; popular: boolean };
+/** The package of a team, as it was when they picked it, so later changes here do not touch what they pay. `price` is for the month or the year; 0 = given by an admin. */
+export type Held = Record<CreditUnit, number> & { id: string; name: string; price: number; yearly: boolean; currency: Currency };
 export type Offer = { packs: Pack[]; tiers: Tier[] };
 /** `until`: its last day (YYYY-MM-DD), or empty. */
 export type Promo = { code: string; percent: number; until: string };
-/** `packs` and `tiers` are those of link building credits. `chargeAudits`: each Business Profile audit uses an audit credit. */
-export type CreditPlan = Offer & { currency: Currency; audit: Offer; grid: Offer; auto: AutoTopUp; promos: Promo[]; chargeAudits: boolean };
+/** `packs` and `tiers` are those of link building credits. `freeGrid`: grid credits a team without a package gets each month. `chargeAudits`: each Business Profile audit uses an audit credit. */
+export type CreditPlan = Offer & { currency: Currency; audit: Offer; grid: Offer; packages: Package[]; freeGrid: number; promos: Promo[]; chargeAudits: boolean };
 
 /** Where an admin starts from; every number can be changed on the Credits page. */
 export const DEFAULT_PLAN: CreditPlan = {
@@ -47,20 +51,26 @@ export const DEFAULT_PLAN: CreditPlan = {
     packs: [{ credits: 5000, price: 19, popular: false }, { credits: 15_000, price: 45, popular: true }, { credits: 50_000, price: 129, popular: false }],
     tiers: [{ from: 1000, price: 3.8 }, { from: 15_000, price: 3 }, { from: 50_000, price: 2.58 }],
   },
-  auto: { on: false, below: 10, add: 100, charge: false, promo: "" },
+  packages: [
+    { id: "solo", name: "Solo", month: 35, year: 350, link: 10, grid: 5000, audit: 1, popular: false },
+    { id: "growth", name: "Growth", month: 79, year: 790, link: 20, grid: 15_000, audit: 3, popular: true },
+    { id: "agency", name: "Agency", month: 129, year: 1290, link: 40, grid: 25_000, audit: 5, popular: false },
+    { id: "scale", name: "Scale", month: 197, year: 1970, link: 75, grid: 45_000, audit: 10, popular: false },
+  ],
+  freeGrid: 250,
   promos: [],
-  chargeAudits: false,
+  chargeAudits: true,
 };
 /** A plan saved before newer parts existed gets those from the defaults. */
-export const fullPlan = (saved: Partial<CreditPlan> | undefined): CreditPlan => ({ ...DEFAULT_PLAN, ...saved, auto: { ...DEFAULT_PLAN.auto, ...saved?.auto } });
+export const fullPlan = (saved: Partial<CreditPlan> | undefined): CreditPlan => ({ ...DEFAULT_PLAN, ...saved });
 /** The plan as a member's browser may have it: without the promo codes. */
-export const publicPlan = (plan: CreditPlan): CreditPlan => ({ ...plan, promos: [], auto: { ...plan.auto, promo: "" } });
+export const publicPlan = (plan: CreditPlan): CreditPlan => ({ ...plan, promos: [] });
 /** The most credits one order, or one automatic top-up, can have. */
 export const MAX_ORDER = 10_000;
-export const MAX_PACKS = 6, MAX_TIERS = 8, MAX_PROMOS = 20, MAX_NOTE = 300, MAX_WAITING = 5;
+export const MAX_PACKS = 6, MAX_TIERS = 8, MAX_PACKAGES = 6, MAX_PROMOS = 20, MAX_NOTE = 300, MAX_WAITING = 5;
 const MAX_PRICE = 1_000_000;
 
-const cents = (n: number) => Math.round(n * 100) / 100;
+export const cents = (n: number) => Math.round(n * 100) / 100;
 export const offerOf = (plan: CreditPlan, unit: CreditUnit): Offer => (unit === "link" ? plan : plan[unit]);
 export const tierOf = (plan: CreditPlan, n: number, unit: CreditUnit = "link"): Tier | null => offerOf(plan, unit).tiers.findLast((x) => n >= x.from) ?? null;
 /** What an amount costs: a pack at its own price, anything else by volume. Null while no price is set for it. `each`: for one credit, or for 1,000 grid credits. */
@@ -76,6 +86,30 @@ export function nextTier(plan: CreditPlan, n: number, unit: CreditUnit = "link")
   const now = tierOf(plan, n, unit), next = offerOf(plan, unit).tiers.find((x) => x.from > n && (!now || x.price < now.price));
   return next ? { ...next, more: next.from - n } : null;
 }
+// ---------- Monthly packages ----------
+/** `n` months later, at the same time of the day. The 31st becomes the last day of a shorter month. */
+export function addMonths(from: Date, n: number): Date {
+  const d = new Date(from), day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+  return d;
+}
+/** How many whole months after `anchor` it is: always counted from there, so a clamped month does not move the ones after it. */
+export function monthsSince(anchor: Date, at: Date): number {
+  let n = Math.max(0, (at.getUTCFullYear() - anchor.getUTCFullYear()) * 12 + at.getUTCMonth() - anchor.getUTCMonth());
+  while (n > 0 && addMonths(anchor, n) > at) n--;
+  return n;
+}
+export const monthsOf = (x: { yearly: boolean }) => (x.yearly ? 12 : 1);
+export function holdPackage(plan: CreditPlan, id: string, yearly: boolean): Held {
+  const p = plan.packages.find((x) => x.id === id), price = yearly ? p?.year : p?.month;
+  if (!p || !price) throw new Error("This package is no longer offered. Reload the page.");
+  return { id: p.id, name: p.name, price, yearly, currency: plan.currency, link: p.link, audit: p.audit, grid: p.grid };
+}
+/** What a bigger package costs now: the difference, for this month and those already paid after it. The day it renews on stays. */
+export const raisePrice = (now: Held, to: Held, monthsLeft: number) => cents(((to.price - now.price) / monthsOf(now)) * monthsLeft);
+
 /** "10-19", "300+" */
 export const tierRange = (plan: CreditPlan, i: number) => { const next = plan.tiers[i + 1], { from } = plan.tiers[i]; return !next ? `${from.toLocaleString("en")}+` : next.from - 1 === from ? String(from) : `${from.toLocaleString("en")}-${(next.from - 1).toLocaleString("en")}`; };
 
@@ -110,9 +144,24 @@ export function readOffer(x: Typed, unit: CreditUnit = "link"): Offer & { curren
   if (tiers.length && tiers[0].from !== min) throw new Error(`Start the volume prices at ${min === 1 ? "1 credit" : `${min.toLocaleString("en")} credits`}, so that every amount has a price.`);
   return { currency, packs, tiers };
 }
-export const readAuto = (x: { on: boolean; below: string; add: string; charge?: boolean; promo?: string }): AutoTopUp => ({
-  on: x.on, below: whole(x.below, "When the balance drops below", MAX_ORDER), add: whole(x.add, "Credits to add", MAX_ORDER), charge: !!x.charge, promo: (x.promo ?? "").trim().toUpperCase(),
+export const readAuto = (x: { on: boolean; below: string; add: string; promo?: string }): AutoTopUp => ({
+  on: x.on, below: whole(x.below, "When the balance drops below", 500), add: whole(x.add, "Credits to add", MAX_ORDER), promo: (x.promo ?? "").trim().toUpperCase(),
 });
+/** Checks the packages an admin typed. Empty lines are left out. A package keeps its id, so teams that have it are still recognised. */
+export function readPackages(lines: Record<"id" | "name" | "month" | "year" | CreditUnit, string>[], popular: number): Package[] {
+  const all = lines.flatMap((x, i): Package[] => {
+    const name = x.name.trim(), label = name || `Package ${i + 1}`;
+    if (!name && !x.month.trim()) return [];
+    if (!name || name.length > 40) throw new Error(`Package ${i + 1}: enter a name of up to 40 characters.`);
+    const n = (unit: CreditUnit) => whole(x[unit].trim() || "0", `${label}, ${UNITS[unit].name}s`, UNITS[unit].max, 0);
+    const p = { id: x.id.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, month: money(x.month, `${label}, a month`), year: x.year.trim() ? money(x.year, `${label}, a year`) : null, link: n("link"), audit: n("audit"), grid: n("grid"), popular: i === popular };
+    if (!p.link && !p.audit && !p.grid) throw new Error(`${label}: give it some credits.`);
+    return [p];
+  }).sort((a, b) => a.month - b.month);
+  if (all.length > MAX_PACKAGES) throw new Error(`Use at most ${MAX_PACKAGES} packages.`);
+  if (new Set(all.map((p) => p.id)).size < all.length) throw new Error("Two packages have the same name.");
+  return all;
+}
 /** Checks the promo codes an admin typed. Empty lines are left out. */
 export function readPromos(lines: { code: string; percent: string; until: string }[]): Promo[] {
   const promos = lines.flatMap((x, i) => {

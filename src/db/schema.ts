@@ -2,7 +2,7 @@ import {
   pgTable, uuid, text, timestamp, boolean, integer, jsonb, bigserial, serial, primaryKey, index, uniqueIndex, numeric, real, date, customType, check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { CreditUnit } from "../lib/link-building/credit-plan";
+import type { AutoTopUp, CreditUnit, Held } from "../lib/link-building/credit-plan";
 import type { PageCheck } from "../lib/link-building/page-check";
 import type { BusinessSetup } from "../lib/link-building/wizard-data";
 import type { AuditResults, AuditSummary, ProfileEntry } from "../lib/gmb/types";
@@ -694,7 +694,7 @@ export const gridResults = pgTable("grid_results", {
   ai: jsonb("ai").$type<AiSummary>(),
 }, (t) => [uniqueIndex("grid_results_scan_pos_uq").on(t.scanId, t.position)]);
 
-/** Grid credits used per calendar month (UTC), one per search; kept when scans are deleted. */
+/** Grid credits used per calendar month until teams got their own balances (0040). Nothing writes it any more: link_credits has every use. */
 export const gridUsage = pgTable("grid_usage", {
   month: text("month").primaryKey(), // "2026-12"
   used: integer("used").notNull().default(0),
@@ -1184,11 +1184,13 @@ export const linkCampaigns = pgTable("link_campaigns", {
   cityAsked: text("city_asked"),
   cityRequested: boolean("city_requested").notNull().default(false),
   durationMonths: integer("duration_months").notNull().default(1),
-  /** planned links, and their credits: an estimate for a draft, the amount paid after launch */
+  /** planned links, and the credits for all of them */
   links: integer("links").notNull().default(0),
   credits: integer("credits").notNull().default(0),
   /** the rates the campaign was launched with; later changes in Settings do not touch it */
   rates: jsonb("rates").$type<LinkRates>(),
+  /** started before links were paid one by one: all of its credits were used at the start */
+  prepaid: boolean("prepaid").notNull().default(false),
   startDate: date("start_date"),
   /** last sent for approval, and the admin who reviewed it last */
   submittedAt: ts("submitted_at"),
@@ -1325,43 +1327,81 @@ export const linkHistory = pgTable("link_history", {
   createdAt: createdAt(),
 }, (t) => [index("link_history_campaign_idx").on(t.campaignId, t.createdAt)]);
 
+/** The credits of one team, which nobody else can use: its monthly package, its card and its automatic top-up. One account (HOUSE in
+ *  credit-accounts.ts) is the workspace's own, for admins without a team. The balance itself is the sum of link_credits. */
+export const creditAccounts = pgTable("credit_accounts", {
+  id: id(),
+  /** null for the workspace's own, and once the team is deleted: its transactions stay */
+  teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }).unique(),
+  /** whose card is saved, or was last: only they and admins change what the team pays for */
+  payerId: uuid("payer_id").references(() => users.id, { onDelete: "set null" }),
+  /** the monthly package, as it was when the team picked it; null without one */
+  package: jsonb("package").$type<Held>(),
+  /** the smaller package that takes its place at the next payment */
+  next: jsonb("next").$type<Held>(),
+  /** the saved card is charged again at paid_until */
+  renews: boolean("renews").notNull().default(false),
+  paidUntil: ts("paid_until"),
+  /** the months of the package count from here */
+  anchor: timestamp("anchor", { withTimezone: true }).notNull().defaultNow(),
+  /** monthly credits are given at its start, and what is left of them ends with it */
+  periodStart: timestamp("period_start", { withTimezone: true }).notNull().defaultNow(),
+  periodEnd: timestamp("period_end", { withTimezone: true }).notNull().defaultNow(),
+  auto: jsonb("auto").$type<AutoTopUp>().notNull(),
+  /** the customer and the saved card at Stripe */
+  customer: text("customer"),
+  card: jsonb("card").$type<{ method: string; last4: string; network: string; expires: string }>(),
+  createdAt: createdAt(),
+}, (t) => [index("credit_accounts_paid_idx").on(t.paidUntil)]);
+
 /** topup: added by an admin; purchase: paid for; bonus: came with a purchase; auto: added by the automatic top-up; removal: taken away by an admin;
- *  usage and refund: a campaign's links, an audit, or a map scan beyond the monthly grid credits */
-export type LinkCreditKind = "topup" | "purchase" | "bonus" | "auto" | "removal" | "usage" | "refund";
-/** Credits added (+) and used (-). The balance of a unit is its sum. */
+ *  usage and refund: a published link, an audit or a map scan, and what came back; monthly and expired: the credits of a month, and what was left
+ *  of them at its end; reversal: taken back because the payment was */
+export type LinkCreditKind = "topup" | "purchase" | "bonus" | "auto" | "removal" | "usage" | "refund" | "monthly" | "expired" | "reversal";
+/** Credits added (+) and used (-). The balance of an account is their sum, for each unit. */
 export const linkCredits = pgTable("link_credits", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => creditAccounts.id),
   unit: text("unit").$type<CreditUnit>().notNull().default("link"),
+  /** month: given for this month, used first and gone at its end; pack: bought or added, these never end */
+  pool: text("pool").$type<"month" | "pack">().notNull().default("pack"),
   kind: text("kind").$type<LinkCreditKind>().notNull(),
   amount: integer("amount").notNull(),
   note: text("note").notNull(),
-  /** the order that was paid, or the map scan that used them */
+  /** the order that was paid, or the link, audit or map scan that used them */
   ref: uuid("ref"),
-  /** whose campaign used the credits, or who asked for them; kept when the campaign is deleted */
+  /** whose work used the credits, or who asked for them; kept when the campaign is deleted */
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   campaignId: uuid("campaign_id").references(() => linkCampaigns.id, { onDelete: "set null" }),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 }, (t) => [
+  index("link_credits_account_idx").on(t.accountId, t.unit, t.id),
   index("link_credits_campaign_idx").on(t.campaignId),
   index("link_credits_owner_idx").on(t.ownerId),
   index("link_credits_ref_idx").on(t.ref),
-  check("link_credits_kind_ck", sql`${t.kind} in ('topup', 'purchase', 'bonus', 'auto', 'removal', 'usage', 'refund')`),
+  check("link_credits_kind_ck", sql`${t.kind} in ('topup', 'purchase', 'bonus', 'auto', 'removal', 'usage', 'refund', 'monthly', 'expired', 'reversal')`),
   check("link_credits_unit_ck", sql`${t.unit} in ('link', 'audit', 'grid')`),
+  check("link_credits_pool_ck", sql`${t.pool} in ('month', 'pack')`),
 ]);
 
-/** created: Stripe waits for the payment, or an automatic top-up waits to be charged; charging: the saved card is being charged. */
+/** created: Stripe waits for the payment, or the saved card waits to be charged; charging: it is being charged. */
 export type CreditOrderStatus = "created" | "charging" | "paid" | "failed" | "expired";
-/** Credits someone pays for. buy: on the Credits page; auto: the automatic top-up; card: saves a card on Stripe's page, no credits and nothing to pay. */
+/** What a team pays for. buy: credits; auto: the automatic top-up; package: starts or raises a monthly package; renew: the next month (or year) of it;
+ *  card: saves a card on Stripe's page, no credits and nothing to pay. */
 export const creditOrders = pgTable("credit_orders", {
   id: id(),
-  /** null for the automatic top-up */
+  accountId: uuid("account_id").notNull().references(() => creditAccounts.id),
+  /** null when the saved card is charged by itself */
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-  kind: text("kind").$type<"buy" | "auto" | "card">().notNull(),
+  kind: text("kind").$type<"buy" | "auto" | "card" | "package" | "renew">().notNull(),
   unit: text("unit").$type<CreditUnit>().notNull(),
   amount: integer("amount").notNull(),
   /** audit credits that come with it */
   bonus: integer("bonus").notNull().default(0),
+  /** the package that is paid. `from`: the one it takes the place of at once; `until`: until when that one, or the one that is renewed, was paid.
+   *  `term`, once it was given: when that package began, until when this payment made it last, and the package from `before` a change */
+  detail: jsonb("detail").$type<{ package: Held; from?: string; until?: string; term?: { anchor: string; to: string; before?: Held } }>(),
   /** what is paid, after the promo code */
   price: numeric("price", { precision: 12, scale: 2, mode: "number" }).notNull(),
   currency: text("currency").notNull(),
@@ -1371,6 +1411,10 @@ export const creditOrders = pgTable("credit_orders", {
   stripeSession: text("stripe_session").unique(),
   /** Stripe's payment (pi_…) */
   stripePayment: text("stripe_payment").unique(),
+  /** what was paid back, also after a dispute */
+  refunded: numeric("refunded", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
+  /** the address of Stripe's receipt */
+  receipt: text("receipt").notNull().default(""),
   error: text("error").notNull().default(""),
   /** when Stripe was last asked about it */
   checkedAt: ts("checked_at"),
@@ -1379,18 +1423,21 @@ export const creditOrders = pgTable("credit_orders", {
 }, (t) => [
   index("credit_orders_status_idx").on(t.status, t.createdAt),
   index("credit_orders_user_idx").on(t.userId, t.createdAt),
-  // one automatic top-up at a time
-  uniqueIndex("credit_orders_auto_uq").on(t.kind).where(sql`${t.kind} = 'auto' and ${t.status} in ('created', 'charging')`),
-  check("credit_orders_kind_ck", sql`${t.kind} in ('buy', 'auto', 'card')`),
+  index("credit_orders_account_idx").on(t.accountId, t.createdAt),
+  // the saved card of a team is charged for one thing of each kind at a time
+  uniqueIndex("credit_orders_charge_uq").on(t.accountId, t.kind).where(sql`${t.kind} in ('auto', 'renew') and ${t.status} in ('created', 'charging')`),
+  check("credit_orders_kind_ck", sql`${t.kind} in ('buy', 'auto', 'card', 'package', 'renew')`),
   check("credit_orders_unit_ck", sql`${t.unit} in ('link', 'audit', 'grid')`),
   check("credit_orders_status_ck", sql`${t.status} in ('created', 'charging', 'paid', 'failed', 'expired')`),
   check("credit_orders_amount_ck", sql`${t.amount} >= 0 and ${t.bonus} >= 0 and ${t.price} >= 0`),
 ]);
 
 export type LinkCreditAskStatus = "pending" | "approved" | "declined" | "cancelled";
-/** Credits a user asked for on the Credits page. An admin approves them, which adds them to the balance, or declines. */
+/** Credits a user asked for on the Credits page. An admin approves them, which adds them to the balance of their team, or declines. */
 export const linkCreditAsks = pgTable("link_credit_asks", {
   id: id(),
+  /** the team that gets them */
+  accountId: uuid("account_id").notNull().references(() => creditAccounts.id),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   unit: text("unit").$type<CreditUnit>().notNull().default("link"),
   amount: integer("amount").notNull(),

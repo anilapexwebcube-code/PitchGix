@@ -1,14 +1,15 @@
 "use server";
-// The forms of the Credits page. Users buy or ask for credits; admins answer, add and remove them, and set packs, prices, promo codes,
-// payments and the automatic top-up.
+// The forms of the Credits pages. Users buy or ask for credits for their team, and whoever pays picks its package, card and automatic
+// top-up. Admins answer requests, add and remove credits, give packages, and set packages, packs, prices, promo codes and payments.
 import { audit, requireAnyTool, requireTool, requireUser } from "@/lib/auth";
 import { bool, run, str } from "@/lib/action";
 import { encrypt } from "@/lib/crypto";
-import { CREDIT_TOOLS, MAX_NOTE, MAX_ORDER, UNIT_KEYS, countOf, orderAmount, promoOf, quote, readAuto, readOffer, readPromos, readUnit, unitsFor, type CreditPlan, type CreditUnit } from "@/lib/link-building/credit-plan";
-import { autoOrders, chargeDue, confirmOrder, priceOf, removeCard, savedCard, startCard, startOrder, testCard } from "@/lib/link-building/credit-orders";
+import { accountOf, getAccount, linkBalance } from "@/lib/link-building/credit-accounts";
+import { CREDIT_TOOLS, MAX_NOTE, MAX_ORDER, UNIT_KEYS, countOf, orderAmount, readAuto, readOffer, readPackages, readPromos, readUnit, unitsFor, type CreditUnit } from "@/lib/link-building/credit-plan";
+import { autoOrders, cancelPackage, chargeDue, confirmOrder, forgetCards, forgetCustomers, givePackage, orderName, pickPackage, priceOf, removeCard, saveAuto, startCard, startOrder, takePackage, testCard, topUpNow } from "@/lib/link-building/credit-orders";
 import { CREDITS_PATH, answerAsk, askCredits, cancelAsk, topBalances, type Balances } from "@/lib/link-building/credits";
 import { checkKey } from "@/lib/link-building/stripe";
-import { addCredits, creditBalance, today, topUpNow } from "@/lib/link-building/store";
+import { addCredits } from "@/lib/link-building/store";
 import { MODULES } from "@/lib/link-building/strategy-data";
 import { isUuid } from "@/lib/scope";
 import { getSettings, saveSettings } from "@/lib/settings";
@@ -20,6 +21,9 @@ async function admin() {
   if (u.role !== "admin") throw new Error("Only an admin can do this.");
   return u;
 }
+const PACKAGES_PATH = `${CREDITS_PATH}/packages`;
+/** The account a form is about: an admin may name another one, anyone else has only that of their team. */
+const accountFor = async (u: { id: string; role: string }, f: FormData) => (u.role === "admin" && isUuid(str(f, "account")) ? str(f, "account") : accountOf(u.id));
 /** Each kind of credit is for who has a tool that uses it. */
 function mayUse(u: { tools: readonly string[] }, unit: CreditUnit) {
   if (!unitsFor(u.tools).includes(unit)) throw new Error("You do not have the tool that uses these credits.");
@@ -62,24 +66,16 @@ export async function changeCredits(_p: ActionResult, f: FormData): Promise<Acti
     // any number can be taken away again, also one that is not sold
     const amount = remove ? Number(str(f, "amount") || NaN) : orderAmount(str(f, "amount"), unit);
     if (!Number.isInteger(amount) || amount < 1) throw new Error("Credits: use a whole number above 0.");
-    const left = await addCredits(u, remove ? -amount : amount, noteOf(f), unit);
-    return `${countOf(amount, unit)} ${remove ? "removed" : "added"}. The team now has ${left.toLocaleString("en")}.`;
+    await addCredits(u, await accountFor(u, f), remove ? -amount : amount, noteOf(f), unit);
+    return `${countOf(amount, unit)} ${remove ? "removed" : "added"}.`;
   });
 }
-/** Why the saved card cannot pay for the automatic top-up, or null. */
-function chargeProblem(plan: CreditPlan, card: boolean, timezone: string): string | null {
-  if (!card) return "Add a card first, then switch the automatic top-up on.";
-  if (!quote(plan, plan.auto.add)) return "No price is set for this many credits. Set volume prices first.";
-  return plan.auto.promo && !promoOf(plan, plan.auto.promo, today(timezone)) ? "This promo code does not work. Check the spelling, or leave it empty." : null;
-}
 export async function saveAutoTopUp(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireTool("link_building");
   return run(async () => {
-    const u = await admin(), auto = readAuto({ on: bool(f, "on"), below: str(f, "below"), add: str(f, "add"), charge: str(f, "how") === "card", promo: str(f, "promo") });
-    const s = await getSettings(), plan = { ...s.linkCreditPlan, auto }, problem = auto.charge && auto.on ? chargeProblem(plan, !!(await savedCard()), s.timezone) : null;
-    if (problem) throw new Error(problem);
-    await saveSettings({ linkCreditPlan: plan });
-    await audit(u.id, "settings.linkCredits", { auto });
-    return auto.on ? `Saved. ${n(auto.add)} are ${auto.charge ? "bought with the saved card" : "added"} when a campaign leaves fewer than ${auto.below.toLocaleString("en")}.` : "Saved. The automatic top-up is off.";
+    const auto = readAuto({ on: bool(f, "on"), below: str(f, "below"), add: str(f, "add"), promo: str(f, "promo") });
+    await saveAuto(u, await accountOf(u.id), auto);
+    return auto.on ? `Saved. ${n(auto.add)} are bought with the saved card when fewer than ${auto.below.toLocaleString("en")} are left.` : "Saved. The automatic top-up is off.";
   });
 }
 /** What one link of each kind costs. The monthly limits of links stay as they are (Settings). */
@@ -94,17 +90,16 @@ export async function saveLinkCosts(_p: ActionResult, f: FormData): Promise<Acti
     const linkRates = { citation: of("citation"), niche: of("niche"), city: of("city") };
     await saveSettings({ linkRates });
     await audit(u.id, "settings.linkBuilding", { linkRates });
-    return "Saved. Drafts and new campaigns use the new costs.";
+    return "Saved. Campaigns that have not started use the new costs.";
   });
 }
 export async function runTopUp(): Promise<ActionResult> {
+  const u = await requireTool("link_building");
   return run(async () => {
-    const u = await admin(), { added, balance } = await topUpNow(u);
-    if (added) return `${n(added)} added. The team now has ${n(balance)}.`;
-    const { auto } = (await getSettings()).linkCreditPlan;
-    if (!auto.on || !auto.charge || balance >= auto.below) throw new Error("Nothing was added: the automatic top-up is off, or the balance is not low any more.");
+    const account = await accountOf(u.id), balance = await linkBalance(account);
+    if (!(await topUpNow(u, account))) throw new Error("Nothing was bought: the automatic top-up is off, or the balance is not low any more.");
     await chargeDue();
-    const left = await creditBalance(), { failed } = left > balance ? { failed: null } : await autoOrders();
+    const left = await linkBalance(account), { failed } = left > balance ? { failed: null } : await autoOrders(account);
     if (failed) throw new Error(`The card was not charged: ${failed.error}`);
     return left > balance ? `The saved card paid for ${n(left - balance)}. The team now has ${n(left)}.` : "The credits are added as soon as the bank confirms the payment.";
   });
@@ -125,6 +120,25 @@ export async function saveOffer(_p: ActionResult, f: FormData): Promise<ActionRe
     await saveSettings({ linkCreditPlan: { ...now, ...offer } });
     await audit(u.id, "settings.linkCredits", offer);
     return "Packs and prices saved.";
+  });
+}
+export async function savePackages(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const u = await admin(), all = (k: string) => f.getAll(k).map(String), names = all("name"), cols = Object.fromEntries((["id", "month", "year", ...UNIT_KEYS] as const).map((k) => [k, all(k)]));
+    const packages = readPackages(names.map((name, i) => ({ name, id: cols.id[i] ?? "", month: cols.month[i] ?? "", year: cols.year[i] ?? "", link: cols.link[i] ?? "", audit: cols.audit[i] ?? "", grid: cols.grid[i] ?? "" })), Number(str(f, "popular") || -1));
+    await saveSettings({ linkCreditPlan: { ...(await getSettings()).linkCreditPlan, packages } });
+    await audit(u.id, "settings.linkCredits", { packages: packages.length });
+    return "Packages saved. Teams that have one keep what they picked.";
+  });
+}
+/** Grid credits that teams without a package get each month. */
+export async function saveFreeGrid(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const u = await admin(), freeGrid = Number(str(f, "freeGrid") || NaN);
+    if (!Number.isInteger(freeGrid) || freeGrid < 0 || freeGrid > 1_000_000) throw new Error("Use a whole number from 0 to 1,000,000.");
+    await saveSettings({ linkCreditPlan: { ...(await getSettings()).linkCreditPlan, freeGrid } });
+    await audit(u.id, "settings.linkCredits", { freeGrid });
+    return "Saved. Each team gets it from its next month on.";
   });
 }
 export async function savePromos(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -160,7 +174,35 @@ export async function buyCredits(x: { unit: string; amount: string; promo: strin
   return go(async () => { const unit = readUnit(x.unit); mayUse(u, unit); return startOrder(u, unit, orderAmount(String(x.amount), unit), String(x.promo ?? ""), isUuid(String(x.campaign ?? "")) ? `${CREDITS_PATH}?campaign=${x.campaign}` : CREDITS_PATH); });
 }
 export async function addCard(): Promise<Went> {
-  return go(async () => startCard(await admin(), CREDITS_PATH));
+  const u = await requireAnyTool(CREDIT_TOOLS);
+  return go(() => startCard(u, CREDITS_PATH));
+}
+/** Picks a monthly package for the user's team: to Stripe's page when something is to be paid now. */
+export async function choosePackage(x: { id: string; yearly: boolean }): Promise<{ ok: true; url?: string; message?: string } | { ok: false; error: string }> {
+  const u = await requireAnyTool(CREDIT_TOOLS);
+  let done: { url?: string; message?: string } = {};
+  const r = await run(async () => { done = await pickPackage(u, String(x.id), x.yearly === true, PACKAGES_PATH); });
+  return r?.ok ? { ok: true, ...done } : { ok: false, error: r?.error ?? "Something went wrong." };
+}
+export async function stopPackage(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAnyTool(CREDIT_TOOLS);
+  return run(async () => {
+    const id = await accountFor(u, f);
+    await cancelPackage(u, id);
+    return `The package is cancelled. Nothing more is charged for it.${(await getAccount(id)).auto.on ? " The automatic top-up stays on." : ""}`;
+  });
+}
+/** Admins: a package for some months without a payment, and ending it early. */
+export async function giveTeamPackage(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const u = await admin(), months = Number(str(f, "months"));
+    if (!Number.isInteger(months) || months < 1 || months > 36) throw new Error("Months: use a whole number from 1 to 36.");
+    await givePackage(u, await accountFor(u, f), str(f, "package"), months);
+    return "The team has the package now.";
+  });
+}
+export async function endTeamPackage(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => { const u = await admin(); await takePackage(u, await accountFor(u, f)); return "The package has ended."; });
 }
 /** What an order costs with a promo code. */
 export async function tryPromo(x: { unit: string; amount: string; promo: string }): Promise<{ ok: true; price: number; percent: number } | { ok: false; error: string }> {
@@ -180,17 +222,20 @@ export async function confirmPayment(id: string): Promise<{ ok: true; paid: bool
     const { state, row } = await confirmOrder(u, String(id));
     paid = state === "paid";
     text = row.kind === "card" ? (paid ? "Your card is saved." : "The card is not saved yet. Reload this page in a minute.")
-      : paid ? `Payment received. ${countOf(row.amount, row.unit)}${row.bonus ? ` and ${countOf(row.bonus, "audit")}` : ""} added.` : "The payment is not confirmed yet. The credits are added as soon as Stripe reports it.";
+      : paid ? (row.error ? `Payment received. ${row.error}` : `Payment received. ${row.detail ? `Your team has the ${row.detail.package.name} package now.` : `${orderName(row)} added.`}`) : "The payment is not confirmed yet. You get what you bought as soon as Stripe reports it.";
   });
   return r?.ok ? { ok: true, paid, text } : { ok: false, error: r?.error ?? "Something went wrong." };
 }
-const stopCharging = (plan: CreditPlan): CreditPlan => (plan.auto.charge ? { ...plan, auto: { ...plan.auto, on: false, charge: false } } : plan);
-export async function removeSavedCard(): Promise<ActionResult> {
+export async function removeSavedCard(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireAnyTool(CREDIT_TOOLS);
+  return run(async () => { await removeCard(u, await accountFor(u, f)); return "Card removed. The automatic top-up is off."; });
+}
+/** Admins: switches off the automatic top-up of any team. */
+export async function stopTopUp(_p: ActionResult, f: FormData): Promise<ActionResult> {
   return run(async () => {
-    const u = await admin(), { linkCreditPlan: plan } = await getSettings();
-    await removeCard(u);
-    await saveSettings({ linkCreditPlan: stopCharging(plan) });
-    return plan.auto.on && plan.auto.charge ? "Card removed. The automatic top-up is off now." : "Card removed.";
+    const u = await admin(), id = await accountFor(u, f);
+    await saveAuto(u, id, { ...(await getAccount(id)).auto, on: false });
+    return "The automatic top-up is off.";
   });
 }
 export async function savePayments(_p: ActionResult, f: FormData): Promise<ActionResult> {
@@ -200,19 +245,29 @@ export async function savePayments(_p: ActionResult, f: FormData): Promise<Actio
     await checkKey(key);
     await saveSettings({ stripeKeyEnc: encrypt(key), stripeMode: mode });
     await audit(u.id, "settings.payments", { on: true, mode });
+    await forgetCustomers();
     // a card is saved in one Stripe account, and in its test or live mode
     if (!(await testCard(key))) {
-      await removeCard(u);
-      await saveSettings({ linkCreditPlan: stopCharging((await getSettings()).linkCreditPlan) });
-      return "Stripe is connected. The card saved before belongs to another key, so it was removed.";
+      const gone = await forgetCards();
+      return `Stripe is connected. ${gone === 1 ? "One card saved before belongs" : `${gone} cards saved before belong`} to another key and cannot be charged any more: those teams have to save a card again.`;
     }
     return "Stripe is connected. Users can pay for credits now.";
+  });
+}
+/** The secret that signs what Stripe reports. An empty field switches it off. */
+export async function saveStripeHook(_p: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const u = await admin(), secret = str(f, "stripeHook");
+    if (secret && !/^whsec_[A-Za-z0-9+/=_-]{10,200}$/.test(secret)) throw new Error("That does not look like a signing secret. It starts with whsec_.");
+    await saveSettings({ stripeHookEnc: secret ? encrypt(secret) : "" });
+    await audit(u.id, "settings.payments", { on: true, mode: (await getSettings()).stripeMode, hook: !!secret });
+    return secret ? "Saved. Stripe can report payments and refunds now." : "Saved. Reports from Stripe are switched off.";
   });
 }
 export async function stopPayments(): Promise<ActionResult> {
   return run(async () => {
     const u = await admin();
-    await saveSettings({ stripeKeyEnc: "", stripeMode: "", linkCreditPlan: stopCharging((await getSettings()).linkCreditPlan) });
+    await saveSettings({ stripeKeyEnc: "", stripeMode: "" });
     await audit(u.id, "settings.payments", { on: false });
     return "Stripe is disconnected. Users ask an admin for credits again.";
   });

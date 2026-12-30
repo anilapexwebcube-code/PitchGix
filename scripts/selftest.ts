@@ -517,12 +517,12 @@ const [mb] = await db.insert(t.mailboxes).values({ provider: "smtp", email: `sel
       const [scan] = await db.insert(t.gridScans).values({ config, createdBy: owner.id }).returning();
       const at = (s: typeof OK | typeof TODO) => ({ s, list: [], rank: null });
       await db.insert(t.gridResults).values({ scanId: scan.id, position: 0, keyword: "shop", done: 1, data: { biz: [], points: [at(OK), at(TODO), at(TODO)] } });
-      const { used } = await credits();
+      const { used } = await credits(owner.id);
       await stopScan(scan.id);
       const [now] = await db.select().from(t.gridScans).where(eq(t.gridScans.id, scan.id)), [r] = await db.select().from(t.gridResults).where(eq(t.gridResults.scanId, scan.id));
       assert.equal(now.status, "done");
       assert.deepEqual([r.data.points.map((x) => x.s), r.done], [[OK, FAILED, FAILED], 3]);
-      assert.equal((await credits()).used, used);
+      assert.equal((await credits(owner.id)).used, used);
     });
 
     await check("my links as CSV: only admins, until an admin allows a user", async () => {
