@@ -224,12 +224,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </ol>
       </section>
 
-      <section id="questions" aria-labelledby="faq-title" className="grid scroll-mt-24 gap-6 md:grid-cols-[1fr_1.9fr]">
-        <div>
+      <section id="questions" aria-labelledby="faq-title" className="mx-auto max-w-3xl scroll-mt-24">
+        <div className="text-center [&>div]:mx-auto">
           <Head id="faq-title" over="Questions" title="Pricing questions" />
           <p className="mt-3 text-sm leading-6 text-slate-600">Read the <Link href="/terms" className="font-medium text-brand-700 hover:underline">terms</Link> for credits and payments, and the <Link href="/privacy" className="font-medium text-brand-700 hover:underline">privacy policy</Link>.</p>
         </div>
-        <div className={cx(card, "px-5")}>
+        <div className="mt-8 border-y border-line">
           {faq.map(([q, a], i) => (
             <details key={q} open={i === 0} className="group border-b border-line py-4 last:border-b-0">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-800 marker:hidden">{q}<span className="text-xl text-brand-700 transition-transform group-open:rotate-45" aria-hidden="true">+</span></summary>
@@ -255,8 +255,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
 export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
   return (
     <div>
-      <section aria-labelledby="pricing-title" className="relative isolate mb-8 overflow-hidden rounded-3xl border border-[var(--pgx-card-border)] bg-gradient-to-b from-brand-50/70 to-surface px-6 pb-10 pt-10 text-center shadow-[var(--pgx-card-shadow)] sm:pt-12">
-        <AuroraBackdrop fill />
+      {/* not inside the section, and nothing around it is positioned: the light is as wide as the page and starts behind the header, so it has no edges */}
+      <AuroraBackdrop className="!z-0 !h-[23rem] sm:!h-[26rem]" />
+      <section aria-labelledby="pricing-title" className="relative z-[1] mb-10 pt-2 text-center sm:mb-12 sm:pt-6">
         <p className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-surface/80 px-3 py-1 text-xs font-semibold text-brand-700"><Icon name="tag" size={13} />Pricing</p>
         <h1 id="pricing-title" className="mx-auto mt-4 max-w-3xl text-4xl font-bold tracking-[-0.03em] text-slate-900 sm:text-5xl">One price a month. <BrandGradient>Your credits are included.</BrandGradient></h1>
         <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-600">Packages come with credits for map scans, link building and Business Profile audits. Use them for any business you work on. <a href="#any-business" className="font-medium text-brand-700 underline underline-offset-2">How it works</a></p>
