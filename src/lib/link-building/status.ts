@@ -5,7 +5,7 @@ export const STATUS_LABEL: Record<LinkCampaignStatus, string> = {
   draft: "Draft", submitted: "Submitted", review: "In review", approved: "Approved", rejected: "Rejected", active: "Active", paused: "Paused", completed: "Completed",
 };
 export const STATUSES = Object.keys(STATUS_LABEL) as LinkCampaignStatus[];
-/** Started: it has dates and paid its credits. */
+/** Started: its links have dates. */
 export const launched = (s: LinkCampaignStatus) => s === "active" || s === "paused" || s === "completed";
 /** Not sent for approval, or sent back: it may be incomplete. */
 export const unsent = (s: LinkCampaignStatus) => s === "draft" || s === "rejected";

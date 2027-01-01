@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <article className="max-w-3xl space-y-4 leading-relaxed">
       <h1 className="text-3xl font-semibold text-slate-900">Privacy Policy</h1>
-      <p className="text-sm text-slate-500">Last updated: 29 December 2026</p>
+      <p className="text-sm text-slate-500">Last updated: 31 December 2026</p>
       <p>
         This policy explains what data PitchGix (&quot;we&quot;) handles when a workspace uses the PitchGix outreach application at pitchgix.vercel.app,
         and in particular how it accesses, uses, stores and shares Google user data.
@@ -161,8 +161,18 @@ export default function PrivacyPage() {
         <li>Posts go on Google only at the time a user planned, from a plan a user switched on, or when a user presses Publish.</li>
       </ul>
 
+      <H>Payments for credits</H>
+      <ul className="list-disc space-y-2 pl-6">
+        <li>When a workspace takes payments for credits, they are paid on a page of Stripe, our payment provider. The card number is typed there; PitchGix never sees or stores it.</li>
+        <li>Stripe receives the buyer&apos;s email address, what is bought and the price. When someone pays for a monthly or yearly package, or saves a card, Stripe also receives their name, and keeps the card to charge it for renewals and automatic top-ups. Stripe handles this data under its own <a className="text-brand-600 underline" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</li>
+        <li>PitchGix stores who bought which credits or package, when, the price, the promo code, refunds, and Stripe&apos;s reference and receipt address for the payment. Of a saved card it stores the brand, the last four digits, the expiry date and Stripe&apos;s references for it.</li>
+        <li>If a user is disabled, their saved card is removed in PitchGix and at Stripe.</li>
+        <li>Users see only their own credits, payments, saved card and use, not those of others in their team. The workspace admins see these of every user, and what the credits were used for.</li>
+      </ul>
+
       <H>Retention and deletion</H>
       <ul className="list-disc space-y-2 pl-6">
+        <li>Removing the saved card in PitchGix also removes it at Stripe. Records of payments are kept when a user is deleted, without the link to that user.</li>
         <li>Deleting a mailbox in PitchGix deletes its stored tokens, the mail stored for the inbox, and the replies and bounces recorded for it.</li>
         <li>You can also remove PitchGix&apos;s access at any time at <a className="text-brand-600 underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>.</li>
         <li>Deleting a website from Rank alerts deletes its keywords, positions, notes, alerts and client link. Deleting a user deletes the Google accounts and Slack channels they connected.</li>

@@ -19,6 +19,7 @@ import type { Viewer } from "@/lib/scope";
 import { GMB_MENU, MENUS } from "@/lib/menu";
 import { Card, EmptyState, LinkButton, PanelSkeleton, Skeleton, Table, Td, Th, buttonClass, cx } from "@/components/ui";
 import { Icon, InlineIcon, type IconName } from "@/components/icons";
+import { GRACE_DAYS } from "@/lib/link-building/credit-accounts";
 import { AuroraBackdrop, BrandGradient, CountUp, GlowCard, GlowLink } from "@/components/premium";
 import { DailyBars } from "@/components/bar-chart";
 import { Initials, OwnerFilter, UserName } from "@/components/owner";
@@ -90,6 +91,8 @@ async function todos(v: View): Promise<Todo[]> {
       { n: c.linksWaiting, text: plural(c.linksWaiting, "link campaign to approve", "link campaigns to approve"), note: "Sent by its user in Link Building", icon: "link" as const, href: links("/link-building/all") },
       { n: c.linksApproved, text: plural(c.linksApproved, "link campaign to start", "link campaigns to start"), note: "Approved, not started yet", icon: "link" as const, href: links("/link-building/all") },
       { n: c.linksLate, text: plural(c.linksLate, "planned link is late", "planned links are late"), note: "Its day has passed and it is not published", icon: "clock" as const, href: links("/link-building/links?status=planned") },
+      { n: c.creditAsks, text: plural(c.creditAsks, "credit request to answer", "credit requests to answer"), note: "Users ask for link building, audit or grid credits", icon: "dollar" as const, href: links("/credits") },
+      { n: c.packagesUnpaid, text: plural(c.packagesUnpaid, "user's package was not paid", "users' packages were not paid"), note: `The card could not be charged. A package ends after ${GRACE_DAYS} days`, icon: "dollar" as const, href: links("/credits/manage"), urgent: true },
     ] : []),
     { n: v.everyone ? 0 : c.linksRejected, text: plural(c.linksRejected, "link campaign was sent back", "link campaigns were sent back"), note: "Read the reason, fix it and submit it again", icon: "link", href: v.admin ? v.toAll("/link-building/all") : "/link-building", urgent: true },
   ];
@@ -240,7 +243,7 @@ async function Work({ searchParams }: Props) {
   const n = series.reduce((a, d) => a + d.value, 0);
   return (
     <Card title="Work per day" className="h-full" description={`${fmt(n)} ${plural(n, "thing", "things")} done in ${v.range} days${v.everyone ? " by all users" : ""}: audits, scans, replies, posts, campaigns and more.`}
-      actions={v.admin && <More href={v.toAll("/activity")}>All activity</More>}>
+      actions={v.admin && <More href={`${v.toAll("/activity")}#who`}>All activity</More>}>
       <DailyBars label="Things done" data={series} />
     </Card>
   );
@@ -367,10 +370,10 @@ async function Recent({ searchParams, narrow = false }: Props & { narrow?: boole
         <ol className={v.everyone || narrow ? "divide-y divide-line" : "grid grid-cols-1 gap-x-6 py-1.5 lg:grid-cols-2"}>
           {items.map((i) => (
             <li key={i.id} className="flex min-w-0 items-start gap-3 px-5 py-3 text-[0.8125rem] leading-snug">
-              {v.everyone && <Initials name={i.userName ?? "Removed user"} size={28} />}
+              {v.everyone && <Initials name={i.auto ? "Automatic" : i.userName ?? "Removed user"} size={28} />}
               <span className="min-w-0 flex-1 text-slate-600">
                 <span className="line-clamp-2 break-words">{i.text}{i.what && <>: {i.href ? <Link href={i.href} className="font-medium text-brand-700 hover:underline">{i.what}</Link> : <span className="font-medium text-slate-900">{i.what}</span>}</>}</span>
-                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : <UserName id={i.userName ? i.userId : null} name={i.userName ?? "A removed user"} />}</span>}
+                {v.everyone && <span className="text-xs text-slate-500">{i.userId === v.u.id ? "You" : <UserName id={i.userName ? i.userId : null} name={i.auto ? "Automatic" : i.userName ?? "A removed user"} />}</span>}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-slate-500">{ago(i.at)}</span>
             </li>

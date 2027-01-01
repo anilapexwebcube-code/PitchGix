@@ -1,4 +1,4 @@
-// Search and share metadata for the public pages (home, free tools, policies): indexable, a canonical address,
+// Search and share metadata for the public pages (home, free tools, pricing, policies): indexable, a canonical address,
 // and Open Graph / X preview tags with the share image. The signed-in app stays noindex (root layout).
 import type { Metadata } from "next";
 
@@ -13,6 +13,7 @@ export const SITE_URL = (
 export const PUBLIC_PAGES = [
   { path: "/home", priority: 1 },
   { path: "/free-tools", priority: 0.9 },
+  { path: "/pricing", priority: 0.9 },
   { path: "/gbp-suspension-checker", priority: 0.8 },
   { path: "/ai-review-response-generator", priority: 0.8 },
   { path: "/google-review-link", priority: 0.8 },

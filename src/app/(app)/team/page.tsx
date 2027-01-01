@@ -100,7 +100,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
                 <Td className="text-xs">{fmtDate(u.lastLoginAt)}</Td>
                 <Td>
                   {u.id !== me.id && (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex min-w-52 flex-wrap gap-2">
                       <InlineAction action={updateMember} fields={{ id: u.id, op: "role" }} label={u.role === "admin" ? "Make member" : "Make admin"}
                         confirm={u.role === "admin"
                           ? { title: `Make ${u.name} a member?`, message: "They lose access to Team and Settings, and see only their team's tools.", confirmLabel: "Make member", tone: "danger" }
@@ -171,7 +171,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
           {teams.map((team) => {
             const n = members(team.id);
             return (
-              <details key={team.id} className="rounded-xl border border-slate-200 p-4 open:pb-5">
+              <details key={team.id} className="rounded-xl border border-[var(--pgx-card-border)] p-4 open:pb-5">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                   <span className="font-semibold text-slate-900">{team.name}</span>
                   <Badge tone="gray">{n} {n === 1 ? "person" : "people"}</Badge>

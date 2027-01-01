@@ -4,6 +4,7 @@ import { PUBLIC_PAGES, SITE_URL } from "@/lib/public-meta";
 const ABOUT: Record<string, string> = {
   "/home": "What PitchGix is: personal outreach emails from your own mailbox, follow-ups, replies and deals tracked to paid, plus local SEO tools.",
   "/free-tools": "All free tools, no sign-in.",
+  "/pricing": "Monthly and yearly packages, credits bought once, what credits are used for, and common questions about paying.",
   "/gbp-suspension-checker": "Check a Google Business Profile for suspension risk: a risk score, a verdict per Google rule, and fix and appeal steps.",
   "/ai-review-response-generator": "Write a reply to a Google review with AI.",
   "/google-review-link": "Make a direct Google review link and QR code for a business.",

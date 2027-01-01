@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm, type ConfirmOptions } from "@/components/confirm";
 import type { ActionResult } from "@/components/forms";
+
 import { toast } from "@/components/toast";
 import { Badge, Button, Field, Textarea } from "@/components/ui";
 import type { LinkCampaignStatus } from "@/db/schema";
@@ -28,11 +29,11 @@ export function useAct() {
 export type Moving = { id: string; name: string; status: LinkCampaignStatus; left: number; credits: number; owner?: string | null };
 
 const QUESTIONS: Record<Exclude<Step, "review" | "reject">, (c: Moving) => ConfirmOptions> = {
-  approve: (c) => ({ title: `Approve "${c.name}"?`, message: `${c.owner ?? "The user"} is told that it was approved. No credits are used until you start it.`, confirmLabel: "Approve campaign" }),
-  start: (c) => ({ title: `Start "${c.name}"?`, message: `${c.credits.toLocaleString("en")} credit${c.credits === 1 ? " is" : "s are"} used now, and every planned link gets a date. Month 1 starts today.`, confirmLabel: "Start campaign" }),
+  approve: (c) => ({ title: `Approve "${c.name}"?`, message: `${c.owner ?? "The user"} is told that it was approved.`, confirmLabel: "Approve campaign" }),
+  start: (c) => ({ title: `Start "${c.name}"?`, message: `Every planned link gets a date. Month 1 starts today. Starting is free: each link uses its credits when it is published, ${c.credits.toLocaleString("en")} for the whole campaign.`, confirmLabel: "Start campaign" }),
   pause: (c) => ({ title: `Pause "${c.name}"?`, message: "The campaign is marked as paused. Its plan and dates stay as they are.", confirmLabel: "Pause campaign", tone: "danger" }),
   resume: (c) => ({ title: `Resume "${c.name}"?`, message: "The campaign becomes active again. Its planned dates do not move.", confirmLabel: "Resume campaign" }),
-  complete: (c) => ({ title: `Complete "${c.name}"?`, message: c.left ? `${c.left} planned link${c.left === 1 ? " is" : "s are"} not posted yet. They stay in the plan, and their credits do not come back.` : "Every planned link is posted.", confirmLabel: "Complete campaign", tone: c.left ? "danger" : "primary" }),
+  complete: (c) => ({ title: `Complete "${c.name}"?`, message: c.left ? `${c.left} planned link${c.left === 1 ? " is" : "s are"} not posted yet. They stay in the plan, but they are no longer waited for.` : "Every planned link is posted.", confirmLabel: "Complete campaign", tone: c.left ? "danger" : "primary" }),
 };
 
 function RejectPopup({ campaign, onClose, onReject }: { campaign: Moving; onClose: () => void; onReject: (reason: string) => void }) {
@@ -48,6 +49,7 @@ function RejectPopup({ campaign, onClose, onReject }: { campaign: Moving; onClos
   );
 }
 
+
 /** Put `popup` on the page. `then` runs after a delete. */
 export function useSteps(then?: () => void) {
   const ask = useConfirm(), { pending, act, router } = useAct(), [rejecting, setRejecting] = useState<Moving | null>(null);
@@ -56,7 +58,7 @@ export function useSteps(then?: () => void) {
     if (step === "review" || (await ask(QUESTIONS[step](c)))) act(() => linkCampaign.move(c.id, step));
   };
   const remove = async (c: Moving) => {
-    const message = `${c.owner ? `This campaign belongs to ${c.owner}. ` : ""}Its details, plan, links, reports and history are removed.${launched(c.status) ? " Credits of links that were not posted come back." : ""}${c.owner === undefined ? "" : " The deletion is recorded in the audit log."} This cannot be undone.`;
+    const message = `${c.owner ? `This campaign belongs to ${c.owner}. ` : ""}Its details, plan, links, reports and history are removed.${launched(c.status) ? " Credits of links that were published stay used." : ""}${c.owner === undefined ? "" : " The deletion is recorded in the audit log."} This cannot be undone.`;
     if (await ask({ title: `Delete "${c.name}"?`, message, confirmLabel: "Delete campaign", tone: "danger" })) act(() => linkCampaign.remove(c.id), then);
   };
   const popup = rejecting && <RejectPopup campaign={rejecting} onClose={() => setRejecting(null)} onReject={(reason) => { setRejecting(null); act(() => linkCampaign.move(rejecting.id, "reject", reason)); }} />;

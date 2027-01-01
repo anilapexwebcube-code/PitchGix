@@ -67,7 +67,7 @@ export async function decideRequest(user: Actor, id: string, decision: Decision,
 export type RequestItem = {
   id: string; kind: LinkRequestKind; status: LinkRequestStatus; message: string; reply: string; createdAt: Date; decidedAt: Date | null; completedAt: Date | null; number: number; name: string;
   /** null once the campaign is deleted */
-  campaign: { id: string; status: LinkCampaignStatus; business: string; links: number; posted: number } | null;
+  campaign: { id: string; status: LinkCampaignStatus; /** paid at its start, not link by link */ prepaid: boolean; business: string; links: number; posted: number } | null;
   /** for admins only: who asked, null when that user no longer exists, and the admin who answered */
   by?: Creator | null; decidedBy?: string | null;
 };
@@ -76,7 +76,7 @@ export async function listRequests(user: Actor, limit: number): Promise<RequestI
   const c = t.linkCampaigns, a = t.linkActivities, judge = aliasedTable(t.users, "judge");
   const rows = await db.select({
     id: r.id, kind: r.kind, status: r.status, message: r.message, reply: r.reply, createdAt: r.createdAt, decidedAt: r.decidedAt, completedAt: r.completedAt, number: r.campaignNumber, name: sql<string>`coalesce(${c.name}, ${r.campaignName})`,
-    campaign: { id: c.id, status: c.status, business: c.businessName, links: c.links },
+    campaign: { id: c.id, status: c.status, prepaid: c.prepaid, business: c.businessName, links: c.links },
     posted: sql<number>`(select count(*) from ${a} where ${a.campaignId} = ${c.id} and ${a.source} = 'plan' and ${a.status} = 'posted')`.mapWith(Number),
     by: { id: t.users.id, name: t.users.name, email: t.users.email }, decidedBy: judge.name,
   }).from(r).leftJoin(c, eq(c.id, r.campaignId)).leftJoin(t.users, eq(t.users.id, r.userId)).leftJoin(judge, eq(judge.id, r.decidedBy)).where(owned(user, r.userId))

@@ -1,15 +1,18 @@
 "use client";
-// Top-right of the app: the notification bell and the account menu.
+// Top-right of the app: the credits button, the notification bell and the account menu.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
 import { ConfirmForm } from "@/components/forms";
 import { cx } from "@/components/ui";
 import {
   clearReadNotifications, loadNotifications, markAllNotificationsRead, markNotificationRead,
   type NotificationFeed, type NotificationItem,
 } from "@/app/(app)/notifications-actions";
+import { loadBalances } from "@/app/(app)/credits/actions";
+import type { Balances } from "@/lib/link-building/credits";
+import type { CreditUnit } from "@/lib/link-building/credit-plan";
 
 /** Open/close a dropdown: closes on outside click and on Escape. */
 function useDropdown() {
@@ -31,6 +34,7 @@ function useDropdown() {
   return { open, setOpen, ref };
 }
 
+const NO_TOOL = "Your team does not have a tool for these yet";
 const iconButton = "relative grid size-10 place-items-center rounded-xl border border-slate-200 bg-surface text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900";
 
 function Panel({ children, className }: { children: ReactNode; className?: string }) {
@@ -46,7 +50,7 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-const KIND_ICON: Record<string, "reply" | "alert" | "audit" | "link" | "bell"> = { reply: "reply", mailbox_error: "alert", gmb_issue: "audit", link_campaign: "link", rank: "bell", mail: "alert" };
+const KIND_ICON: Record<string, "reply" | "alert" | "audit" | "link" | "dollar" | "bell"> = { reply: "reply", mailbox_error: "alert", gmb_issue: "audit", link_campaign: "link", credits: "dollar", rank: "bell", mail: "alert" };
 
 export function NotificationBell() {
   const { open, setOpen, ref } = useDropdown();
@@ -129,6 +133,67 @@ export function NotificationBell() {
           <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5">
             <Link href="/account#notifications" onClick={() => setOpen(false)} className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline"><Icon name="settings" size={13} />Choose what you get</Link>
             {feed.items.some((x) => x.read) && <button type="button" onClick={clearRead} className="text-xs text-slate-500 hover:text-slate-800 hover:underline">Clear read</button>}
+          </div>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The credits the user has left, link building credits first, with every balance in its menu. `crowded`: the top bar also holds
+ * the contact search and the outreach buttons, so the words need a wider screen.
+ */
+export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded: boolean }) {
+  const { open, setOpen, ref } = useDropdown();
+  // the server's numbers, until a newer answer arrives; a refresh of the page brings new ones again
+  const [from, setFrom] = useState(balances), [now, setNow] = useState(balances);
+  if (from !== balances) { setFrom(balances); setNow(balances); }
+  const refresh = useCallback(async () => {
+    try { const b = await loadBalances(); if (b) setNow(b); } catch { /* signed out or offline: keep the last state */ }
+  }, []);
+  // links that are published and scans that run use credits, so the balance can change while this page is open
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [refresh]);
+
+  const { link: links, audit, grid } = now, en = (n: number) => n.toLocaleString("en"), waits = (u: CreditUnit) => now.waiting.includes(u);
+  const rows: { icon: IconName; label: string; note: string; left: number | null; low: boolean; word: string; waits: boolean }[] = [
+    ...(links ? [{ icon: "link" as const, label: "Link building credits", note: waits("link") ? NO_TOOL : `Per link: citation ${links.citation}, Niche Blog ${links.niche}, City Blog ${links.city}`, left: links.left, low: links.low, word: "link building", waits: waits("link") }] : []),
+    ...(grid ? [{ icon: "grid" as const, label: "Grid credits", note: waits("grid") ? NO_TOOL : "1 credit = 1 point on a map scan", left: grid.left, low: grid.left === 0, word: "grid", waits: waits("grid") }] : []),
+    ...(audit ? [{ icon: "audit" as const, label: "Audit credits", note: waits("audit") ? NO_TOOL : audit.used ? "1 credit = 1 Business Profile audit" : "Audits do not use credits now", left: audit.left, low: audit.used && audit.left === 0, word: "audit", waits: waits("audit") }] : []),
+  ];
+  // the button shows the first balance that has a number
+  // credits that no tool of the user can use yet are in the menu, but never on the button before others
+  const main = rows.find((r) => r.left !== null && !r.waits) ?? rows.find((r) => r.left !== null), left = main ? en(main.left!) : "", unit = main?.left === 1 ? "credit" : "credits";
+  const link = "block rounded-lg px-3 py-2 text-center text-sm hover:bg-slate-50";
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => { setOpen(!open); if (!open) refresh(); }} aria-expanded={open} aria-label={main ? `${left} ${main.word} ${unit}${main.low ? ", low balance" : ""}` : "Credits"}
+        className={cx("inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border bg-surface px-3 text-sm font-medium transition-colors",
+          main?.low ? "border-red-600 text-red-700 hover:bg-red-50" : "border-slate-300 text-slate-700 hover:border-slate-400 hover:text-slate-900")}>
+        <Icon name="dollar" size={15} className={main && "max-sm:hidden"} />
+        <span>{main && <b className="font-semibold tabular-nums">{left}</b>}<span className={crowded ? "max-xl:hidden" : "max-sm:hidden"}>{main ? <><span className={crowded ? "max-[1359px]:hidden" : undefined}> {main.word}</span> {unit}</> : "Credits"}</span></span>
+        <Icon name="chevronDown" size={14} className={cx("transition-[rotate]", open && "rotate-180")} />
+      </button>
+      {open && (
+        <Panel className={cx("w-[min(350px,calc(100vw-2rem))]", crowded ? "max-sm:-right-[157px]" : "max-sm:-right-[100px]")}>
+          <p className="flex items-center justify-between gap-3 px-4 pb-1 pt-3 text-xs text-slate-500"><span className="font-semibold uppercase tracking-[.06em]">{rows.length > 1 ? "Your balances" : "Your balance"}</span>{now.package && <span>{now.package} package</span>}</p>
+          <ul>
+            {rows.map((r) => (
+              <li key={r.label} className="flex items-center gap-3 px-4 py-2.5">
+                <Icon name={r.icon} size={16} className="shrink-0 text-brand-700" />
+                <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">{r.label}</span><span className="block text-xs text-slate-500">{r.note}</span></span>
+                <b className={cx("text-sm font-semibold tabular-nums", r.low ? "text-red-600" : "text-slate-900")}>{r.left === null ? "No limit" : en(r.left)}</b>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 border-t border-line p-1.5">
+            <Link href="/credits#get" onClick={() => setOpen(false)} className={cx(link, "font-semibold text-brand-700")}>{now.get}</Link>
+            {now.packages && <Link href="/credits/packages" onClick={() => setOpen(false)} className={cx(link, "font-medium text-brand-700")}>{now.package ? "See or change the package" : "See monthly packages"}</Link>}
+            <Link href="/credits#transactions" onClick={() => setOpen(false)} className={cx(link, "text-slate-600 hover:text-slate-900")}>See the transaction history</Link>
           </div>
         </Panel>
       )}

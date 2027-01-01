@@ -103,8 +103,8 @@ function Kinds({ id, counts, show }: { id: string; counts: Counts; show: DataKey
   );
 }
 
-const GOOD = new Set(["active", "done", "sent", "posted", "published", "approved", "delivered", "finished", "connected", "ready", "completed", "ok", "won", "live", "replied", "answered"]);
-const BAD = new Set(["failed", "error", "rejected", "blocked", "suspended", "broken", "bounced", "deleted", "lost", "revoked", "stopped", "disconnected"]);
+const GOOD = new Set(["paid", "active", "done", "sent", "posted", "published", "approved", "delivered", "finished", "connected", "ready", "completed", "ok", "won", "live", "replied", "answered"]);
+const BAD = new Set(["failed", "error", "rejected", "declined", "blocked", "suspended", "broken", "bounced", "deleted", "lost", "revoked", "stopped", "disconnected"]);
 const toneOf = (s: string) => (GOOD.has(s.toLowerCase()) ? "green" : BAD.has(s.toLowerCase()) ? "red" : "gray") as "green" | "red" | "gray";
 const words = (s: string) => { const x = s.replace(/_/g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
 
@@ -155,7 +155,7 @@ async function Latest({ id }: { id: string }) {
   await requireAdmin();
   const items = await recentWork({ id, role: "member" }, 25);
   return (
-    <Card title="Latest work" padded={false} description="What this user added and generated, newest first." actions={<LinkButton href={withBy("/activity", id)} variant="secondary" size="sm">All activity <Icon name="arrowRight" size={14} /></LinkButton>}>
+    <Card title="Latest work" padded={false} description="What this user added and generated, newest first." actions={<LinkButton href={`${withBy("/activity", id)}#who`} variant="secondary" size="sm">All activity <Icon name="arrowRight" size={14} /></LinkButton>}>
       {items.length ? (
         <ol className="divide-y divide-line">
           {items.map((i) => (

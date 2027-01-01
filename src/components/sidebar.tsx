@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 import { Icon, SIDE_ICON, type IconName } from "./icons";
 import { hasBusinesses, type ToolKey } from "@/lib/tools";
+import { unitsFor } from "@/lib/link-building/credit-plan";
 import { FOLDERS } from "@/lib/webmail/shared";
-import { ADMIN_MENU, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, SUPPORT, SUPPORT_ADMIN, type Labels, type MenuItem as Item } from "@/lib/menu";
+import { ADMIN_MENU, CREDITS_ITEM, GMB_ALL, GMB_BUSINESSES, GMB_TOOL_ITEMS, HOME, LINK_MENU, MENUS, MENU_ICONS, OUTREACH_MENU, SUPPORT, SUPPORT_ADMIN, type Labels, type MenuItem as Item } from "@/lib/menu";
 import { ComposeButton } from "./compose";
 import { FOLDER_ICON, useMailRows, type MailMenu } from "./mail-menu";
 import BranchedMenu from "./reactbits/BranchedMenu";
@@ -27,7 +28,8 @@ function sections(items: Item[]) {
   return out;
 }
 
-const isOn = (n: Item, path: string) => (n.exact ? path === n.href : (path === n.href || path.startsWith(n.href + "/")) && !(n.not && (path === n.not || path.startsWith(n.not + "/"))));
+const under = (path: string, href: string) => path === href || path.startsWith(href + "/");
+const isOn = (n: Item, path: string) => (n.exact ? path === n.href : under(path, n.href) && !n.not?.some((x) => under(path, x)));
 
 /** The menus this user may open, with the names an admin gave them. */
 function groupsFor(access: Access, labels: Labels): Group[] {
@@ -146,7 +148,7 @@ export function Sidebar({ mail, access, labels }: { mail: MailMenu | null; acces
           {item({ ...SUPPORT, href: access.admin ? SUPPORT_ADMIN : SUPPORT.href, label: labels[SUPPORT.href] ?? SUPPORT.label })}
           {access.admin
             ? <>{divider}{ADMIN_MENU.map((n) => item({ ...n, label: labels[n.href] ?? n.label }))}</>
-            : access.themes && item({ href: "/appearance", label: labels["/appearance"] ?? "Appearance", icon: "palette" })}
+            : <>{unitsFor(access.tools).length > 0 && item({ ...CREDITS_ITEM, label: labels[CREDITS_ITEM.href] ?? CREDITS_ITEM.label })}{access.themes && item({ href: "/appearance", label: labels["/appearance"] ?? "Appearance", icon: "palette" })}</>}
         </div>
       )}
     </nav>

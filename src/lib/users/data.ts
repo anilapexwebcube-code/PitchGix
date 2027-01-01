@@ -38,6 +38,8 @@ const ofBusiness = (table: string) => `${table} x JOIN gmb_clients g ON g.id = x
 const words = (json: string) => `(SELECT string_agg(k, ', ') FROM jsonb_array_elements_text(${json}) k)`;
 const G = "g.created_by";
 const BRAND_PART = "CASE split_part(x.id, ':', 2) WHEN 'user' THEN 'Name, website and colour' WHEN 'logo' THEN 'Logo' WHEN 'offer' THEN 'Offer' WHEN 'domain' THEN 'Report domain' ELSE 'Where the branding applies' END";
+/** "1,000 grid credits" */
+const CREDITS = "to_char(x.amount, 'FM999,999,999') || CASE x.unit WHEN 'audit' THEN ' audit' WHEN 'grid' THEN ' grid' ELSE ' link building' END || CASE WHEN x.amount = 1 THEN ' credit' ELSE ' credits' END";
 
 const KINDS = {
   // ---------- businesses and reviews ----------
@@ -97,6 +99,8 @@ const KINDS = {
   links: { group: "Link building", one: "link", many: "links", icon: "link", from: "link_activities x JOIN link_campaigns c ON c.id = x.campaign_id", own: "c.owner_id", name: "coalesce(nullif(x.title, ''), x.posted_url, 'Planned link')", note: "concat_ws(' · ', c.name, x.target_url)", state: "CASE WHEN x.lost_at IS NOT NULL THEN 'lost' ELSE x.status END", at: "coalesce(x.posted_at, c.created_at)", find: ["x.title", "x.posted_url", "x.target_url", "c.name"], ref: "x.campaign_id", href: "/link-building/{ref}", list: "/link-building/links" },
   linkReports: { group: "Link building", one: "link report", many: "link reports", icon: "download", from: "link_reports x JOIN link_campaigns c ON c.id = x.campaign_id", own: "c.owner_id", name: "x.name", note: "c.name", state: "CASE WHEN x.published_at IS NULL THEN 'draft' ELSE 'published' END", at: "x.created_at", find: ["x.name", "c.name"], ref: "x.campaign_id", href: "/link-building/{ref}" },
   linkImages: { group: "Link building", one: "link file", many: "link files", icon: "image", from: "link_media x JOIN link_campaigns c ON c.id = x.campaign_id", own: "c.owner_id", name: "x.name", note: "c.name || ' · ' || round(x.size / 1024.0) || ' KB'", at: "x.created_at", find: ["x.name", "c.name"], ref: "x.campaign_id", href: "/link-building/{ref}" },
+  creditAsks: { group: "Link building", one: "credit request", many: "credit requests", icon: "dollar", from: "link_credit_asks x", own: "x.user_id", name: CREDITS, note: "concat_ws(' · ', nullif(x.note, ''), 'Declined: ' || nullif(x.reason, ''))", state: "x.status", at: "x.created_at", find: ["x.note", "x.reason"], href: "/credits?by={user}" },
+  creditOrders: { group: "Link building", one: "credit purchase", many: "credit purchases", icon: "dollar", from: "credit_orders x", own: "x.user_id", where: "x.kind IN ('buy', 'package')", name: `CASE WHEN x.kind = 'package' THEN (x.detail->'package'->>'name') || ' package' ELSE ${CREDITS} END`, note: "concat_ws(' · ', to_char(x.price, 'FM999,999,990.00') || ' ' || x.currency, CASE WHEN x.bonus > 0 THEN x.bonus || ' bonus audit credits' END, 'Promo code ' || nullif(x.promo, ''), nullif(x.error, ''))", state: "CASE x.status WHEN 'created' THEN 'not paid' WHEN 'expired' THEN 'not paid' ELSE x.status END", at: "x.created_at", find: ["x.promo", "x.unit"], href: "/activity/purchases/{id}" },
 
   // ---------- account ----------
   ai: { group: "Account", one: "AI request", many: "AI requests", icon: "sparkle", from: "ai_usage x", own: "x.user_id", name: "replace(x.feature, '_', ' ')", note: "x.model || ' · ' || (x.input_tokens + x.output_tokens) || ' tokens'", at: "x.created_at", find: ["x.feature", "x.model"], id: "bigint" },

@@ -149,14 +149,14 @@ export function RefreshButton() {
     <button type="button" className={cx(ctl, "px-3.5 max-sm:hidden")} disabled={pending} aria-label="Refresh this page's data"
       onClick={() => start(() => { router.refresh(); setAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })); })}>
       <Icon name="refresh" size={15} className={pending ? "pgx-spin" : undefined} />
-      <span>{pending ? "Refreshing…" : at ? `Updated ${at}` : "Refresh"}</span>
+      <span className="md:max-lg:sr-only">{pending ? "Refreshing…" : at ? `Updated ${at}` : "Refresh"}</span>
     </button>
   );
 }
 
 const noSubscribe = () => () => {};
 
-/** Contact search; Ctrl+K (⌘K on a Mac) jumps here from anywhere. */
+/** Contact search; Ctrl+K (⌘K on a Mac) jumps here from anywhere. On a small screen it covers part of the top bar while someone types in it. */
 export function SearchBox() {
   const ref = useRef<HTMLInputElement>(null);
   const mac = useSyncExternalStore(noSubscribe, () => /Mac|iPhone|iPad/.test(navigator.platform), () => false);
@@ -168,7 +168,7 @@ export function SearchBox() {
     return () => window.removeEventListener("keydown", on);
   }, []);
   return (
-    <Form action="/contacts" role="search" className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-300 bg-surface px-3 text-slate-500 shadow-[0_1px_2px_rgb(15_23_42/.05)] transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100 sm:max-w-md">
+    <Form action="/contacts" role="search" className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-300 bg-surface px-3 text-slate-500 shadow-[0_1px_2px_rgb(15_23_42/.05)] transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100 max-lg:focus-within:absolute max-lg:focus-within:inset-x-4 max-lg:focus-within:z-10 sm:max-lg:focus-within:inset-x-8 sm:max-w-md">
       <Icon name="search" size={16} />
       <input ref={ref} name="q" type="search" aria-label="Search contacts" placeholder="Search contacts by email, name or website…"
         className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500" />

@@ -3,7 +3,7 @@ import type { IconName } from "@/components/icons";
 import { GMB_TOOLS } from "./tools";
 
 /** `section`: the category it is listed under inside its menu. */
-export type MenuItem = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string; not?: string };
+export type MenuItem = { href: string; label: string; icon: IconName; count?: "inbox"; exact?: boolean; section?: string; /** addresses below its own that have an item of their own */ not?: string[] };
 
 /** The main dashboard: the first row of the main menu, above the two menus. */
 export const HOME: MenuItem = { href: "/", label: "Dashboard", icon: "dashboard", exact: true };
@@ -23,7 +23,7 @@ export const OUTREACH_MENU: MenuItem[] = [
 ];
 
 export const LINK_MENU: MenuItem[] = [
-  { href: "/link-building", label: "Link campaigns", icon: "campaigns", section: "Plan", not: "/link-building/links" },
+  { href: "/link-building", label: "Link campaigns", icon: "campaigns", section: "Plan", not: ["/link-building/links"] },
   { href: "/link-building/links", label: "My Links", icon: "link", section: "Plan" },
 ];
 
@@ -50,9 +50,11 @@ export const GMB_TOOL_ITEMS: (MenuItem & { tool: string })[] = [...GMB_TOOLS]
   .sort((a, b) => (GMB_KEYS.indexOf(a.key) + 1 || 99) - (GMB_KEYS.indexOf(b.key) + 1 || 99))
   .map((x) => ({ tool: x.key, href: x.href, label: GMB_MENU[x.key]?.label ?? x.label, icon: x.icon, section: GMB_MENU[x.key]?.section ?? "Tools" }));
 export const GMB_ALL: MenuItem = { href: "/gmb", label: "All GMB tools", icon: "grid", exact: true, section: "Overview" };
+/** In the main menu, for an admin and for everyone with a tool that uses credits. */
+export const CREDITS_ITEM: MenuItem = { href: "/credits", label: "Credits", icon: "dollar" };
 export const GMB_BUSINESSES: MenuItem[] = [
   // not lit on /gmb/businesses/google, which has its own item
-  { href: "/gmb/businesses", label: "All businesses", icon: "building", section: "Businesses", not: "/gmb/businesses/google" },
+  { href: "/gmb/businesses", label: "All businesses", icon: "building", section: "Businesses", not: ["/gmb/businesses/google"] },
   { href: "/gmb/birdeye", label: "Birdeye view", icon: "binoculars", section: "Businesses" },
   { href: "/gmb/businesses/google", label: "Business accounts", icon: "store", section: "Businesses" },
 ];
@@ -61,6 +63,7 @@ export const SUPPORT: MenuItem = { href: "/support", label: "Support", icon: "he
 export const SUPPORT_ADMIN = "/support/all";
 export const ADMIN_MENU: MenuItem[] = [
   { href: "/users", label: "Users", icon: "contacts" },
+  CREDITS_ITEM,
   { href: "/activity", label: "Activity", icon: "clock" },
   { href: "/team", label: "Team", icon: "team" },
   { href: "/appearance", label: "Appearance", icon: "palette" },

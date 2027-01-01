@@ -1,5 +1,6 @@
 // Forms of the Business Profile audit: the client's details, and what the teammate reads from the profile.
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Textarea, cx } from "@/components/ui";
 import type { ProfileEntry } from "@/lib/gmb/types";
@@ -60,7 +61,7 @@ function Group({ title, sub, children, className }: { title: string; sub?: strin
 }
 
 /** What the teammate reads from the profile. Empty fields = not measured; the hints say when empty means "none". */
-export function ProfileForm({ clientId, prefill, today, client, googleFill, mapsUrl }: { clientId: string; prefill: ProfileEntry | null; today: string; client: { name: string; phone: string; address: string; website: string }; googleFill?: { placeId: string; name: string; address: string }; mapsUrl: string }) {
+export function ProfileForm({ clientId, prefill, today, left, client, googleFill, mapsUrl }: { clientId: string; prefill: ProfileEntry | null; today: string; /** audit credits left, null when audits use none */ left: number | null; client: { name: string; phone: string; address: string; website: string }; googleFill?: { placeId: string; name: string; address: string }; mapsUrl: string }) {
   const p = prefill;
   return (
     <ActionForm action={startAudit} className="space-y-5">
@@ -114,7 +115,7 @@ export function ProfileForm({ clientId, prefill, today, client, googleFill, maps
 
       <div className={cx("flex flex-wrap items-center gap-3")}>
         <SubmitButton pendingText="Starting…">Run the audit</SubmitButton>
-        <p className="text-xs text-slate-500">The website, AI crawler and speed checks then run automatically (about a minute).</p>
+        <p className="text-xs text-slate-500">{left !== null && <>Uses <b>1</b> audit credit (<Link href="/credits" className="font-medium text-brand-700 hover:underline">{left.toLocaleString("en")} left</Link>). </>}The website, AI crawler and speed checks then run automatically (about a minute).</p>
       </div>
     </ActionForm>
   );

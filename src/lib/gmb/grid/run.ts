@@ -1,7 +1,7 @@
 // Runs grid scans: starts them, searches a few points at a time, and finishes them. The report page drives a
 // scan while it is open; the cron (or the worker) carries on when it is closed and starts scheduled scans.
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { db, t } from "@/db";
+import { db, t, type Executor } from "@/db";
 import { env } from "@/lib/env";
 import { notify } from "@/lib/notify";
 import { newMessageId } from "@/lib/mail/compose";
@@ -9,7 +9,7 @@ import { sendMail } from "@/lib/mail";
 import { owned, type Viewer } from "@/lib/scope";
 import { MAP_SPAN } from "../map-check";
 import { MapsLimitError, positionOf, rankedNear, searchPlaces, type PlaceDetails } from "../places";
-import { credits, spend } from "./credits";
+import { NoCreditsError, holdForScan, spend } from "./credits";
 import { mapAlerts } from "../rank/work";
 import { nextRun } from "./schedule";
 import { findMe, myRanks, rankStats, rankText } from "./stats";
@@ -23,18 +23,12 @@ const WORKERS = 4, PAUSE_MS = 150, TRIES = 3;
 const MAX_LIMIT_HITS = 12;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export class NoCreditsError extends Error {}
+export { NoCreditsError };
 
-export async function startScan(config: GridConfig, userId: string | null, scheduleId: string | null = null): Promise<string> {
-  const need = config.points.length * config.keywords.length, c = await credits();
-  if (c.left != null) {
-    // searches that running scans have promised but not used yet count as gone
-    const [w] = await db.select({ n: sql<number>`coalesce(sum(jsonb_array_length(${t.gridScans.config}->'points') - ${t.gridResults.done}), 0)::int` })
-      .from(t.gridResults).innerJoin(t.gridScans, eq(t.gridScans.id, t.gridResults.scanId)).where(eq(t.gridScans.status, "running"));
-    const left = Math.max(0, c.left - w.n);
-    if (need > left) throw new NoCreditsError(`This scan needs ${need} grid credits and ${left} are left this month. Use fewer points or keywords, or ask an admin to raise the limit in Settings.`);
-  }
-  return db.transaction(async (tx) => {
+/** `on`: the transaction it is part of. Throws NoCreditsError. */
+export async function startScan(config: GridConfig, userId: string | null, scheduleId: string | null = null, on: Executor = db): Promise<string> {
+  return on.transaction(async (tx) => {
+    await holdForScan(tx, userId, config.points.length * config.keywords.length);
     const [scan] = await tx.insert(t.gridScans).values({ config, createdBy: userId, scheduleId }).returning({ id: t.gridScans.id });
     await tx.insert(t.gridResults).values(config.keywords.map((keyword, position) => ({
       scanId: scan.id, position, keyword, data: { biz: [], points: config.points.map(() => ({ s: TODO, list: [], rank: null } as const)) } as KeywordData,
@@ -99,7 +93,7 @@ export async function stepScan(id: string, budgetMs: number): Promise<Progress |
 
   const hits = limited ? (used ? 1 : scan.limitHits + 1) : 0;
   if (hits > MAX_LIMIT_HITS) giveUp(results, touched);
-  await save(touched, used);
+  await save(touched, used, scan);
   const finished = results.every((r) => r.data.points.every((p) => p.s !== TODO));
   // a scan stopped or deleted meanwhile stays stopped
   const [still] = await db.update(t.gridScans).set({
@@ -111,7 +105,7 @@ export async function stepScan(id: string, budgetMs: number): Promise<Progress |
     // stopped while this step was searching: the points left are "not measured", as stopScan marked them
     const left = new Set<Result>();
     giveUp(results, left);
-    await save(left, 0);
+    await save(left, 0, scan);
   }
   return progress(id);
 }
@@ -120,23 +114,23 @@ function giveUp(results: Result[], touched: Set<Result>) {
   for (const r of results) r.data.points.forEach((p, i) => { if (p.s === TODO) { r.data.points[i] = { s: FAILED, list: [], rank: null }; touched.add(r); } });
 }
 
-async function save(rows: Iterable<Result>, used: number) {
+async function save(rows: Iterable<Result>, used: number, scan: Scan) {
   for (const r of rows) {
     const done = r.data.points.filter((p) => p.s !== TODO).length;
     await db.update(t.gridResults).set({ data: r.data, done, avgRank: done === r.data.points.length ? rankStats(myRanks(r.data)).avg : null }).where(eq(t.gridResults.id, r.id));
   }
-  await spend(used);
+  if (used) await spend(used, { id: scan.id, name: scan.config.business.name, ownerId: scan.createdBy });
 }
 
 /** Ends a running scan now: points not searched yet are marked as not measured. */
 export async function stopScan(id: string): Promise<void> {
   const [scan] = await db.update(t.gridScans).set({ status: "done", finishedAt: new Date(), leaseUntil: null, waitUntil: null })
-    .where(and(eq(t.gridScans.id, id), eq(t.gridScans.status, "running"))).returning({ id: t.gridScans.id });
+    .where(and(eq(t.gridScans.id, id), eq(t.gridScans.status, "running"))).returning();
   if (!scan) return;
   const results = await db.select().from(t.gridResults).where(eq(t.gridResults.scanId, id));
   const touched = new Set<Result>();
   giveUp(results, touched);
-  await save(touched, 0);
+  await save(touched, 0, scan);
 }
 
 /** A scheduled scan is finished: tell the person who made the schedule. */

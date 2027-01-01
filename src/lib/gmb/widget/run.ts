@@ -2,8 +2,9 @@ import "server-only";
 // The audit widget's work on the server, the way the form's modes promise it:
 //  - free:   every request gets the free report (the Business Profile audit with its map grid off), emailed.
 //  - manual: requests wait for the owner; Approve runs the full audit (a deep audit on a 7 × 7 grid).
-//  - auto:   the full audit starts on its own up to the form's number a day; without grid credits the free
-//            report goes out instead.
+//  - auto:   the full audit starts on its own up to the form's number a day; without audit or grid credits the
+//            free report goes out instead.
+// The free report and the quick score use no credits, the full audit one audit credit and its grid credits.
 // Reports are built in the background (right after the request, then by the cron tick) and emailed:
 // the visitor never has to keep the page open.
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";

@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { isAdmin, owned, type Viewer } from "@/lib/scope";
 import { evaluate } from "./checks";
 import { checkAiAccess, checkSpeed, checkWebsite } from "./site-check";
+import { returnAuditCredit } from "./audit-credits";
 import { rankAtAddress, rankGrid, readListing } from "./map-check";
 import { SITE_STEPS, STEPS, type AuditResults, type StepName, type StepResult } from "./types";
 
@@ -109,6 +110,7 @@ export async function finishAudit(id: string) {
   const summary = evaluate({ profile: a.profile, results: a.results as AuditResults, keywords: a.keywords, city: client.city, website: a.website });
   await db.transaction(async (tx) => {
     await tx.update(t.gmbAudits).set({ summary, score: summary.score, status: "done", finishedAt: a.finishedAt ?? new Date() }).where(eq(t.gmbAudits.id, id));
+    await returnAuditCredit(tx, a, client.name);
     const failed = summary.checks.filter((c) => c.status === "fail").map((c) => c.key);
     if (failed.length) {
       await tx.insert(t.gmbIssues).values(failed.map((checkKey) => ({ auditId: id, checkKey }))).onConflictDoNothing();

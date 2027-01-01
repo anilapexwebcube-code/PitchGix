@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendJson, uploadImage, type Failed } from "../client";
-import { canChange, launched, unsent } from "@/lib/link-building/status";
+import { canChange, unsent } from "@/lib/link-building/status";
 import type { Saved, SavedMedia } from "@/lib/link-building/store";
 import { useConfirm } from "@/components/confirm";
 import { toast } from "@/components/toast";
@@ -47,10 +47,12 @@ type Wizard = {
   /** Is the business's city in the posting network? */
   open: boolean;
   status: LinkCampaignStatus;
-  /** Credits already used by this campaign. They count as available while it is edited. */
+  /** Credits already used by this campaign. They count as available for it. */
   paid: number;
   /** Adds credits; gives the reason when it did not work. Admins only. */
   topUp: ((amount: number) => Promise<string | null>) | null;
+  /** Saves the draft and opens the Credits page for it; gives the reason when it did not work. */
+  buy: () => Promise<string | null>;
   /** What stops Step 2, once the review was opened. */
   strategyIssues: Issue[];
   /** Opens a step at a field, in the given month. */
@@ -89,22 +91,23 @@ function Stepper({ step, reached, wrong, sent, go }: { step: number; reached: nu
   );
 }
 
-/** `opened` is the campaign being edited; without it the wizard makes a new one. */
-export function CampaignWizard({ opened, terms: now, admin, home, owner = null }: { opened: Opened | null; terms: Terms; admin: boolean; home: string; /** whose campaign an admin has open, if not their own */ owner?: string | null }) {
+/** `opened` is the campaign being edited; without it the wizard makes a new one. `review`: it opens at the last step, after buying credits. */
+export function CampaignWizard({ opened, review: atReview = false, terms: now, admin, home, owner = null }: { opened: Opened | null; review?: boolean; terms: Terms; admin: boolean; home: string; /** whose campaign an admin has open, if not their own */ owner?: string | null }) {
   const router = useRouter();
   const ask = useConfirm();
-  const [step, setStep] = useState(0);
-  const [reached, setReached] = useState(0);
+  const first = atReview ? 2 : 0;
+  const [step, setStep] = useState(first);
+  const [reached, setReached] = useState(first);
   const [business, setBusiness] = useState(opened?.business ?? EMPTY);
   const [media, setAllMedia] = useState(() => (opened ? mediaOf(opened.id, opened.media) : NO_MEDIA));
   const [cleanMedia, setCleanMedia] = useState(media);
   /** The campaign in the database, once there is one. */
   const [record, setRecord] = useState<{ id: string; revision: number; status: LinkCampaignStatus; paid: number } | null>(opened);
   const [saving, setSaving] = useState(false);
-  const [checked, setChecked] = useState(false);
+  const [checked, setChecked] = useState(atReview);
   const [strategy, setStrategy] = useState(opened?.strategy ?? NEW_STRATEGY);
   const [cleanStrategy, setCleanStrategy] = useState(strategy);
-  const [strategyChecked, setStrategyChecked] = useState(false);
+  const [strategyChecked, setStrategyChecked] = useState(atReview);
   const [tried, setTried] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   /** The campaign was just submitted, and the page that says so shows. */
@@ -128,7 +131,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   const errors = checked ? checkBusiness(business) : {};
   const strategyIssues = strategyChecked ? checkStrategy(strategy, business, terms) : [];
   const wrong = Object.keys(errors).length;
-  const review = reviewCampaign(strategy, business, terms), stops = review.problems.length + (review.short && launched(status) ? 1 : 0);
+  const stops = reviewCampaign(strategy, business, terms).problems.length;
   const message = step === 0 && wrong ? { text: `${wrong} field${wrong === 1 ? " needs" : "s need"} your attention.`, bad: true } : step === 1 && strategyIssues.length ? { text: `${strategyIssues[0].text}${strategyIssues.length > 1 ? ` (and ${strategyIssues.length - 1} more)` : ""}`, bad: true } : step === 2 && tried && stops ? { text: `Fix ${stops} problem${stops === 1 ? "" : "s"} before you ${editable ? "submit" : "save"}.`, bad: true } : note;
 
   const unsaved = !sent && (edited || newFiles);
@@ -226,9 +229,16 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
     return { saved, note: `${status === "draft" ? "Draft saved" : "Changes saved"}.` };
   }
   async function topUp(amount: number): Promise<string | null> {
-    const r = await sendJson<{ balance: number }>("POST", "/api/link-campaigns/credits", { amount });
+    const r = await sendJson<{ ok: true }>("POST", "/api/link-campaigns/credits", { amount, campaign: record?.id });
     if ("error" in r) return r.error;
     router.refresh();
+    return null;
+  }
+  async function buy(): Promise<string | null> {
+    const stored = await store();
+    if ("error" in stored) return stored.error;
+    leaving.current = true;
+    router.push(`/credits?campaign=${stored.saved.id}`);
     return null;
   }
   /** Goes to a field once it is on the page. */
@@ -241,10 +251,10 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   }
   /** A step opened before opens freely; the review lists what is still wrong. Only the first pass through Step 1 is checked. */
   function go(to: number) {
-    const first = Object.keys(checkBusiness(business))[0];
-    if (first && step === 0 && to > reached) {
+    const wrongField = Object.keys(checkBusiness(business))[0];
+    if (wrongField && step === 0 && to > reached) {
       setChecked(true);
-      return show(first);
+      return show(wrongField);
     }
     if (to === 2) { setChecked(true); setStrategyChecked(true); }
     setStep(to);
@@ -261,6 +271,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   function finish() {
     setNote(null);
     setTried(stops > 0);
+
     if (!stops) return editable ? setSubmitting(true) : void save();
     show("checks");
   }
@@ -291,12 +302,12 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   function reset() {
     free(media);
     setPicked(null);
-    setStrategyChecked(false);
+    setStrategyChecked(atReview);
     setSent(false);
     setSubmitting(false);
     setTried(false);
-    setStep(0);
-    setReached(0);
+    setStep(first);
+    setReached(first);
     setNote(null);
     if (opened) {
       load(clean);
@@ -323,7 +334,7 @@ export function CampaignWizard({ opened, terms: now, admin, home, owner = null }
   }
 
   return (
-    <Ctx.Provider value={{ business, update: (change) => setBusiness((b) => ({ ...b, ...change })), fill, media, setMedia, errors, strategy, setStrategy, terms, open, status, paid, topUp: admin ? topUp : null, strategyIssues, goTo, clear, blank, fillAgain: picked && (() => void fill(picked)) }}>
+    <Ctx.Provider value={{ business, update: (change) => setBusiness((b) => ({ ...b, ...change })), fill, media, setMedia, errors, strategy, setStrategy, terms, open, status, paid, topUp: admin ? topUp : null, buy, strategyIssues, goTo, clear, blank, fillAgain: picked && (() => void fill(picked)) }}>
       <Stepper step={step} reached={reached} wrong={[!!Object.keys(checkBusiness(business)).length, !!checkStrategy(strategy, business, terms).length]} sent={sent} go={go} />
       {!sent && opened && status === "rejected" && <div className="mb-6"><Notice tone="red"><b className="font-semibold">This campaign was rejected.</b> <span className="whitespace-pre-line break-words">{opened.rejectReason}</span></Notice></div>}
       <Card padded={false}>

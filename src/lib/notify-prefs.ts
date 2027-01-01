@@ -1,6 +1,6 @@
 // Which notifications a person wants in their bell. Safe to import from client components (no server code).
 // Everything is on until they switch it off. A kind that is not in the list can never be switched off: mailbox and
-// email problems, and any new kind until it gets a line here, so nothing important goes missing by accident.
+// email problems, credits and payments, and any new kind until it gets a line here, so nothing important goes missing by accident.
 import type { IconName } from "@/components/icons";
 import type { NotificationKind } from "@/db/schema";
 import { BUSINESS_TOOLS, type ToolKey } from "./tools";

@@ -202,7 +202,7 @@ async function Body() {
       <div id="grid-credits" className="scroll-mt-20" />
       <Card title="Map rank grid scan" description="One credit is one point searched for one keyword. A 5 × 5 grid with two keywords uses 50.">
         <ActionForm action={saveGridCredits}>
-          <Field label="Credits for the whole team each month" hint="The count starts again on the 1st. Use 0 for no limit. Very large numbers can make Google slow the scans down.">
+          <Field label="Credits of each admin each month" hint="For admins without a package. What other users get is on the Credits page, under Users and prices. Use 0 for no limit.">
             <div className="flex max-w-md gap-2">
               <Input name="gridMonthlyCredits" type="number" min={0} max={1000000} step={1} required defaultValue={s.gridMonthlyCredits} className="flex-1" />
               <SubmitButton>Save limit</SubmitButton>
@@ -210,7 +210,7 @@ async function Body() {
           </Field>
         </ActionForm>
       </Card>
-      <LinkBuildingCard rates={s.linkRates} cities={s.linkCities} />
+      <LinkBuildingCard rates={s.linkRates} cities={s.linkCities} payments={s.stripeKeyEnc ? (s.stripeMode === "live" ? "live" : "test") : ""} />
       <div id="pagespeed" className="scroll-mt-20" />
       <Card title="Google PageSpeed (Business Profile audit)" description="The audit measures mobile and desktop speed with Google PageSpeed Insights, which is free. Without a key Google allows a small shared number of tests; a free key from your own Google Cloud project gives the audit its own limit."
           actions={s.pagespeedKeyEnc ? <Badge tone="green" dot>Key saved</Badge> : <Badge tone="gray" dot>No key</Badge>}>

@@ -9,13 +9,14 @@ import { ON_REPORT_DOMAIN, readDomainPath } from "@/lib/share-links/rules";
 // The free GMB tools (pages and their /api/gmb/* routes) work without an account: each route limits itself
 // per person, per network and per day (src/lib/gmb/tool-allowance.ts).
 // The Google sign-in callback checks the session itself (a client using a Business Profile invite link has none).
+// /api/stripe/hook accepts only messages that Stripe signed.
 // /api/gmb/pdf and /api/gmb/docx check themselves: a signed-in teammate (?audit=) or a client report link (?token=).
-const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/report-domain$/, /^\/api\/cron/, /^\/api\/brand\/logo$/, /^\/api\/oauth\/google\/callback$/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv|deep-pdf|deep-docx|site-pdf|site-docx|rank-pdf|rank-docx)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/api\/contact$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/(privacy|terms|contact)$/, /^\/(robots\.txt|sitemap\.xml|llms\.txt)$/, /^\/embed\/audit\/[\w-]+$/, /^\/api\/embed\/audit$/, /^\/api\/gmb\/review-hook\/[\w-]+$/];
+const PUBLIC = [/^\/login/, /^\/logout$/, /^\/session-ended$/, /^\/setup/, /^\/t\//, /^\/u\//, /^\/r\//, /^\/api\/health/, /^\/api\/report-domain$/, /^\/api\/cron/, /^\/api\/brand\/logo$/, /^\/api\/oauth\/google\/callback$/, /^\/api\/ext\//, /^\/api\/gmb\/(pdf|docx|grid-pdf|grid-csv|deep-pdf|deep-docx|site-pdf|site-docx|rank-pdf|rank-docx)$/, /^\/api\/gmb\/(resolve-maps-link|search-places|place-reviews|review-response|meta-tags|suspension-check|suspension-check\/download)$/, /^\/api\/contact$/, /^\/home$/, /^\/(free-tools|ai-review-response-generator|google-review-link|meta-tag-generator|gbp-suspension-checker)$/, /^\/(privacy|terms|contact)$/, /^\/(robots\.txt|sitemap\.xml|llms\.txt)$/, /^\/embed\/audit\/[\w-]+$/, /^\/api\/embed\/audit$/, /^\/api\/gmb\/review-hook\/[\w-]+$/, /^\/api\/stripe\/hook$/];
 
 // The signed-in app's sections (folders of src/app/(app)) and the APIs. A visitor who is not signed in is sent
 // to the sign-in page only for these; any other address (a mistyped or old link) gets the 404 page. Every app
 // page checks the session itself too, so a section missing here still lands on sign-in, just one step later.
-const APP = /^\/(account|activity|appearance|campaigns|contacts|deals|extension|gmb|inbox|link-building|lists|mailboxes|replies|reply-desk|sales|settings|support|suppression|team|templates|welcome|api)(\/|$)/;
+const APP = /^\/(account|activity|appearance|campaigns|contacts|credits|deals|extension|gmb|inbox|link-building|lists|mailboxes|replies|reply-desk|sales|settings|support|suppression|team|templates|welcome|api)(\/|$)/;
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

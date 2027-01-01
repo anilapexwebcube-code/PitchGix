@@ -45,6 +45,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/gmb/extension", destination: "/extension", permanent: true },
       { source: "/reply-desk/extension", destination: "/extension", permanent: true },
+      // notifications and bookmarks from when the Credits page was in Link Building
+      { source: "/link-building/credits", destination: "/credits", permanent: false },
     ];
   },
   cacheComponents: true,

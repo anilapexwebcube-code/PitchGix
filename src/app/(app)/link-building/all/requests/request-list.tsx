@@ -20,8 +20,8 @@ function DecisionPopup({ request: r, decision, onClose }: { request: AnyRequest;
   const { pending, act, router } = useAct();
   const [reply, setReply] = useState(""), [tried, setTried] = useState(false), missing = decision === "reject" && !reply.trim();
   const who = r.by?.name ?? "The user", erases = decision === "approve" && r.kind === "deletion";
-  const text = erases ? `The campaign is deleted now, with its plan, links, reports and history.${r.campaign && launched(r.campaign.status) ? " Credits of links that were not posted come back." : ""} This cannot be undone.`
-    : decision === "approve" ? `${who} can edit the campaign until you mark the request as completed. You can edit it too.${r.campaign && launched(r.campaign.status) ? " Links added to it use credits at once, and links removed give them back." : ""}`
+  const text = erases ? `The campaign is deleted now, with its plan, links, reports and history.${r.campaign && launched(r.campaign.status) ? (r.campaign.prepaid ? " Credits of links that were not posted come back." : " Credits of published links stay used.") : ""} This cannot be undone.`
+    : decision === "approve" ? `${who} can edit the campaign until you mark the request as completed. You can edit it too.${r.campaign && launched(r.campaign.status) ? (r.campaign.prepaid ? " Links added to it use credits at once, and links removed give them back." : " Each link uses its credits when it is published.") : ""}`
     : decision === "reject" ? `The campaign stays as it is. ${who} sees your reason.` : `${who} is told that the changes are made, and can no longer edit the campaign.`;
   const send = () => act(() => linkCampaign.decide(r.id, r.kind, decision, reply.trim()), () => { onClose(); router.refresh(); });
   return (

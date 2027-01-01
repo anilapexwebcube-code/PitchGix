@@ -5,6 +5,7 @@ import { db, t } from "@/db";
 import { audit, hashPassword, passwordSchema, requireAdmin } from "@/lib/auth";
 import { run, str } from "@/lib/action";
 import { revokeTokens } from "@/lib/api-tokens";
+import { releaseCard } from "@/lib/link-building/credit-orders";
 import { allowLinkDownload } from "@/lib/link-building/csv-access";
 import type { ActionResult } from "@/components/forms";
 import { TOOL_KEYS } from "@/lib/tools";
@@ -47,6 +48,7 @@ export async function updateTeam(_p: ActionResult, f: FormData): Promise<ActionR
     return `Saved. Members of ${v.name} see these tools the next time a page loads.`;
   });
 }
+
 
 export async function deleteTeam(_p: ActionResult, f: FormData): Promise<ActionResult> {
   const admin = await requireAdmin();
@@ -130,7 +132,7 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
         await revokeTokens(id);
       }
       await audit(admin.id, target.active ? "team.deactivate" : "team.activate", { email: target.email });
-      return;
+      return target.active && (await releaseCard(id)) ? `${target.name} is disabled. Their saved card was removed, so nothing more is charged for credits.` : undefined;
     }
     if (op === "role") {
       const role = target.role === "admin" ? "member" : "admin";
@@ -141,7 +143,7 @@ export async function updateMember(_p: ActionResult, f: FormData): Promise<Actio
       }
       await db.update(t.users).set({ role }).where(eq(t.users.id, id));
       await audit(admin.id, "team.role", { email: target.email, role });
-      return;
+      return undefined;
     }
     throw new Error("Unknown action.");
   });

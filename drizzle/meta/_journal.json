@@ -267,6 +267,34 @@
       "when": 1798483030057,
       "tag": "0037_support_ticket_column_order",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798573581252,
+      "tag": "0038_credits_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798576985319,
+      "tag": "0039_credit_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798653751965,
+      "tag": "0040_team_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798667164818,
+      "tag": "0041_user_credits",
+      "breakpoints": true
     }
   ]
 }

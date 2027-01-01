@@ -86,11 +86,11 @@ export function Card({ title, description, actions, children, className, padded 
 }
 
 /** A Card whose body opens and closes from a "Show / Hide" button in its header (no script needed). */
-export function CollapsibleCard({ title, description, children, defaultOpen = false, className }: {
-  title: ReactNode; description?: ReactNode; children?: ReactNode; defaultOpen?: boolean; className?: string;
+export function CollapsibleCard({ title, description, children, defaultOpen = false, className, id }: {
+  title: ReactNode; description?: ReactNode; children?: ReactNode; defaultOpen?: boolean; className?: string; id?: string;
 }) {
   return (
-    <details open={defaultOpen} className={cx("group rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", className)}>
+    <details id={id} open={defaultOpen} className={cx("group scroll-mt-20 rounded-2xl border border-[var(--pgx-card-border)] bg-surface shadow-[var(--pgx-card-shadow)]", className)}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 group-open:rounded-b-none group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
         <div>
           <h2 className="text-[0.9375rem] font-semibold text-slate-900">{title}</h2>

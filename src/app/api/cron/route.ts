@@ -14,6 +14,7 @@ import { userStatsTick } from "@/lib/users/stats";
 import { widgetTick } from "@/lib/gmb/widget/run";
 import { siteAuditTick } from "@/lib/site-audit/run";
 import { domainTick } from "@/lib/share-links/domain";
+import { creditsTick } from "@/lib/link-building/credit-orders";
 
 export const maxDuration = 60;
 
@@ -40,6 +41,7 @@ async function handle(req: Request) {
     // site audit crawls read pages alongside (both mostly wait on other servers)
     await Promise.all([
       gridTick(Math.min(started + 42_000, Date.now() + 25_000)).catch((e) => console.error("[grid] tick", e)),
+      creditsTick(started + 44_000).catch((e) => console.error("[credits] tick", e)),
       siteAuditTick(started + 44_000).catch((e) => console.error("[site audit] tick", e)),
       reviewsTick(started + 44_000).catch((e) => console.error("[reviews] tick", e)),
       healthTick(started + 44_000).catch((e) => console.error("[birdeye] tick", e)),
