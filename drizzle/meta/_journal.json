@@ -295,6 +295,20 @@
       "when": 1798667164818,
       "tag": "0041_user_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798836795424,
+      "tag": "0042_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798840370570,
+      "tag": "0043_assistant_chats",
+      "breakpoints": true
     }
   ]
 }

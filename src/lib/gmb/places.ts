@@ -235,6 +235,20 @@ export async function findListings(input: string): Promise<PlaceDetails[]> {
   return rowsOf(data).slice(0, 8);
 }
 
+/**
+ * Like findListings, but when several branches have the name it lists them (at most 8) instead of asking for the area.
+ * Google sends the listings themselves as soon as the map has a place to stand; seen from this far it still picks by the words.
+ */
+export async function findBranches(input: string): Promise<PlaceDetails[]> {
+  try { return await findListings(input); }
+  catch (e) {
+    if (!(e instanceof PlacesNarrowError)) throw e;
+    const rows = await rankedNear(input.trim().replace(/\s+/g, " "), 22, 79, 3_000_000);
+    if (!rows.length) throw e;
+    return rows.slice(0, 8);
+  }
+}
+
 /** Listings on Google Maps for the search, for the client form (its errors say the fields can be filled by hand). */
 export async function searchPlaces(input: string): Promise<PlaceDetails[]> {
   try { return await findListings(input); }

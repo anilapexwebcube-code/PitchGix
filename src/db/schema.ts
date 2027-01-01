@@ -20,6 +20,7 @@ import type { Finding, PageData, RunDelta, RunExtras, RunStatus, RunSummary, Sit
 import type { ContactEnquiryType } from "../lib/contact-enquiry";
 import type { RichDoc } from "../components/support/rich-text";
 import type { IssueType, Priority, Status as TicketStatus } from "../lib/support/tickets";
+import type { Plan as AssistantPlan, RunState as AssistantRunState } from "../lib/assistant/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -1962,3 +1963,26 @@ export const supportFiles = pgTable("support_files", {
   data: bytea("data").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("support_files_ticket_idx").on(t.ticketId)]);
+
+// ---------- Assistant ----------
+// One row per message to the assistant with what came of it, seen only by its own user (src/lib/assistant/store.ts). See docs/rank-assistant-study.md.
+
+export const assistantRuns = pgTable("assistant_runs", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** the conversation: the id of its first message */
+  chatId: uuid("chat_id").notNull(),
+  /** the request in the user's words */
+  text: text("text").notNull(),
+  status: text("status").$type<AssistantRunState>().notNull(),
+  /** the steps with their costs, and once it runs how far each one is */
+  plan: jsonb("plan").$type<AssistantPlan>().notNull(),
+  /** a step is being worked on until then: nobody else starts one */
+  busyUntil: ts("busy_until"),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+}, (t) => [
+  index("assistant_runs_owner_idx").on(t.ownerId, t.createdAt),
+  index("assistant_runs_chat_idx").on(t.chatId, t.createdAt),
+  check("assistant_runs_status_ck", sql`${t.status} in ('planned', 'answered', 'running', 'done', 'partly', 'failed', 'stopped', 'replaced')`),
+]);

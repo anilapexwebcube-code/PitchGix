@@ -193,7 +193,7 @@ function BulkDialog({ rows, business, templates, onClose }: { rows: ReviewItem[]
               );
             })}
           </ul>
-          <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3.5">
+          <div data-corner="bar" className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3.5">
             {business.connected && <Button type="button" onClick={post} disabled={!!busy || !good.length}><Icon name="send" size={15} />{busy === "post" ? "Posting…" : `Post ${good.length} on Google`}</Button>}
             <Button type="button" variant={business.connected ? "secondary" : "primary"} disabled={!!busy || !good.length}
               onClick={async () => { if (await run("keep", () => bulkKeepAction(business.id, good.map((i) => ({ reviewId: i.reviewId, text: i.text }))), "Kept under Waiting for you.")) onClose(true); }}>

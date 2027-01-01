@@ -340,7 +340,7 @@ export function CampaignWizard({ opened, review: atReview = false, terms: now, a
       <Card padded={false}>
         {sent && record ? <SubmitDone id={record.id} restart={restart} /> : step === 0 ? <BusinessSetupStep /> : step === 1 ? <CampaignStrategyStep /> : <ReviewStep />}
 
-        {!sent && <div className="sticky bottom-0 z-10 border-t border-line bg-surface px-5 py-4">
+        {!sent && <div data-corner="bar" className="sticky bottom-0 z-10 border-t border-line bg-surface px-5 py-4">
           <p role="status" className={cx("text-sm", message && "mb-3", message?.bad ? "text-red-700" : "text-slate-600")}>{message?.text}</p>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button variant="secondary" onClick={step ? () => go(step - 1) : cancel}><Icon name="arrowRight" size={15} className="rotate-180" />{step ? "Back" : "Cancel"}</Button>

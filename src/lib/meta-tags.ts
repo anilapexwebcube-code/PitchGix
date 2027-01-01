@@ -45,7 +45,7 @@ function clipText(value: string, limit: number) {
   return (wordBoundary > limit * 0.65 ? clipped.slice(0, wordBoundary) : clipped).trim().replace(/[,:;–—-]+$/g, "");
 }
 
-export async function generateMetaTags(input: { url: string; keyword: string; userId: string | null }) {
+export async function generateMetaTags(input: { url: string; keyword: string; userId: string | null; /** how the three options of before should change */ change?: string }) {
   let url: URL;
   try {
     url = normalizeUrl(input.url);
@@ -78,6 +78,7 @@ export async function generateMetaTags(input: { url: string; keyword: string; us
     ].join("\n"),
     input: JSON.stringify({
       focusKeyword: input.keyword.trim(),
+      ...(input.change && { whatTheUserWantsChanged: input.change.slice(0, 7000) }),
       existingTitle: page.title,
       existingMetaDescription: page.description,
       firstHeading: page.h1,

@@ -21,16 +21,21 @@ export async function credits(ownerId: string | null): Promise<Credits> {
   return { ...grid, used, resets: acc.periodEnd };
 }
 
-/** Throws when a scan of `need` searches is too much. Searches that running scans of the same user have promised but not used yet count as gone. */
+/** Searches that the running scans of a user have promised but not used yet. */
+export async function promised(ownerId: string | null, on: Executor = db): Promise<number> {
+  const s = t.gridScans;
+  const [w] = await on.select({ n: sql<number>`coalesce(sum(jsonb_array_length(${s.config}->'points') - ${t.gridResults.done}), 0)::int` })
+    .from(t.gridResults).innerJoin(s, eq(s.id, t.gridResults.scanId)).where(and(eq(s.status, "running"), ownerId ? eq(s.createdBy, ownerId) : isNull(s.createdBy)));
+  return w.n;
+}
+
+/** Throws when a scan of `need` searches is too much. Promised searches count as gone. */
 export async function holdForScan(tx: Executor, ownerId: string | null, need: number): Promise<void> {
   await noCredits(async () => {
     const id = await accountOf(ownerId, tx), { left } = await heldBalance(tx, id, "grid");
     if (left === null) return;
-    const s = t.gridScans;
-    const [w] = await tx.select({ n: sql<number>`coalesce(sum(jsonb_array_length(${s.config}->'points') - ${t.gridResults.done}), 0)::int` })
-      .from(t.gridResults).innerJoin(s, eq(s.id, t.gridResults.scanId)).where(and(eq(s.status, "running"), ownerId ? eq(s.createdBy, ownerId) : isNull(s.createdBy)));
-    const free = Math.max(0, left - w.n);
-    if (need > free) throw new NoCreditsError(`This scan needs ${need.toLocaleString("en")} grid credits and ${free.toLocaleString("en")} are left${w.n ? ", because other scans are still running" : ""}. Use fewer points or keywords, or get more grid credits on the Credits page.`);
+    const waiting = await promised(ownerId, tx), free = Math.max(0, left - waiting);
+    if (need > free) throw new NoCreditsError(`This scan needs ${need.toLocaleString("en")} grid credits and ${free.toLocaleString("en")} are left${waiting ? ", because other scans are still running" : ""}. Use fewer points or keywords, or get more grid credits on the Credits page.`);
   });
 }
 

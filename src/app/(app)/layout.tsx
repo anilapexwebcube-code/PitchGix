@@ -18,6 +18,8 @@ import { buttonClass, cx } from "@/components/ui";
 import { makesReports } from "@/lib/report-brand/rules";
 import { AccountMenu, CreditsMenu, NotificationBell } from "@/components/top-menus";
 import { topBalances } from "@/lib/link-building/credits";
+import { Assistant } from "@/components/assistant";
+import { hasAssistant } from "@/lib/assistant/types";
 
 // the browser tab shows the platform's own name too
 export async function generateMetadata() {
@@ -61,6 +63,12 @@ async function NewCampaign() {
 async function Compose() {
   const u = await requireUser({ allowNo2fa: true });
   return u.tools.includes("outreach") ? <ComposeHost userId={u.id} /> : null;
+}
+
+/** The assistant, for users with at least one tool it can use: a round button in the corner that opens the chat. */
+async function MyAssistant() {
+  const u = await requireUser({ allowNo2fa: true });
+  return hasAssistant(u.tools) ? <Assistant /> : null;
 }
 
 /** The user's credits: only for users with a tool that uses them. */
@@ -152,6 +160,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
+      <Suspense fallback={null}><MyAssistant /></Suspense>
       <Suspense fallback={null}><Compose /></Suspense>
     </div>
   );

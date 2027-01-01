@@ -61,7 +61,7 @@ export function BulkBar({ picked, one, known, onClear, onTags, onDelete, deleteT
     if (r?.ok) { toast.success(r.message ?? "Done."); setOpen(""); setAdd([]); setDrop([]); onClear(); } else toast.error(r?.error ?? "We couldn't reach the server. Try again.");
   };
   return (
-    <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-brand-500 bg-surface px-4 py-3 shadow-xl">
+    <div data-corner="bar" className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-brand-500 bg-surface px-4 py-3 shadow-xl">
       <p className="mr-auto text-sm font-semibold text-slate-900" role="status">{count(picked.length, one)} ticked</p>
       {children}
       <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setOpen("tags")}><Icon name="tag" size={14} />Change tags</button>

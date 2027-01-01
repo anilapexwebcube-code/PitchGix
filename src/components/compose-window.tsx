@@ -312,7 +312,7 @@ export function ComposeWindow({ userId, start, call, small, big, right, top, not
   return (
     <>
       {big && !small && <div className="fixed inset-0 z-40 hidden bg-slate-950/50 sm:block" onClick={() => onSize({ big: false })} aria-hidden />}
-      <section ref={root} role="dialog" aria-labelledby={titleId} onKeyDownCapture={enter} style={{ "--right": `${right}px` } as React.CSSProperties}
+      <section ref={root} data-corner="full" role="dialog" aria-labelledby={titleId} onKeyDownCapture={enter} style={{ "--right": `${right}px` } as React.CSSProperties}
         onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); void close(); } }}
         onDragOver={(e) => { if (ready && !bulk && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
         onDrop={(e) => { if (ready && !bulk && e.dataTransfer.files.length && !e.defaultPrevented) { e.preventDefault(); attach(e.dataTransfer.files); } }}

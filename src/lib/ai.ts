@@ -26,18 +26,28 @@ export async function aiEnabled(): Promise<boolean> {
   }
 }
 
-async function client(): Promise<OpenAI> {
+async function client(timeout?: number): Promise<OpenAI> {
   const enc = (await getSettings()).openaiKeyEnc;
   if (!enc) throw new Error("AI is off. An admin can add an OpenAI API key in Settings, under AI replies.");
-  return new OpenAI({ apiKey: decrypt(enc), maxRetries: 1, timeout: 45_000 });
+  return new OpenAI({ apiKey: decrypt(enc), ...(timeout ? { maxRetries: 0, timeout } : { maxRetries: 1, timeout: 45_000 }) });
 }
+
+/** Too many requests in a short time: the same request works a little later. */
+export class AiBusyError extends Error {}
+/** The account is out of credit or out of requests for today: trying again does not help. */
+export class AiSpentError extends Error {}
 
 /** Turns SDK errors into messages a teammate can act on. */
 function friendly(e: unknown): Error {
   if (e instanceof OpenAI.AuthenticationError) return new Error("OpenAI did not accept the API key. An admin can update it in Settings, under AI replies.");
   if (e instanceof OpenAI.PermissionDeniedError) return new Error("This OpenAI key may not use the model. Check the key's project permissions on platform.openai.com.");
-  if (e instanceof OpenAI.RateLimitError && e.code === "insufficient_quota") return new Error("The OpenAI account has no credit left. Add credit under Billing on platform.openai.com, then try again.");
-  if (e instanceof OpenAI.RateLimitError) return new Error("OpenAI is not taking more requests right now. Try again in a minute. If it keeps happening, look at Limits and Billing on platform.openai.com.");
+  if (e instanceof OpenAI.RateLimitError && e.code === "insufficient_quota") return new AiSpentError("The OpenAI account has no credit left. Add credit under Billing on platform.openai.com, then try again.");
+  const day = e instanceof OpenAI.RateLimitError && e.message.match(/per day[^:]*(?:: Limit (\d[\d,]*\d|\d))?/i);
+  if (day) return new AiSpentError(`This OpenAI account may make only ${day[1] ? `${day[1]} requests` : "a few requests"} a day, and today's are used up. An admin can add a payment method on platform.openai.com, under Billing, to raise the limit.`);
+  // a limit that opens again only much later, such as the tokens of a free account
+  const secs = e instanceof OpenAI.RateLimitError ? Number(e.headers?.get("retry-after")) || 0 : 0;
+  if (secs > 600) return new AiSpentError(`This OpenAI account has used up what it may use for now. It opens again in about ${secs < 7200 ? `${Math.ceil(secs / 60)} minutes` : secs < 172_800 ? `${Math.round(secs / 3600)} hours` : `${Math.round(secs / 86_400)} days`}. An admin can add a payment method on platform.openai.com, under Billing, to raise the limit.`);
+  if (e instanceof OpenAI.RateLimitError) return new AiBusyError("OpenAI is not taking more requests right now. Try again in a minute. If it keeps happening, look at Limits and Billing on platform.openai.com.");
   if (e instanceof OpenAI.APIConnectionError) return new Error("Could not reach OpenAI. Try again.");
   if (e instanceof OpenAI.APIError) return new Error(`OpenAI error${e.status ? ` ${e.status}` : ""}: ${e.message}`);
   return e instanceof Error ? e : new Error(String(e));
@@ -49,9 +59,9 @@ function friendly(e: unknown): Error {
  */
 export async function askStructured<S extends z.ZodType>(o: {
   feature: string; userId: string | null; system: string; input: string; schema: S; name: string;
-  effort?: "none" | "low" | "medium" | "high"; maxOutputTokens?: number;
+  effort?: "none" | "low" | "medium" | "high"; maxOutputTokens?: number; /** ms; for someone who waits for the answer: then it is not tried twice */ timeout?: number;
 }): Promise<z.infer<S>> {
-  const ai = await client();
+  const ai = await client(o.timeout);
   let res;
   try {
     res = await ai.responses.parse({
