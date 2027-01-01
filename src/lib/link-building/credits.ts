@@ -1,5 +1,5 @@
 // The Credits page: the transactions of one account, what used its credits, and the credits users ask for. Everyone sees
-// their own account and no other; an admin can open anyone's.
+// their own account and no other; an admin can open anyone's, and reads the transactions of all of them in one list.
 import "server-only";
 import { and, count, desc, eq, gte, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db, t } from "@/db";
@@ -21,15 +21,20 @@ export type Show = "all" | "added" | "used";
 export const readShow = (x: unknown): Show => (x === "added" || x === "used" ? x : "all");
 const c = t.linkCredits, acc = t.creditAccounts;
 
-/** Whose credits a page is about: the user's own, or for an admin those of the account in the address. Everything below reads one account, and this is the only way to it. */
+/** Whose credits a page is about: the user's own, or for an admin those of the account in the address. What is below reads one account, and this is the only way to it. */
 export async function pickAccount(user: Actor, account: string): Promise<Account> {
   const [picked] = isAdmin(user) && isUuid(account) ? await db.select({ id: acc.id }).from(acc).where(eq(acc.id, account)) : [];
   return getAccount(picked?.id ?? (await accountOf(user.id)));
 }
 
-/** The balances behind the credits button in the top bar, each only for who has a tool that uses it. A grid balance is null without a limit. */
+/** Whose transactions a page lists: null = those of every user, which an admin gets on their own page unless they ask for theirs (`who` = "mine"). Anyone else gets the account of the page. */
+export const historyOf = (user: Actor, x: Account, who: unknown): Account | null => (isAdmin(user) && x.userId === user.id && who !== "mine" ? null : x);
+
+/** The balances behind the credits button in the top bar, each for who has a tool that uses it, or bought some. A grid balance is null without a limit. */
 export type Balances = {
   link: { left: number; low: boolean; citation: number; niche: number; city: number } | null; audit: { left: number; used: boolean } | null; grid: { left: number | null } | null; package: string;
+  /** bought, also with a package, but the user has no tool that uses them yet */
+  waiting: CreditUnit[];
   /** monthly packages are offered */
   packages: boolean;
   /** the words of the link to more credits */
@@ -41,9 +46,11 @@ export async function topBalances(user: { id: string; role: string; tools: reado
   if (!units.length) return null;
   try {
     const x = await getAccount(await accountOf(user.id)), [{ linkCreditPlan: plan, linkRates: r, stripeKeyEnc }, now] = await Promise.all([getSettings(), balances(x.id)]), link = now.link.left ?? 0;
+    // the free grid credits of the month alone do not show without the tool
+    const waiting = UNIT_KEYS.filter((u) => !units.includes(u) && (now[u].extra > 0 || (active(x) && x.package![u] > 0))), shows = (u: CreditUnit) => units.includes(u) || waiting.includes(u);
     return {
-      link: units.includes("link") ? { left: link, low: link < x.auto.below, citation: r.citation.credits, niche: r.niche.credits, city: r.city.credits } : null,
-      audit: units.includes("audit") ? { left: now.audit.left ?? 0, used: plan.chargeAudits } : null, grid: units.includes("grid") ? { left: now.grid.left } : null, package: active(x) ? x.package!.name : "", packages: plan.packages.length > 0,
+      waiting, link: shows("link") ? { left: link, low: units.includes("link") && link < x.auto.below, citation: r.citation.credits, niche: r.niche.credits, city: r.city.credits } : null,
+      audit: shows("audit") ? { left: now.audit.left ?? 0, used: plan.chargeAudits } : null, grid: shows("grid") ? { left: now.grid.left } : null, package: active(x) ? x.package!.name : "", packages: plan.packages.length > 0,
       get: getWord(plan, units, !!stripeKeyEnc, user.role === "admin"),
     };
   } catch (e) {
@@ -52,22 +59,25 @@ export async function topBalances(user: { id: string; role: string; tools: reado
   }
 }
 
-export type Transaction = { id: number; unit: CreditUnit; pool: "month" | "pack"; kind: LinkCreditKind; amount: number; note: string; balance: number; createdAt: Date; campaignId: string | null; ownerId: string | null; userId: string | null };
+export type Transaction = { id: number; unit: CreditUnit; pool: "month" | "pack"; kind: LinkCreditKind; amount: number; note: string; balance: number; createdAt: Date; campaignId: string | null; ownerId: string | null; userId: string | null; accountId: string; /** whose credits they are; null for the workspace, and for a removed user */ holder: string | null };
 type Filter = { show: Show; units: CreditUnit[] };
-const filtered = (x: Account, { show, units }: Filter) => and(eq(c.accountId, x.id), inArray(c.unit, units), show === "all" ? undefined : show === "used" ? inArray(c.kind, USED) : sql`${c.kind} not in ('usage', 'refund')`);
-async function rowsOf(x: Account, where: SQL | undefined, limit: number, offset: number): Promise<Transaction[]> {
-  // every transaction counts in the balance, also those that are not shown
-  const run = db.select({ id: c.id, balance: sql<number>`sum(${c.amount}) over (partition by ${c.unit} order by ${c.id})`.mapWith(Number).as("balance") }).from(c).where(eq(c.accountId, x.id)).as("run");
-  return db.select({ id: c.id, unit: c.unit, pool: c.pool, kind: c.kind, amount: c.amount, note: c.note, balance: run.balance, createdAt: c.createdAt, campaignId: c.campaignId, ownerId: c.ownerId, userId: c.userId })
-    .from(c).innerJoin(run, eq(run.id, c.id)).where(where).orderBy(desc(c.id)).limit(limit).offset(offset);
+const filtered = (x: Account | null, { show, units }: Filter) => and(x ? eq(c.accountId, x.id) : undefined, inArray(c.unit, units), show === "all" ? undefined : show === "used" ? inArray(c.kind, USED) : sql`${c.kind} not in ('usage', 'refund')`);
+async function rowsOf(where: SQL | undefined, limit: number, offset: number): Promise<Transaction[]> {
+  const shown = db.select({ id: c.id, accountId: c.accountId }).from(c).where(where).orderBy(desc(c.id)).limit(limit).offset(offset).as("shown");
+  // every transaction of these accounts counts in the balance, also those that are not shown
+  const run = db.select({ id: c.id, balance: sql<number>`sum(${c.amount}) over (partition by ${c.accountId}, ${c.unit} order by ${c.id})`.mapWith(Number).as("balance") }).from(c).where(inArray(c.accountId, db.select({ id: shown.accountId }).from(shown))).as("run");
+  return db.select({ id: c.id, unit: c.unit, pool: c.pool, kind: c.kind, amount: c.amount, note: c.note, balance: run.balance, createdAt: c.createdAt, campaignId: c.campaignId, ownerId: c.ownerId, userId: c.userId, accountId: c.accountId, holder: acc.userId })
+    .from(shown).innerJoin(c, eq(c.id, shown.id)).innerJoin(run, eq(run.id, c.id)).innerJoin(acc, eq(acc.id, c.accountId)).orderBy(desc(c.id));
 }
-/** Newest first. `balance`: what there was of that kind of credit right after it. */
-export async function listTransactions(x: Account, { page, ...filter }: Filter & { page: number }): Promise<{ rows: Transaction[]; total: number; page: number }> {
+/** Newest first; `x` as historyOf() gives it. `balance`: what its account had of that kind of credit right after it. */
+export async function listTransactions(x: Account | null, { page, ...filter }: Filter & { page: number }): Promise<{ rows: Transaction[]; total: number; page: number }> {
   const where = filtered(x, filter), total = await db.$count(c, where), at = Math.min(Math.max(1, page), Math.max(1, Math.ceil(total / PER_PAGE)));
-  return { rows: await rowsOf(x, where, PER_PAGE, (at - 1) * PER_PAGE), total, page: at };
+  return { rows: await rowsOf(where, PER_PAGE, (at - 1) * PER_PAGE), total, page: at };
 }
 /** For the CSV file. */
-export const allTransactions = (x: Account, filter: Filter) => rowsOf(x, filtered(x, filter), 20_000, 0);
+export const allTransactions = (x: Account | null, filter: Filter) => rowsOf(filtered(x, filter), 20_000, 0);
+/** Whose line it is, for an admin: who the credits belong to. */
+export const holderOf = (r: Transaction) => r.ownerId ?? r.holder;
 
 /** Credits of one kind used on each of the last days, today last. */
 export async function dailyUse(x: Account, unit: CreditUnit, days: number, timezone: string): Promise<{ day: string; value: number }[]> {

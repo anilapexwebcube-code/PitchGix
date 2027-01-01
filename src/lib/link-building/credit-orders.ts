@@ -3,7 +3,7 @@
 // when Stripe sends them back, Stripe's own messages ask at once (hook), and creditsTick() asks for the rest. That one also
 // charges the saved cards: for packages that go on, and for automatic top-ups.
 import "server-only";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db, t, type Executor } from "@/db";
 import { audit } from "@/lib/audit-log";
 import { env } from "@/lib/env";
@@ -314,9 +314,9 @@ export async function confirmOrder(user: Actor, id: string): Promise<{ state: "p
   if (row.status !== "paid" && (await settle(await needKey(), row, true)) !== "paid") return { state: "waiting", row };
   return { state: "paid", row: (await db.select().from(o).where(eq(o.id, id)))[0] };
 }
-/** What was paid for an account, newest first. */
-export async function listOrders(x: Account, limit = 12): Promise<CreditOrder[]> {
-  return db.select().from(o).where(and(eq(o.accountId, x.id), ne(o.kind, "card"), eq(o.status, "paid"))).orderBy(desc(o.paidAt)).limit(limit);
+/** What was paid, newest first: for one account, or by everyone (null, for admins: see historyOf). `buyer`: whose credits it was for. */
+export async function listOrders(x: Account | null, limit = 12): Promise<(CreditOrder & { buyer: string | null })[]> {
+  return db.select({ ...getTableColumns(o), buyer: a.userId }).from(o).innerJoin(a, eq(a.id, o.accountId)).where(and(x ? eq(o.accountId, x.id) : undefined, ne(o.kind, "card"), eq(o.status, "paid"))).orderBy(desc(o.paidAt)).limit(limit);
 }
 
 // ---------- Paid back ----------
@@ -466,7 +466,24 @@ export async function chargeDue(deadline = Date.now() + 20_000): Promise<void> {
     }
   }
 }
-/** Called every few minutes (cron and worker). Newer orders are asked about more often than older ones. */
+/** Asks Stripe about orders that are still open, of one account or of all (null). Newer orders are asked about more often than older ones. */
+async function askOpen(key: string, accountId: string | null, deadline: number): Promise<void> {
+  const open = await db.select().from(o).where(and(accountId ? eq(o.accountId, accountId) : undefined, inArray(o.status, [...OPEN]), or(isNotNull(o.stripeSession), isNotNull(o.stripePayment)), or(isNull(o.checkedAt), sql`${o.checkedAt} < now() - (now() - ${o.createdAt}) / 5`))).orderBy(o.createdAt).limit(20);
+  for (const row of open) {
+    if (Date.now() > deadline) return;
+    await settle(key, row, false).catch(async (e) => {
+      console.error("[credits] order", row.id, (e as Error).message);
+      // one that Stripe does not know must not be asked about every time, in the way of newer ones; an outage does not count
+      if (e instanceof PayError && e.sure) await db.update(o).set({ checkedAt: new Date() }).where(eq(o.id, row.id));
+    });
+  }
+}
+/** When the Credits page opens: someone may have paid and closed Stripe's page without coming back, and the job in the background may not run. */
+export async function checkOpenOrders(accountId: string | null): Promise<void> {
+  try { const key = await payKey(); if (key) await askOpen(key, accountId, Date.now() + 15_000); }
+  catch (e) { console.error("[credits] open orders", (e as Error).message); }
+}
+/** Called every few minutes (cron and worker). */
 export async function creditsTick(deadline: number): Promise<void> {
   const older = (what: string) => sql`${o.createdAt} < now() - ${what}::interval`, unanswered = and(eq(o.status, "charging"), isNull(o.stripePayment));
   // Stripe remembers a call for a day: until then it is safe to make it again
@@ -479,15 +496,8 @@ export async function creditsTick(deadline: number): Promise<void> {
   for (const { id } of await db.select({ id: a.id }).from(a).where(and(isNotNull(a.package), sql`${a.periodEnd} <= now()`)).limit(50)) await getAccount(id).catch((e) => console.error("[credits] month", id, (e as Error).message));
   if (!key) return;
   await chargeDue(Math.min(deadline, Date.now() + 20_000));
-  const open = await db.select().from(o).where(and(inArray(o.status, [...OPEN]), or(isNotNull(o.stripeSession), isNotNull(o.stripePayment)), or(isNull(o.checkedAt), sql`${o.checkedAt} < now() - (now() - ${o.createdAt}) / 5`))).orderBy(o.createdAt).limit(20);
-  for (const row of open) {
-    if (Date.now() > deadline) return;
-    await settle(key, row, false).catch(async (e) => {
-      console.error("[credits] order", row.id, (e as Error).message);
-      // one that Stripe does not know must not be asked about every time, in the way of newer ones; an outage does not count
-      if (e instanceof PayError && e.sure) await db.update(o).set({ checkedAt: new Date() }).where(eq(o.id, row.id));
-    });
-  }
+  await askOpen(key, null, deadline);
+  if (Date.now() > deadline) return;
   // given up only after Stripe was asked late: the money may have come while Stripe was not connected
   await db.update(o).set({ status: "expired" }).where(and(eq(o.status, "created"), sql`${o.kind} not in ('auto', 'renew')`, older(`${DAYS_OPEN} days`),
     or(isNull(o.stripeSession), sql`${o.checkedAt} > ${o.createdAt} + ${`${DAYS_OPEN} days`}::interval`)));

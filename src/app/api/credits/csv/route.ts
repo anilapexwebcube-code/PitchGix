@@ -2,9 +2,9 @@
 import { connection } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { toCsv } from "@/lib/link-building/links";
-import { LinkError } from "@/lib/link-building/credit-accounts";
+import { HOUSE, LinkError } from "@/lib/link-building/credit-accounts";
 import { UNIT_KEYS, unitsFor } from "@/lib/link-building/credit-plan";
-import { allTransactions, pickAccount, readShow } from "@/lib/link-building/credits";
+import { allTransactions, historyOf, holderOf, pickAccount, readShow } from "@/lib/link-building/credits";
 import { userNames } from "@/lib/owners";
 import { getSettings } from "@/lib/settings";
 import { KIND, UNIT } from "@/lib/link-building/credit-labels";
@@ -17,9 +17,9 @@ export async function GET(req: Request) {
   if (!unitsFor(user.tools).length || (!user.totpEnabled && (await getSettings()).require2fa)) return no("You cannot open the credits.", 403);
   try {
     const x = await pickAccount(user, q.get("account") ?? ""), all = user.role === "admin";
-    const rows = await allTransactions(x, { show: readShow(q.get("show")), units: UNIT_KEYS }), names = all ? await userNames(rows.flatMap((r) => [r.ownerId, r.userId])) : new Map<string, string>();
+    const rows = await allTransactions(historyOf(user, x, q.get("who")), { show: readShow(q.get("show")), units: UNIT_KEYS }), names = all ? await userNames(rows.flatMap((r) => [holderOf(r), r.userId])) : new Map<string, string>();
     const name = (id: string | null, none: string) => (id ? names.get(id) ?? "Removed user" : none);
-    const lines = rows.map((r) => [r.createdAt.toISOString(), r.note, UNIT[r.unit], KIND[r.kind].label, ...(all ? [name(r.ownerId, ""), name(r.userId, "Automatic")] : []), String(r.amount), String(r.balance)]);
+    const lines = rows.map((r) => [r.createdAt.toISOString(), r.note, UNIT[r.unit], KIND[r.kind].label, ...(all ? [name(holderOf(r), r.accountId === HOUSE ? "Workspace" : "Removed user"), name(r.userId, "Automatic")] : []), String(r.amount), String(r.balance)]);
     return new Response(toCsv([["Date (UTC)", "Description", "Credits", "Type", ...(all ? ["User", "Done by"] : []), "Amount", "Balance"], ...lines]), {
       headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="credits-${new Date().toISOString().slice(0, 10)}.csv"`, "cache-control": "private, no-store" },
     });

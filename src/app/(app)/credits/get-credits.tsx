@@ -78,14 +78,13 @@ function useGo() {
 const Problem = ({ text }: { text: string }) => <div role="alert">{text && <p className="mt-3 text-sm text-red-700">{text}</p>}</div>;
 
 /** Buying one kind of credit: straight to Stripe's page, or what to do while payments are off. */
-function useBuy(unit: CreditUnit, admin: boolean, pay: boolean, campaign: string, promo = "", locked = false) {
+function useBuy(unit: CreditUnit, admin: boolean, pay: boolean, campaign: string, promo = "") {
   const { busy, error, go } = useGo(), [off, setOff] = useState<number | null>(null);
   const buy = (amount: number) => (pay ? void go(() => buyCredits({ unit, amount: String(amount), promo, campaign }), String(amount)) : setOff(amount));
-  return { busy, error, buy, popup: off !== null && <PaymentsOff unit={unit} amount={off} admin={admin} locked={locked} onClose={() => setOff(null)} /> };
+  return { busy, error, buy, popup: off !== null && <PaymentsOff unit={unit} amount={off} admin={admin} onClose={() => setOff(null)} /> };
 }
 /** Nothing can be paid yet: an admin connects Stripe, anyone else can ask an admin for the credits. */
-function PaymentsOff({ unit, amount, admin, locked, onClose }: { unit: CreditUnit; amount: number; admin: boolean; locked: boolean; onClose: () => void }) {
-  if (locked) return <Ask unit={unit} amount={amount} onClose={onClose} title="Your team does not have this tool yet" text={`${UNITS[unit].name.replace(/^./, (c) => c.toUpperCase())}s can be bought once an admin turns on ${TOOL[unit]} for your team. You can ask an admin for them here.`} />;
+function PaymentsOff({ unit, amount, admin, onClose }: { unit: CreditUnit; amount: number; admin: boolean; onClose: () => void }) {
   if (!admin) return <Ask unit={unit} amount={amount} onClose={onClose} title="Payments are not on yet" text="An admin has not connected Stripe yet, so nothing can be paid now. You can ask an admin for these credits instead." />;
   return (
     <Popup title="Connect Stripe first" onClose={onClose}>
@@ -108,12 +107,11 @@ const MOST: Record<CreditUnit, string> = { link: "Most popular", audit: "Best va
 /** 102 scans are "about 100". */
 const about = (n: number) => { const at = 10 ** Math.max(0, String(Math.floor(n)).length - 2); return num(Math.floor(n / at) * at); };
 
-/** The packs and the custom amount of one kind of credit. `campaign`: the one that needs them, to come back to. `locked`: the user has no tool that uses them, so they are shown but not sold. */
-export function GetCredits({ unit, plan, admin, pay: on, campaign, locked }: { unit: CreditUnit; plan: CreditPlan; admin: boolean; pay: boolean; campaign: string; locked: boolean }) {
-  const pay = on && !locked;
+/** The packs and the custom amount of one kind of credit. `campaign`: the one that needs them, to come back to. `locked`: the user has no tool that uses them yet. They can be bought all the same, and the page says that they wait. */
+export function GetCredits({ unit, plan, admin, pay, campaign, locked }: { unit: CreditUnit; plan: CreditPlan; admin: boolean; pay: boolean; campaign: string; locked: boolean }) {
   const { min, max, step, start } = UNITS[unit], { packs, tiers } = offerOf(plan, unit);
   const [typed, setTyped] = useState(String(start)), [promo, setPromo] = useState<{ code: string; percent: number } | null>(null), [asking, setAsking] = useState(false);
-  const { busy, error, buy, popup } = useBuy(unit, admin, pay, campaign, promo?.code, locked);
+  const { busy, error, buy, popup } = useBuy(unit, admin, pay, campaign, promo?.code);
   const n = Number(typed || NaN), ok = Number.isInteger(n) && n >= min && n <= max && n % step === 0;
   const cost = ok ? quote(plan, n, unit) : null, tier = ok ? tierOf(plan, n, unit) : null, next = ok ? nextTier(plan, n, unit) : null;
   const money = (x: number) => formatMoney(x, plan.currency), verb = unit === "link" ? "Purchase" : "Buy";
@@ -125,8 +123,9 @@ export function GetCredits({ unit, plan, admin, pay: on, campaign, locked }: { u
   const more = (
     <>
       <Problem text={error} />
+      {locked && <p className="mt-4 text-sm text-slate-600">Your team cannot use these yet: an admin has to turn on {TOOL[unit]} for it. Credits you buy now stay on your balance until then.</p>}
       <div className="mt-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        {pay ? <PromoCode unit={unit} amount={packs.find((p) => quote(plan, p.credits, unit))?.credits ?? start} promo={promo} onChange={setPromo} /> : <p className="text-sm text-slate-600">{locked ? `Your team cannot use these yet: an admin has to turn on ${TOOL[unit]} for it.` : "Payments are not on yet."}{admin && <> <a href="/credits/manage#payments" className="font-medium text-brand-700 hover:underline">Connect Stripe</a></>}</p>}
+        {pay ? <PromoCode unit={unit} amount={packs.find((p) => quote(plan, p.credits, unit))?.credits ?? start} promo={promo} onChange={setPromo} /> : <p className="text-sm text-slate-600">Payments are not on yet.{admin && <> <a href="/credits/manage#payments" className="font-medium text-brand-700 hover:underline">Connect Stripe</a></>}</p>}
         {!admin && <button type="button" className="text-sm font-medium text-brand-700 hover:underline" onClick={() => setAsking(true)}>Ask an admin for credits instead</button>}
       </div>
       {asking && <Ask unit={unit} amount={ok ? n : start} onClose={() => setAsking(false)} title={`Ask for ${UNITS[unit].name}s`} text="An admin gets your request. Once it is approved, the credits are added to your balance. No payment is taken." />}

@@ -757,6 +757,33 @@ try {
     assert.equal((await credits.dailyUse(x, "link", 30, "Asia/Kolkata")).length, 30);
     assert.equal((await credits.useByCampaign(x, 4)).rows[0].name, "New running");
   });
+  await check("an admin reads what every user bought in one history, a member only their own", async () => {
+    const all = { show: "all" as const, units: ["link", "audit", "grid"] as ("link" | "audit" | "grid")[] }, own = await acc.getAccount(await acc.accountOf(boss)), annOwn = await acc.getAccount(R);
+    assert.equal(credits.historyOf(Ann, annOwn, ""), annOwn, "nobody else gets everyone's");
+    assert.equal(credits.historyOf(Boss, annOwn, ""), annOwn, "the page of one user is about that user");
+    assert.equal(credits.historyOf(Boss, own, "mine"), own);
+    assert.equal(credits.historyOf(Boss, own, ""), null);
+    const rows = await credits.allTransactions(null, all), lines = await db.$count(t.linkCredits);
+    assert.equal(rows.length, lines);
+    assert.equal((await credits.listTransactions(null, { ...all, page: 1 })).total, lines);
+    // every paid order for credits has its line, under the name of who bought it
+    for (const x of await db.select().from(t.creditOrders).where(and(eq(t.creditOrders.status, "paid"), eq(t.creditOrders.kind, "buy")))) {
+      const line = rows.find((r) => r.accountId === x.accountId && r.unit === x.unit && r.kind === "purchase" && r.amount === x.amount);
+      if (x.stripeSession) assert.ok(line && credits.holderOf(line) === x.userId, `${x.amount} ${x.unit}`);
+    }
+    for (const id of [R, B, teammate]) for (const unit of all.units) { const last = rows.find((r) => r.accountId === id && r.unit === unit); if (last) assert.equal(last.balance, (await acc.balances(id))[unit].left, "each balance is that of its user"); }
+    const buyers = new Set((await orders.listOrders(null, 1000)).map((x) => x.buyer));
+    assert.ok(buyers.has(ann) && buyers.has(ben) && buyers.has(cat));
+  });
+  await check("the top bar: bought credits show without their tool too, free ones do not", async () => {
+    const few = { ...Ann, tools: ["link_building"] }, x = await credits.topBalances(few), dan = await credits.topBalances({ ...Dan, tools: ["link_building"] });
+    assert.deepEqual([x?.waiting, x?.audit?.left, x?.grid?.left], [["audit", "grid"], (await acc.balances(R)).audit.left, (await acc.balances(R)).grid.left]);
+    assert.deepEqual([dan?.waiting, dan?.audit, dan?.grid], [[], null, null]);
+    await orders.givePackage(Boss, await acc.accountOf(Dan.id), (await getSettings()).linkCreditPlan.packages[0].id, 1);
+    assert.deepEqual((await credits.topBalances({ ...Dan, tools: ["link_building"] }))?.waiting, ["audit", "grid"], "those of a package show too");
+    await orders.takePackage(Boss, await acc.accountOf(Dan.id));
+    assert.deepEqual((await credits.topBalances(Ann))?.waiting, []);
+  });
   await check("the monthly grid credits of admins: a new limit counts for this month, 0 is no limit", async () => {
     const mine = await acc.accountOf(boss);
     await acc.saveStaffGrid(0);
@@ -768,6 +795,14 @@ try {
     await acc.saveStaffGrid(1500);
     assert.deepEqual([(await acc.balances(HOUSE)).grid.month, (await acc.balances(mine)).grid.month], [1500, 1000]);
     assert.equal((await getSettings()).gridMonthlyCredits, 1500);
+  });
+  await check("paid, but never came back from Stripe's page: opening the Credits page records it, once", async () => {
+    await orders.startOrder(Ben, "grid", 5000, "", "/credits");
+    const { order } = pay(), before = (await now(teammate)).grid[1];
+    await orders.checkOpenOrders(R);
+    assert.equal((await orderOf(order)).status, "created", "the page of someone else asks only about theirs");
+    await Promise.all([orders.checkOpenOrders(teammate), orders.checkOpenOrders(null)]);
+    assert.deepEqual([(await orderOf(order)).status, (await now(teammate)).grid[1]], ["paid", before + 5000]);
   });
   await check("a key of another Stripe account: saved cards are forgotten and the top-up stops", async () => {
     assert.equal(await orders.testCard("sk_test_other"), true, "this one still knows a card");

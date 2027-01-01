@@ -13,7 +13,7 @@ import { Badge, Button, LinkButton, Notice, cx } from "@/components/ui";
 import type { CreditUnit } from "@/lib/link-building/credit-plan";
 import { formatMoney } from "@/lib/price";
 
-/** Who looks at the page. `units`: the credits their team's tools can use; empty = they cannot buy anything yet. `pay`: Stripe is connected. `scan`: what the link to map scans says; empty = they have no such tool. */
+/** Who looks at the page. `units`: the credits their team's tools can use; empty = they cannot buy anything yet, otherwise they can buy every kind, and the page says which ones wait for a tool. `pay`: Stripe is connected. `scan`: what the link to map scans says; empty = they have no such tool. */
 export type Viewer = { admin: boolean; units: CreditUnit[]; pay: boolean; scan: string } | null;
 /** One amount of credits. `text`: "50 link building credits". `note`: what one costs or gives. */
 export type TopUp = { unit: CreditUnit; amount: number; price: number; text: string; note: string; popular: boolean };
@@ -148,7 +148,7 @@ export function TopUps({ groups, currency, viewer, picked }: { groups: TopUpGrou
   const action = (x: TopUp, id: string) => {
     const look = { size: "sm", variant: x.popular ? "primary" : "secondary", className: "min-w-16 shrink-0" } as const;
     if (!viewer) return <LinkButton {...look} href={signIn({ pack: id }, "top-ups")} aria-label={`Buy ${x.text}: sign in first`}>Buy</LinkButton>;
-    if (!viewer.units.includes(x.unit)) return viewer.units.length ? <LinkButton {...look} href={ASK} aria-label={`Ask an admin for ${x.text}`}>Ask</LinkButton> : <Button type="button" {...look} disabled>Buy</Button>;
+    if (!viewer.units.length) return <Button type="button" {...look} disabled>Buy</Button>;
     if (!viewer.pay) return <LinkButton {...look} href={viewer.admin ? CONNECT : ASK} aria-label={viewer.admin ? "Connect Stripe" : `Ask an admin for ${x.text}`}>{viewer.admin ? "Connect" : "Ask"}</LinkButton>;
     return <Button type="button" {...look} disabled={!!busy} onClick={() => void go(id, () => buyCredits({ unit: x.unit, amount: String(x.amount), promo: "" }))} aria-label={`Buy ${x.text}`}>{busy === id ? "Opening…" : "Buy"}</Button>;
   };
@@ -170,6 +170,7 @@ export function TopUps({ groups, currency, viewer, picked }: { groups: TopUpGrou
                 );
               })}
             </ul>
+            {!!viewer?.units.length && !viewer.units.includes(g.unit) && <p className="border-t border-line px-5 py-3 text-xs leading-5 text-slate-600">Your team has no tool that uses these yet. Credits you buy now stay on your balance until an admin turns one on.</p>}
           </section>
         ))}
       </div>

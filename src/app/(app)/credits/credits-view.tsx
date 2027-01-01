@@ -2,13 +2,14 @@
 // Everyone sees only their own. An admin can open the page of any user, to add credits or give a package.
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { after } from "next/server";
 import { requireAnyTool } from "@/lib/auth";
 import type { LinkCreditAskStatus } from "@/db/schema";
-import { active, balances, isStaff, type Account, type Left } from "@/lib/link-building/credit-accounts";
+import { HOUSE, active, balances, isStaff, type Account, type Left } from "@/lib/link-building/credit-accounts";
 import { CREDIT_TOOLS, MAX_ORDER, UNIT_KEYS, countOf, hasPrices, publicPlan, quote, unitsFor, type CreditPlan, type CreditUnit } from "@/lib/link-building/credit-plan";
-import { autoOrders, listOrders, orderName, type CreditOrder } from "@/lib/link-building/credit-orders";
+import { autoOrders, checkOpenOrders, listOrders, orderName, type CreditOrder } from "@/lib/link-building/credit-orders";
 import { KIND, UNIT } from "@/lib/link-building/credit-labels";
-import { CREDITS_PATH, PER_PAGE, accountName, dailyUse, listAsks, listTransactions, pickAccount, readShow, useByCampaign as campaignUse, type Ask, type Show } from "@/lib/link-building/credits";
+import { CREDITS_PATH, PER_PAGE, accountName, dailyUse, historyOf, holderOf, listAsks, listTransactions, pickAccount, readShow, useByCampaign as campaignUse, type Ask, type Show } from "@/lib/link-building/credits";
 import { unsent } from "@/lib/link-building/status";
 import { campaignNeeds } from "@/lib/link-building/store";
 import { REMOVED_USER, userNames } from "@/lib/owners";
@@ -160,17 +161,19 @@ async function Use({ x, timezone }: { x: Account; timezone: string }) {
   );
 }
 
-/** Payments, with Stripe's receipts. */
-function Orders({ rows, date }: { rows: CreditOrder[]; date: (d: Date) => string }) {
+/** Payments, with Stripe's receipts. `names`: set for the payments of every user. */
+function Orders({ rows, names, date }: { rows: Awaited<ReturnType<typeof listOrders>>; names: Map<string, string> | null; date: (d: Date) => string }) {
   if (!rows.length) return null;
   return (
-    <Card title="Payments" description="Stripe also emails each receipt to the person who paid" padded={false}>
+    <Card title="Payments" description={names ? "The latest payments of every user. Stripe emails each receipt to the person who paid" : "Stripe also emails each receipt to the person who paid"} padded={false}
+      actions={names && <LinkButton size="sm" variant="secondary" href="/activity">All purchases</LinkButton>}>
       <Table>
-        <thead><tr><Th>Date</Th><Th>What was bought</Th><Th className="text-right">Paid</Th><Th className="text-right">Receipt</Th></tr></thead>
+        <thead><tr><Th>Date</Th>{names && <Th>User</Th>}<Th>What was bought</Th><Th className="text-right">Paid</Th><Th className="text-right">Receipt</Th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
               <Td className="whitespace-nowrap text-slate-500">{r.paidAt && date(r.paidAt)}</Td>
+              {names && <Td className="whitespace-nowrap"><UserName id={r.buyer} name={r.buyer ? names.get(r.buyer) ?? REMOVED_USER : r.accountId === HOUSE ? "Workspace" : REMOVED_USER} /></Td>}
               <Td className="min-w-56">{orderName(r)}{r.kind === "auto" && ", automatic top-up"}{r.kind === "renew" && ", renewed"}{r.error && <span className="block text-xs text-red-700">{r.error}</span>}</Td>
               <Td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatMoney(r.price, r.currency)}{r.refunded > 0 && <span className="block text-xs font-normal text-slate-600">{formatMoney(r.refunded, r.currency)} paid back</span>}</Td>
               <Td className="text-right">{r.receipt.startsWith("https://") ? <a href={r.receipt} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">Open</a> : <span className="text-slate-400">-</span>}</Td>
@@ -183,17 +186,20 @@ function Orders({ rows, date }: { rows: CreditOrder[]; date: (d: Date) => string
 }
 
 const SHOW: [Show, string][] = [["all", "All"], ["added", "Added"], ["used", "Used"]];
-async function Transactions({ x, admin, account, show, page, day }: { x: Account; admin: boolean; account: string; show: Show; page: number; day: (d: Date) => string }) {
-  const list = await listTransactions(x, { show, page, units: UNIT_KEYS });
-  const names = admin ? await userNames(list.rows.flatMap((r) => [r.ownerId, r.userId])) : new Map<string, string>();
-  const query = (s: Show, p = 1) => { const q = new URLSearchParams({ ...(s !== "all" && { show: s }), ...(account && { account }), ...(p > 1 && { page: String(p) }) }).toString(); return q && `?${q}`; };
-  const href = (s: Show, p = 1) => `${CREDITS_PATH}${query(s, p)}#transactions`;
+const WHO = [["", "Everyone"], ["mine", "Only mine"]] as const;
+/** `of`: whose, null = everyone's. `choose`: an admin on their own page picks between the two. */
+async function Transactions({ of, admin, choose, account, show, page, day }: { of: Account | null; admin: boolean; choose: boolean; account: string; show: Show; page: number; day: (d: Date) => string }) {
+  const list = await listTransactions(of, { show, page, units: UNIT_KEYS });
+  const names = admin ? await userNames(list.rows.flatMap((r) => [holderOf(r), r.userId])) : new Map<string, string>();
+  const now = choose && of ? "mine" : "";
+  const query = (s: Show, p = 1, who: string = now) => { const q = new URLSearchParams({ ...(s !== "all" && { show: s }), ...(account && { account }), ...(who && { who }), ...(p > 1 && { page: String(p) }) }).toString(); return q && `?${q}`; };
+  const href = (s: Show, p = 1, who: string = now) => `${CREDITS_PATH}${query(s, p, who)}#transactions`;
   const who = (id: string | null) => (!id ? "-" : <UserName id={id} name={names.get(id) ?? REMOVED_USER} />);
   return (
     <section id="transactions" className="scroll-mt-20">
       <Card title="Transaction history" padded={false} className={HEAD}
-        description="Every credit added, used and returned"
-        actions={<div className="flex flex-wrap items-center gap-3"><nav aria-label="Transactions to show" className="pgx-seg">{SHOW.map(([k, label]) => <Link key={k} href={href(k)} scroll={false} aria-current={k === show ? "page" : undefined}>{label}</Link>)}</nav>{list.total > 0 && <a href={`/api/credits/csv${query(show)}`} download className={buttonClass("secondary", "sm")}><Icon name="download" size={14} />CSV</a>}</div>}>
+        description={of ? "Every credit added, used and returned" : "Every credit that users bought, got, used or had returned. The balance is that of the user, right after it"}
+        actions={<div className="flex flex-wrap items-center gap-3">{choose && <nav aria-label="Whose transactions" className="pgx-seg">{WHO.map(([k, label]) => <Link key={label} href={href(show, 1, k)} scroll={false} aria-current={k === now ? "page" : undefined}>{label}</Link>)}</nav>}<nav aria-label="Transactions to show" className="pgx-seg">{SHOW.map(([k, label]) => <Link key={k} href={href(k)} scroll={false} aria-current={k === show ? "page" : undefined}>{label}</Link>)}</nav>{list.total > 0 && <a href={`/api/credits/csv${query(show)}`} download className={buttonClass("secondary", "sm")}><Icon name="download" size={14} />CSV</a>}</div>}>
         {!list.total ? <EmptyState title="No transactions here yet" description={show === "all" ? "Credits that are bought or added, and those that are used, show here." : "Nothing matches this choice."} /> : (
           <>
             <Table>
@@ -205,7 +211,7 @@ async function Transactions({ x, admin, account, show, page, day }: { x: Account
                     <Td className="min-w-56 break-words">{r.campaignId ? <Link href={`/link-building/${r.campaignId}`} className="font-medium text-brand-700 hover:underline">{r.note}</Link> : r.note}</Td>
                     <Td className="whitespace-nowrap">{UNIT[r.unit]}</Td>
                     <Td><Badge tone={KIND[r.kind].tone}>{KIND[r.kind].label}</Badge></Td>
-                    {admin && <><Td className="whitespace-nowrap">{who(r.ownerId)}</Td><Td className="whitespace-nowrap">{r.userId ? who(r.userId) : "Automatic"}</Td></>}
+                    {admin && <><Td className="whitespace-nowrap">{holderOf(r) ? who(holderOf(r)) : r.accountId === HOUSE ? "Workspace" : REMOVED_USER}</Td><Td className="whitespace-nowrap">{r.userId ? who(r.userId) : "Automatic"}</Td></>}
                     <Td className="whitespace-nowrap text-right font-semibold tabular-nums"><span className={r.amount > 0 ? "text-emerald-700" : "text-red-700"}>{signed(r.amount)}</span></Td>
                     <Td className="text-right tabular-nums">{num(r.balance)}</Td>
                   </tr>
@@ -243,10 +249,14 @@ export async function CreditsView({ searchParams }: { searchParams: Search }) {
   const user = await requireAnyTool(CREDIT_TOOLS), admin = user.role === "admin", usable = unitsFor(user.tools), has = (u: CreditUnit) => usable.includes(u);
   const params = await searchParams, show = readShow(params.show), page = Math.max(1, Math.trunc(Number(params.page)) || 1);
   const x = await pickAccount(user, String(params.account ?? "")), own = x.userId === user.id, account = own ? "" : x.id, campaign = own && has("link") && isUuid(String(params.campaign ?? "")) ? String(params.campaign) : "";
+  /** Whose payments and transactions show: null = everyone's. */
+  const of = historyOf(user, x, params.who);
+  // after the page is sent, so a slow answer from Stripe never holds it up; what it finds shows with the next look
+  after(() => checkOpenOrders(of?.id ?? null));
   const [need, settings, left, asks, name, staff, orders, renewal, paidOrders] = await Promise.all([
-    campaign ? campaignNeeds(user, campaign) : null, getSettings(), balances(x.id), listAsks(user), accountName(x), isStaff(x.id), autoOrders(x.id), autoOrders(x.id, "renew"), listOrders(x),
+    campaign ? campaignNeeds(user, campaign) : null, getSettings(), balances(x.id), listAsks(user), accountName(x), isStaff(x.id), autoOrders(x.id), autoOrders(x.id, "renew"), listOrders(of),
   ]);
-  const names = admin ? await userNames([...asks.waiting, ...asks.answered].flatMap((r) => [r.userId, r.decidedBy])) : new Map<string, string>();
+  const names = admin ? await userNames([...[...asks.waiting, ...asks.answered].flatMap((r) => [r.userId, r.decidedBy]), ...paidOrders.map((r) => r.buyer)]) : new Map<string, string>();
   const plan = admin ? settings.linkCreditPlan : publicPlan(settings.linkCreditPlan), pay = !!settings.stripeKeyEnc, paid = typeof params.paid === "string" ? params.paid : "", timezone = settings.timezone || "UTC", rates = settings.linkRates;
   const day = (d: Date) => d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: timezone }), date = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: timezone });
   /** Where a balance comes from: what ends with the month, and what never ends. */
@@ -289,8 +299,8 @@ export async function CreditsView({ searchParams }: { searchParams: Search }) {
       {own && pay && has("link") && (x.auto.on || hasPrices(plan, "link")) && <AutoTopUpCard x={x} plan={plan} balance={left.link.left ?? 0} orders={orders} />}
       {!asks.waiting.length && <Requests admin={admin} waiting={[]} answered={asks.answered} names={names} day={day} />}
       {has("link") && <Use x={x} timezone={timezone} />}
-      <Orders rows={paidOrders} date={date} />
-      <Transactions x={x} admin={admin} account={account} show={show} page={page} day={day} />
+      <Orders rows={paidOrders} names={of ? null : names} date={date} />
+      <Transactions of={of} admin={admin} choose={admin && own} account={account} show={show} page={page} day={day} />
       <ScrollToPart />
     </div>
   );

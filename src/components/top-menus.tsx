@@ -12,6 +12,7 @@ import {
 } from "@/app/(app)/notifications-actions";
 import { loadBalances } from "@/app/(app)/credits/actions";
 import type { Balances } from "@/lib/link-building/credits";
+import type { CreditUnit } from "@/lib/link-building/credit-plan";
 
 /** Open/close a dropdown: closes on outside click and on Escape. */
 function useDropdown() {
@@ -33,6 +34,7 @@ function useDropdown() {
   return { open, setOpen, ref };
 }
 
+const NO_TOOL = "Your team does not have a tool for these yet";
 const iconButton = "relative grid size-10 place-items-center rounded-xl border border-slate-200 bg-surface text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900";
 
 function Panel({ children, className }: { children: ReactNode; className?: string }) {
@@ -158,14 +160,15 @@ export function CreditsMenu({ balances, crowded }: { balances: Balances; crowded
     return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [refresh]);
 
-  const { link: links, audit, grid } = now, en = (n: number) => n.toLocaleString("en");
-  const rows: { icon: IconName; label: string; note: string; left: number | null; low: boolean; word: string }[] = [
-    ...(links ? [{ icon: "link" as const, label: "Link building credits", note: `Per link: citation ${links.citation}, Niche Blog ${links.niche}, City Blog ${links.city}`, left: links.left, low: links.low, word: "link building" }] : []),
-    ...(grid ? [{ icon: "grid" as const, label: "Grid credits", note: "1 credit = 1 point on a map scan", left: grid.left, low: grid.left === 0, word: "grid" }] : []),
-    ...(audit ? [{ icon: "audit" as const, label: "Audit credits", note: audit.used ? "1 credit = 1 Business Profile audit" : "Audits do not use credits now", left: audit.left, low: audit.used && audit.left === 0, word: "audit" }] : []),
+  const { link: links, audit, grid } = now, en = (n: number) => n.toLocaleString("en"), waits = (u: CreditUnit) => now.waiting.includes(u);
+  const rows: { icon: IconName; label: string; note: string; left: number | null; low: boolean; word: string; waits: boolean }[] = [
+    ...(links ? [{ icon: "link" as const, label: "Link building credits", note: waits("link") ? NO_TOOL : `Per link: citation ${links.citation}, Niche Blog ${links.niche}, City Blog ${links.city}`, left: links.left, low: links.low, word: "link building", waits: waits("link") }] : []),
+    ...(grid ? [{ icon: "grid" as const, label: "Grid credits", note: waits("grid") ? NO_TOOL : "1 credit = 1 point on a map scan", left: grid.left, low: grid.left === 0, word: "grid", waits: waits("grid") }] : []),
+    ...(audit ? [{ icon: "audit" as const, label: "Audit credits", note: waits("audit") ? NO_TOOL : audit.used ? "1 credit = 1 Business Profile audit" : "Audits do not use credits now", left: audit.left, low: audit.used && audit.left === 0, word: "audit", waits: waits("audit") }] : []),
   ];
   // the button shows the first balance that has a number
-  const main = rows.find((r) => r.left !== null), left = main ? en(main.left!) : "", unit = main?.left === 1 ? "credit" : "credits";
+  // credits that no tool of the user can use yet are in the menu, but never on the button before others
+  const main = rows.find((r) => r.left !== null && !r.waits) ?? rows.find((r) => r.left !== null), left = main ? en(main.left!) : "", unit = main?.left === 1 ? "credit" : "credits";
   const link = "block rounded-lg px-3 py-2 text-center text-sm hover:bg-slate-50";
   return (
     <div ref={ref} className="relative">

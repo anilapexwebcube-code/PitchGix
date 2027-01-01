@@ -5,7 +5,7 @@ import { audit, requireAnyTool, requireTool, requireUser } from "@/lib/auth";
 import { bool, run, str } from "@/lib/action";
 import { encrypt } from "@/lib/crypto";
 import { accountOf, getAccount, linkBalance } from "@/lib/link-building/credit-accounts";
-import { CREDIT_TOOLS, DEFAULT_PLAN, MAX_NOTE, MAX_ORDER, UNIT_KEYS, countOf, hasPrices, orderAmount, readAuto, readOffer, readPackages, readPromos, readUnit, unitsFor, type CreditUnit } from "@/lib/link-building/credit-plan";
+import { CREDIT_TOOLS, DEFAULT_PLAN, MAX_NOTE, MAX_ORDER, UNIT_KEYS, countOf, hasPrices, orderAmount, readAuto, readOffer, readPackages, readPromos, readUnit, unitsFor } from "@/lib/link-building/credit-plan";
 import { autoOrders, cancelPackage, chargeDue, confirmOrder, forgetCards, forgetCustomers, givePackage, orderName, pickPackage, priceOf, removeCard, saveAuto, startCard, startOrder, takePackage, testCard, topUpNow } from "@/lib/link-building/credit-orders";
 import { CREDITS_PATH, answerAsk, askCredits, cancelAsk, topBalances, type Balances } from "@/lib/link-building/credits";
 import { checkKey } from "@/lib/link-building/stripe";
@@ -24,10 +24,6 @@ async function admin() {
 const PACKAGES_PATH = `${CREDITS_PATH}/packages`;
 /** The account a form is about: an admin may name another one, anyone else has only their own. */
 const accountFor = async (u: { id: string; role: string }, f: FormData) => (u.role === "admin" && isUuid(str(f, "account")) ? str(f, "account") : accountOf(u.id));
-/** Nobody pays for credits that none of their tools can use. */
-function mayUse(u: { tools: readonly string[] }, unit: CreditUnit) {
-  if (!unitsFor(u.tools).includes(unit)) throw new Error("You do not have the tool that uses these credits.");
-}
 const noteOf = (f: FormData) => {
   const note = str(f, "note");
   if (note.length > MAX_NOTE) throw new Error(`Keep the note within ${MAX_NOTE} characters.`);
@@ -178,7 +174,7 @@ async function go(start: () => Promise<string>): Promise<Went> {
 /** Starts an order. `campaign`: the one that needs the credits, so that Stripe sends the buyer back to it. */
 export async function buyCredits(x: { unit: string; amount: string; promo: string; campaign?: string }): Promise<Went> {
   const u = await requireAnyTool(CREDIT_TOOLS);
-  return go(async () => { const unit = readUnit(x.unit); mayUse(u, unit); return startOrder(u, unit, orderAmount(String(x.amount), unit), String(x.promo ?? ""), isUuid(String(x.campaign ?? "")) ? `${CREDITS_PATH}?campaign=${x.campaign}` : CREDITS_PATH); });
+  return go(async () => { const unit = readUnit(x.unit); return startOrder(u, unit, orderAmount(String(x.amount), unit), String(x.promo ?? ""), isUuid(String(x.campaign ?? "")) ? `${CREDITS_PATH}?campaign=${x.campaign}` : CREDITS_PATH); });
 }
 export async function addCard(): Promise<Went> {
   const u = await requireAnyTool(CREDIT_TOOLS);
@@ -213,10 +209,9 @@ export async function endFreePackage(_p: ActionResult, f: FormData): Promise<Act
 }
 /** What an order costs with a promo code. */
 export async function tryPromo(x: { unit: string; amount: string; promo: string }): Promise<{ ok: true; price: number; percent: number } | { ok: false; error: string }> {
-  const u = await requireAnyTool(CREDIT_TOOLS);
+  await requireAnyTool(CREDIT_TOOLS);
   try {
     const unit = readUnit(x.unit);
-    mayUse(u, unit);
     const { price, promo } = await priceOf(unit, orderAmount(String(x.amount), unit), String(x.promo ?? ""));
     return { ok: true, price, percent: promo?.percent ?? 0 };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

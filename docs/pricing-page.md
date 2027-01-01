@@ -21,6 +21,7 @@ Audit credits are not sold on the page while audits do not use credits.
 |---|---|
 | A visitor | Signs in, then comes back with the package or credits they picked marked. Nothing is ordered by itself. |
 | A user with a tool that uses credits | Goes to Stripe's page, or upgrades, switches or keeps the package. |
+| The same user, for credits none of their tools use | Can buy them too. The page says that they stay on the balance until an admin turns on a tool for them. |
 | The same user, Stripe not connected | An admin gets a link to connect it. A member can ask an admin for credits. |
 | A user without such a tool | The buttons are off, and the page says why. |
 

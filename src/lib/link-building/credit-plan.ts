@@ -10,7 +10,7 @@ export const UNITS: Record<CreditUnit, { name: string; min: number; max: number;
   grid: { name: "grid credit", min: 1000, max: 500_000, step: 1000, per: 1000, start: 10_000 },
 };
 export const UNIT_KEYS = Object.keys(UNITS) as CreditUnit[];
-/** The tools that use each kind of credit. The Credits page shows every kind to everyone; only who has one of its tools may buy it, others can ask an admin. */
+/** The tools that use each kind of credit. The Credits page shows and sells every kind to everyone who can open it; who has no tool for a kind yet is told so, and keeps what they buy until they do. */
 const UNIT_TOOLS: Record<CreditUnit, ToolKey[]> = { link: ["link_building"], audit: ["gmb_audit", "gmb_deep_audit", "gmb_audit_widget"], grid: ["gmb_grid_scan", "gmb_deep_audit"] };
 /** The Credits page opens for anyone with one of these. */
 export const CREDIT_TOOLS: ToolKey[] = [...new Set(UNIT_KEYS.flatMap((k) => UNIT_TOOLS[k]))];
